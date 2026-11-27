@@ -1,4 +1,4 @@
-from django.urls import path
+from django.urls import include, path
 
 from core.decorators import permissions_all_required, permissions_any_required
 from centrodeinfancia.views import (
@@ -400,4 +400,6 @@ urlpatterns = [
         ),
         name="centrodeinfancia_calidad_detalle",
     ),
+    # Encuesta de satisfacción de CDI: pública, sin login.
+    path("", include("centrodeinfancia.encuesta_satisfaccion_urls")),
 ]

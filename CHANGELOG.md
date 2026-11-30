@@ -1,6 +1,10 @@
 <!-- AUTO-GENERATED RELEASE START: 2026-12-02 -->
 # Versión SISOC 02.12.2026
 
+## Actualizaciones
+
+- [comedores/pwa, comedores/comedores, usuarios, nginx.] endpoint de resumen de espacios para la PWA, page_size en /api/comedores/, log de la llamada interna de /users/me/ y 429 con Retry-After. (PR #3001)
+
 ## Corrección de Errores
 
 - [Comedores.] Se corrige el Formulario V de Línea Secos. (PR #3002)

@@ -12,6 +12,7 @@ from comedores.models import Nomina
 from comedores.models import ActividadColaboradorEspacio, ColaboradorEspacio
 from core.models import Dia, Sexo
 
+from pwa.services.mensajes_service import parse_accion_mensaje
 from pwa.models import (
     ActividadEspacioPWA,
     CatalogoActividadPWA,
@@ -941,33 +942,13 @@ class MensajeEspacioPWASerializer(serializers.ModelSerializer):
             "adjuntos",
         )
 
-    def _extract_action_payload(self, obj):
-        cuerpo = str(getattr(obj, "cuerpo", "") or "")
-        match = self.ACTION_MARKER_RE.search(cuerpo)
-        if not match:
-            return None
-        return match.group("action").strip()
-
     def get_cuerpo(self, obj):
         cuerpo = str(getattr(obj, "cuerpo", "") or "")
         cleaned = self.ACTION_MARKER_RE.sub("", cuerpo).strip()
         return cleaned
 
     def get_accion(self, obj):
-        payload = self._extract_action_payload(obj)
-        if not payload:
-            return None
-        action_type, separator, value = payload.partition(":")
-        if action_type != "rendicion_detalle" or not separator:
-            return None
-        try:
-            rendicion_id = int(value)
-        except (TypeError, ValueError):
-            return None
-        return {
-            "tipo": "rendicion_detalle",
-            "rendicion_id": rendicion_id,
-        }
+        return parse_accion_mensaje(getattr(obj, "cuerpo", ""))
 
     def _get_lectura(self, obj):
         lecturas = getattr(obj, "lecturas_pwa_usuario_espacio", None)
@@ -1013,6 +994,25 @@ class MensajeEspacioPWASerializer(serializers.ModelSerializer):
         if obj.subtipo == SubtipoComunicado.ORGANIZACIONES:
             return "organizacion"
         return "espacio"
+
+
+class ResumenEspacioPWASerializer(
+    serializers.Serializer
+):  # pylint: disable=abstract-method
+    """Contrato de `GET /api/pwa/espacios/resumen/` (solo documentación)."""
+
+    espacio_id = serializers.IntegerField()
+    mensajes_no_leidos = serializers.IntegerField()
+    unread_count = serializers.IntegerField()
+    unread_general_count = serializers.IntegerField()
+    unread_espacio_count = serializers.IntegerField()
+    unread_organizacion_count = serializers.IntegerField()
+    unread_grouped_count = serializers.IntegerField()
+    unread_general_ids = serializers.ListField(child=serializers.IntegerField())
+    unread_organizacion_ids = serializers.ListField(child=serializers.IntegerField())
+    unread_rendicion_ids = serializers.ListField(child=serializers.IntegerField())
+    unread_espacio_non_rendicion_count = serializers.IntegerField()
+    capacitaciones_rechazadas = serializers.IntegerField()
 
 
 class PushSubscriptionPWAConfigSerializer(serializers.Serializer):

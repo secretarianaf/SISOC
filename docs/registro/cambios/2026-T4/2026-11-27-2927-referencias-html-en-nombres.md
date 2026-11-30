@@ -6,7 +6,7 @@ En Historia Social Digital había legajos cuyo apellido se leía `Mu&#327;Oz`. N
 
 ## Comportamiento
 
-`repair_utf8_mojibake` en `src/backends/kernel/core/services/text_encoding.py` ahora también decodifica referencias numéricas (decimales y hexadecimales) cuando representan una letra, una marca o uno de estos signos: `'`, `’`, `´`, `°`. No toca entidades con nombre (`&ntilde;`) ni referencias a símbolos como `<`, `>` o `&`, así el resultado nunca agrega marcado HTML. Si `title()` había partido la palabra en la referencia (`Mu&#241;Oz`), normaliza solo ese token (`Muñoz`).
+`repair_utf8_mojibake` en `src/backends/kernel/core/services/text_encoding.py` ahora también decodifica referencias numéricas (decimales y hexadecimales) cuando representan una letra, una marca o uno de estos signos: `'`, `’`, `´`, `°`. No toca entidades con nombre (`&ntilde;`) ni referencias a símbolos como `<`, `>` o `&`, así el resultado nunca agrega marcado HTML. Si `title()` había partido la palabra en la referencia (`Mu&#241;Oz`), normaliza solo ese token (`Muñoz`). Esa normalización sólo aplica cuando la referencia es una letra: un signo decodificado (`d&#39;Angelo`) no cambia mayúsculas.
 
 Como la función ya se usaba en esos puntos, el cambio alcanza a:
 

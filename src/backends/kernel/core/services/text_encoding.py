@@ -197,7 +197,7 @@ def _decode_character_references_once(text: str) -> tuple[str, bool]:
         position = sum(len(part) for part in repaired)
         before = text[match.start() - 1] if match.start() else ""
         after = text[match.end()] if match.end() < len(text) else ""
-        if before.islower() and after.isupper():
+        if character.isalpha() and before.islower() and after.isupper():
             affected_positions.append(position)
         repaired.append(character)
         index = match.end()

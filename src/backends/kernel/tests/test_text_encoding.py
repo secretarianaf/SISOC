@@ -96,6 +96,8 @@ def test_contains_mojibake_marker_detecta_casos_no_reparables():
         ("Jos&#XE9;", "José"),
         ("&#193;Ngel", "Ángel"),
         ("D&#39;Angelo", "D'Angelo"),
+        # Un signo decodificado no dispara la normalización del token.
+        ("d&#39;Angelo", "d'Angelo"),
         ("Calle 12 N&#176; 345", "Calle 12 N° 345"),
     ],
 )

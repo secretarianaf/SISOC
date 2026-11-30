@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import App from "./App";
+import { EncuestaConTema } from "./App";
 import { TEXTOS } from "./textos";
 
 const ESCALA = ["Nunca", "Casi nunca", "A veces", "Casi siempre", "Siempre"].map((etiqueta, i) => ({
@@ -56,6 +56,7 @@ beforeEach(() => {
   window.turnstile = turnstile;
   document.cookie = "csrftoken=csrf-de-prueba";
   window.history.pushState({}, "", "/centrodeinfancia/encuesta-satisfaccion/?canal=qr");
+  localStorage.removeItem("app.theme");
 });
 
 afterEach(() => {
@@ -66,7 +67,7 @@ afterEach(() => {
 });
 
 async function comenzar() {
-  render(<App />);
+  render(<EncuestaConTema />);
   fireEvent.click(await screen.findByRole("button", { name: TEXTOS.comenzar }));
 }
 
@@ -107,7 +108,7 @@ function cuerpoEnviado() {
 // los 20 s por defecto no alcanzan, aunque cada uno tarda unos segundos solo.
 describe("Encuesta de satisfacción de CDI", { timeout: 60000 }, () => {
   it("muestra la presentación y el aviso de privacidad aprobados antes de comenzar", async () => {
-    render(<App />);
+    render(<EncuestaConTema />);
 
     expect(await screen.findByText(TEXTOS.presentacion)).toBeTruthy();
     expect(screen.getByText(TEXTOS.privacidad)).toBeTruthy();
@@ -141,6 +142,10 @@ describe("Encuesta de satisfacción de CDI", { timeout: 60000 }, () => {
     });
     expect(enviado.body.respuestas.p13_campo).toBe(9);
     expect(enviado.body.respuestas.p01_campo).toBe(4);
+    expect(turnstile.render).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ sitekey: "clave-sitio", theme: "light", size: "flexible", appearance: "interaction-only" }),
+    );
   });
 
   it("solo P13 ofrece «No brinda alimentación»", async () => {
@@ -241,10 +246,22 @@ describe("Encuesta de satisfacción de CDI", { timeout: 60000 }, () => {
     expect(screen.queryByRole("button", { name: TEXTOS.enviar })).toBeNull();
   });
 
+  it("arranca en modo claro y recuerda el modo elegido", async () => {
+    render(<EncuestaConTema />);
+    await screen.findByRole("button", { name: TEXTOS.comenzar });
+
+    fireEvent.click(screen.getByRole("button", { name: "Activar modo oscuro" }));
+
+    expect(screen.getByRole("button", { name: "Activar modo claro" })).toBeTruthy();
+    expect(localStorage.getItem("app.theme")).toBe("dark");
+    expect(screen.getByRole("img", { name: "SISOC" })).toBeTruthy();
+    expect(screen.getByRole("img", { name: "Ministerio de Capital Humano" })).toBeTruthy();
+  });
+
   it("si la encuesta no está disponible lo dice desde el inicio", async () => {
     iniciar = { status: 503, body: { error: "no_disponible" } };
 
-    render(<App />);
+    render(<EncuestaConTema />);
 
     expect(await screen.findByText(TEXTOS.noDisponible)).toBeTruthy();
     expect(screen.queryByRole("button", { name: TEXTOS.comenzar })).toBeNull();

@@ -1,29 +1,23 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { FormEvent } from "react";
+import type { FormEvent, ReactNode } from "react";
 import Alert from "@mui/material/Alert";
-import CssBaseline from "@mui/material/CssBaseline";
-import { ThemeProvider } from "@mui/material/styles";
-import useMediaQuery from "@mui/material/useMediaQuery";
-import { getTheme } from "@sisoc/ui";
-import AppBar from "@mui/material/AppBar";
 import Autocomplete from "@mui/material/Autocomplete";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import Card from "@mui/material/Card";
 import CardContent from "@mui/material/CardContent";
 import CircularProgress from "@mui/material/CircularProgress";
-import Container from "@mui/material/Container";
 import LinearProgress from "@mui/material/LinearProgress";
 import MenuItem from "@mui/material/MenuItem";
 import Stack from "@mui/material/Stack";
 import TextField from "@mui/material/TextField";
-import Toolbar from "@mui/material/Toolbar";
 import Typography from "@mui/material/Typography";
-import ChildFriendlyIcon from "@mui/icons-material/ChildFriendly";
+import TaskAltIcon from "@mui/icons-material/TaskAlt";
 import { api, ErrorEncuesta } from "./api";
 import type { Centro, CodigoError, Inicio, Item, Opcion } from "./api";
 import { Captcha } from "./Captcha";
 import type { CaptchaHandle } from "./Captcha";
+import { Marco } from "./Marco";
 import { Pregunta } from "./Pregunta";
 import { TEXTOS } from "./textos";
 
@@ -48,24 +42,67 @@ const AVISOS: Partial<Record<CodigoError, string>> = {
   sin_conexion: TEXTOS.sinConexion,
 };
 
-function Encabezado() {
+/**
+ * Panel de marca del nuevo front (como el encabezado de Itinerarios en Ver para
+ * ser libres): superficie nav del DS, volanta con punto ámbar y título en negrita.
+ */
+function Panel({ children }: { children?: ReactNode }) {
   return (
-    <AppBar position="static" elevation={2}>
-      <Toolbar sx={{ gap: 1.5 }}>
-        <ChildFriendlyIcon aria-hidden="true" />
-        <Typography component="p" variant="h6">
-          {TEXTOS.titulo}
-        </Typography>
-      </Toolbar>
-    </AppBar>
+    <Box
+      sx={(t) => ({
+        position: "relative",
+        isolation: "isolate",
+        overflow: "hidden",
+        p: { xs: 3, md: 4.5 },
+        borderRadius: `${t.radius.large}px`,
+        border: `1px solid ${t.palette.nav.surfaceSelected}`,
+        bgcolor: "nav.surface",
+        color: "nav.text",
+        boxShadow: "0 18px 35px rgba(0, 0, 0, 0.12)",
+        "&::after": {
+          content: '""',
+          position: "absolute",
+          zIndex: -1,
+          width: 320,
+          height: 320,
+          right: { xs: -220, md: -92 },
+          top: -155,
+          border: `45px solid ${t.palette.nav.surfaceSelected}`,
+          borderRadius: "50%",
+          opacity: 0.7,
+        },
+      })}
+    >
+      <Typography
+        component="p"
+        sx={{
+          display: "inline-flex",
+          alignItems: "center",
+          gap: 1,
+          fontSize: 12,
+          fontWeight: 700,
+          letterSpacing: "0.13em",
+          textTransform: "uppercase",
+          color: "nav.textMuted",
+          "&::before": { content: '""', width: 7, height: 7, borderRadius: "50%", bgcolor: "nav.accent" },
+        }}
+      >
+        {TEXTOS.volanta}
+      </Typography>
+      <Typography component="h1" variant="h4Bold" sx={{ mt: 0.5, mb: 1.5, letterSpacing: "-0.035em", fontSize: { xs: 28, md: 34 } }}>
+        {TEXTOS.titulo}
+      </Typography>
+      {children}
+    </Box>
   );
 }
 
-function Mensaje({ texto, recargar }: { texto: string; recargar?: boolean }) {
+function Mensaje({ texto, recargar, exito }: { texto: string; recargar?: boolean; exito?: boolean }) {
   return (
     <Card>
       <CardContent>
-        <Stack spacing={3}>
+        <Stack spacing={3} sx={{ alignItems: "flex-start" }}>
+          {exito && <TaskAltIcon color="success" sx={{ fontSize: 48 }} aria-hidden="true" />}
           <Typography variant="body1">{texto}</Typography>
           {recargar && (
             <Button variant="contained" size="large" onClick={() => window.location.reload()}>
@@ -257,45 +294,55 @@ export default function App() {
   } else if (pantalla.tipo === "final") {
     contenido = <Mensaje texto={pantalla.texto} recargar={pantalla.recargar} />;
   } else if (pantalla.tipo === "enviada") {
-    contenido = <Mensaje texto={TEXTOS.agradecimiento(pantalla.comprobante)} />;
+    contenido = <Mensaje texto={TEXTOS.agradecimiento(pantalla.comprobante)} exito />;
   } else if (pantalla.tipo === "presentacion") {
     contenido = (
-      <Card>
-        <CardContent>
-          <Stack spacing={3}>
-            <Typography component="h1" variant="h5">
-              {TEXTOS.titulo}
-            </Typography>
-            <Typography variant="body1">{TEXTOS.presentacion}</Typography>
-            <Box>
-              <Typography component="h2" variant="subtitle1Medium">
-                {TEXTOS.privacidadTitulo}
-              </Typography>
-              <Typography variant="body2" color="text.secondary">
-                {TEXTOS.privacidad}
-              </Typography>
-            </Box>
-            <Button variant="contained" size="large" onClick={() => setPantalla({ tipo: "formulario" })}>
-              {TEXTOS.comenzar}
-            </Button>
-          </Stack>
-        </CardContent>
-      </Card>
+      <Stack spacing={3}>
+        <Panel>
+          <Typography variant="body1" sx={{ maxWidth: 640, fontSize: { md: 17 } }}>
+            {TEXTOS.presentacion}
+          </Typography>
+        </Panel>
+        <Card>
+          <CardContent>
+            <Stack spacing={3}>
+              <Box>
+                <Typography component="h2" variant="h6" sx={{ fontWeight: 700, mb: 1 }}>
+                  {TEXTOS.privacidadTitulo}
+                </Typography>
+                <Typography variant="body2" color="text.secondary">
+                  {TEXTOS.privacidad}
+                </Typography>
+              </Box>
+              <Button
+                variant="contained"
+                size="large"
+                onClick={() => setPantalla({ tipo: "formulario" })}
+                sx={{ alignSelf: { xs: "stretch", sm: "flex-start" }, minHeight: 48, px: 5 }}
+              >
+                {TEXTOS.comenzar}
+              </Button>
+            </Stack>
+          </CardContent>
+        </Card>
+      </Stack>
     );
   } else {
     contenido = (
       <Box component="form" noValidate onSubmit={enviar}>
         <Stack spacing={3}>
-          <Box>
-            <Typography component="h1" variant="h5" gutterBottom>
-              {TEXTOS.titulo}
+          <Panel>
+            <Typography variant="body2" sx={{ color: "nav.textMuted", mb: 1 }}>
+              {`${completos} de ${total} respuestas`}
             </Typography>
             <LinearProgress
               variant="determinate"
+              color="secondary"
               value={total ? (completos / total) * 100 : 0}
               aria-label={`Avance: ${completos} de ${total} respuestas`}
+              sx={{ height: 8, borderRadius: 9999, bgcolor: "nav.hover" }}
             />
-          </Box>
+          </Panel>
 
           <Card>
             <CardContent>
@@ -445,23 +492,14 @@ export default function App() {
     );
   }
 
-  return (
-    <Box sx={{ minHeight: "100vh", bgcolor: "background.default" }}>
-      <Encabezado />
-      <Container component="main" maxWidth="md" sx={{ py: 3, px: 2 }}>
-        {contenido}
-      </Container>
-    </Box>
-  );
+  return contenido;
 }
 
-/** El formulario con el theme del DS SISOC, en el modo claro u oscuro del sistema. */
+/** La encuesta dentro del marco público del nuevo front (theme del DS SISOC). */
 export function EncuestaConTema() {
-  const oscuro = useMediaQuery("(prefers-color-scheme: dark)");
   return (
-    <ThemeProvider theme={getTheme(oscuro ? "dark" : "light")}>
-      <CssBaseline />
+    <Marco>
       <App />
-    </ThemeProvider>
+    </Marco>
   );
 }

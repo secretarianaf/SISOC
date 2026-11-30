@@ -1,7 +1,11 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
+import { useTheme } from "@mui/material/styles";
 
 /**
- * Cloudflare Turnstile en modo explícito. La CSP habilita
+ * Cloudflare Turnstile en modo explícito y "solo si hace falta interactuar":
+ * verifica en segundo plano y se muestra únicamente cuando necesita un clic
+ * (RF-14: captcha invisible o de bajo esfuerzo). Sigue el modo de la página y
+ * ocupa todo el ancho. La CSP habilita
  * challenges.cloudflare.com solo en las rutas de la encuesta
  * (src/backends/config/middlewares/csp.py).
  */
@@ -13,6 +17,9 @@ type Turnstile = {
     opciones: {
       sitekey: string;
       language: string;
+      theme: "light" | "dark";
+      size: "flexible";
+      appearance: "interaction-only";
       callback: (token: string) => void;
       "expired-callback": () => void;
       "error-callback": () => void;
@@ -56,6 +63,7 @@ export const Captcha = forwardRef<CaptchaHandle, Props>(function Captcha({ siteK
   const contenedor = useRef<HTMLDivElement>(null);
   const widget = useRef<string | null>(null);
   const turnstile = useRef<Turnstile | null>(null);
+  const modo = useTheme().palette.mode;
   const onTokenActual = useRef(onToken);
   onTokenActual.current = onToken;
 
@@ -75,6 +83,9 @@ export const Captcha = forwardRef<CaptchaHandle, Props>(function Captcha({ siteK
         widget.current = api.render(contenedor.current, {
           sitekey: siteKey,
           language: "es",
+          theme: modo,
+          size: "flexible",
+          appearance: "interaction-only",
           callback: (token) => onTokenActual.current(token),
           "expired-callback": () => onTokenActual.current(""),
           "error-callback": () => onTokenActual.current(""),
@@ -86,7 +97,7 @@ export const Captcha = forwardRef<CaptchaHandle, Props>(function Captcha({ siteK
       if (turnstile.current && widget.current) turnstile.current.remove(widget.current);
       widget.current = null;
     };
-  }, [siteKey]);
+  }, [siteKey, modo]);
 
   return <div ref={contenedor} data-testid="captcha" />;
 });

@@ -678,3 +678,26 @@ def test_sin_la_pagina_en_el_build_no_se_monta_la_entrada(tmp_path):
 
     with pytest.raises(ValueError):
         encuesta_satisfaccion_preview_patterns(tmp_path)
+
+
+def test_el_css_sirve_las_fuentes_por_la_ruta_publica(tmp_path):
+    """Sin la reescritura, Roboto pedía /v2/sisoc/assets/, que exige sesión."""
+    from centrodeinfancia.web_preview_encuesta_satisfaccion import (  # pylint: disable=import-outside-toplevel
+        encuesta_satisfaccion_preview_patterns,
+    )
+
+    (tmp_path / "assets").mkdir()
+    (tmp_path / "assets" / "encuesta.css").write_text(
+        "@font-face{src:url(/v2/sisoc/assets/roboto.woff2)}", encoding="utf-8"
+    )
+    (tmp_path / "encuesta-cdi.html").write_text("<p></p>", encoding="utf-8")
+    _, assets = encuesta_satisfaccion_preview_patterns(tmp_path)
+
+    respuesta = assets.callback(
+        RequestFactory().get("/centrodeinfancia/react/assets/encuesta.css"),
+        asset_path="assets/encuesta.css",
+    )
+
+    assert respuesta.status_code == 200
+    assert b"url(/centrodeinfancia/react/assets/roboto.woff2)" in respuesta.content
+    assert b"/v2/sisoc/" not in respuesta.content

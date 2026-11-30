@@ -225,6 +225,11 @@ def _frozen_assets(root):
         if file.is_symlink() or not file.resolve().is_relative_to(root):
             raise ValueError("CDI preview assets must stay inside the build")
         body = file.read_bytes()
+        if file.suffix == ".css":
+            # Las fuentes del CSS apuntan a /v2/sisoc/assets/, que pide sesión:
+            # se reescriben como el index.html para que carguen sin login
+            # (la Encuesta de satisfacción es pública).
+            body = body.replace(BUILD_ASSETS.encode(), PUBLIC_ASSETS.encode())
         content_type = mimetypes.guess_type(file.name)[0] or "application/octet-stream"
         assets[file.relative_to(root).as_posix()] = (
             body,

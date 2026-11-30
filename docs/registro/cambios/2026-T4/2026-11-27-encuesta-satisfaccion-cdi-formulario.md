@@ -11,6 +11,7 @@ Tercera parte de la encuesta pública y anónima de satisfacción de familias de
 
 ## Decisiones
 - **Segunda página del build de `apps/sisoc`, no una app nueva.** La app SISOC pesa 2,6 MB en un solo archivo, y la especificación pide menos de 500 KB para la página inicial (RNF-05). Vite separa en un archivo aparte lo compartido (React), así que la encuesta carga ese archivo y el suyo: unos 210 KB transferidos, con las dos fuentes Roboto. Una app aparte, como la DDJJ de PAS, habría requerido cambios en el Dockerfile, en el compose de deploy, en `settings.py` y en el registro de builds; esta opción usa el build que ya se copia a todas las imágenes. Propuesta del agente.
+- **Fuentes sin sesión.** El CSS del build referencia las fuentes en `/v2/sisoc/assets/`, que exige sesión y redirige al login: `centrodeinfancia.web_preview` reescribe esas rutas en los CSS que sirve, igual que en el `index.html`.
 - **Ruta nativa de respaldo.** Como todas las entradas React, la URL tiene una vista nativa: si React está apagado o falta el build, muestra el texto T-15 («La encuesta no está disponible…»).
 - **CSP acotada.** El script y el iframe de `https://challenges.cloudflare.com` se permiten solo bajo `/centrodeinfancia/encuesta-satisfaccion/`, igual que la excepción existente de `/admin/`.
 
@@ -20,7 +21,9 @@ Tercera parte de la encuesta pública y anónima de satisfacción de familias de
 - **Celular primero:** en pantallas angostas las opciones de cada pregunta van apiladas, sin desplazamiento horizontal desde 320 px; desde tablet van en fila. Toda la fila de cada opción es tocable, con al menos 44 px de alto.
 - **Envío:** si falta algo, no se envía y aparece T-07, con «Elija una opción» junto a cada campo faltante. Cada error del servidor muestra su texto aprobado (T-07 a T-15) arriba del botón «Enviar», sin borrar lo respondido; si el CDI ya no está disponible se vacía solo la institución (T-12) y si los datos del centro no coinciden, los tres selectores (T-13). Con la página vencida (T-10) aparece «Volver a cargar»; con la encuesta ya enviada (T-11) no se puede reenviar. Sin conexión aparece T-14. Después de cada intento fallido se pide un captcha nuevo, porque Turnstile valida cada token una sola vez.
 - **Agradecimiento:** T-06 con el comprobante de 8 caracteres y sin botones.
-- **Modo:** claro u oscuro según el sistema del dispositivo.
+- **Aspecto del nuevo front:** el mismo encabezado (logo de SISOC, textura y línea ámbar) y pie (Ministerio) que las pantallas con `V2Layout` de `@sisoc/ui`, sin menú ni usuario porque no hay sesión (`src/frontends/apps/sisoc/src/encuestaCdi/Marco.tsx`); la presentación y el avance van en el panel de marca como el encabezado de Itinerarios de Ver para ser libres. Tipografía Roboto.
+- **Modo:** arranca en claro y se cambia con el botón de la luna; se recuerda con la misma clave que el resto de las apps v2 (`app.theme`).
+- **Captcha:** Turnstile en modo «solo si hace falta interactuar»: verifica en segundo plano y aparece únicamente si necesita un clic, con el modo de la página y a todo el ancho. En local, con las claves de prueba, Cloudflare muestra su aviso «Solo para pruebas» cuando el widget se ve; con las claves reales no.
 - **Textos:** los textos de la sección 7.8 están en `src/frontends/apps/sisoc/src/encuestaCdi/textos.ts`, tal cual los aprobó el área.
 
 ## Verificación

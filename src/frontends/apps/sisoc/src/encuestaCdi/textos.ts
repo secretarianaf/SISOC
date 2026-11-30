@@ -5,6 +5,7 @@
  */
 export const TEXTOS = {
   titulo: "Encuesta de satisfacción de familias",
+  volanta: "Centros de Desarrollo Infantil",
   presentacion:
     "Queremos conocer su opinión sobre el Centro de Desarrollo Infantil al que asiste su hijo. La encuesta es anónima y voluntaria: no le vamos a pedir su nombre ni su documento. Responder le llevará unos 5 minutos. Sus respuestas nos ayudan a mejorar los centros. Muchas gracias.",
   privacidadTitulo: "Cómo cuidamos sus datos",

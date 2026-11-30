@@ -1,5 +1,6 @@
 """Obtiene el alcance de la sesión desde el núcleo, sin parámetros del cliente."""
 
+import copy
 import json
 from urllib.parse import urlsplit
 
@@ -35,8 +36,12 @@ def _respuesta_local(request):
         return None
     if coincidencia.url_name != "dashboard_alcance_celiaquia":
         return None
+    # La consulta de alcance es siempre un GET, igual que la remota: el método
+    # de la solicitud original no debe cambiar la respuesta del núcleo.
+    consulta = copy.copy(request)
+    consulta.method = "GET"
     try:
-        respuesta = coincidencia.func(request)
+        respuesta = coincidencia.func(consulta)
     except Http404:
         # El registro de URLs puede resolver un stub de un servicio ausente.
         return None

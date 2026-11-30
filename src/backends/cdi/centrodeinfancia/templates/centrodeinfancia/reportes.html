@@ -151,6 +151,44 @@
             </div>
         </div>
 
+        {% if encuesta_qr %}
+            <div class="card mt-3">
+                <div class="card-body">
+                    <h3 class="mb-1">QR y enlace de la encuesta</h3>
+                    <p class="text-muted">
+                        Un único QR y un único enlace para todo el país: la familia elige el
+                        centro dentro de la encuesta. El QR registra el canal "QR" y el enlace,
+                        el canal "URL acortada".
+                    </p>
+                    <div class="row g-2 align-items-end">
+                        <div class="col-12 col-md-6">
+                            <label for="encuesta-url-corta" class="form-label">Enlace para difundir</label>
+                            <input type="text"
+                                   class="form-control"
+                                   id="encuesta-url-corta"
+                                   value="{{ encuesta_qr.url_corta }}"
+                                   readonly />
+                        </div>
+                        <div class="col-12 col-md-auto">
+                            <a class="btn btn-primary"
+                               href="{% url 'centrodeinfancia_reportes_encuesta_qr' %}?formato=png">
+                                <i class="nav-icon bi bi-qr-code"></i>
+                                Descargar QR (PNG)
+                            </a>
+                        </div>
+                        <div class="col-12 col-md-auto">
+                            <a class="btn btn-outline-primary"
+                               href="{% url 'centrodeinfancia_reportes_encuesta_qr' %}?formato=svg">
+                                <i class="nav-icon bi bi-qr-code"></i>
+                                Descargar QR (SVG)
+                            </a>
+                        </div>
+                    </div>
+                    <p class="text-muted small mt-2 mb-0">El QR abre {{ encuesta_qr.url_qr }}</p>
+                </div>
+            </div>
+        {% endif %}
+
         <div class="card mt-3">
             <div class="card-body">
                 <h3 class="mb-1">Vista previa: hoja Resumen</h3>

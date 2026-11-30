@@ -8,6 +8,7 @@ from django.urls import path
 
 from centrodeinfancia.views_encuesta_satisfaccion import (
     EncuestaCentrosView,
+    EncuestaCortaView,
     EncuestaDepartamentosView,
     EncuestaEnlaceInvalidoView,
     EncuestaEnviarView,
@@ -20,6 +21,12 @@ PAGINA = "centrodeinfancia/encuesta-satisfaccion/"
 PREFIJO = f"{PAGINA}api/"
 
 urlpatterns = [
+    # URL acortada nacional (prefijo encuesta-cdi/ en config/backends.json).
+    path(
+        "encuesta-cdi/",
+        EncuestaCortaView.as_view(),
+        name="cdi_encuesta_satisfaccion_corta",
+    ),
     # La página del QR y de la URL acortada. Con React activo la sirve
     # centrodeinfancia.web_preview_encuesta_satisfaccion.
     path(PAGINA, EncuestaPaginaView.as_view(), name="cdi_encuesta_satisfaccion"),

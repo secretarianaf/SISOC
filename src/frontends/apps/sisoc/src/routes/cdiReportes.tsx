@@ -15,7 +15,9 @@ export type ReportesData = {
   variantes: { value: string; label: string }[];
   resumen: { columnas: string[]; filas: string[][] };
   encuesta: EncuestaFiltros;
-  urls: { pantalla: string; descarga: string; encuesta_descarga: string };
+  /** Solo para Administrador SIMEPI; null para el resto. */
+  encuesta_qr: { url_corta: string; url_qr: string } | null;
+  urls: { pantalla: string; descarga: string; encuesta_descarga: string; encuesta_qr: string };
   messages: CdiMessage[];
 };
 
@@ -38,7 +40,9 @@ function reportesValid(v: unknown): v is ReportesData {
     Array.isArray(v.variantes) && v.variantes.every((x) => record(x) && text(x.value) && text(x.label)) &&
     Array.isArray(r.columnas) && r.columnas.every(text) &&
     Array.isArray(r.filas) && r.filas.every((f) => Array.isArray(f) && f.length === 3 && f.every(text)) &&
-    internal(u.pantalla) && internal(u.descarga) && internal(u.encuesta_descarga) && encuestaValid(v.encuesta);
+    internal(u.pantalla) && internal(u.descarga) && internal(u.encuesta_descarga) && internal(u.encuesta_qr) &&
+    encuestaValid(v.encuesta) &&
+    (v.encuesta_qr === null || (record(v.encuesta_qr) && text(v.encuesta_qr.url_corta) && text(v.encuesta_qr.url_qr)));
 }
 
 export function ReportesContent({ data }: { data: ReportesData }) {
@@ -94,6 +98,7 @@ export function ReportesContent({ data }: { data: ReportesData }) {
       </div>
 
       <EncuestaDescarga data={data} provincia={selected} />
+      {data.encuesta_qr && <EncuestaQR qr={data.encuesta_qr} descarga={data.urls.encuesta_qr} />}
 
       <div className="card mt-3">
         <div className="card-body">
@@ -178,6 +183,41 @@ function EncuestaDescarga({ data, provincia }: { data: ReportesData; provincia: 
             </button>
           </div>
         </form>
+      </div>
+    </div>
+  );
+}
+
+/** QR y enlace acortado de la encuesta (RF-03), igual que reportes.html. */
+function EncuestaQR({ qr, descarga }: { qr: { url_corta: string; url_qr: string }; descarga: string }) {
+  return (
+    <div className="card mt-3">
+      <div className="card-body">
+        <h3 className="mb-1">QR y enlace de la encuesta</h3>
+        <p className="text-muted">
+          Un único QR y un único enlace para todo el país: la familia elige el
+          centro dentro de la encuesta. El QR registra el canal &quot;QR&quot; y el enlace,
+          el canal &quot;URL acortada&quot;.
+        </p>
+        <div className="row g-2 align-items-end">
+          <div className="col-12 col-md-6">
+            <label htmlFor="encuesta-url-corta" className="form-label">Enlace para difundir</label>
+            <input type="text" className="form-control" id="encuesta-url-corta" value={qr.url_corta} readOnly />
+          </div>
+          <div className="col-12 col-md-auto">
+            <a className="btn btn-primary" href={`${descarga}?formato=png`}>
+              <i className="nav-icon bi bi-qr-code" />{" "}
+              Descargar QR (PNG)
+            </a>
+          </div>
+          <div className="col-12 col-md-auto">
+            <a className="btn btn-outline-primary" href={`${descarga}?formato=svg`}>
+              <i className="nav-icon bi bi-qr-code" />{" "}
+              Descargar QR (SVG)
+            </a>
+          </div>
+        </div>
+        <p className="text-muted small mt-2 mb-0">El QR abre {qr.url_qr}</p>
       </div>
     </div>
   );

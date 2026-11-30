@@ -10,6 +10,7 @@ from django.utils import timezone
 from django.views.generic import TemplateView, View
 
 from centrodeinfancia import services_encuesta_satisfaccion_descarga as encuesta
+from centrodeinfancia import services_encuesta_satisfaccion_qr as encuesta_qr
 from centrodeinfancia.services import pasar_nomina_a_pendiente_por_edad
 from centrodeinfancia.services_reportes import (
     COLUMNAS_RESUMEN,
@@ -22,6 +23,7 @@ from centrodeinfancia.services_reportes import (
     resolver_variante,
     variantes_disponibles,
 )
+from core.services.csv_export import CSV_CONTENT_TYPE
 from iam.services import user_has_permission_code
 
 # Permiso propio del módulo y no `auth.role_exportar_a_csv`: ese es global y
@@ -61,6 +63,15 @@ class ReportesCDIView(LoginRequiredMixin, TemplateView):
         # Encuesta de satisfacción: departamentos y CDI de la provincia elegida.
         context["encuesta"] = encuesta.opciones_filtros(
             self.request.user, provincia_id if provincia_id.isdecimal() else None
+        )
+        # QR y URL acortada de la encuesta: solo Administrador SIMEPI (RF-03).
+        context["encuesta_qr"] = (
+            {
+                "url_corta": encuesta_qr.url_corta(self.request),
+                "url_qr": encuesta_qr.url_qr(self.request),
+            }
+            if encuesta_qr.puede_obtener_qr(self.request.user)
+            else None
         )
         context["breadcrumb_items"] = [
             {
@@ -132,7 +143,7 @@ class ReporteEncuestaSatisfaccionDescargaView(LoginRequiredMixin, View):
         encuesta.registrar_descarga(request.user, filtros, formato, cantidad)
         if formato == "csv":
             response = StreamingHttpResponse(
-                encuesta.csv_en_partes(consulta), content_type="text/csv; charset=utf-8"
+                encuesta.csv_en_partes(consulta), content_type=CSV_CONTENT_TYPE
             )
         else:
             response = HttpResponse(
@@ -146,4 +157,26 @@ class ReporteEncuestaSatisfaccionDescargaView(LoginRequiredMixin, View):
         # Los comentarios pueden traer datos personales escritos por las familias.
         response["Cache-Control"] = "private, no-store"
         response["Pragma"] = "no-cache"
+        return response
+
+
+class ReporteEncuestaQRView(LoginRequiredMixin, View):
+    """QR de la encuesta en PNG o SVG, apto para imprimir (RF-03)."""
+
+    def get(self, request, *args, **kwargs):
+        if not encuesta_qr.puede_obtener_qr(request.user):
+            raise PermissionDenied(
+                "Solo Administrador SIMEPI obtiene el QR de la encuesta."
+            )
+        formato = request.GET.get("formato")
+        if formato not in encuesta_qr.FORMATOS:
+            formato = "png"
+        response = HttpResponse(
+            encuesta_qr.qr(encuesta_qr.url_qr(request), formato),
+            content_type=encuesta_qr.FORMATOS[formato],
+        )
+        response["Content-Disposition"] = (
+            f'attachment; filename="encuesta-satisfaccion-cdi-qr.{formato}"'
+        )
+        response["Cache-Control"] = "private, no-store"
         return response

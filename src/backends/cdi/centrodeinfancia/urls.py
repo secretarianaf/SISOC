@@ -53,6 +53,7 @@ from centrodeinfancia.views_export import (
 )
 from centrodeinfancia.views_reportes import (
     ReporteCDIDescargaView,
+    ReporteEncuestaQRView,
     ReporteEncuestaSatisfaccionDescargaView,
     ReportesCDIView,
 )
@@ -106,6 +107,13 @@ urlpatterns = [
             ReporteEncuestaSatisfaccionDescargaView.as_view()
         ),
         name="centrodeinfancia_reportes_encuesta_descargar",
+    ),
+    path(
+        "centrodeinfancia/reportes/encuesta-satisfaccion/qr/",
+        permissions_any_required(["auth.role_reportes_cdi"])(
+            ReporteEncuestaQRView.as_view()
+        ),
+        name="centrodeinfancia_reportes_encuesta_qr",
     ),
     path(
         "centrodeinfancia/crear",

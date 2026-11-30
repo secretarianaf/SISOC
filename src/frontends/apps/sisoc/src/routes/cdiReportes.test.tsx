@@ -29,7 +29,9 @@ const reportes = (over: Record<string, unknown> = {}) => ({
     pantalla: "/centrodeinfancia/reportes/",
     descarga: "/centrodeinfancia/reportes/descargar/",
     encuesta_descarga: "/centrodeinfancia/reportes/encuesta-satisfaccion/descargar/",
+    encuesta_qr: "/centrodeinfancia/reportes/encuesta-satisfaccion/qr/",
   },
+  encuesta_qr: null,
   messages: [],
   ...over,
 });
@@ -80,6 +82,24 @@ describe("CDI reports route", () => {
     expect(within(form).getByRole("option", { name: "CDI Los Horneritos" })).toBeTruthy();
     expect(within(form).getByLabelText("Desde").getAttribute("type")).toBe("date");
     expect(within(form).getByLabelText("Canal")).toBeTruthy();
+  });
+
+  it("shows the survey QR and short link only when the backend offers them", async () => {
+    serve(reportes({ encuesta_qr: { url_corta: "https://sisoc.example/encuesta-cdi/", url_qr: "https://sisoc.example/centrodeinfancia/encuesta-satisfaccion/?canal=qr" } }));
+    setup();
+
+    await screen.findByRole("heading", { name: "QR y enlace de la encuesta" });
+    expect((screen.getByLabelText("Enlace para difundir") as HTMLInputElement).value).toBe("https://sisoc.example/encuesta-cdi/");
+    expect(screen.getByRole("link", { name: "Descargar QR (PNG)" }).getAttribute("href")).toBe("/centrodeinfancia/reportes/encuesta-satisfaccion/qr/?formato=png");
+    expect(screen.getByRole("link", { name: "Descargar QR (SVG)" }).getAttribute("href")).toBe("/centrodeinfancia/reportes/encuesta-satisfaccion/qr/?formato=svg");
+  });
+
+  it("hides the survey QR for users who are not SIMEPI administrators", async () => {
+    serve(reportes());
+    setup();
+
+    await screen.findByRole("heading", { name: "Encuesta de satisfacción de familias" });
+    expect(screen.queryByRole("heading", { name: "QR y enlace de la encuesta" })).toBeNull();
   });
 
   it("hides department and centre filters until a province is chosen", async () => {

@@ -1080,6 +1080,11 @@
   "regex": "^centrodeinfancia/encuesta\\-satisfaccion/api/centros\\Z"
  },
  {
+  "name": "cdi_encuesta_satisfaccion_corta",
+  "namespace": "",
+  "regex": "^encuesta\\-cdi/\\Z"
+ },
+ {
   "name": "cdi_encuesta_satisfaccion_departamentos",
   "namespace": "",
   "regex": "^centrodeinfancia/encuesta\\-satisfaccion/api/departamentos\\Z"
@@ -1698,6 +1703,11 @@
   "name": "centrodeinfancia_reportes_encuesta_descargar",
   "namespace": "",
   "regex": "^centrodeinfancia/reportes/encuesta\\-satisfaccion/descargar/\\Z"
+ },
+ {
+  "name": "centrodeinfancia_reportes_encuesta_qr",
+  "namespace": "",
+  "regex": "^centrodeinfancia/reportes/encuesta\\-satisfaccion/qr/\\Z"
  },
  {
   "name": "centrodeinfancia_subir_archivo_intervencion",

@@ -119,6 +119,7 @@ def test_projects_the_native_selectors_and_summary(datos):
         "variantes",
         "resumen",
         "encuesta",
+        "encuesta_qr",
         "urls",
         "messages",
     }
@@ -139,6 +140,7 @@ def test_projects_the_native_selectors_and_summary(datos):
         "pantalla": "/centrodeinfancia/reportes/",
         "descarga": "/centrodeinfancia/reportes/descargar/",
         "encuesta_descarga": "/centrodeinfancia/reportes/encuesta-satisfaccion/descargar/",
+        "encuesta_qr": "/centrodeinfancia/reportes/encuesta-satisfaccion/qr/",
     }
     # Sin provincia elegida no hay departamentos ni centros para filtrar.
     assert data["encuesta"]["departamentos"] == []

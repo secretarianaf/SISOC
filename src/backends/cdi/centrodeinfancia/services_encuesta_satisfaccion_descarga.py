@@ -47,6 +47,7 @@ from centrodeinfancia.models import (
 )
 from centrodeinfancia.services_reportes import centros_en_alcance
 from core.models import Provincia
+from core.services.csv_export import neutralize_csv_formula, prepend_utf8_bom
 
 PREFIJO_ARCHIVO = "210SatisfaccionCDI"
 HOJA_DATOS = "210SatisfaccionCDI"
@@ -308,11 +309,16 @@ def _fila(valores):
 
 
 def filas(consulta):
-    """Las filas de a lotes: 200.000 respuestas no se cargan juntas en memoria."""
+    """Las filas de a lotes: 200.000 respuestas no se cargan juntas en memoria.
+
+    Los textos se neutralizan como fórmula: los comentarios los escribe
+    cualquiera desde la encuesta pública y un "=..." no debe ejecutarse al
+    abrir el archivo en una planilla.
+    """
     for valores in consulta.values_list(*_CAMPOS_BASE).iterator(
         chunk_size=TAMANIO_LOTE
     ):
-        yield _fila(valores)
+        yield [neutralize_csv_formula(valor) for valor in _fila(valores)]
 
 
 # --------------------------------------------------------------- quién descarga
@@ -366,11 +372,18 @@ class _Eco:
 def csv_en_partes(consulta):
     """CSV UTF-8 con BOM y punto y coma, de a una línea (sección 10)."""
     escritor = csv.writer(_Eco(), delimiter=";")
-    yield "﻿" + escritor.writerow(COLUMNAS)
-    for fila in filas(consulta):
-        yield escritor.writerow(
-            [f"{v:%Y-%m-%d %H:%M:%S}" if hasattr(v, "strftime") else v for v in fila]
-        )
+
+    def lineas():
+        yield escritor.writerow(COLUMNAS)
+        for fila in filas(consulta):
+            yield escritor.writerow(
+                [
+                    f"{v:%Y-%m-%d %H:%M:%S}" if hasattr(v, "strftime") else v
+                    for v in fila
+                ]
+            )
+
+    return prepend_utf8_bom(lineas())
 
 
 def xlsx(consulta, *, user, filtros, cantidad):

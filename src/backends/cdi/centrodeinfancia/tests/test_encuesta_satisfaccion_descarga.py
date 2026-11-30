@@ -373,3 +373,15 @@ def test_un_xlsx_demasiado_grande_pide_el_csv(mapa, settings):
     assert list(
         EncuestaSatisfaccionDescarga.objects.values_list("formato", "filas")
     ) == [("csv", 2)]
+
+
+def test_un_comentario_con_formula_no_se_ejecuta_al_abrir_el_archivo(mapa):
+    """Los comentarios vienen de una página pública: "=..." no es una fórmula."""
+    _respuesta(mapa["horneritos"], comentarios='=HYPERLINK("http://x","clic")')
+    client = _cliente(_usuario("nacional", UserGroups.SIMEPI_EQUIPO_NACIONAL))
+
+    xlsx = _xlsx(client.get(reverse(URL)))["210SatisfaccionCDI"]
+    csv = _csv(client.get(reverse(URL), {"formato": "csv"}))
+
+    assert _columna(xlsx, "comentarios") == ['\'=HYPERLINK("http://x","clic")']
+    assert ";\"'=HYPERLINK(" in csv

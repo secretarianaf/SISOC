@@ -10,7 +10,8 @@ formulario traduce al texto aprobado de la sección 7.8 de la especificación.
 import json
 
 from django.http import JsonResponse
-from django.shortcuts import render
+from django.shortcuts import redirect, render
+from django.urls import reverse
 from django.utils.cache import patch_cache_control
 from django.utils.decorators import method_decorator
 from django.views import View
@@ -51,6 +52,15 @@ class EncuestaPaginaView(View):
     def get(self, request, *args, **kwargs):
         # 200: es una página para personas, no un error del servidor.
         return _mensaje(request, NO_DISPONIBLE, 200)
+
+
+class EncuestaCortaView(View):
+    """URL acortada (``/encuesta-cdi/``): lleva a la encuesta con canal URL (RF-02)."""
+
+    http_method_names = ["get", "head"]
+
+    def get(self, request, *args, **kwargs):
+        return redirect(f"{reverse('cdi_encuesta_satisfaccion')}?canal=url")
 
 
 class EncuestaEnlaceInvalidoView(View):

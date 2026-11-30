@@ -272,6 +272,27 @@ def test_director_abre_ficha_alta_y_edicion_de_su_cdi(datos):
     assert director.get(otro_cdi).status_code == 404
 
 
+def test_director_en_un_cdi_no_opera_trabajadores_del_otro_donde_no_lo_es(datos):
+    # Director en A y docente en B: B está en su alcance, pero no en la regla.
+    user = _trabajador_cdi("r3-mixto", datos["a"], "director_coordinador")
+    _legajo(datos["b"], user, "educador_docente_sala")
+    cliente = _cliente(user)
+    pk, t = datos["b"].pk, datos["trabajador_b"].pk
+    urls_b = {
+        "ver": reverse("centrodeinfancia_trabajador_ver", args=[pk, t]),
+        "crear": reverse("centrodeinfancia_trabajador_crear", args=[pk]),
+        "editar": reverse("centrodeinfancia_trabajador_editar", args=[pk, t]),
+    }
+
+    for nombre, url in urls_b.items():
+        assert cliente.get(url).status_code == 404, nombre
+    assert cliente.post(urls_b["editar"], {"nombre": "Otro"}).status_code == 404
+    assert cliente.post(urls_b["crear"], {"nombre": "Nuevo"}).status_code == 404
+    datos["trabajador_b"].refresh_from_db()
+    assert datos["trabajador_b"].nombre == "Beto"
+    assert not Trabajador.objects.filter(nombre="Nuevo").exists()
+
+
 def test_director_no_elimina_trabajadores(datos):
     director = _cliente(
         _trabajador_cdi("r3-director-baja", datos["a"], "director_coordinador")

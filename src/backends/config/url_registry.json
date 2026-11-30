@@ -3345,6 +3345,11 @@
   "regex": "^api/pwa/espacios/(?P<comedor_id>[0-9]+)/colaboradores/preview\\-dni/\\Z"
  },
  {
+  "name": "pwa-espacios-resumen",
+  "namespace": "",
+  "regex": "^api/pwa/espacios/resumen/\\Z"
+ },
+ {
   "name": "pwa-formacion-cursos-list",
   "namespace": "",
   "regex": "^api/pwa/espacios/(?P<comedor_id>[0-9]+)/formacion/cursos/\\Z"

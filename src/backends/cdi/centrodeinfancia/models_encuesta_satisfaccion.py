@@ -298,3 +298,34 @@ class EncuestaSatisfaccionRechazo(models.Model):
 
     def __str__(self):
         return f"Rechazo {self.get_motivo_display()} ({self.ts:%Y-%m-%d %H:%M})"
+
+
+class EncuestaSatisfaccionDescarga(models.Model):
+    """Cada descarga de la tabla desde Reportes (RF-23): quién, qué y cuánto."""
+
+    class Formato(models.TextChoices):
+        XLSX = "xlsx", "XLSX"
+        CSV = "csv", "CSV"
+
+    ts = models.DateTimeField(auto_now_add=True)
+    usuario = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
+    perfil = models.CharField(max_length=255)
+    alcance = models.CharField(max_length=100)
+    filtros = models.JSONField(default=dict, blank=True)
+    formato = models.CharField(max_length=4, choices=Formato.choices)
+    filas = models.PositiveIntegerField()
+    version_instrumento = models.CharField(max_length=10)
+
+    class Meta:
+        verbose_name = "Encuesta de satisfacción CDI - descarga"
+        verbose_name_plural = "Encuesta de satisfacción CDI - descargas"
+        indexes = [
+            models.Index(fields=["usuario", "ts"], name="cdi_encuesta_descarga_idx"),
+        ]
+
+    def __str__(self):
+        return f"Descarga {self.formato} de {self.usuario_id} ({self.filas} filas)"

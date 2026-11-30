@@ -67,6 +67,92 @@
 
         <div class="card mt-3">
             <div class="card-body">
+                <h3 class="mb-1">Encuesta de satisfacción de familias</h3>
+                <p class="text-muted">
+                    Una fila por encuesta respondida, con el código y la etiqueta de cada
+                    respuesta. Para filtrar por departamento o centro, elegí la provincia del reporte
+                    arriba y tocá "Actualizar resumen".
+                </p>
+                <form method="get"
+                      action="{% url 'centrodeinfancia_reportes_encuesta_descargar' %}"
+                      class="row g-2 align-items-end">
+                    <div class="col-6 col-md-3">
+                        <label for="encuesta-desde" class="form-label">Desde</label>
+                        <input type="date" class="form-control" id="encuesta-desde" name="desde" />
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <label for="encuesta-hasta" class="form-label">Hasta</label>
+                        <input type="date" class="form-control" id="encuesta-hasta" name="hasta" />
+                    </div>
+                    {% if provincias %}
+                        <div class="col-12 col-md-6">
+                            <label for="encuesta-provincia" class="form-label">Jurisdicción</label>
+                            <select class="form-select" id="encuesta-provincia" name="provincia">
+                                <option value="">Todas</option>
+                                {% for provincia in provincias %}
+                                    <option value="{{ provincia.id }}"
+                                            {% if provincia_seleccionada == provincia.id|stringformat:"s" %}selected{% endif %}>
+                                        {{ provincia.nombre }}
+                                    </option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                    {% endif %}
+                    {% if encuesta.departamentos %}
+                        <div class="col-12 col-md-6">
+                            <label for="encuesta-departamento" class="form-label">Departamento</label>
+                            <select class="form-select" id="encuesta-departamento" name="departamento">
+                                <option value="">Todos</option>
+                                {% for departamento in encuesta.departamentos %}
+                                    <option value="{{ departamento.id }}">{{ departamento.nombre }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                    {% endif %}
+                    {% if encuesta.centros %}
+                        <div class="col-12 col-md-6">
+                            <label for="encuesta-centro" class="form-label">Centro</label>
+                            <select class="form-select" id="encuesta-centro" name="centro">
+                                <option value="">Todos</option>
+                                {% for centro in encuesta.centros %}<option value="{{ centro.id }}">{{ centro.nombre }}</option>{% endfor %}
+                            </select>
+                        </div>
+                    {% endif %}
+                    <div class="col-6 col-md-3">
+                        <label for="encuesta-sala" class="form-label">Sala</label>
+                        <select class="form-select" id="encuesta-sala" name="sala">
+                            <option value="">Todas</option>
+                            {% for sala in encuesta.salas %}<option value="{{ sala.id }}">{{ sala.nombre }}</option>{% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <label for="encuesta-canal" class="form-label">Canal</label>
+                        <select class="form-select" id="encuesta-canal" name="canal">
+                            <option value="">Todos</option>
+                            {% for canal in encuesta.canales %}<option value="{{ canal.id }}">{{ canal.nombre }}</option>{% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-12 col-md-auto">
+                        <button type="submit" class="btn btn-primary" name="formato" value="xlsx">
+                            <i class="nav-icon bi bi-file-earmark-excel"></i>
+                            Descargar encuesta (XLSX)
+                        </button>
+                    </div>
+                    <div class="col-12 col-md-auto">
+                        <button type="submit"
+                                class="btn btn-outline-primary"
+                                name="formato"
+                                value="csv">
+                            <i class="nav-icon bi bi-filetype-csv"></i>
+                            Descargar encuesta (CSV)
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <div class="card mt-3">
+            <div class="card-body">
                 <h3 class="mb-1">Vista previa: hoja Resumen</h3>
                 <p class="text-muted">Es la primera hoja del archivo, tal como se descarga.</p>
                 <div class="table-responsive">

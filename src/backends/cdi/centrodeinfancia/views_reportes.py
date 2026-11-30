@@ -1,12 +1,15 @@
 """Módulo de reportes de Centro de Infancia (issue #2508)."""
 
+from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.core.exceptions import PermissionDenied
-from django.http import HttpResponse
+from django.http import HttpResponse, StreamingHttpResponse
+from django.shortcuts import redirect
 from django.urls import reverse
 from django.utils import timezone
 from django.views.generic import TemplateView, View
 
+from centrodeinfancia import services_encuesta_satisfaccion_descarga as encuesta
 from centrodeinfancia.services import pasar_nomina_a_pendiente_por_edad
 from centrodeinfancia.services_reportes import (
     COLUMNAS_RESUMEN,
@@ -55,6 +58,10 @@ class ReportesCDIView(LoginRequiredMixin, TemplateView):
         # La vista previa es exactamente la primera hoja del archivo.
         context["resumen_columnas"] = COLUMNAS_RESUMEN
         context["resumen_filas"] = filas_resumen(self.request.user, provincia_id)
+        # Encuesta de satisfacción: departamentos y CDI de la provincia elegida.
+        context["encuesta"] = encuesta.opciones_filtros(
+            self.request.user, provincia_id if provincia_id.isdecimal() else None
+        )
         context["breadcrumb_items"] = [
             {
                 "text": "Centro de Desarrollo Infantil",
@@ -86,6 +93,57 @@ class ReporteCDIDescargaView(LoginRequiredMixin, View):
         response = HttpResponse(contenido, content_type=XLSX_CONTENT_TYPE)
         response["Content-Disposition"] = f'attachment; filename="{nombre}"'
         # El archivo contiene datos personales de niños, niñas y responsables.
+        response["Cache-Control"] = "private, no-store"
+        response["Pragma"] = "no-cache"
+        return response
+
+
+class ReporteEncuestaSatisfaccionDescargaView(LoginRequiredMixin, View):
+    """Descarga la Encuesta de satisfacción de CDI (XLSX o CSV, sección 10).
+
+    Mismo permiso y alcance que el resto de Reportes: los perfiles nacionales
+    descargan todo el país y EGP, solo su jurisdicción. Cada descarga queda
+    registrada.
+    """
+
+    def get(self, request, *args, **kwargs):
+        if not puede_ver_reportes(request.user):
+            raise PermissionDenied("No tiene permiso para descargar reportes de CDI.")
+        formato = request.GET.get("formato")
+        if formato not in encuesta.FORMATOS:
+            formato = "xlsx"
+        filtros = encuesta.Filtros.desde_request(request.GET)
+        consulta = encuesta.respuestas(request.user, filtros)
+        cantidad = consulta.count()
+        if formato == "xlsx" and cantidad > encuesta.xlsx_max_filas():
+            # El XLSX se arma entero antes de mandarse: con muchas filas el
+            # proxy del core cortaría con 504. El CSV sale de a partes.
+            filas, tope = (
+                f"{n:,}".replace(",", ".")
+                for n in (cantidad, encuesta.xlsx_max_filas())
+            )
+            messages.warning(
+                request,
+                f"La descarga tiene {filas} filas y en Excel se pueden bajar hasta "
+                f"{tope}. Descargue el CSV, que no tiene límite, o acote la descarga "
+                "con los filtros.",
+            )
+            return redirect(reverse("centrodeinfancia_reportes"))
+        encuesta.registrar_descarga(request.user, filtros, formato, cantidad)
+        if formato == "csv":
+            response = StreamingHttpResponse(
+                encuesta.csv_en_partes(consulta), content_type="text/csv; charset=utf-8"
+            )
+        else:
+            response = HttpResponse(
+                encuesta.xlsx(
+                    consulta, user=request.user, filtros=filtros, cantidad=cantidad
+                ),
+                content_type=XLSX_CONTENT_TYPE,
+            )
+        nombre = encuesta.nombre_archivo(request.user, formato)
+        response["Content-Disposition"] = f'attachment; filename="{nombre}"'
+        # Los comentarios pueden traer datos personales escritos por las familias.
         response["Cache-Control"] = "private, no-store"
         response["Pragma"] = "no-cache"
         return response

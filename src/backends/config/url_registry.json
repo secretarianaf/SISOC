@@ -1695,6 +1695,11 @@
   "regex": "^centrodeinfancia/reportes/descargar/\\Z"
  },
  {
+  "name": "centrodeinfancia_reportes_encuesta_descargar",
+  "namespace": "",
+  "regex": "^centrodeinfancia/reportes/encuesta\\-satisfaccion/descargar/\\Z"
+ },
+ {
   "name": "centrodeinfancia_subir_archivo_intervencion",
   "namespace": "",
   "regex": "^centrodeinfancia/intervencion/(?P<intervencion_id>[0-9]+)/documentacion/subir/\\Z"

@@ -118,6 +118,7 @@ def test_projects_the_native_selectors_and_summary(datos):
         "provincia_seleccionada",
         "variantes",
         "resumen",
+        "encuesta",
         "urls",
         "messages",
     }
@@ -137,7 +138,11 @@ def test_projects_the_native_selectors_and_summary(datos):
     assert data["urls"] == {
         "pantalla": "/centrodeinfancia/reportes/",
         "descarga": "/centrodeinfancia/reportes/descargar/",
+        "encuesta_descarga": "/centrodeinfancia/reportes/encuesta-satisfaccion/descargar/",
     }
+    # Sin provincia elegida no hay departamentos ni centros para filtrar.
+    assert data["encuesta"]["departamentos"] == []
+    assert data["encuesta"]["centros"] == []
     assert data["messages"] == []
     native = _native(client).context
     assert data["resumen"]["columnas"] == list(native["resumen_columnas"])

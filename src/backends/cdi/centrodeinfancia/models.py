@@ -34,6 +34,9 @@ EncuestaSatisfaccionRespuesta = (
     _models_encuesta_satisfaccion.EncuestaSatisfaccionRespuesta
 )
 EncuestaSatisfaccionRechazo = _models_encuesta_satisfaccion.EncuestaSatisfaccionRechazo
+EncuestaSatisfaccionDescarga = (
+    _models_encuesta_satisfaccion.EncuestaSatisfaccionDescarga
+)
 
 
 CUIT_VALIDATOR = RegexValidator(

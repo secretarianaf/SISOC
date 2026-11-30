@@ -96,9 +96,14 @@ class ReportesWebView(APIView):
                         for fila in context["resumen_filas"]
                     ],
                 },
+                # Encuesta de satisfacción: filtros de su descarga.
+                "encuesta": context["encuesta"],
                 "urls": {
                     "pantalla": reverse("centrodeinfancia_reportes"),
                     "descarga": reverse("centrodeinfancia_reportes_descargar"),
+                    "encuesta_descarga": reverse(
+                        "centrodeinfancia_reportes_encuesta_descargar"
+                    ),
                 },
                 "messages": pending_messages(django_request),
             }

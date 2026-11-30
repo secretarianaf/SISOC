@@ -36,6 +36,10 @@ Continúa `docs/registro/cambios/2026-T4/2026-11-11-2728-revisor-estados-rendici
   (`src/backends/comedores/rendicioncuentasmensual/services_pdf_descarga.py`) y
   las mismas URLs. La huella de la previsualización es distinta de la final,
   así que la versión final nunca reutiliza un archivo de previsualización.
+- La tarea de generación vuelve a calcular la huella antes de armar el PDF: si
+  la rendición cambió de versión o de documentos desde la solicitud (por
+  ejemplo, se finalizó la etapa), no guarda el archivo y pide generarlo de
+  nuevo. Así el archivo guardado siempre corresponde a su huella.
 - Las solicitudes de documentos faltantes no bloquean la previsualización: el
   issue la condiciona solo a que todos los documentos estén validados.
 - Se aplicó igual en la pantalla Django y en la pantalla React del detalle

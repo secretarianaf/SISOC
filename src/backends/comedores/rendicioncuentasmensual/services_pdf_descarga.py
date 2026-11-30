@@ -41,6 +41,9 @@ MENSAJE_NO_FINALIZADA = (
 )
 MENSAJE_ERROR_GENERICO = "No se pudo generar el PDF. Intentá nuevamente."
 MENSAJE_VENCIDO = "La generación del PDF tardó demasiado. Intentá nuevamente."
+MENSAJE_RENDICION_CAMBIO = (
+    "La rendición cambió mientras se preparaba el PDF. Generalo nuevamente."
+)
 
 ESTADOS_EN_CURSO = (
     RendicionPdfDescarga.ESTADO_PENDIENTE,
@@ -240,6 +243,11 @@ def generar_pdf_descarga(solicitud_id, token):
     en_proceso = de_esta_solicitud.filter(estado=RendicionPdfDescarga.ESTADO_PROCESANDO)
     storage = solicitud.archivo.storage
     try:
+        # La versión (previsualización o final) se decide al generar: si la
+        # rendición cambió desde la solicitud, el archivo no correspondería a la
+        # huella guardada.
+        if _huella_vigente(solicitud.rendicion) != solicitud.huella:
+            raise ValidationError(MENSAJE_RENDICION_CAMBIO)
         pdf = RendicionCuentaMensualService.generar_pdf_descarga_rendicion(
             solicitud.rendicion
         )

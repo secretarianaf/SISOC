@@ -212,6 +212,29 @@ def test_al_finalizar_la_etapa_la_version_final_reemplaza_a_la_previsualizacion(
     assert not final.archivo.storage.exists(archivo_previo)
 
 
+def test_generacion_no_guarda_pdf_si_la_version_cambio_desde_la_solicitud(
+    send_task, django_capture_on_commit_callbacks
+):
+    rendicion = _rendicion_con_todo_validado_sin_finalizar()
+    with django_capture_on_commit_callbacks(execute=True):
+        solicitud = servicio.solicitar_pdf_descarga(rendicion, None)
+
+    # La etapa se finaliza antes de que la tarea tome la solicitud.
+    RendicionProcesoService.ejecutar(
+        rendicion=rendicion,
+        accion=RendicionProcesoService.ACCION_FINALIZAR_TERRITORIAL,
+        datos={},
+    )
+    servicio.generar_pdf_descarga(solicitud.pk, solicitud.token)
+    solicitud.refresh_from_db()
+
+    assert solicitud.estado == solicitud.ESTADO_ERROR
+    assert solicitud.error == servicio.MENSAJE_RENDICION_CAMBIO
+    assert not solicitud.archivo
+    rendicion.refresh_from_db()
+    assert servicio.obtener_pdf_vigente(rendicion) is None
+
+
 def test_solicitar_view_rechaza_revision_en_curso_sin_todo_validado(
     client, superuser, send_task
 ):

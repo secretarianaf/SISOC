@@ -1,3 +1,11 @@
+<!-- AUTO-GENERATED RELEASE START: 2026-12-02 -->
+# Versión SISOC 02.12.2026
+
+## Actualizaciones
+
+- [comedores/pwa, comedores/comedores, usuarios, nginx.] endpoint de resumen de espacios para la PWA, page_size en /api/comedores/, log de la llamada interna de /users/me/ y 429 con Retry-After. (PR #3001)
+<!-- AUTO-GENERATED RELEASE END: 2026-12-02 -->
+
 <!-- AUTO-GENERATED RELEASE START: 2026-11-25 -->
 # Versión SISOC 25.11.2026
 

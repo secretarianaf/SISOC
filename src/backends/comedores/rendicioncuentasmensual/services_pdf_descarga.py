@@ -48,9 +48,15 @@ ESTADOS_EN_CURSO = (
 )
 
 
-def calcular_huella(documentos):
-    """Identifica el contenido del PDF: documentos, orden, archivo y edición."""
+def calcular_huella(documentos, modo=RendicionCuentaMensualService.PDF_MODO_FINAL):
+    """Identifica el contenido del PDF: versión, documentos, orden, archivo y edición.
+
+    La previsualización lleva su propia huella: al finalizar la etapa la versión
+    final nunca reutiliza el archivo de la previsualización (issue #2728).
+    """
     partes = []
+    if modo != RendicionCuentaMensualService.PDF_MODO_FINAL:
+        partes.append(modo)
     for documento in documentos:
         modificado = getattr(documento, "ultima_modificacion", None)
         partes.append(
@@ -60,17 +66,20 @@ def calcular_huella(documentos):
     return hashlib.sha256("|".join(partes).encode("utf-8")).hexdigest()
 
 
-def _documentos_vigentes(rendicion):
-    if not RendicionCuentaMensualService.rendicion_esta_completamente_validada(
-        rendicion
-    ):
+def _huella_vigente(rendicion):
+    """Huella del PDF que corresponde hoy: previsualización o versión final."""
+    modo = RendicionCuentaMensualService.modo_descarga_pdf(rendicion)
+    if modo is None:
         raise ValidationError(MENSAJE_NO_FINALIZADA)
     documentos = RendicionCuentaMensualService.obtener_documentos_para_descarga_pdf(
-        rendicion
+        rendicion,
+        incluir_borradores=(
+            modo == RendicionCuentaMensualService.PDF_MODO_PREVISUALIZACION
+        ),
     )
     if not documentos:
         raise ValidationError(MENSAJE_SIN_DOCUMENTOS)
-    return documentos
+    return calcular_huella(documentos, modo)
 
 
 def _archivo_disponible(solicitud):
@@ -140,9 +149,10 @@ def solicitar_pdf_descarga(rendicion, usuario):
     """Devuelve la solicitud vigente o encola una nueva generación.
 
     Lanza ``ValidationError`` si la rendición no está finalizada o no tiene
-    documentos validados.
+    documentos validados. Con la revisión de la etapa en curso y todos los
+    documentos validados, lo que se genera es la previsualización.
     """
-    huella = calcular_huella(_documentos_vigentes(rendicion))
+    huella = _huella_vigente(rendicion)
     with transaction.atomic():
         solicitud, _ = RendicionPdfDescarga.objects.select_for_update().get_or_create(
             rendicion=rendicion
@@ -202,7 +212,7 @@ def obtener_estado_pdf_descarga(rendicion):
 
 def obtener_pdf_vigente(rendicion):
     """Solicitud lista cuyo PDF coincide con los documentos actuales, o ``None``."""
-    huella = calcular_huella(_documentos_vigentes(rendicion))
+    huella = _huella_vigente(rendicion)
     solicitud = RendicionPdfDescarga.objects.filter(
         rendicion=rendicion,
         estado=RendicionPdfDescarga.ESTADO_LISTO,

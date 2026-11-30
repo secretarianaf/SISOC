@@ -752,8 +752,8 @@ def test_detail_view_post_ajax_actualiza_documento_y_devuelve_json(mocker):
         "rendicioncuentasmensual.views.RendicionCuentaMensualService.actualizar_estado_documento_revision"
     )
     mocker.patch(
-        "rendicioncuentasmensual.views.RendicionCuentaMensualService.rendicion_esta_completamente_validada",
-        return_value=True,
+        "rendicioncuentasmensual.views.RendicionCuentaMensualService.modo_descarga_pdf",
+        return_value="final",
     )
 
     view = module.RendicionCuentaMensualDetailView()
@@ -826,6 +826,10 @@ def test_download_pdf_view_devuelve_archivo(mocker):
     vigente_mock = mocker.patch(
         "rendicioncuentasmensual.views.services_pdf_descarga.obtener_pdf_vigente",
         return_value=solicitud,
+    )
+    mocker.patch(
+        "rendicioncuentasmensual.views.RendicionCuentaMensualService.modo_descarga_pdf",
+        return_value="final",
     )
 
     view = module.RendicionCuentaMensualDownloadPdfView()

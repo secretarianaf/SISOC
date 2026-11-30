@@ -1,3 +1,11 @@
+<!-- AUTO-GENERATED RELEASE START: 2026-12-02 -->
+# Versión SISOC 02.12.2026
+
+## Corrección de Errores
+
+- [Comedores.] Se corrige el Formulario V de Línea Secos. (PR #3002)
+<!-- AUTO-GENERATED RELEASE END: 2026-12-02 -->
+
 <!-- AUTO-GENERATED RELEASE START: 2026-11-25 -->
 # Versión SISOC 25.11.2026
 

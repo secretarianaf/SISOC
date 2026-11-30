@@ -215,8 +215,9 @@ def test_list_projects_the_native_rows_cells_and_badges(web):
     assert por_id[completa.pk][5]["badge"] == "badge etapa-badge etapa-territorial"
     assert por_id[completa.pk][6]["badge"] == "badge-validacion no-validado"
     sin = [c["text"] for c in por_id[sin_comedor.pk]]
+    # #2890: sin comedor, la columna Proyecto muestra el proyecto de la rendición.
     assert sin[:5] == [
-        "Sin proyecto",
+        "PROY-RM",
         "Sin organización",
         "-",
         str(sin_comedor.pk),

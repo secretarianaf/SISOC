@@ -10,6 +10,7 @@ from django.utils import timezone
 from openpyxl import Workbook
 
 from ciudadanos.models import Ciudadano, CiudadanosImportJob, CiudadanosImportJobRow
+from ciudadanos.services_importacion_masiva import generate_ciudadanos_import_template
 
 pytestmark = pytest.mark.django_db
 
@@ -43,6 +44,16 @@ def _excel(nombre="ciudadanos.xlsx", filas=(("20301112223", "M"),)):
     salida = BytesIO()
     libro.save(salida)
     return SimpleUploadedFile(nombre, salida.getvalue())
+
+
+def _excel_otras_columnas():
+    libro = Workbook()
+    hoja = libro.active
+    hoja.append(["nombre", "apellido"])
+    hoja.append(["Ana", "Perez"])
+    salida = BytesIO()
+    libro.save(salida)
+    return SimpleUploadedFile("otro.xlsx", salida.getvalue())
 
 
 def _lote(user, **campos):
@@ -143,6 +154,40 @@ def test_carga_invalida_responde_400_y_no_crea_lote():
     assert otra_extension.status_code == 400
     assert "archivo" in otra_extension.json()["errors"]
     assert otra_extension.json()["campo"]["accept"] == ".xlsx"
+    assert _estado() == antes
+
+
+@pytest.mark.parametrize(
+    ("archivo", "mensaje"),
+    [
+        # La plantilla tal como se descarga: encabezados sin filas (#2928).
+        (
+            lambda: SimpleUploadedFile(
+                "plantilla.xlsx", generate_ciudadanos_import_template()
+            ),
+            "El archivo Excel no contiene filas con datos para procesar.",
+        ),
+        # Extensión .xlsx pero no es un Excel.
+        (
+            lambda: SimpleUploadedFile("datos.xlsx", b"no es un excel"),
+            "No se pudo leer el archivo Excel cargado.",
+        ),
+        # Un Excel válido pero que no es la plantilla (otras columnas).
+        (
+            _excel_otras_columnas,
+            "El archivo debe incluir la columna cuil_o_dni, cuil, dni o documento.",
+        ),
+    ],
+    ids=["plantilla_sin_filas", "no_es_excel", "excel_de_otra_cosa"],
+)
+def test_excel_sin_filas_o_ilegible_responde_400_sin_crear_lote(archivo, mensaje):
+    client, _ = _cliente("imp_excel_invalido")
+    antes = _estado()
+
+    respuesta = client.post(BASE, {"archivo": archivo()})
+
+    assert respuesta.status_code == 400
+    assert respuesta.json()["errors"]["archivo"] == [mensaje]
     assert _estado() == antes
 
 

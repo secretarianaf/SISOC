@@ -600,3 +600,81 @@ def test_el_comando_de_purga_informa_lo_que_hizo(capsys):
     salida = capsys.readouterr().out
     assert "ip_hash purgado en 0 respuestas" in salida
     assert "0 tokens vencidos borrados" in salida
+
+
+# --------------------------------------------------------------- página
+
+
+def test_sin_react_la_pagina_dice_que_la_encuesta_no_esta_disponible():
+    respuesta = Client().get(reverse("cdi_encuesta_satisfaccion"))
+
+    assert respuesta.status_code == 200
+    assert (
+        "La encuesta no está disponible en este momento" in respuesta.content.decode()
+    )
+    assert "no-store" in respuesta["Cache-Control"]
+
+
+def test_un_enlace_mal_escrito_dice_que_no_es_valido():
+    respuesta = Client().get("/centrodeinfancia/encuesta-satisfaccion/qr/")
+
+    assert respuesta.status_code == 404
+    assert "Este enlace no es válido" in respuesta.content.decode()
+
+
+def test_el_enlace_mal_escrito_no_tapa_la_api():
+    respuesta = Client().get(_url("iniciar"), {"canal": "qr"})
+
+    assert respuesta.status_code == 200
+    assert "token" in respuesta.json()
+
+
+def _csp(respuesta):
+    return respuesta.get("Content-Security-Policy") or respuesta.get(
+        "Content-Security-Policy-Report-Only", ""
+    )
+
+
+def test_la_csp_habilita_el_captcha_solo_en_la_encuesta(settings):
+    settings.ENABLE_CSP = True
+    encuesta = _csp(Client().get(reverse("cdi_encuesta_satisfaccion")))
+    otra = _csp(Client().get("/centrodeinfancia/listar"))
+
+    script = next(d for d in encuesta.split(";") if d.strip().startswith("script-src"))
+    frame = next(d for d in encuesta.split(";") if d.strip().startswith("frame-src"))
+    assert "https://challenges.cloudflare.com" in script
+    assert "https://challenges.cloudflare.com" in frame
+    assert otra
+    assert "challenges.cloudflare.com" not in otra
+
+
+def test_la_entrada_react_sirve_la_pagina_de_la_encuesta(tmp_path):
+    from centrodeinfancia.web_preview_encuesta_satisfaccion import (  # pylint: disable=import-outside-toplevel
+        encuesta_satisfaccion_preview_patterns,
+    )
+
+    (tmp_path / "assets").mkdir()
+    (tmp_path / "assets" / "encuesta-1.js").write_text("1", encoding="utf-8")
+    (tmp_path / "encuesta-cdi.html").write_text(
+        '<script src="/v2/sisoc/assets/encuesta-1.js"></script>', encoding="utf-8"
+    )
+    pagina, assets = encuesta_satisfaccion_preview_patterns(tmp_path)
+
+    respuesta = pagina.callback(
+        RequestFactory().get("/centrodeinfancia/encuesta-satisfaccion/")
+    )
+
+    assert str(pagina.pattern) == "centrodeinfancia/encuesta-satisfaccion/"
+    assert respuesta.status_code == 200
+    assert b"/centrodeinfancia/react/assets/encuesta-1.js" in respuesta.content
+    assert "csrftoken" in respuesta.cookies
+    assert str(assets.pattern) == "centrodeinfancia/react/<path:asset_path>"
+
+
+def test_sin_la_pagina_en_el_build_no_se_monta_la_entrada(tmp_path):
+    from centrodeinfancia.web_preview_encuesta_satisfaccion import (  # pylint: disable=import-outside-toplevel
+        encuesta_satisfaccion_preview_patterns,
+    )
+
+    with pytest.raises(ValueError):
+        encuesta_satisfaccion_preview_patterns(tmp_path)

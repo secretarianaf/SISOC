@@ -88,6 +88,11 @@ REGISTRO = {
             "sisoc",
         ),
         ("centrodeinfancia.web_preview_bajas", "cdi_bajas_preview_patterns", "sisoc"),
+        (
+            "centrodeinfancia.web_preview_encuesta_satisfaccion",
+            "encuesta_satisfaccion_preview_patterns",
+            "sisoc",
+        ),
     ),
     "comedores": (
         ("acompanamientos.web_preview", "acompanamientos_preview_patterns", "sisoc"),

@@ -1070,6 +1070,11 @@
   "regex": "^api/web/cdf/ciudadanos/(?P<pk>[0-9]+)/aportes/(?P<aporte>[^/]+)/\\Z"
  },
  {
+  "name": "cdi_encuesta_satisfaccion",
+  "namespace": "",
+  "regex": "^centrodeinfancia/encuesta\\-satisfaccion/\\Z"
+ },
+ {
   "name": "cdi_encuesta_satisfaccion_centros",
   "namespace": "",
   "regex": "^centrodeinfancia/encuesta\\-satisfaccion/api/centros\\Z"
@@ -1078,6 +1083,11 @@
   "name": "cdi_encuesta_satisfaccion_departamentos",
   "namespace": "",
   "regex": "^centrodeinfancia/encuesta\\-satisfaccion/api/departamentos\\Z"
+ },
+ {
+  "name": "cdi_encuesta_satisfaccion_enlace_invalido",
+  "namespace": "",
+  "regex": "^centrodeinfancia/encuesta\\-satisfaccion/(?P<resto>[-a-zA-Z0-9_]+)/\\Z"
  },
  {
   "name": "cdi_encuesta_satisfaccion_enviar",

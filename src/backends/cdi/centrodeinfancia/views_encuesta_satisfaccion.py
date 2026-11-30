@@ -10,6 +10,7 @@ formulario traduce al texto aprobado de la sección 7.8 de la especificación.
 import json
 
 from django.http import JsonResponse
+from django.shortcuts import render
 from django.utils.cache import patch_cache_control
 from django.utils.decorators import method_decorator
 from django.views import View
@@ -17,6 +18,48 @@ from django.views.decorators.csrf import ensure_csrf_cookie
 
 from centrodeinfancia import services_encuesta_satisfaccion as servicio
 from centrodeinfancia.encuesta_satisfaccion_schema import VERSION_INSTRUMENTO
+
+# Textos aprobados de la sección 7.8 que muestra Django, sin el formulario React.
+NO_DISPONIBLE = (
+    "La encuesta no está disponible en este momento. Por favor, intente más "
+    "tarde. Disculpe las molestias."
+)  # T-15
+ENLACE_INVALIDO = (
+    "Este enlace no es válido o ya no está disponible. Por favor, escanee el "
+    "código QR que está en el centro o pida el enlace al personal del centro."
+)  # T-16
+
+
+def _mensaje(request, texto, status):
+    response = render(
+        request,
+        "centrodeinfancia/encuesta_satisfaccion_mensaje.html",
+        {"texto": texto},
+        status=status,
+    )
+    patch_cache_control(response, private=True, no_store=True)
+    return response
+
+
+class EncuestaPaginaView(View):
+    """Página pública de la encuesta. Con React activo la reemplaza el formulario
+    (``web_preview_encuesta_satisfaccion``); sin React, la encuesta no está
+    disponible (T-15)."""
+
+    http_method_names = ["get", "head"]
+
+    def get(self, request, *args, **kwargs):
+        # 200: es una página para personas, no un error del servidor.
+        return _mensaje(request, NO_DISPONIBLE, 200)
+
+
+class EncuestaEnlaceInvalidoView(View):
+    """Un enlace o QR mal escrito dentro de la encuesta (T-16)."""
+
+    http_method_names = ["get", "head"]
+
+    def get(self, request, *args, **kwargs):
+        return _mensaje(request, ENLACE_INVALIDO, 404)
 
 
 def _json(datos, status=200):

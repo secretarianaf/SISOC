@@ -46,6 +46,16 @@ def _excel(nombre="ciudadanos.xlsx", filas=(("20301112223", "M"),)):
     return SimpleUploadedFile(nombre, salida.getvalue())
 
 
+def _excel_otras_columnas():
+    libro = Workbook()
+    hoja = libro.active
+    hoja.append(["nombre", "apellido"])
+    hoja.append(["Ana", "Perez"])
+    salida = BytesIO()
+    libro.save(salida)
+    return SimpleUploadedFile("otro.xlsx", salida.getvalue())
+
+
 def _lote(user, **campos):
     job = CiudadanosImportJob(requested_by=user, original_filename="lote.xlsx")
     job.archivo.save("lote.xlsx", _excel(), save=False)
@@ -162,8 +172,13 @@ def test_carga_invalida_responde_400_y_no_crea_lote():
             lambda: SimpleUploadedFile("datos.xlsx", b"no es un excel"),
             "No se pudo leer el archivo Excel cargado.",
         ),
+        # Un Excel válido pero que no es la plantilla (otras columnas).
+        (
+            _excel_otras_columnas,
+            "El archivo debe incluir la columna cuil_o_dni, cuil, dni o documento.",
+        ),
     ],
-    ids=["plantilla_sin_filas", "no_es_excel"],
+    ids=["plantilla_sin_filas", "no_es_excel", "excel_de_otra_cosa"],
 )
 def test_excel_sin_filas_o_ilegible_responde_400_sin_crear_lote(archivo, mensaje):
     client, _ = _cliente("imp_excel_invalido")

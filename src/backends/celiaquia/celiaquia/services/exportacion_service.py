@@ -22,6 +22,18 @@ COLUMNAS_BANDEJA = [
 ]
 
 
+#: Prefijos con los que Excel interpreta una celda de texto como formula.
+PREFIJOS_FORMULA = ("=", "+", "-", "@", "\t", "\r")
+
+
+def _texto_seguro(valor) -> str:
+    """Neutraliza la inyeccion de formulas: texto libre que empiece como una
+    formula se guarda con un apostrofo adelante, como en la exportacion de CDF."""
+
+    texto = str(valor or "")
+    return f"'{texto}" if texto.startswith(PREFIJOS_FORMULA) else texto
+
+
 def _a_bytes(libro: Workbook) -> bytes:
     salida = BytesIO()
     libro.save(salida)
@@ -39,11 +51,11 @@ def libro_bandeja(filas: list[dict]) -> bytes:
         hoja.append(
             [
                 fila["id"],
-                fila.get("numero_expediente") or "",
-                fila.get("creacion") or "",
-                fila.get("provincia") or "",
-                fila.get("estado") or "",
-                ", ".join(fila.get("equipo_tecnico") or []),
+                _texto_seguro(fila.get("numero_expediente")),
+                _texto_seguro(fila.get("creacion")),
+                _texto_seguro(fila.get("provincia")),
+                _texto_seguro(fila.get("estado")),
+                _texto_seguro(", ".join(fila.get("equipo_tecnico") or [])),
                 fila.get("legajos_total") or 0,
             ]
         )
@@ -54,7 +66,7 @@ def _grupo(hoja, titulo: str, filas: list[tuple[str, int]]) -> None:
     hoja.append([])
     hoja.append([titulo, "Legajos"])
     for etiqueta, cantidad in filas:
-        hoja.append([etiqueta, cantidad])
+        hoja.append([_texto_seguro(etiqueta), cantidad])
 
 
 def libro_reporte(payload: dict) -> bytes:

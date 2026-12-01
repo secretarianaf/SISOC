@@ -18,6 +18,7 @@ Ademas, cada ViewSet exige el permiso de modulo que piden las pantallas
 # modulo y de `ExpedienteViewSet` sigue a los 70 endpoints que expone.
 # pylint: disable=too-many-lines,too-many-public-methods
 
+import re
 from io import BytesIO
 
 from django.core.exceptions import PermissionDenied as DjangoPermissionDenied
@@ -231,6 +232,9 @@ class TipoDocumentoViewSet(CeliaquiaCatalogoViewSet):
 
 XLSX_MEDIA_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
+#: Legajos no dados de baja, para los Count sobre la relacion inversa.
+LEGAJO_VIGENTE = Q(expediente_ciudadanos__deleted_at__isnull=True)
+
 FILTROS_BANDEJA = [
     OpenApiParameter("estado", str, description="Nombre exacto del estado."),
     OpenApiParameter("numero_expediente", str, description="Coincidencia parcial."),
@@ -275,9 +279,10 @@ class ExpedienteViewSet(viewsets.ReadOnlyModelViewSet):
             queryset = queryset.filter(numero_expediente__icontains=numero)
         expediente_id = (params.get("id") or "").strip()
         if expediente_id:
+            # fullmatch ASCII: str.isdigit() acepta "²", que int() rechaza.
             queryset = (
                 queryset.filter(pk=int(expediente_id))
-                if expediente_id.isdigit()
+                if re.fullmatch(r"[0-9]+", expediente_id)
                 else queryset.none()
             )
         return queryset
@@ -289,15 +294,21 @@ class ExpedienteViewSet(viewsets.ReadOnlyModelViewSet):
             Expediente.objects.filter(pk__in=self._visibles().values("pk"))
             .select_related("estado", "usuario_provincia__profile__provincia")
             .annotate(
-                legajos_total_count=Count("expediente_ciudadanos", distinct=True),
+                # El JOIN de Count no pasa por el SoftDeleteManager: sin este
+                # filtro se contarian legajos dados de baja.
+                legajos_total_count=Count(
+                    "expediente_ciudadanos", filter=LEGAJO_VIGENTE, distinct=True
+                ),
                 legajos_a_subsanar_count=Count(
                     "expediente_ciudadanos",
-                    filter=Q(expediente_ciudadanos__revision_tecnico="SUBSANAR"),
+                    filter=LEGAJO_VIGENTE
+                    & Q(expediente_ciudadanos__revision_tecnico="SUBSANAR"),
                     distinct=True,
                 ),
                 legajos_subsanados_count=Count(
                     "expediente_ciudadanos",
-                    filter=Q(expediente_ciudadanos__revision_tecnico="SUBSANADO"),
+                    filter=LEGAJO_VIGENTE
+                    & Q(expediente_ciudadanos__revision_tecnico="SUBSANADO"),
                     distinct=True,
                 ),
             )

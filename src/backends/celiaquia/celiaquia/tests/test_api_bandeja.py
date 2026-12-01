@@ -150,3 +150,62 @@ def test_exportar_reporte_exige_el_permiso_del_reporte(client):
     client.force_login(tec)
 
     assert client.get(reverse("celiaquia-reporte-exportar")).status_code == 403
+
+
+def test_conteos_y_exportar_exigen_permiso_de_expedientes(client):
+    from django.contrib.auth.models import User
+
+    client.force_login(User.objects.create_user("sin_perm_bandeja", password="x"))
+    for nombre in ("celiaquia-expediente-conteos", "celiaquia-expediente-exportar"):
+        assert client.get(reverse(nombre)).status_code == 403
+
+
+def test_id_con_digitos_unicode_no_rompe(client, territorio):
+    client.force_login(_coordinador())
+    response = client.get(reverse("celiaquia-expediente-list"), {"id": "²"})
+    assert response.status_code == 200
+    assert response.json()["results"] == []
+
+
+def test_legajo_dado_de_baja_no_se_cuenta(client, territorio):
+    coord = _coordinador()
+    expediente, legajo = _expediente_con_legajo(coord, territorio, "30101010", "S")
+    legajo.revision_tecnico = "SUBSANAR"
+    legajo.save(update_fields=["revision_tecnico"])
+    legajo.delete()
+
+    client.force_login(coord)
+    fila = next(
+        e
+        for e in client.get(reverse("celiaquia-expediente-list")).json()["results"]
+        if e["id"] == expediente.pk
+    )
+    assert fila["legajos_total"] == 0
+    assert fila["legajos_a_subsanar"] == 0
+
+
+def test_exportar_neutraliza_formulas(client, territorio):
+    prov = _provincial("prov_formula", territorio[0])
+    expediente, _ = _expediente_con_legajo(prov, territorio, "30202020", "F")
+    expediente.numero_expediente = '=HYPERLINK("http://x","a")'
+    expediente.save(update_fields=["numero_expediente"])
+
+    client.force_login(prov)
+    response = client.get(reverse("celiaquia-expediente-exportar"))
+    libro = load_workbook(BytesIO(b"".join(response.streaming_content)))
+    celda = libro.active["B2"]
+    assert celda.data_type == "s"
+    assert not str(celda.value).startswith("=")
+
+
+def test_tecnico_solo_cuenta_y_exporta_lo_asignado(client, territorio, otro_territorio):
+    coord = _coordinador()
+    tec = _tecnico("tec_exportar")
+    asignado, _ = _expediente_con_legajo(coord, territorio, "30303030", "T1")
+    _expediente_con_legajo(coord, otro_territorio, "30404040", "T2")
+    AsignacionTecnico.objects.create(expediente=asignado, tecnico=tec, activa=True)
+
+    client.force_login(tec)
+    assert client.get(reverse("celiaquia-expediente-conteos")).json()["total"] == 1
+    filas = _filas(client.get(reverse("celiaquia-expediente-exportar")))
+    assert [fila[0] for fila in filas[1:]] == [asignado.pk]

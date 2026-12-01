@@ -145,3 +145,48 @@ def test_es_solo_lectura(client):
     response = client.post(reverse(URL_NAME))
 
     assert response.status_code == 405
+
+
+def test_territorial_de_otro_programa_no_tiene_accesos(client):
+    """Cuenta como provincial (`is_provincial`), pero sin permiso del modulo:
+    el front tiene que mirar `accesos`, y la API lo rechaza igual."""
+    user = _user("cdi_sesion")
+    profile, _ = Profile.objects.get_or_create(user=user)
+    profile.es_usuario_provincial = True
+    profile.save()
+    ProfileTerritorialScope.objects.create(
+        profile=profile, provincia=Provincia.objects.create(nombre="Chaco")
+    )
+
+    data = _get(client, user).json()
+
+    assert data["rol"] == "provincia"
+    assert data["accesos"] == {"expedientes": False, "cupos": False, "reporte": False}
+    assert client.get(reverse("celiaquia-expediente-list")).status_code == 403
+
+
+def test_provincia_con_varias_provincias_no_informa_provincia(client):
+    user = _user("multi_sesion", "view_expediente", "role_provinciaceliaquia")
+    profile, _ = Profile.objects.get_or_create(user=user)
+    profile.es_usuario_provincial = True
+    profile.save()
+    for nombre in ("Salta", "Jujuy"):
+        ProfileTerritorialScope.objects.create(
+            profile=profile, provincia=Provincia.objects.create(nombre=nombre)
+        )
+
+    data = _get(client, user).json()
+
+    assert data["rol"] == "provincia"
+    assert data["provincia"] is None
+
+
+def test_coordinacion_antes_que_tecnico(client):
+    user = _user(
+        "ct_sesion",
+        "view_expediente",
+        "role_coordinadorceliaquia",
+        "role_tecnicoceliaquia",
+    )
+
+    assert _get(client, user).json()["rol"] == "coordinacion"

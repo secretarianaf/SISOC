@@ -10,14 +10,12 @@ import zoneinfo
 
 import pytest
 from django.contrib.auth import get_user_model
-from django.contrib.auth.models import Permission
 from django.utils import timezone
 
 from core.models import Municipio, Provincia
 from datacalle.models import Encuesta, Relevamiento
 from datacalle.services import aplicar_columnas_indexadas
 from datacalle.services.tablero import construir_tablero
-from datacalle.views_tablero import provincias_del_tablero
 
 URL = "/datacalle/tablero/"
 ARGENTINA = zoneinfo.ZoneInfo("America/Argentina/Buenos_Aires")
@@ -139,9 +137,8 @@ def escenario(db):
         realizaEntrevista="si",
     )
     Relevamiento.all_objects.filter(pk=op_borrado.pk).update(deleted_at=timezone.now())
-    # La migración dashboard/0011 deja la política de DataCalle activa; los tests de
-    # la política anterior (permiso + perfil) la apagan. Ver _politica_datacalle.
-    _politica_datacalle(activa=False)
+    # La migración dashboard/0011 deja la ficha de DataCalle con su política activa.
+    _politica_datacalle()
     return {"cordoba": cordoba, "salta": salta, "rio_cuarto": rio_cuarto}
 
 
@@ -158,29 +155,13 @@ def _de(filas, provincia):
     return [f for f in filas if f["p"] == provincia]
 
 
-def _usuario(username, permisos=(), **extra):
-    user = get_user_model().objects.create_user(
+def _usuario(username, **extra):
+    return get_user_model().objects.create_user(
         username=username,
         email=f"{username}@example.com",
         password="Sisoc12345!",
         **extra,
     )
-    user.user_permissions.add(
-        *Permission.objects.filter(
-            content_type__app_label="datacalle", codename__in=permisos
-        )
-    )
-    return user
-
-
-def _provincial(
-    username, provincia, municipio=None, permisos=("view_tablero_datacalle",)
-):
-    user = _usuario(username, permisos)
-    user.profile.es_usuario_provincial = True
-    user.profile.save()
-    user.profile.territorial_scopes.create(provincia=provincia, municipio=municipio)
-    return user
 
 
 # ---------- Reglas de conteo ----------
@@ -327,48 +308,84 @@ def test_alcance_provincial_recorta_en_la_consulta(escenario):
     assert _tablero([])["filas"] == []
 
 
-def test_provincias_del_tablero_segun_el_usuario(escenario):
-    cordoba, rio_cuarto = escenario["cordoba"], escenario["rio_cuarto"]
+# ---------- Acceso: asignaciones de "Administración de tableros" (#2912) ----------
+
+
+def _politica_datacalle(activa=True):
+    """Ficha y política de DataCalle (las crea la migración dashboard/0011)."""
+    from dashboard.models import ConfiguracionTableroInterno, Tablero
+
+    tablero, _ = Tablero.objects.update_or_create(
+        slug="datacalle-2da-convocatoria",
+        defaults={
+            "nombre": "2da convocatoria",
+            "ruta_interna": URL,
+            "activo": True,
+            "visible_menu": True,
+        },
+    )
+    ConfiguracionTableroInterno.objects.update_or_create(
+        codigo="datacalle", defaults={"tablero": tablero, "activa": activa}
+    )
+    return tablero
+
+
+def _asignar(usuario, tipo="provincia", provincia=None, audiencia=None):
+    from dashboard.models import ConcesionTablero
+
+    return ConcesionTablero.objects.create(
+        usuario=None if audiencia else usuario,
+        audiencia=audiencia,
+        tablero=_politica_datacalle(),
+        tipo=tipo,
+        provincia=provincia,
+        cdi_id=1 if tipo == "cdi" else None,
+    )
+
+
+def _en_el_menu(usuario):
+    from django.test import RequestFactory
+
+    from dashboard.templatetags.dashboard_tags import tableros_para_sidebar
+
+    request = RequestFactory().get("/")
+    request.user = usuario
+    return URL in [i.get("url") for i in tableros_para_sidebar({"request": request})]
+
+
+def _provincias_vistas(respuesta):
+    return {f["p"] for f in respuesta.context["tablero_datos"]["filas"]}
+
+
+def test_anonimo_va_al_login(client, escenario):
+    respuesta = client.get(URL)
+
+    assert respuesta.status_code == 302
+    assert "login" in respuesta["Location"]
+
+
+def test_sin_asignacion_no_entra_ni_lo_ve_en_el_menu(client, escenario):
+    usuario = _usuario("sin_acceso")
     admin = get_user_model().objects.create_superuser(
-        username="admin_tablero", email="admin@example.com", password="Sisoc12345!"
+        username="admin_sin_asignacion", email="a@example.com", password="Sisoc12345!"
     )
-    nacional = _usuario(
-        "nacional", ["view_tablero_datacalle", "view_tablero_datacalle_nacional"]
-    )
-    provincial = _provincial("prov_cba", cordoba)
-    municipal = _provincial("muni_rio_cuarto", cordoba, municipio=rio_cuarto)
-    sin_alcance = _usuario("sin_alcance", ["view_tablero_datacalle"])
-
-    assert provincias_del_tablero(admin) is None
-    assert provincias_del_tablero(nacional) is None
-    assert provincias_del_tablero(provincial) == [cordoba.id]
-    # El alcance llega hasta provincia: un municipio solo no habilita datos
-    assert provincias_del_tablero(municipal) == []
-    assert provincias_del_tablero(sin_alcance) == []
+    for quien in (usuario, admin):
+        client.force_login(quien)
+        assert client.get(URL).status_code == 403
+        # Autoriza antes del 405: sin acceso, cualquier método da 403
+        assert client.post(URL).status_code == 403
+        assert not _en_el_menu(quien)
 
 
-# ---------- Vista ----------
+def test_asignacion_individual_ve_solo_su_provincia(client, escenario):
+    usuario = _usuario("individual")
+    _asignar(usuario, provincia=escenario["cordoba"])
+    client.force_login(usuario)
 
-
-def test_sin_permiso_no_entra(client, escenario):
-    client.force_login(_usuario("sin_permiso"))
-
-    assert client.get(URL).status_code == 403
-
-
-def test_anonimo_no_ve_datos(client, escenario):
-    respuesta = client.get(URL)
-
-    assert respuesta.status_code != 200
-
-
-def test_provincial_ve_solo_su_provincia(client, escenario):
-    client.force_login(_provincial("prov_cba_vista", escenario["cordoba"]))
-
-    respuesta = client.get(URL)
+    respuesta = client.get(URL + "?provincia=" + str(escenario["salta"].pk))
 
     assert respuesta.status_code == 200
-    assert {f["p"] for f in respuesta.context["tablero_datos"]["filas"]} == {"Córdoba"}
+    assert _provincias_vistas(respuesta) == {"Córdoba"}
     assert respuesta.context["tablero_alcance"] == {
         "nacional": False,
         "provincias": ["Córdoba"],
@@ -378,113 +395,109 @@ def test_provincial_ve_solo_su_provincia(client, escenario):
     assert "Salta" not in contenido
     assert CODIGO_PERSONA not in contenido
     assert "no-cache" in respuesta["Cache-Control"]
+    assert _en_el_menu(usuario)
 
 
-def test_nacional_ve_todo_el_pais(client, escenario):
-    client.force_login(
-        _usuario(
-            "nacional_vista",
-            ["view_tablero_datacalle", "view_tablero_datacalle_nacional"],
-        )
-    )
+def test_asignacion_por_audiencia(client, escenario):
+    from dashboard.models import AudienciaTableros
+
+    usuario = _usuario("por_audiencia")
+    audiencia = AudienciaTableros.objects.create(nombre="Provincias DataCalle")
+    audiencia.agregar_miembro(usuario)
+    _asignar(None, provincia=escenario["salta"], audiencia=audiencia)
+    client.force_login(usuario)
 
     respuesta = client.get(URL)
 
     assert respuesta.status_code == 200
-    assert {f["p"] for f in respuesta.context["tablero_datos"]["filas"]} == {
-        "Córdoba",
-        "Salta",
-    }
+    assert _provincias_vistas(respuesta) == {"Salta"}
+
+
+def test_asignacion_nacional_ve_todo_el_pais(client, escenario):
+    usuario = _usuario("nacional")
+    _asignar(usuario, tipo="nacional")
+    client.force_login(usuario)
+
+    respuesta = client.get(URL)
+
     assert respuesta.context["tablero_alcance"] == {"nacional": True, "provincias": []}
+    assert _provincias_vistas(respuesta) == {"Córdoba", "Salta"}
 
 
-def test_alcance_solo_municipal_ve_el_aviso_sin_datos(client, escenario):
-    client.force_login(
-        _provincial(
-            "muni_vista", escenario["cordoba"], municipio=escenario["rio_cuarto"]
-        )
-    )
+def test_mas_de_una_provincia_y_revocar_hasta_la_ultima(client, escenario):
+    usuario = _usuario("dos_provincias")
+    a_cordoba = _asignar(usuario, provincia=escenario["cordoba"])
+    a_salta = _asignar(usuario, provincia=escenario["salta"])
+    client.force_login(usuario)
 
     respuesta = client.get(URL)
+    assert _provincias_vistas(respuesta) == {"Córdoba", "Salta"}
+    assert respuesta.context["tablero_alcance"]["provincias"] == ["Córdoba", "Salta"]
 
-    assert respuesta.status_code == 200
-    assert respuesta.context["tablero_datos"] is None
-    contenido = respuesta.content.decode()
-    assert "no tiene una provincia asignada" in contenido
-    assert 'id="dc-tablero-datos"' not in contenido
-    assert "tablero_datacalle.js" not in contenido
+    a_salta.delete()
+    assert _provincias_vistas(client.get(URL)) == {"Córdoba"}
+
+    # Sin la última asignación se bloquean el enlace directo y el menú
+    a_cordoba.delete()
+    assert client.get(URL).status_code == 403
+    assert not _en_el_menu(usuario)
+
+
+def test_asignacion_de_cdi_no_da_acceso(client, escenario):
+    usuario = _usuario("solo_cdi")
+    _asignar(usuario, tipo="cdi")
+    client.force_login(usuario)
+
+    assert client.get(URL).status_code == 403
+
+
+def test_tablero_desactivado_bloquea_el_enlace_directo(client, escenario):
+    usuario = _usuario("tablero_desactivado")
+    tablero = _asignar(usuario, tipo="nacional").tablero
+    client.force_login(usuario)
+    assert client.get(URL).status_code == 200
+
+    tablero.activo = False
+    tablero.save(update_fields=["activo"])
+
+    assert client.get(URL).status_code == 503
+    assert not _en_el_menu(usuario)
+
+
+def test_ocultar_del_menu_no_revoca_el_acceso(client, escenario):
+    usuario = _usuario("oculto_del_menu")
+    tablero = _asignar(usuario, provincia=escenario["cordoba"]).tablero
+    tablero.visible_menu = False
+    tablero.save(update_fields=["visible_menu"])
+    client.force_login(usuario)
+
+    assert not _en_el_menu(usuario)
+    assert client.get(URL).status_code == 200
+
+
+def test_politica_apagada_no_deja_entrar_a_nadie(client, escenario):
+    """No hay permisos alternativos: sin la política activa, nadie entra."""
+    usuario = _usuario("politica_apagada")
+    _asignar(usuario, tipo="nacional")
+    _politica_datacalle(activa=False)
+    admin = get_user_model().objects.create_superuser(
+        username="admin_apagada", email="b@example.com", password="Sisoc12345!"
+    )
+    for quien in (usuario, admin):
+        client.force_login(quien)
+        assert client.get(URL).status_code == 403
 
 
 def test_solo_acepta_get_y_head(client, escenario):
-    client.force_login(_provincial("prov_metodos", escenario["cordoba"]))
+    usuario = _usuario("metodos")
+    _asignar(usuario, provincia=escenario["cordoba"])
+    client.force_login(usuario)
 
     assert client.head(URL).status_code == 200
     assert client.post(URL).status_code == 405
 
 
-# ---------- Alcance desde el núcleo (asignaciones de "Administración de tableros") ----------
-
-
-def _politica_datacalle(activa=True):
-    """Ficha y política de DataCalle (las crea la migración dashboard/0011)."""
-    from dashboard.models import ConfiguracionTableroInterno, Tablero
-
-    tablero, _ = Tablero.objects.update_or_create(
-        slug="datacalle-2da-convocatoria",
-        defaults={"nombre": "2da convocatoria", "ruta_interna": URL, "activo": True},
-    )
-    ConfiguracionTableroInterno.objects.update_or_create(
-        codigo="datacalle", defaults={"tablero": tablero, "activa": activa}
-    )
-    return tablero
-
-
-def test_asignacion_provincial_del_nucleo_recorta_sin_permiso_legacy(client, escenario):
-    from dashboard.models import ConcesionTablero
-
-    tablero = _politica_datacalle()
-    usuario = _usuario("asignado_salta")
-    ConcesionTablero.objects.create(
-        usuario=usuario, tablero=tablero, tipo="provincia", provincia=escenario["salta"]
-    )
-    client.force_login(usuario)
-
-    respuesta = client.get(URL)
-
-    assert respuesta.status_code == 200
-    assert {f["p"] for f in respuesta.context["tablero_datos"]["filas"]} == {"Salta"}
-    assert respuesta.context["tablero_alcance"] == {
-        "nacional": False,
-        "provincias": ["Salta"],
-    }
-
-
-def test_asignacion_nacional_del_nucleo_ve_todo_el_pais(client, escenario):
-    from dashboard.models import ConcesionTablero
-
-    tablero = _politica_datacalle()
-    usuario = _usuario("asignado_nacional")
-    ConcesionTablero.objects.create(usuario=usuario, tablero=tablero, tipo="nacional")
-    client.force_login(usuario)
-
-    respuesta = client.get(URL)
-
-    assert respuesta.context["tablero_alcance"]["nacional"] is True
-    assert {f["p"] for f in respuesta.context["tablero_datos"]["filas"]} == {
-        "Córdoba",
-        "Salta",
-    }
-
-
-def test_politica_activa_sin_asignacion_deniega_aunque_tenga_permiso_legacy(
-    client, escenario
-):
-    _politica_datacalle()
-    client.force_login(_provincial("legacy_con_politica", escenario["cordoba"]))
-
-    assert client.get(URL).status_code == 403
-    # Autoriza antes del 405: sin alcance, cualquier método da 403
-    assert client.post(URL).status_code == 403
+# ---------- Consulta al núcleo ----------
 
 
 def test_core_inaccesible_falla_cerrado(client, escenario, settings):
@@ -493,7 +506,7 @@ def test_core_inaccesible_falla_cerrado(client, escenario, settings):
     import requests
 
     settings.SISOC_CORE_ORIGIN = "http://core:8000"
-    client.force_login(_provincial("prov_sin_core", escenario["cordoba"]))
+    client.force_login(_usuario("sin_core"))
     with patch("requests.Session.get", side_effect=requests.ConnectionError):
         assert client.get(URL).status_code == 503
         assert client.head(URL).status_code == 503
@@ -503,19 +516,20 @@ def test_core_inaccesible_falla_cerrado(client, escenario, settings):
     ("respuesta_nucleo", "codigo"),
     [
         ({"estado": "denegado"}, 403),
+        ({"estado": "inactiva"}, 403),
         ({"estado": "provincial", "provincias": []}, 503),
         ({"estado": "provincial", "provincias": [True]}, 503),
         ({"estado": "nacional", "provincias": [1]}, 503),
         ({"estado": "otro"}, 503),
     ],
 )
-def test_respuesta_del_nucleo_invalida_o_denegada(
+def test_respuesta_del_nucleo_invalida_o_sin_acceso(
     client, escenario, settings, respuesta_nucleo, codigo
 ):
     from unittest.mock import patch
 
     settings.SISOC_CORE_ORIGIN = "http://core:8000"
-    client.force_login(_provincial("prov_respuesta", escenario["cordoba"]))
+    client.force_login(_usuario("respuesta_nucleo"))
     with patch("requests.Session.get") as llamada:
         llamada.return_value.status_code = 200
         llamada.return_value.json.return_value = respuesta_nucleo
@@ -536,7 +550,7 @@ def test_consulta_remota_reenvia_solo_la_sesion(client, escenario, settings):
         respuesta = client.get(URL + "?provincia=999")
 
     assert respuesta.status_code == 200
-    assert {f["p"] for f in respuesta.context["tablero_datos"]["filas"]} == {"Córdoba"}
+    assert _provincias_vistas(respuesta) == {"Córdoba"}
     assert llamada.call_args.args[0] == (
         "http://core:8000/interno/tableros/datacalle/alcance/"
     )
@@ -549,6 +563,8 @@ def test_sin_origen_y_sin_nucleo_en_el_proceso_falla_cerrado(
 ):
     settings.ROOT_URLCONF = "dispositivos_runtime.urls"
     settings.SISOC_CORE_ORIGIN = ""
-    client.force_login(_provincial("prov_aislado", escenario["cordoba"]))
+    usuario = _usuario("aislado")
+    _asignar(usuario, tipo="nacional")
+    client.force_login(usuario)
 
     assert client.get(URL).status_code == 503

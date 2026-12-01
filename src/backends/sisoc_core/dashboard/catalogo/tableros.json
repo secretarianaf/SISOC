@@ -529,9 +529,7 @@
         "mensaje_construccion": "",
         "orden": 32,
         "activo": true,
-        "permisos": [
-            "datacalle.view_tablero_datacalle"
-        ]
+        "permisos": []
     }
 }
 ]

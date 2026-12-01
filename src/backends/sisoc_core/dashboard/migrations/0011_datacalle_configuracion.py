@@ -31,7 +31,7 @@ def crear_politica_datacalle(apps, schema_editor):
             ruta_interna=RUTA,
             orden=32,
             activo=True,
-            permisos=["datacalle.view_tablero_datacalle"],
+            permisos=[],
         )
     if (
         not configuracion_modelo.objects.using(alias)

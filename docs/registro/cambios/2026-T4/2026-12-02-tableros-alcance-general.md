@@ -41,9 +41,10 @@ suma el tablero de DataCalle (`/datacalle/tablero/`, #3005).
   ante cualquier duda `no_disponible`). **Celiaquía no se modifica**: sigue con
   su cliente; pasarla al general queda para otro cambio.
 - **DataCalle**: `views_tablero.tablero` consulta el alcance antes que el método
-  (403 antes que 405): `no_disponible` → 503, `denegado` → 403, `nacional` /
-  `provincial` → datos recortados; `inactiva` → la política anterior (permiso
-  `view_tablero_datacalle` + provincias completas del perfil).
+  (403 antes que 405): `no_disponible` → 503; `nacional` / `provincial` → datos
+  recortados; `denegado` o `inactiva` → 403. Sin permisos propios ni sistema
+  paralelo: se quitan las llaves `view_tablero_datacalle` y `..._nacional` y su
+  migración `datacalle/0005` del #3005.
 - **Despliegue**: `SISOC_CORE_ORIGIN` en `dispositivos_runtime/settings.py` y en
   `backend_dispositivos` de `docker/compose/docker-compose.deploy.yml` (igual que
   `backend_celiaquia`). Sin origen, el proceso aislado falla cerrado (503).
@@ -60,7 +61,8 @@ vista con `alcance_tablero_remoto`.
 - Con la política de DataCalle activa (como queda al migrar), ve el tablero y
   su entrada del menú solo quien tenga una asignación nacional o provincial; el
   superusuario sin asignación no lo ve. Una asignación CDI no da alcance.
-- Si Datos apaga la política, vuelve la anterior (permiso + perfil).
+- Si la política se apaga, nadie entra (no hay política anterior: el tablero es
+  nuevo y no hay accesos que migrar).
 - El núcleo inaccesible o una respuesta dudosa nunca se toman como "inactiva":
   responden 503.
 

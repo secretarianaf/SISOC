@@ -16,21 +16,20 @@ provincias de su alcance.
 - Dueño: `dispositivos/datacalle` (donde viven los operativos y los casos). No
   importa nada del núcleo ni crea objetos de base: lee en vivo `Relevamiento` y
   `Encuesta` con el ORM.
-- Migración `datacalle/0005_permisos_tablero_datacalle`: dos llaves nuevas en
-  `Relevamiento.Meta.permissions` (`AlterModelOptions`, **sin SQL de esquema**):
-  `datacalle.view_tablero_datacalle` (ver el tablero, recortado a las
-  provincias del usuario) y `datacalle.view_tablero_datacalle_nacional` (ver
-  todo el país).
+- Acceso: sin permisos propios. Lo da Datos desde "Administración de tableros"
+  (asignaciones de #2912, individuales o por audiencia); el alcance se consulta
+  al núcleo en cada solicitud. Ver
+  `docs/registro/cambios/2026-T4/2026-12-02-tableros-alcance-general.md`.
 - Service: `datacalle/services/tablero.py` (`construir_tablero`). Vista
   `TableroDataCalleView` (`datacalle/views_tablero.py`, delgada), template
   `datacalle/tablero.html` sobre `includes/main.html`, Chart.js y Leaflet (con
   SRI), datos por `json_script` (CSP: sin scripts inline ni `onclick`). JS y CSS
   en `static/custom/{js,css}/tablero_datacalle.*`, todo bajo `.dc-tablero`.
 - Patrón seguido: los tableros de Celiaquía y de Progresar (service + vista
-  delgada + permiso propio + `json_script`).
+  delgada + `json_script`) y el alcance de Celiaquía (#2912).
 
-Para que aparezca en el menú "Tableros" se carga una entrada con
-`ruta_interna = /datacalle/tablero/` y las dos llaves.
+La ficha del menú ("2da convocatoria", grupo "DataCalle") la crea la migración
+`dashboard/0011` con su política activa.
 
 ## Comportamiento
 
@@ -53,13 +52,14 @@ Reglas de conteo (las de `encuestas.resumen_de_casos`):
 
 Alcance por usuario (se aplica en el servidor, en la consulta):
 
-- superusuario o llave `..._nacional`: todo el país;
-- el resto: solo las provincias completas de su alcance territorial
-  (`users.territorial_scope`);
-- sin provincia completa (no provincial, sin alcance, o solo municipio): aviso
-  "sin provincia asignada", sin datos ni JS.
+- asignación nacional: todo el país;
+- asignaciones provinciales (individuales o por audiencia): solo esas
+  provincias;
+- sin asignación nacional o provincial (también superusuario o solo CDI): 403,
+  por el menú y por el enlace directo. Quitar la última asignación o desactivar
+  el tablero bloquea el enlace; ocultarlo del menú no revoca el acceso.
 
-Sin login: al login; sin la llave: 403. Solo `GET` y `HEAD`; respuesta sin
+Sin login: al login. Núcleo inaccesible: 503. Solo `GET` y `HEAD`; respuesta sin
 caché.
 
 Lo que viaja a la pantalla son cantidades por provincia × municipio × lugar ×
@@ -71,8 +71,9 @@ de entrevistado, ni usuarios, ni coordenadas de casos.
 
 - `pytest src/backends/dispositivos/tests/test_datacalle_tablero.py`: reglas de
   conteo, grupo cerca de la medianoche, preguntas condicionales con su propia
-  base, borrados, alcance (nacional, provincia, solo municipio, sin alcance),
-  403 sin la llave, sin datos personales en la respuesta, `HEAD`/`POST`.
+  base, borrados; acceso sin asignación, individual, por audiencia, nacional,
+  de más de una provincia, después de revocar la última, tablero desactivado,
+  oculto del menú y CDI; sin datos personales en la respuesta, `HEAD`/`POST`.
 - `kernel/tests/`, `black`, `djlint`, `pylint`, `makemigrations --check` y
   `url_registry.json` regenerado.
 - Verificación visual en el entorno local con datos inventados.

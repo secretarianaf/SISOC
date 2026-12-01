@@ -57,8 +57,8 @@ function montar(rol: "provincia" | "coordinacion" | "tecnico") {
 }
 
 const fila = async (id: number) => {
-  const celda = await screen.findByRole("link", { name: String(id) });
-  return celda.closest("tr") as HTMLElement;
+  const accion = await screen.findByRole("button", { name: `Ver expediente ${id}` });
+  return accion.closest("tr") as HTMLElement;
 };
 
 beforeEach(() => {
@@ -133,6 +133,51 @@ describe("bandeja de expedientes", () => {
     }
   });
 
+  it("la bandeja sigue el orden de Figma: Volver, filtros, conteo y tabla con ID y número como texto", async () => {
+    montar("coordinacion");
+    await fila(290);
+    expect(screen.getByRole("button", { name: "Volver" })).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "NÚMERO DE EXPEDIENTE" })).toBeInTheDocument();
+    expect(screen.getByText("3 expedientes")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Limpiar filtros" })).toBeInTheDocument();
+    // ID y número son texto; se navega con la acción Ver.
+    expect(screen.queryByRole("link", { name: "290" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "EX-290" })).not.toBeInTheDocument();
+  });
+
+  it("el conteo usa el singular con un solo resultado", async () => {
+    listar.mockResolvedValue({ count: 1, next: null, previous: null, results: [FILAS[0]] });
+    montar("coordinacion");
+    expect(await screen.findByText("1 expediente")).toBeInTheDocument();
+  });
+
+  it("Nuevo expediente va en la fila del conteo, no en el encabezado", async () => {
+    montar("provincia");
+    const boton = await screen.findByRole("link", { name: "Nuevo expediente" });
+    expect(boton.closest("header")).toBeNull();
+    expect(boton.parentElement).toHaveTextContent("3 expedientes");
+  });
+
+  it("solo Coordinacion tiene chips rapidos; Provincia y Equipo tecnico no", async () => {
+    montar("provincia");
+    await fila(290);
+    expect(screen.queryByRole("group", { name: "Filtro rápido por estado" })).not.toBeInTheDocument();
+    cleanup();
+    montar("tecnico");
+    await fila(290);
+    expect(screen.queryByRole("group", { name: "Filtro rápido por estado" })).not.toBeInTheDocument();
+    cleanup();
+    montar("coordinacion");
+    await fila(290);
+    const chips = within(screen.getByRole("group", { name: "Filtro rápido por estado" }));
+    expect(chips.getAllByRole("button").map((b) => b.textContent)).toEqual([
+      "Todos",
+      "Confirmación de envío · 1",
+      "Recepcionado · 0",
+      "Asignado · 1",
+    ]);
+  });
+
   it("un chip rapido aplica el filtro Estado y queda en la barra", async () => {
     montar("coordinacion");
     await fila(290);
@@ -147,7 +192,7 @@ describe("bandeja de expedientes", () => {
 
   it("los chips muestran la cantidad de cada estado", async () => {
     montar("coordinacion");
-    expect(await screen.findByRole("button", { name: "Todos · 3" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Todos" })).toBeInTheDocument();
     expect(await screen.findByRole("button", { name: "Asignado · 1" })).toBeInTheDocument();
   });
 

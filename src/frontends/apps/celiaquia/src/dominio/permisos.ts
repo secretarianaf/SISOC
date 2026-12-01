@@ -99,10 +99,9 @@ export const etiquetaRol = (rol: Rol) =>
         ? "Equipo técnico"
         : "Sin rol en Celiaquía";
 
-/** States where each role has something to do: the quick filter chips. */
+/**
+ * Quick filter chips (Figma): only Coordinación has them; Provincia and Equipo
+ * técnico filter through the bar alone.
+ */
 export const estadosConTarea = (rol: Rol): string[] =>
-  rol === "provincia"
-    ? ["EN_ESPERA", "ASIGNADO"]
-    : rol === "tecnico"
-      ? ["ASIGNADO", "CRUCE_FINALIZADO"]
-      : ["CONFIRMACION_DE_ENVIO", "RECEPCIONADO", "ASIGNADO", "CRUCE_FINALIZADO"];
+  rol === "coordinacion" ? ["CONFIRMACION_DE_ENVIO", "RECEPCIONADO", "ASIGNADO"] : [];

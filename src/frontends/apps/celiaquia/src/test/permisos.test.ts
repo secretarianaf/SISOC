@@ -89,7 +89,9 @@ describe("matriz de permisos", () => {
     expect(tituloBandeja("provincia")).toBe("Mis expedientes");
     expect(tituloBandeja("tecnico")).toBe("Mis expedientes asignados");
     expect(tituloBandeja("coordinacion")).toBe("Bandeja de Subsecretaría");
-    expect(estadosConTarea("provincia")).toEqual(["EN_ESPERA", "ASIGNADO"]);
+    expect(estadosConTarea("coordinacion")).toEqual(["CONFIRMACION_DE_ENVIO", "RECEPCIONADO", "ASIGNADO"]);
+    expect(estadosConTarea("provincia")).toEqual([]);
+    expect(estadosConTarea("tecnico")).toEqual([]);
   });
 });
 

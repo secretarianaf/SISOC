@@ -2,11 +2,11 @@ import { useState } from "react";
 import { Link as RouterLink, useNavigate } from "react-router-dom";
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import Alert from "@mui/material/Alert";
+import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
-import Link from "@mui/material/Link";
 import Stack from "@mui/material/Stack";
 import AddIcon from "@mui/icons-material/Add";
-import DeleteOutlineIcon from "@mui/icons-material/DeleteOutlined";
+import DeleteIcon from "@mui/icons-material/Delete";
 import EditIcon from "@mui/icons-material/Edit";
 import FileDownloadIcon from "@mui/icons-material/FileDownload";
 import MoveToInboxIcon from "@mui/icons-material/MoveToInbox";
@@ -41,7 +41,7 @@ import {
 import { useRol } from "../dominio/sesion";
 
 const CAMPOS: FilterField[] = [
-  { id: "numero", label: "Número", placeholder: "Número de expediente" },
+  { id: "numero", label: "Número", placeholder: "Escribí el número, por ejemplo EX-2026-…" },
   {
     id: "estado",
     label: "Estado",
@@ -57,9 +57,9 @@ const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno
 /**
  * Bandeja de expedientes por rol (modulo-celiaquia.md, "Bandejas").
  *
- * Counts on the quick chips: the list API has no per-state totals, so each chip
- * runs one cached `count` query (page 1 of its own estado). That is at most
- * five small requests per load, not one per render or per row.
+ * Counts on the quick chips (Coordinación only, "Todos" has none): the list API
+ * has no per-state totals, so each chip runs one cached `count` query (page 1 of
+ * its own estado). That is at most three small requests per load.
  */
 export function ExpedienteListPage() {
   const rol = useRol();
@@ -83,7 +83,7 @@ export function ExpedienteListPage() {
 
   const estadosChip = rol === undefined ? [] : estadosConTarea(rol);
   const conteos = useQueries({
-    queries: ["", ...estadosChip].map((e) => ({
+    queries: estadosChip.map((e) => ({
       queryKey: ["expedientes", "conteo", e],
       queryFn: () => api.expedientes.listar({ estado: e || undefined, page: 1 }),
       select: (d: { count: number }) => d.count,
@@ -91,11 +91,11 @@ export function ExpedienteListPage() {
     })),
   });
   const opcionesChip = [
-    { value: "", label: "Todos", count: conteos[0]?.data },
+    { value: "", label: "Todos" },
     ...estadosChip.map((e, i) => ({
       value: e,
       label: estadoExpediente(e).label,
-      count: conteos[i + 1]?.data,
+      count: conteos[i]?.data,
     })),
   ];
 
@@ -149,28 +149,11 @@ export function ExpedienteListPage() {
   };
 
   const columnas: DataTableColumn<Expediente>[] = [
-    {
-      id: "id",
-      header: "ID",
-      width: 56,
-      render: (e) => (
-        <Link component={RouterLink} to={`/expedientes/${e.id}`} underline="hover">
-          {e.id}
-        </Link>
-      ),
-    },
+    { id: "id", header: "ID", width: 56, render: (e) => e.id },
     {
       id: "numero",
-      header: "Número",
-      width: 260,
-      render: (e) =>
-        e.numero_expediente ? (
-          <Link component={RouterLink} to={`/expedientes/${e.id}`} underline="hover">
-            {e.numero_expediente}
-          </Link>
-        ) : (
-          "—"
-        ),
+      header: "NÚMERO DE EXPEDIENTE",
+      render: (e) => e.numero_expediente || "—",
     },
     { id: "creacion", header: "Creación", width: 100, render: (e) => formatearFecha(e.fecha_creacion) },
     { id: "provincia", header: "Provincia", width: 120, render: (e) => e.provincia || "—" },
@@ -180,7 +163,14 @@ export function ExpedienteListPage() {
       width: 190,
       render: (e) => {
         const visual = estadoExpediente(e.estado);
-        return <StateChip label={visual.label} color={visual.color} />;
+        // The chip keeps its natural width: the DS caps it at 100% of the cell and clips the label.
+        return (
+          <StateChip
+            label={visual.label}
+            color={visual.color}
+            sx={{ maxWidth: "none", "& .MuiChip-label": { overflow: "visible" } }}
+          />
+        );
       },
     },
   ];
@@ -235,7 +225,7 @@ export function ExpedienteListPage() {
           <RowAction
             label={`Eliminar expediente ${e.id}`}
             color="error"
-            icon={<DeleteOutlineIcon fontSize="small" />}
+            icon={<DeleteIcon fontSize="small" />}
             onClick={() => setDialogo({ tipo: "eliminar", expediente: e })}
           />
         ) : null}
@@ -246,30 +236,52 @@ export function ExpedienteListPage() {
   const sel = dialogo?.expediente;
   const resumen = sel ? `${estadoExpediente(sel.estado).label} · ${sel.provincia}` : "";
 
+  const total = consulta.data?.count;
+  const nuevo = puedeCrearExpediente(rol);
+  const resultados =
+    total !== undefined || nuevo ? (
+      <Box
+        component="span"
+        sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 2 }}
+      >
+        <span>{total !== undefined ? plural(total, "expediente", "expedientes") : null}</span>
+        {nuevo ? (
+          <Button variant="contained" startIcon={<AddIcon />} component={RouterLink} to="/expedientes/nuevo">
+            Nuevo expediente
+          </Button>
+        ) : null}
+      </Box>
+    ) : undefined;
+
   return (
     <>
       <PageHeader
         title={tituloBandeja(rol)}
-        actions={
-          puedeCrearExpediente(rol) ? (
-            <Button variant="contained" startIcon={<AddIcon />} component={RouterLink} to="/expedientes/nuevo">
-              Nuevo expediente
-            </Button>
-          ) : null
-        }
+        titleVariant="h4Bold"
+        // The hub lives in Django, outside this SPA router: a plain navigation, not a route.
+        onBack={() => window.location.assign("/inicio/")}
       />
 
       <Stack spacing={2}>
-        <FilterChipGroup
-          aria-label="Filtro rápido por estado"
-          options={opcionesChip}
-          value={estado}
-          onChange={(v) => {
-            setEstado(v);
-            setPagina(0);
-          }}
+        <FilterBar
+          fields={CAMPOS}
+          value={filtros}
+          onChange={aplicar}
+          resultCount={resultados}
+          quickFilters={
+            estadosChip.length > 0 ? (
+              <FilterChipGroup
+                aria-label="Filtro rápido por estado"
+                options={opcionesChip}
+                value={estado}
+                onChange={(v) => {
+                  setEstado(v);
+                  setPagina(0);
+                }}
+              />
+            ) : undefined
+          }
         />
-        <FilterBar fields={CAMPOS} value={filtros} onChange={aplicar} />
 
         {consulta.isError ? (
           <Alert

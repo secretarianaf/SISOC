@@ -1,4 +1,5 @@
-from django.urls import path
+from django.urls import include, path
+
 from core.decorators import permissions_all_required, permissions_any_required
 from centrodeinfancia.selector_tableros import SelectorTablerosView
 from centrodeinfancia.views import (
@@ -53,6 +54,8 @@ from centrodeinfancia.views_export import (
 )
 from centrodeinfancia.views_reportes import (
     ReporteCDIDescargaView,
+    ReporteEncuestaQRView,
+    ReporteEncuestaSatisfaccionDescargaView,
     ReportesCDIView,
 )
 from centrodeinfancia.views_usuario_cdi import (
@@ -103,6 +106,20 @@ urlpatterns = [
             ReporteCDIDescargaView.as_view()
         ),
         name="centrodeinfancia_reportes_descargar",
+    ),
+    path(
+        "centrodeinfancia/reportes/encuesta-satisfaccion/descargar/",
+        permissions_any_required(["auth.role_reportes_cdi"])(
+            ReporteEncuestaSatisfaccionDescargaView.as_view()
+        ),
+        name="centrodeinfancia_reportes_encuesta_descargar",
+    ),
+    path(
+        "centrodeinfancia/reportes/encuesta-satisfaccion/qr/",
+        permissions_any_required(["auth.role_reportes_cdi"])(
+            ReporteEncuestaQRView.as_view()
+        ),
+        name="centrodeinfancia_reportes_encuesta_qr",
     ),
     path(
         "centrodeinfancia/crear",
@@ -405,4 +422,6 @@ urlpatterns = [
         ),
         name="centrodeinfancia_calidad_detalle",
     ),
+    # Encuesta de satisfacción de CDI: pública, sin login.
+    path("", include("centrodeinfancia.encuesta_satisfaccion_urls")),
 ]

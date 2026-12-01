@@ -8,6 +8,9 @@ import secrets
 
 from django.conf import settings
 
+ENCUESTA_CDI_PREFIJO = "/centrodeinfancia/encuesta-satisfaccion/"
+TURNSTILE_ORIGIN = "https://challenges.cloudflare.com"
+
 
 class ContentSecurityPolicyMiddleware:
     """
@@ -56,13 +59,19 @@ class ContentSecurityPolicyMiddleware:
 
         # CSP policy que permite recursos del mismo origen, Google Maps API, y Bootstrap CDN
         # `unsafe-inline` en script-src se controla por flag para compatibilidad temporal.
+        # La encuesta pública de CDI usa el captcha Cloudflare Turnstile: su
+        # script y su iframe se habilitan solo en esas rutas, no en todo el sitio.
+        captcha_origins = ""
+        if request.path.startswith(ENCUESTA_CDI_PREFIJO):
+            captcha_origins = " " + TURNSTILE_ORIGIN
         hmr_origins = ""
         if settings.DEBUG and request.path.startswith("/v2/"):
             hmr_origins = " ".join(getattr(settings, "FRONTEND_V2_HMR_ORIGINS", []))
         csp_policy = (
             "default-src 'self'; "
             f"script-src {' '.join(script_src_tokens)} "
-            "https://cdn.jsdelivr.net https://cdn.datatables.net https://maps.googleapis.com https://cdnjs.cloudflare.com; "
+            "https://cdn.jsdelivr.net https://cdn.datatables.net https://maps.googleapis.com https://cdnjs.cloudflare.com"
+            f"{captcha_origins}; "
             f"style-src {' '.join(style_src_tokens)} "
             "https://cdn.jsdelivr.net https://cdn.datatables.net https://fonts.googleapis.com https://code.ionicframework.com https://cdnjs.cloudflare.com; "
             "img-src 'self' data: https: blob:; "
@@ -70,7 +79,7 @@ class ContentSecurityPolicyMiddleware:
             f"connect-src 'self' https://maps.googleapis.com https://app.powerbi.com https://*.ingest.sentry.io {hmr_origins}; "
             "frame-src 'self' https://maps.google.com https://www.google.com "
             "https://app.powerbi.com https://lookerstudio.google.com "
-            "https://datastudio.google.com; "
+            f"https://datastudio.google.com{captcha_origins}; "
             "worker-src 'self' blob:; "
             "child-src 'self' blob:; "
             "object-src 'none'; "

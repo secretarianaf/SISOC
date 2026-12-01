@@ -14,9 +14,23 @@ export type ReportesData = {
   provincia_seleccionada: string;
   variantes: { value: string; label: string }[];
   resumen: { columnas: string[]; filas: string[][] };
-  urls: { pantalla: string; descarga: string };
+  encuesta: EncuestaFiltros;
+  /** Solo para Administrador SIMEPI; null para el resto. */
+  encuesta_qr: { url_corta: string; url_qr: string } | null;
+  urls: { pantalla: string; descarga: string; encuesta_descarga: string; encuesta_qr: string };
   messages: CdiMessage[];
 };
+
+type Opcion = { id: number; nombre: string };
+/** Filtros de la descarga de la Encuesta de satisfacción de CDI. */
+export type EncuestaFiltros = { departamentos: Opcion[]; centros: Opcion[]; salas: Opcion[]; canales: Opcion[] };
+
+const opcionesValid = (v: unknown): v is Opcion[] =>
+  Array.isArray(v) && v.every((o) => record(o) && Number.isSafeInteger(o.id) && text(o.nombre));
+
+function encuestaValid(v: unknown): v is EncuestaFiltros {
+  return record(v) && opcionesValid(v.departamentos) && opcionesValid(v.centros) && opcionesValid(v.salas) && opcionesValid(v.canales);
+}
 
 function reportesValid(v: unknown): v is ReportesData {
   if (!record(v) || !record(v.resumen) || !record(v.urls)) return false;
@@ -26,7 +40,9 @@ function reportesValid(v: unknown): v is ReportesData {
     Array.isArray(v.variantes) && v.variantes.every((x) => record(x) && text(x.value) && text(x.label)) &&
     Array.isArray(r.columnas) && r.columnas.every(text) &&
     Array.isArray(r.filas) && r.filas.every((f) => Array.isArray(f) && f.length === 3 && f.every(text)) &&
-    internal(u.pantalla) && internal(u.descarga);
+    internal(u.pantalla) && internal(u.descarga) && internal(u.encuesta_descarga) && internal(u.encuesta_qr) &&
+    encuestaValid(v.encuesta) &&
+    (v.encuesta_qr === null || (record(v.encuesta_qr) && text(v.encuesta_qr.url_corta) && text(v.encuesta_qr.url_qr)));
 }
 
 export function ReportesContent({ data }: { data: ReportesData }) {
@@ -81,6 +97,9 @@ export function ReportesContent({ data }: { data: ReportesData }) {
         </div>
       </div>
 
+      <EncuestaDescarga data={data} provincia={selected} />
+      {data.encuesta_qr && <EncuestaQR qr={data.encuesta_qr} descarga={data.urls.encuesta_qr} />}
+
       <div className="card mt-3">
         <div className="card-body">
           <h3 className="mb-1">Vista previa: hoja Resumen</h3>
@@ -100,6 +119,105 @@ export function ReportesContent({ data }: { data: ReportesData }) {
             </table>
           </div>
         </div>
+      </div>
+    </div>
+  );
+}
+
+function Seleccion({ id, name, label, todas, opciones, defaultValue }: { id: string; name: string; label: string; todas: string; opciones: Opcion[]; defaultValue?: string }) {
+  return <>
+    <label htmlFor={id} className="form-label">{label}</label>
+    <select className="form-select" id={id} name={name} defaultValue={defaultValue ?? ""}>
+      <option value="">{todas}</option>
+      {opciones.map((o) => <option key={o.id} value={o.id}>{o.nombre}</option>)}
+    </select>
+  </>;
+}
+
+/** Descarga de la Encuesta de satisfacción de CDI, igual que reportes.html. */
+function EncuestaDescarga({ data, provincia }: { data: ReportesData; provincia: string }) {
+  const e = data.encuesta;
+  return (
+    <div className="card mt-3">
+      <div className="card-body">
+        <h3 className="mb-1">Encuesta de satisfacción de familias</h3>
+        <p className="text-muted">
+          Una fila por encuesta respondida, con el código y la etiqueta de cada
+          respuesta. Para filtrar por departamento o centro, elegí la provincia del reporte
+          arriba y tocá &quot;Actualizar resumen&quot;.
+        </p>
+        <form method="get" action={data.urls.encuesta_descarga} className="row g-2 align-items-end">
+          <div className="col-6 col-md-3">
+            <label htmlFor="encuesta-desde" className="form-label">Desde</label>
+            <input type="date" className="form-control" id="encuesta-desde" name="desde" />
+          </div>
+          <div className="col-6 col-md-3">
+            <label htmlFor="encuesta-hasta" className="form-label">Hasta</label>
+            <input type="date" className="form-control" id="encuesta-hasta" name="hasta" />
+          </div>
+          {data.provincias.length > 0 && <div className="col-12 col-md-6">
+            <Seleccion id="encuesta-provincia" name="provincia" label="Jurisdicción" todas="Todas" opciones={data.provincias} defaultValue={provincia} />
+          </div>}
+          {e.departamentos.length > 0 && <div className="col-12 col-md-6">
+            <Seleccion id="encuesta-departamento" name="departamento" label="Departamento" todas="Todos" opciones={e.departamentos} />
+          </div>}
+          {e.centros.length > 0 && <div className="col-12 col-md-6">
+            <Seleccion id="encuesta-centro" name="centro" label="Centro" todas="Todos" opciones={e.centros} />
+          </div>}
+          <div className="col-6 col-md-3">
+            <Seleccion id="encuesta-sala" name="sala" label="Sala" todas="Todas" opciones={e.salas} />
+          </div>
+          <div className="col-6 col-md-3">
+            <Seleccion id="encuesta-canal" name="canal" label="Canal" todas="Todos" opciones={e.canales} />
+          </div>
+          <div className="col-12 col-md-auto">
+            <button type="submit" className="btn btn-primary" name="formato" value="xlsx">
+              <i className="nav-icon bi bi-file-earmark-excel" />{" "}
+              Descargar encuesta (XLSX)
+            </button>
+          </div>
+          <div className="col-12 col-md-auto">
+            <button type="submit" className="btn btn-outline-primary" name="formato" value="csv">
+              <i className="nav-icon bi bi-filetype-csv" />{" "}
+              Descargar encuesta (CSV)
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+/** QR y enlace acortado de la encuesta (RF-03), igual que reportes.html. */
+function EncuestaQR({ qr, descarga }: { qr: { url_corta: string; url_qr: string }; descarga: string }) {
+  return (
+    <div className="card mt-3">
+      <div className="card-body">
+        <h3 className="mb-1">QR y enlace de la encuesta</h3>
+        <p className="text-muted">
+          Un único QR y un único enlace para todo el país: la familia elige el
+          centro dentro de la encuesta. El QR registra el canal &quot;QR&quot; y el enlace,
+          el canal &quot;URL acortada&quot;.
+        </p>
+        <div className="row g-2 align-items-end">
+          <div className="col-12 col-md-6">
+            <label htmlFor="encuesta-url-corta" className="form-label">Enlace para difundir</label>
+            <input type="text" className="form-control" id="encuesta-url-corta" value={qr.url_corta} readOnly />
+          </div>
+          <div className="col-12 col-md-auto">
+            <a className="btn btn-primary" href={`${descarga}?formato=png`}>
+              <i className="nav-icon bi bi-qr-code" />{" "}
+              Descargar QR (PNG)
+            </a>
+          </div>
+          <div className="col-12 col-md-auto">
+            <a className="btn btn-outline-primary" href={`${descarga}?formato=svg`}>
+              <i className="nav-icon bi bi-qr-code" />{" "}
+              Descargar QR (SVG)
+            </a>
+          </div>
+        </div>
+        <p className="text-muted small mt-2 mb-0">El QR abre {qr.url_qr}</p>
       </div>
     </div>
   );

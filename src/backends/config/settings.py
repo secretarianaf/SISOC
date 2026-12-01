@@ -580,6 +580,30 @@ else:
     SENTRY_REPLAY_ENABLED = False
     SENTRY_REPLAYS_SESSION_SAMPLE_RATE = 0.0
     SENTRY_REPLAYS_ON_ERROR_SAMPLE_RATE = 0.0
+# Encuesta de satisfacción de CDI (pública, sin login). Sin las claves de
+# Turnstile la encuesta no se abre. En DEBUG y en tests, si faltan, se usan las
+# claves de prueba oficiales de Cloudflare, que siempre aprueban: nunca en
+# producción.
+_TURNSTILE_PRUEBA_SITE_KEY = "1x00000000000000000000AA"
+_TURNSTILE_PRUEBA_SECRET_KEY = "1x0000000000000000000000000000000AA"
+ENCUESTA_CDI_TURNSTILE_SITE_KEY = os.getenv(
+    "ENCUESTA_CDI_TURNSTILE_SITE_KEY", ""
+).strip() or (_TURNSTILE_PRUEBA_SITE_KEY if DEBUG or RUNNING_TESTS else "")
+ENCUESTA_CDI_TURNSTILE_SECRET_KEY = os.getenv(
+    "ENCUESTA_CDI_TURNSTILE_SECRET_KEY", ""
+).strip() or (_TURNSTILE_PRUEBA_SECRET_KEY if DEBUG or RUNNING_TESTS else "")
+# Clave del HMAC de la IP (fuera de la base). Vacía: se usa SECRET_KEY.
+ENCUESTA_CDI_IP_HMAC_KEY = os.getenv("ENCUESTA_CDI_IP_HMAC_KEY", "").strip()
+ENCUESTA_CDI_TOKEN_MINUTOS = max(1, _safe_int_env("ENCUESTA_CDI_TOKEN_MINUTOS", 60))
+ENCUESTA_CDI_LIMITE_IP_24H = max(1, _safe_int_env("ENCUESTA_CDI_LIMITE_IP_24H", 10))
+ENCUESTA_CDI_RETENCION_IP_DIAS = max(
+    1, _safe_int_env("ENCUESTA_CDI_RETENCION_IP_DIAS", 30)
+)
+# Proxies delante del backend que agregan X-Forwarded-For: nginx y el core.
+ENCUESTA_CDI_PROXIES_CONFIABLES = max(
+    1, _safe_int_env("ENCUESTA_CDI_PROXIES_CONFIABLES", 2)
+)
+
 RENAPER_API_USERNAME = os.getenv("RENAPER_API_USERNAME")
 RENAPER_API_PASSWORD = os.getenv("RENAPER_API_PASSWORD")
 RENAPER_API_URL = "https://wsv2.secretarianaf.gob.ar/api"

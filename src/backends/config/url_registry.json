@@ -1070,6 +1070,46 @@
   "regex": "^api/web/cdf/ciudadanos/(?P<pk>[0-9]+)/aportes/(?P<aporte>[^/]+)/\\Z"
  },
  {
+  "name": "cdi_encuesta_satisfaccion",
+  "namespace": "",
+  "regex": "^centrodeinfancia/encuesta\\-satisfaccion/\\Z"
+ },
+ {
+  "name": "cdi_encuesta_satisfaccion_centros",
+  "namespace": "",
+  "regex": "^centrodeinfancia/encuesta\\-satisfaccion/api/centros\\Z"
+ },
+ {
+  "name": "cdi_encuesta_satisfaccion_corta",
+  "namespace": "",
+  "regex": "^encuesta\\-cdi/\\Z"
+ },
+ {
+  "name": "cdi_encuesta_satisfaccion_departamentos",
+  "namespace": "",
+  "regex": "^centrodeinfancia/encuesta\\-satisfaccion/api/departamentos\\Z"
+ },
+ {
+  "name": "cdi_encuesta_satisfaccion_enlace_invalido",
+  "namespace": "",
+  "regex": "^centrodeinfancia/encuesta\\-satisfaccion/(?P<resto>[-a-zA-Z0-9_]+)/\\Z"
+ },
+ {
+  "name": "cdi_encuesta_satisfaccion_enviar",
+  "namespace": "",
+  "regex": "^centrodeinfancia/encuesta\\-satisfaccion/api/enviar\\Z"
+ },
+ {
+  "name": "cdi_encuesta_satisfaccion_iniciar",
+  "namespace": "",
+  "regex": "^centrodeinfancia/encuesta\\-satisfaccion/api/iniciar\\Z"
+ },
+ {
+  "name": "cdi_encuesta_satisfaccion_salas",
+  "namespace": "",
+  "regex": "^centrodeinfancia/encuesta\\-satisfaccion/api/salas\\Z"
+ },
+ {
   "name": "cdi_selector_tableros",
   "namespace": "",
   "regex": "^centrodeinfancia/interno/tableros/centros/\\Z"
@@ -1663,6 +1703,16 @@
   "name": "centrodeinfancia_reportes_descargar",
   "namespace": "",
   "regex": "^centrodeinfancia/reportes/descargar/\\Z"
+ },
+ {
+  "name": "centrodeinfancia_reportes_encuesta_descargar",
+  "namespace": "",
+  "regex": "^centrodeinfancia/reportes/encuesta\\-satisfaccion/descargar/\\Z"
+ },
+ {
+  "name": "centrodeinfancia_reportes_encuesta_qr",
+  "namespace": "",
+  "regex": "^centrodeinfancia/reportes/encuesta\\-satisfaccion/qr/\\Z"
  },
  {
   "name": "centrodeinfancia_subir_archivo_intervencion",

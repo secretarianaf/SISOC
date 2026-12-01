@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { DsThemeProvider } from "@sisoc/ui/ds";
 import type { Reporte } from "@sisoc/api";
@@ -46,30 +46,72 @@ const reporte: Reporte = {
   filtros_activos: [],
 };
 
+const montar = () =>
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <DsThemeProvider>
+        <MemoryRouter>
+          <ReportePage />
+        </MemoryRouter>
+      </DsThemeProvider>
+    </QueryClientProvider>,
+  );
+
 describe("ReportePage (DS)", () => {
-  it("muestra las Stat cards y los grupos de barras con el dato también en texto", async () => {
-    obtener.mockResolvedValue(reporte);
-    render(
-      <QueryClientProvider client={new QueryClient()}>
-        <DsThemeProvider>
-          <MemoryRouter>
-            <ReportePage />
-          </MemoryRouter>
-        </DsThemeProvider>
-      </QueryClientProvider>,
-    );
+  it("muestra el resumen del diseño: cuatro stat cards y tres grupos de barras", async () => {
+    obtener.mockResolvedValue({
+      ...reporte,
+      resumen_validacion: [
+        { code: "APROBADO", label: "Aprobado", count: 10, percentage: 40 },
+        { code: "PENDIENTE", label: "Pendiente", count: 5, percentage: 20 },
+        { code: "SUBSANAR", label: "Subsanar", count: 3, percentage: 12 },
+      ],
+      clasificacion_aprobados: {
+        total: 12,
+        items: [
+          { code: "beneficiario", label: "Beneficiario", count: 8, percentage: 66 },
+          { code: "doble_rol", label: "Doble rol", count: 3, percentage: 25 },
+          { code: "responsable", label: "Responsable", count: 1, percentage: 9 },
+        ],
+      },
+    });
+    montar();
 
-    expect(await screen.findByText("Documentación completa")).toBeInTheDocument();
+    expect(await screen.findByText("Resumen")).toBeInTheDocument();
     expect(screen.getByText("26")).toBeInTheDocument();
-    expect(screen.getByText("77% de los casos")).toBeInTheDocument();
+    expect(screen.getByText("en 2 provincias")).toBeInTheDocument();
+    expect(screen.getByText("40 % del total")).toBeInTheDocument();
+    expect(screen.getByText("pendientes y en subsanación")).toBeInTheDocument();
+    expect(screen.getByText("77 %")).toBeInTheDocument();
 
+    // Barras: valor sin porcentaje, escalado al máximo de cada grupo.
     const formosa = screen.getByRole("meter", { name: "Formosa" });
-    expect(formosa).toHaveAttribute("aria-valuetext", "18 (69%)");
-    // Cada grupo se escala a su propio máximo.
+    expect(formosa).toHaveAttribute("aria-valuetext", "18");
     expect(formosa).toHaveAttribute("aria-valuemax", "18");
-    expect(screen.getByRole("meter", { name: "Responsable" })).toHaveAttribute("aria-valuemax", "8");
-    expect(screen.getByRole("meter", { name: "nov 2026" })).toHaveAttribute("aria-valuetext", "10");
-    expect(screen.getByText("Total: 12")).toBeInTheDocument();
-    expect(obtener).toHaveBeenCalledWith({ provincia: undefined, page: 1 });
+    expect(screen.getByRole("meter", { name: "Recibe la prestación" })).toHaveAttribute("aria-valuemax", "8");
+    expect(screen.getByRole("meter", { name: "Recibe y es responsable" })).toBeInTheDocument();
+    expect(screen.getByRole("meter", { name: "Solo responsable" })).toBeInTheDocument();
+    expect(screen.getByRole("meter", { name: "Noviembre" })).toHaveAttribute("aria-valuetext", "10");
+  });
+
+  it("el Período manda el año completo al back", async () => {
+    obtener.mockResolvedValue(reporte);
+    montar();
+    await screen.findByText("Resumen");
+
+    const anio = new Date().getFullYear();
+    // Sin período elegido: todo el histórico (entrada histórica de /v2).
+    expect(obtener).toHaveBeenLastCalledWith({ provincia: undefined, page: 1 });
+
+    fireEvent.mouseDown(screen.getByRole("combobox", { name: "Período" }));
+    fireEvent.click(await screen.findByRole("option", { name: String(anio - 1) }));
+    await waitFor(() =>
+      expect(obtener).toHaveBeenLastCalledWith({
+        provincia: undefined,
+        fecha_desde: `${anio - 1}-01-01`,
+        fecha_hasta: `${anio - 1}-12-31`,
+        page: 1,
+      }),
+    );
   });
 });

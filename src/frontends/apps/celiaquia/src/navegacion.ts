@@ -34,7 +34,7 @@ export type AccesosNavegacion = { expedientes: boolean; cupos: boolean; reporte:
 export const navegacion = (accesos?: AccesosNavegacion): DsNavItem[] => {
   const candidatas = [
     { label: "Expedientes", to: "/expedientes", visible: accesos?.expedientes ?? true },
-    { label: "Cupos por provincia", to: "/cupos", visible: accesos?.cupos ?? true },
+    { label: "Dashboard de cupos", to: "/cupos", visible: accesos?.cupos ?? true },
     { label: "Reporte", to: "/reporte", visible: accesos?.reporte ?? true },
   ];
   const tareas: DsNavItem[] = candidatas

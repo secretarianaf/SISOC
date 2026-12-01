@@ -61,6 +61,13 @@ describe("tareas segun accesos de la sesion", () => {
     ]);
   });
 
+  it("rotula la tarea de cupos como Dashboard de cupos", () => {
+    const etiquetas = (items: DsNavItem[]): string[] =>
+      items.flatMap((n) => [n.label, ...etiquetas(n.children ?? [])]);
+    expect(etiquetas(navegacion())).toContain("Dashboard de cupos");
+    expect(etiquetas(navegacion())).not.toContain("Cupos por provincia");
+  });
+
   it("muestra todo mientras la sesion no llego", () => {
     expect(enlaces(navegacion())).toEqual(["/expedientes", "/cupos", "/reporte"]);
   });

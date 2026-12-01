@@ -1,9 +1,11 @@
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import Alert from "@mui/material/Alert";
+import AlertTitle from "@mui/material/AlertTitle";
 import TextField from "@mui/material/TextField";
 import { mensajeDeError } from "@sisoc/api";
 import type { Legajo } from "@sisoc/api";
+import { formatearFecha } from "@sisoc/ui";
 import { ConfirmDialog } from "@sisoc/ui/ds";
 import { api } from "../../api";
 
@@ -13,26 +15,29 @@ const TEXTOS: Record<
   AccionCupo,
   {
     titulo: (nombre: string) => string;
-    detalle: string;
+    /** Segunda frase del cuerpo; recibe la fecha desde la que está en este estado, si se conoce. */
+    detalle: (desde: string | undefined) => string;
     confirmar: string;
     mensaje: (nombre: string) => string;
   }
 > = {
   suspender: {
     titulo: (n) => `¿Suspender a ${n}?`,
-    detalle: "Mientras esté en suspensión no cobra, pero conserva su lugar.",
+    detalle: (d) =>
+      `${d ? ` · en el cupo desde el ${d}` : ""}. Mientras esté en suspensión no cobra, pero conserva su lugar.`,
     confirmar: "Suspender",
     mensaje: (n) => `${n} quedó en suspensión: conserva su lugar en el cupo`,
   },
   baja: {
     titulo: (n) => `¿Dar de baja a ${n}?`,
-    detalle: "",
+    detalle: (d) => `${d ? ` · en el cupo desde el ${d}` : ""}.`,
     confirmar: "Dar de baja",
     mensaje: (n) => `Baja de ${n} realizada: se liberó un lugar en el cupo`,
   },
   reactivar: {
     titulo: (n) => `¿Reactivar a ${n}?`,
-    detalle: "Vuelve a cobrar desde el próximo expediente de pago.",
+    detalle: (d) =>
+      `${d ? ` · en suspensión desde el ${d}` : ""}. Vuelve a cobrar desde el próximo expediente de pago.`,
     confirmar: "Reactivar",
     mensaje: (n) => `${n} se reactivó: vuelve a cobrar desde el próximo pago`,
   },
@@ -45,11 +50,14 @@ const TEXTOS: Record<
 export function MotivoCupoDialog({
   accion,
   legajo,
+  desde,
   onClose,
   onHecho,
 }: {
   accion: AccionCupo;
   legajo: Legajo;
+  /** Fecha ISO desde la que está en el cupo (o en suspensión), si se conoce. */
+  desde?: string;
   onClose: () => void;
   /** Recibe el texto del Snackbar. */
   onHecho: (mensaje: string) => void;
@@ -83,7 +91,7 @@ export function MotivoCupoDialog({
     <ConfirmDialog
       open
       title={textos.titulo(legajo.ciudadano)}
-      body={`Legajo ${legajo.id} · CUIL ${legajo.documento}. ${textos.detalle}`.trim()}
+      body={`Legajo ${legajo.id}${textos.detalle(desde ? formatearFecha(desde) : undefined)}`}
       confirmLabel={textos.confirmar}
       destructive={accion === "baja"}
       loading={mover.isPending}
@@ -92,7 +100,9 @@ export function MotivoCupoDialog({
     >
       {accion === "baja" ? (
         <Alert severity="warning" sx={{ mt: 2 }}>
-          La baja libera el lugar en el cupo.
+          <AlertTitle>La baja libera el lugar en el cupo</AlertTitle>
+          El legajo queda Rechazado. Para volver a entrar, la provincia tiene que presentarlo en un
+          expediente nuevo.
         </Alert>
       ) : null}
       {mover.isError ? (
@@ -107,6 +117,8 @@ export function MotivoCupoDialog({
         multiline
         minRows={3}
         label="Motivo"
+        placeholder="Por qué se hace este cambio"
+        slotProps={{ inputLabel: { shrink: true } }}
         value={motivo}
         onChange={(e) => setMotivo(e.target.value)}
         error={intentado && vacio}

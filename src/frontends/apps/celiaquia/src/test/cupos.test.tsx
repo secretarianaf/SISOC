@@ -84,7 +84,8 @@ beforeEach(() => {
 describe("Dashboard de cupos de una provincia", () => {
   it("muestra las Stat cards con los números del back", async () => {
     montar();
-    expect(await screen.findByText("Total")).toBeInTheDocument();
+    expect(await screen.findByText("Total asignado")).toBeInTheDocument();
+    expect(screen.getByText("en lista de espera")).toBeInTheDocument();
     expect(await screen.findByText("98")).toBeInTheDocument();
     expect(screen.getByText("Fuera de cupo")).toBeInTheDocument();
   });
@@ -112,7 +113,7 @@ describe("Dashboard de cupos de una provincia", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Dar de baja a Rocío Mamani" }));
 
     const dialogo = await screen.findByRole("dialog", { name: "¿Dar de baja a Rocío Mamani?" });
-    expect(within(dialogo).getByText("La baja libera el lugar en el cupo.")).toBeInTheDocument();
+    expect(within(dialogo).getByText("La baja libera el lugar en el cupo")).toBeInTheDocument();
     fireEvent.change(within(dialogo).getByLabelText(/Motivo/), { target: { value: "Se mudó" } });
     fireEvent.click(within(dialogo).getByRole("button", { name: "Dar de baja" }));
 
@@ -152,6 +153,41 @@ describe("Dashboard de cupos de una provincia", () => {
     expect(within(tabla).getByText("Baja")).toBeInTheDocument();
     expect(within(tabla).queryByRole("button")).toBeNull();
     expect(api.cupos.movimientos).toHaveBeenCalledWith({ provincia: 9 });
+  });
+
+  it("la persona se busca por legajo, nombre o CUIL y la lista se pagina de a 5", async () => {
+    api.cupos.ocupados.mockResolvedValue(
+      Array.from({ length: 7 }, (_, i) => legajo(3000 + i, `Persona ${i}`, true)),
+    );
+    montar();
+    const tabla = await screen.findByRole("table", { name: "Personas con cupo activo" });
+    expect(within(tabla).getAllByRole("row")).toHaveLength(6); // encabezado + 5
+    expect(screen.getByText(/1–5 de 7/)).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("Buscar por legajo, nombre o CUIL"), {
+      target: { value: "persona 6" },
+    });
+    expect(await screen.findByText("Persona 6")).toBeInTheDocument();
+    expect(screen.queryByText("Persona 0")).toBeNull();
+  });
+
+  it("Desde y Detalle salen de los movimientos; el diálogo cita la fecha", async () => {
+    montar();
+    fireEvent.click(await screen.findByRole("tab", { name: /En suspensión/ }));
+    const tabla = await screen.findByRole("table", { name: "Personas en suspensión" });
+    expect(await within(tabla).findByText("Licencia")).toBeInTheDocument();
+    expect(within(tabla).getByText("12/09/2026")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Reactivar a Julieta Choque" }));
+    expect(await screen.findByText(/en suspensión desde el 12\/09\/2026/)).toBeInTheDocument();
+  });
+
+  it("en Movimientos la persona sale con su nombre cuando se conoce", async () => {
+    montar();
+    fireEvent.click(await screen.findByRole("tab", { name: "Movimientos" }));
+    const tabla = await screen.findByRole("table", { name: "Movimientos del cupo" });
+    expect(within(tabla).getByText("Rocío Mamani")).toBeInTheDocument();
+    expect(within(tabla).getByText("Legajo 2000")).toBeInTheDocument();
   });
 
   it("quien no es Coordinación solo lee: sin acciones sobre las personas", async () => {

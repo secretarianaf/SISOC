@@ -93,10 +93,15 @@ Reglas entre servicios y checklist de cambios: `src/backends/AGENTS.md` y
 | `src/frontends/apps/vpsl/` | Ver Para Ser Libres (`/v2/vpsl/`) |
 | `src/frontends/apps/inet/` | INET (`/v2/inet/`) |
 | `src/frontends/apps/celiaquia/` | Celiaquía (`/v2/celiaquia/`) |
-| `src/frontends/apps/pas/` | formulario público de DDJJ de PAS (`/v2/pas/`) |
+| `src/frontends/apps/pas/` | formulario público de DDJJ de PAS |
+| `src/frontends/apps/pas-backoffice/` | backoffice PAS v2 (`/v2/pas/`) |
 | `src/frontends/packages/ui/` | componentes y tema compartidos (`@sisoc/ui`) |
 | `src/frontends/packages/api/` | cliente HTTP compartido (`@sisoc/api`) |
 | `src/frontends/e2e/` | pruebas end-to-end con Playwright |
+
+La API web del backoffice PAS vive en `src/backends/pas/pas/web_api_urls.py`
+(`/api/web/pas/`). La lógica de cruces SINTyS, formación y liquidación vive
+en `src/backends/pas/pas/services/`. Guía: `docs/implementaciones/pas.md`.
 
 Guía del front v2: `docs/implementaciones/frontend_v2.md`.
 

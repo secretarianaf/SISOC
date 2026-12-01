@@ -1,38 +1,48 @@
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import Alert from "@mui/material/Alert";
 import Button from "@mui/material/Button";
-import Dialog from "@mui/material/Dialog";
-import DialogActions from "@mui/material/DialogActions";
-import DialogContent from "@mui/material/DialogContent";
-import DialogTitle from "@mui/material/DialogTitle";
+import Stack from "@mui/material/Stack";
 import Table from "@mui/material/Table";
 import TableBody from "@mui/material/TableBody";
 import TableCell from "@mui/material/TableCell";
 import TableHead from "@mui/material/TableHead";
 import TableRow from "@mui/material/TableRow";
-import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
-import BadgeIcon from "@mui/icons-material/Badge";
-import { Stack } from "@sisoc/ui";
+import PersonIcon from "@mui/icons-material/Person";
+import { ConfirmDialog, StateChip, useNotify } from "@sisoc/ui/ds";
 import { mensajeDeError } from "@sisoc/api";
 import type { ValidacionRenaper as Comparacion } from "@sisoc/api";
 import { api } from "../api";
 
-/** Etiqueta legible de cada campo comparado. */
+/** Etiquetas de los campos que compara el back; el resto se arma desde el nombre. */
+const ETIQUETAS: Record<string, string> = {
+  documento: "DNI",
+  fecha_nacimiento: "Fecha de nacimiento",
+  codigo_postal: "Código postal",
+  piso_departamento: "Piso y departamento",
+};
+
 const etiqueta = (campo: string) =>
-  campo.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
+  ETIQUETAS[campo] ?? campo.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
+
+/** "B · vigente hasta el 12/03/2031": lo que informa RENAPER sobre el ejemplar del DNI. */
+function lineaEjemplar(datos: Record<string, unknown> | undefined): string {
+  if (!datos) return "";
+  const { ejemplar, vencimiento, vencido } = datos as { ejemplar?: string; vencimiento?: string; vencido?: boolean };
+  const vigencia = vencimiento ? `${vencido ? "vencido el" : "vigente hasta el"} ${vencimiento}` : "";
+  return [ejemplar, vigencia].filter(Boolean).join(" · ");
+}
+
+const normalizar = (valor: unknown) => String(valor ?? "").trim().toLowerCase();
 
 /**
- * Validación de un legajo contra RENAPER.
+ * Validación de un legajo contra RENAPER (N7).
  *
- * Son dos pasos y no uno: primero se consulta y se muestra la comparación
- * contra lo que cargó la provincia, y recién después el técnico decide. Esa
- * separación es del back (`validar-renaper` no guarda nada) y acá se respeta:
- * confirmar sin ver la comparación sería firmar a ciegas.
- *
- * Las tres opciones no son simétricas: rechazar libera el cupo y saca al legajo
- * del padrón, así que se avisa antes de confirmar.
+ * Son dos pasos: primero se consulta y se muestra la comparación contra lo que
+ * cargó la provincia, y recién después se acepta la identidad. `validar-renaper`
+ * no guarda nada (es del back): confirmar sin ver la comparación sería firmar a
+ * ciegas. Si hay que corregir algo no hay un flujo aparte: se pide con Pedir
+ * subsanación, marcando Identidad (RENAPER).
  */
 export function ValidacionRenaper({
   legajoId,
@@ -44,153 +54,92 @@ export function ValidacionRenaper({
   deshabilitado?: boolean;
 }) {
   const queryClient = useQueryClient();
+  const notify = useNotify();
   const [comparacion, setComparacion] = useState<Comparacion | null>(null);
-  const [motivo, setMotivo] = useState("");
-  const [error, setError] = useState("");
-  const [aviso, setAviso] = useState("");
 
   const consultar = useMutation({
     mutationFn: () => api.legajos.validarRenaper(legajoId),
     onSuccess: (datos) => {
-      setError("");
       setComparacion(datos);
     },
-    onError: (e) => setError(mensajeDeError(e)),
+    onError: (e) => notify(mensajeDeError(e), { severity: "error" }),
   });
 
-  const confirmar = useMutation({
-    mutationFn: (estado: "1" | "2" | "3") =>
-      api.legajos.guardarValidacionRenaper(
-        legajoId,
-        estado,
-        estado === "3" ? motivo : undefined,
-      ),
-    onSuccess: (r) => {
-      setError("");
-      setAviso(r.detail);
+  const aceptar = useMutation({
+    mutationFn: () => api.legajos.guardarValidacionRenaper(legajoId, "1"),
+    onSuccess: () => {
+      notify(`Identidad de ${comparacion?.ciudadano_nombre ?? "la persona"} aceptada: quedó guardada en el legajo`);
       setComparacion(null);
-      setMotivo("");
-      queryClient.invalidateQueries({
-        queryKey: ["expediente", expedienteId, "legajos"],
-      });
+      queryClient.invalidateQueries({ queryKey: ["expediente", expedienteId] });
     },
-    onError: (e) => setError(mensajeDeError(e)),
+    onError: (e) => notify(mensajeDeError(e), { severity: "error" }),
   });
 
   const campos = comparacion
-    ? [
-        ...new Set([
-          ...Object.keys(comparacion.datos_provincia ?? {}),
-          ...Object.keys(comparacion.datos_renaper ?? {}),
-        ]),
-      ]
+    ? [...new Set([...Object.keys(comparacion.datos_provincia ?? {}), ...Object.keys(comparacion.datos_renaper ?? {})])]
     : [];
+  const ejemplar = lineaEjemplar(comparacion?.datos_ejemplar);
 
   return (
-    <Stack spacing={1}>
-      <Stack direction="row" spacing={1} alignItems="center">
-        <Button
-          size="small"
-          variant="outlined"
-          startIcon={<BadgeIcon />}
-          disabled={deshabilitado || consultar.isPending}
-          onClick={() => consultar.mutate()}
-        >
-          {consultar.isPending ? "Consultando…" : "Validar con RENAPER"}
-        </Button>
-      </Stack>
-
-      {error ? (
-        <Alert severity="error" onClose={() => setError("")}>
-          {error}
-        </Alert>
-      ) : null}
-      {aviso ? (
-        <Alert severity="success" onClose={() => setAviso("")}>
-          {aviso}
-        </Alert>
-      ) : null}
-
-      <Dialog
-        open={Boolean(comparacion)}
-        onClose={() => setComparacion(null)}
-        maxWidth="md"
-        fullWidth
+    <>
+      <Button
+        variant="text"
+        startIcon={<PersonIcon />}
+        disabled={deshabilitado || consultar.isPending}
+        onClick={() => consultar.mutate()}
       >
-        <DialogTitle>
-          {comparacion?.ciudadano_nombre} — {comparacion?.documento}
-        </DialogTitle>
-        <DialogContent dividers>
-          <Table size="small">
-            <TableHead>
-              <TableRow>
-                <TableCell width="34%">Campo</TableCell>
-                <TableCell width="33%">Cargado</TableCell>
-                <TableCell width="33%">RENAPER</TableCell>
-              </TableRow>
-            </TableHead>
-            <TableBody>
-              {campos.map((campo) => {
-                const cargado = comparacion?.datos_provincia?.[campo] ?? "";
-                const renaper = comparacion?.datos_renaper?.[campo] ?? "";
-                const difiere =
-                  String(cargado).trim().toLowerCase() !==
-                  String(renaper).trim().toLowerCase();
-                return (
-                  <TableRow key={campo} hover>
-                    <TableCell>{etiqueta(campo)}</TableCell>
-                    <TableCell>{String(cargado) || "—"}</TableCell>
-                    <TableCell
-                      // Resaltar solo lo que difiere: es lo que hay que mirar.
-                      sx={difiere ? { color: "warning.text" } : undefined}
-                    >
-                      {String(renaper) || "—"}
-                    </TableCell>
-                  </TableRow>
-                );
-              })}
-            </TableBody>
-          </Table>
+        {consultar.isPending ? "Consultando…" : "Validar RENAPER"}
+      </Button>
 
-          <TextField
-            fullWidth
-            size="small"
-            multiline
-            minRows={2}
-            sx={{ mt: 2 }}
-            label="Motivo (solo si pedís subsanación)"
-            value={motivo}
-            onChange={(e) => setMotivo(e.target.value)}
-          />
-          <Typography variant="caption" color="text.secondary">
-            Rechazar libera el cupo y saca al legajo del padrón.
-          </Typography>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setComparacion(null)}>Cerrar</Button>
-          <Button
-            color="warning"
-            disabled={confirmar.isPending || !motivo.trim()}
-            onClick={() => confirmar.mutate("3")}
-          >
-            Pedir subsanación
-          </Button>
-          <Button
-            color="error"
-            disabled={confirmar.isPending}
-            onClick={() => confirmar.mutate("2")}
-          >
-            Datos incorrectos
-          </Button>
-          <Button
-            variant="contained"
-            disabled={confirmar.isPending}
-            onClick={() => confirmar.mutate("1")}
-          >
-            Datos correctos
-          </Button>
-        </DialogActions>
-      </Dialog>
-    </Stack>
+      <ConfirmDialog
+        open={Boolean(comparacion)}
+        title={`Validación RENAPER · ${comparacion?.ciudadano_nombre ?? ""}`}
+        body="Datos cargados por la provincia comparados con RENAPER. Si las diferencias no cambian la identidad, aceptala: el resultado queda guardado en el legajo. Si hay que corregir algo, pedilo con Pedir subsanación."
+        confirmLabel="Aceptar identidad"
+        cancelLabel="Cerrar"
+        loading={aceptar.isPending}
+        onClose={() => setComparacion(null)}
+        onConfirm={() => aceptar.mutate()}
+      >
+        <Table size="small" aria-label="Comparación con RENAPER" sx={{ mt: 2 }}>
+          <TableHead>
+            <TableRow>
+              <TableCell>Campo</TableCell>
+              <TableCell>Provincia</TableCell>
+              <TableCell>RENAPER</TableCell>
+              <TableCell>Resultado</TableCell>
+            </TableRow>
+          </TableHead>
+          <TableBody>
+            {campos.map((campo) => {
+              const cargado = comparacion?.datos_provincia?.[campo] ?? "";
+              const renaper = comparacion?.datos_renaper?.[campo] ?? "";
+              const coincide = normalizar(cargado) === normalizar(renaper);
+              return (
+                <TableRow key={campo}>
+                  <TableCell>{etiqueta(campo)}</TableCell>
+                  <TableCell>{String(cargado) || "—"}</TableCell>
+                  <TableCell>{String(renaper) || "—"}</TableCell>
+                  <TableCell>
+                    {/* Texto y color: el resultado nunca depende solo del color. */}
+                    <StateChip label={coincide ? "Coincide" : "Difiere"} color={coincide ? "success" : "warning"} />
+                  </TableCell>
+                </TableRow>
+              );
+            })}
+          </TableBody>
+        </Table>
+        {ejemplar ? (
+          <Stack sx={{ mt: 2 }}>
+            <Typography variant="caption" color="text.secondary">
+              Ejemplar del DNI
+            </Typography>
+            <Typography variant="body2" color="text.primary">
+              {ejemplar}
+            </Typography>
+          </Stack>
+        ) : null}
+      </ConfirmDialog>
+    </>
   );
 }

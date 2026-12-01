@@ -113,7 +113,8 @@ export function PageHeader({
           )}
         </Breadcrumbs>
       ) : null}
-      <Stack direction="row" spacing={2} sx={{ alignItems: "center", justifyContent: "space-between" }}>
+      {/* Figma: the state chip sits right after the title block, not pushed to the edge. */}
+      <Stack direction="row" spacing={2} useFlexGap sx={{ alignItems: "center", flexWrap: "wrap" }}>
         <Stack direction="row" spacing={2} sx={{ alignItems: "center", minWidth: 0 }}>
           {icon ? <ProgramIcon>{icon}</ProgramIcon> : null}
           <Stack spacing={0.5} sx={{ minWidth: 0 }}>

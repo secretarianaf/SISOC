@@ -15,22 +15,7 @@ import { GrupoBarras } from "../componentes/reporte/GrupoBarras";
 import { itemsBarra } from "../componentes/reporte/itemsBarra";
 import type { ItemBarra } from "../componentes/reporte/itemsBarra";
 import { ReporteCanonicoPage } from "./ReporteCanonicoPage";
-
-const MESES = [
-  "Enero",
-  "Febrero",
-  "Marzo",
-  "Abril",
-  "Mayo",
-  "Junio",
-  "Julio",
-  "Agosto",
-  "Septiembre",
-  "Octubre",
-  "Noviembre",
-  "Diciembre",
-];
-const ABREVIATURAS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+import { nombreDeMes } from "../componentes/reporte/meses";
 
 /** Revisiones que el Figma agrupa en "En revisión". */
 const EN_REVISION = ["PENDIENTE", "SUBSANAR", "SUBSANADO"];
@@ -45,11 +30,6 @@ const ROLES: Record<string, string> = {
 const ANIOS = 5;
 const TOP_PROVINCIAS = 6;
 
-/** "oct 2026" -> "Octubre"; si el rótulo no tiene esa forma, se deja tal cual. */
-const nombreDeMes = (label: string) => {
-  const indice = ABREVIATURAS.indexOf(label.trim().slice(0, 3).toLowerCase());
-  return indice >= 0 ? MESES[indice] : label;
-};
 
 const sinPorcentaje = (items: ItemBarra[]): ItemBarra[] => items.map(({ label, count }) => ({ label, count }));
 

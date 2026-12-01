@@ -8,6 +8,7 @@ import type { Reporte } from "@sisoc/api";
 const obtener = vi.hoisted(() => vi.fn());
 vi.mock("../api", () => ({ api: { reporte: { obtener } } }));
 const { ReportePage } = await import("../pages/ReportePage");
+const { nombreDeMes } = await import("../componentes/reporte/meses");
 
 const reporte: Reporte = {
   total_casos: 26,
@@ -113,5 +114,14 @@ describe("ReportePage (DS)", () => {
         page: 1,
       }),
     );
+  });
+});
+
+describe("nombreDeMes", () => {
+  it("convierte el formato del back (mm/aaaa) y el abreviado en el nombre del mes", () => {
+    expect(nombreDeMes("12/2026")).toBe("Diciembre");
+    expect(nombreDeMes("3/2026")).toBe("Marzo");
+    expect(nombreDeMes("oct 2026")).toBe("Octubre");
+    expect(nombreDeMes("sin fecha")).toBe("sin fecha");
   });
 });

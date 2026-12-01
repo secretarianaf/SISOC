@@ -302,7 +302,8 @@ export function ExpedienteListPage() {
             getRowId={(e) => e.id}
             actions={acciones}
             actionsWidth={124}
-            minWidth={1138}
+            // Figma min is 1138 including Equipo técnico (160), not available in the list API.
+            minWidth={978}
             loading={consulta.isPending}
             emptyMessage="No hay expedientes que coincidan con el filtro."
             pagination={{

@@ -2,19 +2,9 @@ import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Alert from "@mui/material/Alert";
 import Button from "@mui/material/Button";
-import Collapse from "@mui/material/Collapse";
-import Dialog from "@mui/material/Dialog";
-import DialogActions from "@mui/material/DialogActions";
-import DialogContent from "@mui/material/DialogContent";
-import DialogTitle from "@mui/material/DialogTitle";
+import Paper from "@mui/material/Paper";
 import Grid from "@mui/material/Grid";
-import IconButton from "@mui/material/IconButton";
-import Table from "@mui/material/Table";
-import TableBody from "@mui/material/TableBody";
-import TableCell from "@mui/material/TableCell";
-import TableContainer from "@mui/material/TableContainer";
-import TableHead from "@mui/material/TableHead";
-import TableRow from "@mui/material/TableRow";
+import Stack from "@mui/material/Stack";
 import Autocomplete from "@mui/material/Autocomplete";
 import MenuItem from "@mui/material/MenuItem";
 import TextField from "@mui/material/TextField";
@@ -22,15 +12,22 @@ import Typography from "@mui/material/Typography";
 import DeleteIcon from "@mui/icons-material/Delete";
 import EditIcon from "@mui/icons-material/Edit";
 import ReplayIcon from "@mui/icons-material/Replay";
+import { normalizarFechaEditable } from "@sisoc/ui";
 import {
-  normalizarFechaEditable,
-  SectionCard,
-  Stack,
+  ConfirmDialog,
+  DataTable,
+  RowAction,
+  RowActions,
   StateChip,
-} from "@sisoc/ui";
+  useNotify,
+} from "@sisoc/ui/ds";
 import { camposInvalidosDeError, mensajeDeError } from "@sisoc/api";
 import type { RegistroErroneo } from "@sisoc/api";
 import { api } from "../api";
+import {
+  erroresDeRegistro,
+  personaDeRegistro,
+} from "./nuevoExpediente/erroresRegistro";
 
 type Fila = Record<string, string>;
 
@@ -97,6 +94,7 @@ function ModalEdicion({
   onCerrar: () => void;
 }) {
   const queryClient = useQueryClient();
+  const notify = useNotify();
   const [valores, setValores] = useState<Fila>(() => filaDe(registro));
   const [invalidos, setInvalidos] = useState<string[]>([]);
   const [error, setError] = useState("");
@@ -158,6 +156,10 @@ function ModalEdicion({
       queryClient.invalidateQueries({
         queryKey: ["expediente", expedienteId, "registros-erroneos"],
       });
+      queryClient.invalidateQueries({
+        queryKey: ["expediente", expedienteId, "legajos"],
+      });
+      notify(`Fila ${registro.fila_excel} corregida: se creó el legajo`);
       onCerrar();
     },
     onError: (e) => {
@@ -175,18 +177,34 @@ function ModalEdicion({
       ...(campo === "municipio" ? { localidad: "" } : {}),
     }));
 
-  const campos = Object.keys(valores);
+
+  const persona = personaDeRegistro(registro);
+  const enError = useMemo(
+    () => new Set([...erroresDeRegistro(registro).map((e) => e.campo), ...invalidos]),
+    [registro, invalidos],
+  );
+  const campos = Object.keys(valores).sort(
+    (x, y) => Number(enError.has(y)) - Number(enError.has(x)),
+  );
 
   return (
-    <Dialog open onClose={onCerrar} maxWidth="md" fullWidth>
-      <DialogTitle>Corregir fila {registro.fila_excel}</DialogTitle>
-      <DialogContent dividers>
+    <ConfirmDialog
+      open
+      title={`Corregir la fila ${registro.fila_excel} del Excel`}
+      body={`${persona.nombre}. Corregí los campos marcados: al guardar, la fila se vuelve a validar y, si está bien, se crea el legajo.`}
+      confirmLabel="Guardar y validar"
+      loading={guardar.isPending}
+      confirmDisabled={campos.length === 0}
+      onConfirm={() => guardar.mutate()}
+      onClose={onCerrar}
+    >
+      <>
         {error ? (
-          <Alert severity="error" sx={{ mb: 2 }}>
+          <Alert severity="error" sx={{ mt: 2 }}>
             {error}
           </Alert>
         ) : null}
-        <Grid container spacing={2}>
+        <Grid container spacing={2} sx={{ mt: 1 }}>
           {campos.map((campo) => {
             const esCatalogo = CAMPOS_CATALOGO.includes(campo);
             const lista = esCatalogo
@@ -223,7 +241,7 @@ function ModalEdicion({
                         {...params}
                         size="small"
                         label={etiqueta(campo)}
-                        error={invalidos.includes(campo)}
+                        error={enError.has(campo)}
                         helperText={
                           valorActual && !elegida
                             ? `El archivo traía "${valorActual}": elegí la localidad`
@@ -244,7 +262,7 @@ function ModalEdicion({
                   select={esCatalogo}
                   label={etiqueta(campo)}
                   value={esCatalogo && !enLista ? "" : valorActual}
-                  error={invalidos.includes(campo)}
+                  error={enError.has(campo)}
                   disabled={campo === "localidad" && !municipioValido}
                   placeholder={esFecha(campo) ? "DD/MM/AAAA" : undefined}
                   helperText={
@@ -275,18 +293,8 @@ function ModalEdicion({
             La fila no tiene datos para editar.
           </Typography>
         ) : null}
-      </DialogContent>
-      <DialogActions>
-        <Button onClick={onCerrar}>Cancelar</Button>
-        <Button
-          variant="contained"
-          onClick={() => guardar.mutate()}
-          disabled={guardar.isPending || campos.length === 0}
-        >
-          {guardar.isPending ? "Guardando…" : "Guardar"}
-        </Button>
-      </DialogActions>
-    </Dialog>
+      </>
+    </ConfirmDialog>
   );
 }
 
@@ -307,8 +315,9 @@ export function RegistrosErroneos({
   soloLectura?: boolean;
 }) {
   const queryClient = useQueryClient();
+  const notify = useNotify();
   const [editando, setEditando] = useState<RegistroErroneo | null>(null);
-  const [aviso, setAviso] = useState("");
+  const [eliminando, setEliminando] = useState<RegistroErroneo | null>(null);
   const [error, setError] = useState("");
 
   const refrescar = () => {
@@ -325,169 +334,141 @@ export function RegistrosErroneos({
     mutationFn: () => api.expedientes.reprocesarRegistrosErroneos(expedienteId),
     onSuccess: (resumen) => {
       setError("");
-      setAviso(
+      const quedan = resumen.registros_restantes;
+      notify(
         `Se crearon ${resumen.creados} legajos. ` +
-          `Quedan ${resumen.registros_restantes} filas con error` +
-          (resumen.excluidos
-            ? `, ${resumen.excluidos} excluidas por estar en otro expediente.`
-            : "."),
+          (quedan > 0
+            ? `Quedan ${quedan} filas con errores.`
+            : "No quedan filas con errores."),
       );
-      refrescar();
-    },
-    onError: (e) => {
-      setAviso("");
-      setError(mensajeDeError(e));
-    },
-  });
-
-  const eliminar = useMutation({
-    mutationFn: (registroId: number) =>
-      api.expedientes.eliminarRegistroErroneo(expedienteId, registroId),
-    onSuccess: () => {
-      setError("");
-      setAviso("Fila descartada.");
       refrescar();
     },
     onError: (e) => setError(mensajeDeError(e)),
   });
 
+  const eliminar = useMutation({
+    mutationFn: (registroId: number) =>
+      api.expedientes.eliminarRegistroErroneo(expedienteId, registroId),
+    onSuccess: (_, registroId) => {
+      const fila = registros.find((r) => r.id === registroId)?.fila_excel;
+      setError("");
+      setEliminando(null);
+      notify(`Fila ${fila ?? ""} eliminada`.replace("  ", " "));
+      refrescar();
+    },
+    onError: (e) => {
+      setEliminando(null);
+      setError(mensajeDeError(e));
+    },
+  });
+
   const ocupado = reprocesar.isPending || eliminar.isPending;
 
-  if (registros.length === 0 && !aviso && !error) return null;
+  if (registros.length === 0) return null;
 
   return (
-    <SectionCard
-      title={
-        <Stack direction="row" spacing={1} alignItems="center">
-          <span>Registros con error</span>
-          <StateChip label={`${registros.length}`} tone="error" />
+    <Paper variant="outlined" component="section" aria-labelledby="registros-erroneos-titulo">
+      <Stack
+        direction={{ xs: "column", sm: "row" }}
+        spacing={1}
+        sx={{ p: 2, justifyContent: "space-between", alignItems: { sm: "center" } }}
+      >
+        <Stack spacing={0.5}>
+          <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
+            <Typography variant="h6" component="h2" id="registros-erroneos-titulo">
+              Registros con errores
+            </Typography>
+            <StateChip color="error" label={`${registros.length}`} />
+          </Stack>
+          <Typography variant="body2" color="text.secondary">
+            {soloLectura
+              ? "Solo lectura: no tenés permisos para corregirlos"
+              : "Corregí cada fila: al guardar se valida y se crea el legajo"}
+          </Typography>
         </Stack>
-      }
-      subheader={
-        soloLectura
-          ? "Solo lectura: no tenés permisos para corregirlos"
-          : "Corregí la fila y reprocesá para crear los legajos"
-      }
-      action={
-        soloLectura ? undefined : (
+        {soloLectura ? null : (
           <Button
+            variant="outlined"
             startIcon={<ReplayIcon />}
             onClick={() => reprocesar.mutate()}
-            disabled={ocupado || registros.length === 0}
+            disabled={ocupado}
           >
-            {reprocesar.isPending ? "Reprocesando…" : "Reprocesar todas"}
+            {reprocesar.isPending ? "Reprocesando…" : "Reprocesar"}
           </Button>
-        )
-      }
-      disableGutters
-    >
-      <Collapse in={Boolean(aviso)} unmountOnExit>
-        <Alert
-          severity="success"
-          sx={{ mx: 2, mb: 1 }}
-          onClose={() => setAviso("")}
-        >
-          {aviso}
-        </Alert>
-      </Collapse>
-      <Collapse in={Boolean(error)} unmountOnExit>
-        <Alert
-          severity="error"
-          sx={{ mx: 2, mb: 1 }}
-          onClose={() => setError("")}
-        >
-          {error}
-        </Alert>
-      </Collapse>
+        )}
+      </Stack>
 
-      {reprocesar.data?.errores_detalle?.length ? (
-        <Alert severity="warning" sx={{ mx: 2, mb: 1 }}>
-          <Typography variant="captionBold" component="div">
-            Filas que siguieron fallando
-          </Typography>
-          {reprocesar.data.errores_detalle.slice(0, 5).map((detalle) => (
-            <Typography key={detalle} variant="caption" component="div">
-              {detalle}
-            </Typography>
-          ))}
+      {error ? (
+        <Alert severity="error" sx={{ mx: 2, mb: 1 }} onClose={() => setError("")}>
+          {error}
         </Alert>
       ) : null}
 
-      <TableContainer sx={{ overflowX: "auto" }}>
-        <Table size="small" sx={{ minWidth: 798 }}>
-          <TableHead>
-            <TableRow>
-              <TableCell width="8%">Fila</TableCell>
-              <TableCell width="34%">Datos</TableCell>
-              <TableCell width="42%">Error</TableCell>
-              {soloLectura ? null : (
-                <TableCell width="16%" align="right">
-                  Acciones
-                </TableCell>
-              )}
-            </TableRow>
-          </TableHead>
-          <TableBody>
-            {registros.map((r) => {
-              const fila = filaDe(r);
+      <DataTable
+        aria-label="Registros con errores"
+        rows={registros}
+        getRowId={(r) => r.id}
+        minWidth={908}
+        actionsWidth={92}
+        columns={[
+          {
+            id: "fila",
+            header: "Fila",
+            width: 64,
+            render: (r) => <StateChip label={`${r.fila_excel}`} />,
+          },
+          {
+            id: "persona",
+            header: "Persona",
+            render: (r) => {
+              const p = personaDeRegistro(r);
               return (
-                <TableRow key={r.id} hover>
-                  <TableCell>
-                    <StateChip label={`${r.fila_excel}`} tone="neutral" />
-                  </TableCell>
-                  <TableCell>
-                    <Typography variant="body2">
-                      {fila.apellido || "—"}, {fila.nombre || "—"}
-                    </Typography>
-                    <Typography variant="caption" color="text.secondary">
-                      {fila.documento || "sin documento"}
-                    </Typography>
-                  </TableCell>
-                  <TableCell>
-                    <Typography variant="body2" sx={{ color: "error.text" }}>
-                      {r.mensaje_error}
-                    </Typography>
-                    {r.campo_error ? (
-                      <Typography variant="caption" color="text.secondary">
-                        Campo: {r.campo_error}
-                      </Typography>
-                    ) : null}
-                  </TableCell>
-                  {soloLectura ? null : (
-                    <TableCell align="right">
-                      <IconButton
-                        size="small"
-                        aria-label={`Corregir la fila ${r.fila_excel}`}
-                        onClick={() => setEditando(r)}
-                        disabled={ocupado}
-                      >
-                        <EditIcon fontSize="small" />
-                      </IconButton>
-                      <IconButton
-                        size="small"
-                        aria-label={`Descartar la fila ${r.fila_excel}`}
-                        onClick={() => eliminar.mutate(r.id)}
-                        disabled={ocupado}
-                      >
-                        <DeleteIcon fontSize="small" />
-                      </IconButton>
-                    </TableCell>
-                  )}
-                </TableRow>
-              );
-            })}
-            {registros.length === 0 ? (
-              <TableRow>
-                <TableCell colSpan={soloLectura ? 3 : 4}>
-                  <Typography variant="body2" color="text.secondary">
-                    No quedan filas con error.
+                <>
+                  <Typography variant="body2">{p.nombre}</Typography>
+                  <Typography variant="caption" color="text.secondary">
+                    {p.documento || "sin documento"}
                   </Typography>
-                </TableCell>
-              </TableRow>
-            ) : null}
-          </TableBody>
-        </Table>
-      </TableContainer>
+                </>
+              );
+            },
+          },
+          {
+            id: "errores",
+            header: "Errores",
+            width: 452,
+            render: (r) => (
+              <Stack spacing={0.5}>
+                {erroresDeRegistro(r).map((e) => (
+                  <Typography key={e.campo || "fila"} variant="body2" sx={{ color: "error.text" }}>
+                    {e.etiqueta}: {e.texto}
+                  </Typography>
+                ))}
+              </Stack>
+            ),
+          },
+        ]}
+        actions={
+          soloLectura
+            ? undefined
+            : (r) => (
+                <RowActions>
+                  <RowAction
+                    label={`Corregir la fila ${r.fila_excel}`}
+                    icon={<EditIcon fontSize="small" />}
+                    onClick={() => setEditando(r)}
+                    disabled={ocupado}
+                  />
+                  <RowAction
+                    label={`Eliminar la fila ${r.fila_excel}`}
+                    color="error"
+                    icon={<DeleteIcon fontSize="small" />}
+                    onClick={() => setEliminando(r)}
+                    disabled={ocupado}
+                  />
+                </RowActions>
+              )
+        }
+      />
 
       {editando ? (
         <ModalEdicion
@@ -496,6 +477,16 @@ export function RegistrosErroneos({
           onCerrar={() => setEditando(null)}
         />
       ) : null}
-    </SectionCard>
+      <ConfirmDialog
+        open={eliminando !== null}
+        title={`¿Eliminar la fila ${eliminando?.fila_excel ?? ""} del Excel?`}
+        body="La fila se descarta sin crear el legajo. Esta acción no se puede deshacer."
+        confirmLabel="Eliminar fila"
+        destructive
+        loading={eliminar.isPending}
+        onConfirm={() => eliminando && eliminar.mutate(eliminando.id)}
+        onClose={() => setEliminando(null)}
+      />
+    </Paper>
   );
 }

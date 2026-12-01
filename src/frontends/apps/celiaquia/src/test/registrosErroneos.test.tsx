@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { ThemeProvider } from "@sisoc/ui";
+import { DsThemeProvider, SnackbarProvider } from "@sisoc/ui/ds";
 import type { RegistroErroneo } from "@sisoc/api";
 
 /**
@@ -77,9 +77,11 @@ const registro: RegistroErroneo = {
 const montar = (registros: RegistroErroneo[] = [registro]) =>
   render(
     <QueryClientProvider client={new QueryClient()}>
-      <ThemeProvider>
-        <RegistrosErroneos registros={registros} expedienteId={4} />
-      </ThemeProvider>
+      <DsThemeProvider>
+        <SnackbarProvider>
+          <RegistrosErroneos registros={registros} expedienteId={4} />
+        </SnackbarProvider>
+      </DsThemeProvider>
     </QueryClientProvider>,
   );
 
@@ -92,7 +94,11 @@ describe("RegistrosErroneos", () => {
   it("muestra la fila con error y su mensaje", () => {
     montar();
 
-    expect(screen.getByText(/municipio 40 no encontrado/)).toBeInTheDocument();
+    // Lenguaje claro: campo y qué corregir, nunca el mensaje técnico.
+    expect(
+      screen.getByText(/Municipio: el valor no está en la lista/),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/no encontrado/)).not.toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: /Corregir la fila 2/ }),
     ).toBeEnabled();

@@ -1,184 +1,267 @@
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { Link as RouterLink, useNavigate } from "react-router-dom";
 import { useMutation } from "@tanstack/react-query";
-import Box from "@mui/material/Box";
+import { Controller, useForm, useWatch } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import Alert from "@mui/material/Alert";
 import Button from "@mui/material/Button";
-import Divider from "@mui/material/Divider";
-import Table from "@mui/material/Table";
-import TableBody from "@mui/material/TableBody";
-import TableCell from "@mui/material/TableCell";
-import TableContainer from "@mui/material/TableContainer";
-import TableHead from "@mui/material/TableHead";
-import TableRow from "@mui/material/TableRow";
+import Paper from "@mui/material/Paper";
+import Stack from "@mui/material/Stack";
 import TextField from "@mui/material/TextField";
-import Typography from "@mui/material/Typography";
-import UploadFileIcon from "@mui/icons-material/UploadFile";
-import { PageHeader, SectionCard, Stack } from "@sisoc/ui";
-import { mensajeDeError } from "@sisoc/api";
-import type { PreviewExcel } from "@sisoc/api";
+import { FileField, PageHeader, useNotify } from "@sisoc/ui/ds";
+import { descargarBlob, mensajeDeError } from "@sisoc/api";
+import type { ExclusionImportacion, PreviewExcel } from "@sisoc/api";
 import { api } from "../api";
-import { Aviso, ErrorPanel } from "../componentes/Estados";
+import { puedeCrearExpediente } from "../dominio/permisos";
+import { useSesion } from "../dominio/sesion";
+import { ExclusionesImportacion } from "../componentes/ExclusionesImportacion";
+import { VistaPreviaExcel } from "../componentes/nuevoExpediente/VistaPreviaExcel";
+import {
+  AYUDA_ARCHIVO,
+  AYUDA_GDE,
+  MAX_BYTES_EXCEL,
+  nuevoExpedienteSchema,
+  resumenDeErrores,
+  textoExpedienteCreado,
+} from "../componentes/nuevoExpediente/validacion";
+import type { NuevoExpedienteForm } from "../componentes/nuevoExpediente/validacion";
+
+const MIGAS = [{ label: "Expedientes", href: "/expedientes" }, { label: "Nuevo expediente" }];
+
+/** El expediente se creó pero el archivo no se pudo procesar: hay que ir a verlo. */
+class ProcesamientoFallido extends Error {
+  constructor(
+    readonly expedienteId: number,
+    readonly causa: unknown,
+  ) {
+    super("procesamiento fallido");
+  }
+}
 
 export function ExpedienteFormPage() {
   const navigate = useNavigate();
-  const inputArchivo = useRef<HTMLInputElement>(null);
+  const notify = useNotify();
+  const sesion = useSesion();
 
-  const [numero, setNumero] = useState("");
-  const [observaciones, setObservaciones] = useState("");
-  const [archivo, setArchivo] = useState<File | null>(null);
   const [preview, setPreview] = useState<PreviewExcel | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [errorServidor, setErrorServidor] = useState<string | null>(null);
+  const [excluidos, setExcluidos] = useState<{
+    expedienteId: number;
+    detalle: ExclusionImportacion[];
+  } | null>(null);
+
+  const {
+    control,
+    register,
+    handleSubmit,
+    formState: { errors },
+  } = useForm<NuevoExpedienteForm>({
+    resolver: zodResolver(nuevoExpedienteSchema),
+    mode: "onTouched",
+    defaultValues: { numero: "", observaciones: "", archivo: null },
+  });
+  const archivo = useWatch({ control, name: "archivo" });
+
+  const plantilla = useMutation({
+    mutationFn: () => api.expedientes.plantillaExcel(),
+    onSuccess: (blob) => descargarBlob(blob, "plantilla_expediente.xlsx"),
+    onError: (e) => setErrorServidor(mensajeDeError(e)),
+  });
 
   const previsualizar = useMutation({
     mutationFn: (f: File) => api.expedientes.previewExcel(f, 50),
     onSuccess: setPreview,
-    onError: (e) => setError(mensajeDeError(e)),
+    onError: (e) => setErrorServidor(mensajeDeError(e)),
   });
 
-  const guardar = useMutation({
-    mutationFn: () =>
-      api.expedientes.crear({
-        numero_expediente: numero || undefined,
-        observaciones: observaciones || undefined,
-        excel_masivo: archivo,
-      }),
-    onSuccess: (expediente) => navigate(`/expedientes/${expediente.id}`),
-    onError: (e) => setError(mensajeDeError(e)),
+  const crear = useMutation({
+    mutationFn: async (datos: NuevoExpedienteForm) => {
+      const expediente = await api.expedientes.crear({
+        numero_expediente: datos.numero || undefined,
+        observaciones: datos.observaciones || undefined,
+        excel_masivo: datos.archivo,
+      });
+      // El alta no procesa el archivo: se encadena para que sea un solo paso.
+      try {
+        const { resultado } = await api.expedientes.procesar(expediente.id);
+        return { id: expediente.id, resultado };
+      } catch (e) {
+        throw new ProcesamientoFallido(expediente.id, e);
+      }
+    },
+    onSuccess: ({ id, resultado }) => {
+      notify(textoExpedienteCreado(id, resultado.creados));
+      if (resultado.excluidos_detalle.length > 0) {
+        setExcluidos({ expedienteId: id, detalle: resultado.excluidos_detalle });
+      } else {
+        navigate(`/expedientes/${id}`);
+      }
+    },
+    onError: (e) => {
+      if (e instanceof ProcesamientoFallido) {
+        notify(
+          `El expediente ${e.expedienteId} se creó, pero no se pudo cargar el archivo: ${mensajeDeError(e.causa)}`,
+          { severity: "error" },
+        );
+        navigate(`/expedientes/${e.expedienteId}`);
+        return;
+      }
+      setErrorServidor(mensajeDeError(e));
+    },
   });
+
+  if (sesion.isPending) return null;
+
+  if (!puedeCrearExpediente(sesion.data?.rol)) {
+    return (
+      <>
+        <PageHeader title="Nuevo expediente" breadcrumbs={MIGAS} />
+        <Alert
+          severity="info"
+          action={
+            <Button color="inherit" size="small" component={RouterLink} to="/expedientes">
+              Volver a expedientes
+            </Button>
+          }
+        >
+          Solo la provincia puede crear expedientes.
+        </Alert>
+      </>
+    );
+  }
+
+  if (excluidos) {
+    return (
+      <>
+        <PageHeader title="Nuevo expediente" breadcrumbs={MIGAS} />
+        <Stack spacing={2}>
+          <Alert
+            severity="info"
+            action={
+              <Button
+                color="inherit"
+                size="small"
+                component={RouterLink}
+                to={`/expedientes/${excluidos.expedienteId}`}
+              >
+                Ir al expediente
+              </Button>
+            }
+          >
+            {excluidos.detalle.length === 1
+              ? "1 persona no se cargó porque ya está en otro expediente."
+              : `${excluidos.detalle.length} personas no se cargaron porque ya están en otro expediente.`}
+          </Alert>
+          <ExclusionesImportacion exclusiones={excluidos.detalle} />
+        </Stack>
+      </>
+    );
+  }
+
+  const cantidadErrores = Object.keys(errors).length;
 
   return (
     <>
       <PageHeader
-        title="Crear expediente"
-        crumbs={[{ label: "Expedientes", href: "/expedientes" }, { label: "Nuevo" }]}
+        title="Nuevo expediente"
+        subtitle="Cargá el Excel armado con la plantilla: al crear, se cargan los legajos."
+        breadcrumbs={MIGAS}
       />
 
-      <Box sx={{ maxWidth: 900, mx: "auto" }}>
-        <SectionCard title="Datos del expediente">
-          <Stack spacing={2.5}>
+      <Stack spacing={3} sx={{ maxWidth: 900 }}>
+        {cantidadErrores > 0 ? (
+          <Alert severity="error">{resumenDeErrores(cantidadErrores)}</Alert>
+        ) : null}
+        {errorServidor ? (
+          <Alert severity="error" onClose={() => setErrorServidor(null)}>
+            {errorServidor}
+          </Alert>
+        ) : null}
+
+        <Paper
+          variant="outlined"
+          component="form"
+          noValidate
+          onSubmit={handleSubmit((datos) => {
+            setErrorServidor(null);
+            crear.mutate(datos);
+          })}
+          sx={{ p: 3 }}
+        >
+          <Stack spacing={3}>
             <TextField
               label="Número de expediente"
-              placeholder="EX-2026-00000000"
-              value={numero}
-              onChange={(e) => setNumero(e.target.value)}
+              placeholder="EX-2026-108480391-APN-DDNAYF#MCH"
+              error={Boolean(errors.numero)}
+              helperText={errors.numero?.message ?? AYUDA_GDE}
               fullWidth
+              {...register("numero")}
             />
+
+            <Controller
+              name="archivo"
+              control={control}
+              render={({ field }) => (
+                <FileField
+                  label="Archivo Excel"
+                  required
+                  accept=".xlsx"
+                  maxSizeBytes={MAX_BYTES_EXCEL}
+                  helperText={AYUDA_ARCHIVO}
+                  error={errors.archivo?.message}
+                  value={field.value ?? null}
+                  onChange={(f) => {
+                    field.onChange(f);
+                    setPreview(null);
+                  }}
+                />
+              )}
+            />
+
             <TextField
               label="Observaciones"
               multiline
               minRows={3}
-              value={observaciones}
-              onChange={(e) => setObservaciones(e.target.value)}
               fullWidth
+              {...register("observaciones")}
             />
-
-            <Box>
-              <Typography variant="captionBold" color="text.secondary">
-                Excel masivo
-              </Typography>
-              <input
-                ref={inputArchivo}
-                type="file"
-                accept=".xlsx,.xls"
-                hidden
-                onChange={(e) => {
-                  const f = e.target.files?.[0] ?? null;
-                  setArchivo(f);
-                  setPreview(null);
-                }}
-              />
-              <Button
-                variant="outlined"
-                startIcon={<UploadFileIcon />}
-                sx={{ mt: 1, display: "block" }}
-                onClick={() => inputArchivo.current?.click()}
-              >
-                {archivo ? "Cambiar archivo" : "Seleccionar archivo"}
-              </Button>
-              <Typography variant="caption" color="text.secondary">
-                {archivo ? archivo.name : "Formatos aceptados: .xlsx, .xls"}
-              </Typography>
-            </Box>
-
-            <Divider />
 
             <Stack
               direction={{ xs: "column", sm: "row" }}
               spacing={1.5}
-              justifyContent="space-between"
+              useFlexGap
+              sx={{ justifyContent: "space-between" }}
             >
-              <Button
-                variant="outlined"
-                disabled={!archivo || previsualizar.isPending}
-                onClick={() => archivo && previsualizar.mutate(archivo)}
-              >
-                {previsualizar.isPending
-                  ? "Leyendo…"
-                  : "Previsualizar Excel"}
-              </Button>
-
-              <Stack direction="row" spacing={1}>
+              <Stack direction={{ xs: "column", sm: "row" }} spacing={1} useFlexGap>
                 <Button
-                  variant="contained"
-                  color="success"
-                  disabled={guardar.isPending}
-                  onClick={() => guardar.mutate()}
+                  variant="outlined"
+                  onClick={() => plantilla.mutate()}
+                  disabled={plantilla.isPending}
                 >
-                  {guardar.isPending ? "Guardando…" : "Guardar"}
+                  Descargar plantilla
                 </Button>
                 <Button
-                  variant="text"
-                  color="inherit"
-                  component={RouterLink}
-                  to="/expedientes"
+                  variant="outlined"
+                  disabled={!archivo || previsualizar.isPending}
+                  onClick={() => archivo && previsualizar.mutate(archivo)}
                 >
+                  {previsualizar.isPending ? "Leyendo…" : "Previsualizar Excel"}
+                </Button>
+              </Stack>
+              <Stack direction={{ xs: "column", sm: "row" }} spacing={1} useFlexGap>
+                <Button variant="text" component={RouterLink} to="/expedientes">
                   Cancelar
+                </Button>
+                <Button type="submit" variant="contained" loading={crear.isPending}>
+                  Crear expediente
                 </Button>
               </Stack>
             </Stack>
-
-            {previsualizar.isError ? (
-              <ErrorPanel error={previsualizar.error} />
-            ) : null}
           </Stack>
-        </SectionCard>
+        </Paper>
 
-        {preview ? (
-          <Box sx={{ mt: 3 }}>
-            <SectionCard
-              title="Vista previa del Excel"
-              subheader={`${preview.rows.length} filas leídas`}
-              disableGutters
-            >
-              <TableContainer sx={{ overflowX: "auto", maxHeight: 420 }}>
-                <Table size="small" stickyHeader sx={{ minWidth: 798 }}>
-                  <TableHead>
-                    <TableRow>
-                      {preview.headers.map((h) => (
-                        <TableCell key={h}>
-                          {h.charAt(0).toUpperCase() +
-                            h.slice(1).replaceAll("_", " ")}
-                        </TableCell>
-                      ))}
-                    </TableRow>
-                  </TableHead>
-                  <TableBody>
-                    {preview.rows.map((row, i) => (
-                      <TableRow key={i} hover>
-                        {preview.headers.map((h) => (
-                          <TableCell key={h}>{String(row[h] ?? "")}</TableCell>
-                        ))}
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </TableContainer>
-            </SectionCard>
-          </Box>
-        ) : null}
-      </Box>
-
-      <Aviso mensaje={error} severidad="error" onClose={() => setError(null)} />
+        {preview ? <VistaPreviaExcel preview={preview} /> : null}
+      </Stack>
     </>
   );
 }

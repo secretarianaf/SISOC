@@ -68,3 +68,8 @@ it("sin error muestra la ayuda", () => {
   renderWithTheme(<FileField label="Excel" value={null} onChange={vi.fn()} helperText="Solo .xlsx" />);
   expect(screen.getByText("Solo .xlsx")).toBeTruthy();
 });
+
+it("un campo obligatorio muestra el asterisco en la etiqueta", () => {
+  renderWithTheme(<FileField label="Archivo Excel" required value={null} onChange={() => {}} />);
+  expect(screen.getByText("*")).toBeTruthy();
+});

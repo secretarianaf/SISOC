@@ -204,6 +204,7 @@ export function ExpedienteFormPage() {
               <TextField
                 label="Número de expediente"
                 placeholder={PLACEHOLDER_GDE}
+                slotProps={{ inputLabel: { shrink: true } }}
                 error={Boolean(errors.numero)}
                 helperText={errors.numero?.message ?? AYUDA_GDE}
                 sx={{ width: ANCHO_CAMPO }}
@@ -254,6 +255,7 @@ export function ExpedienteFormPage() {
               <TextField
                 label="Observaciones"
                 placeholder="Aclaraciones sobre la nómina o el expediente"
+                slotProps={{ inputLabel: { shrink: true } }}
                 helperText="Opcional"
                 multiline
                 minRows={3}

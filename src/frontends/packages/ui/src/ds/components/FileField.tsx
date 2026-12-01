@@ -101,6 +101,8 @@ export function FileField({
     <TextField
       id={id}
       label={label}
+      // Shows the "*" of a required field, as Figma does; forms are noValidate.
+      required={required}
       value={value?.name ?? ""}
       placeholder="Ningún archivo seleccionado"
       error={Boolean(shownError)}

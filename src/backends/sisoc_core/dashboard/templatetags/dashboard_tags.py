@@ -2,8 +2,8 @@ from django import template
 
 from dashboard.models import Tablero
 from dashboard.services.politicas import (
-    configuracion_celiaquia,
     configuracion_progresar,
+    configuraciones_remotas_activas,
     ids_embeds_nacionales,
 )
 
@@ -76,7 +76,7 @@ def _tableros_visibles(user):
         )
     )
     configuracion = configuracion_progresar()
-    celiaquia = configuracion_celiaquia()
+    remotas = configuraciones_remotas_activas()
     tableros_nacionales = ids_embeds_nacionales(user, tableros)
     return [
         tablero
@@ -84,7 +84,7 @@ def _tableros_visibles(user):
         if tablero.usuario_puede_ver(
             user,
             configuracion=configuracion,
-            configuracion_celiaquia_actual=celiaquia,
+            configuraciones_remotas=remotas,
             tableros_nacionales=tableros_nacionales,
         )
     ]

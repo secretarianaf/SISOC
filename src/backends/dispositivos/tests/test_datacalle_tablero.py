@@ -139,6 +139,9 @@ def escenario(db):
         realizaEntrevista="si",
     )
     Relevamiento.all_objects.filter(pk=op_borrado.pk).update(deleted_at=timezone.now())
+    # La migración dashboard/0011 deja la política de DataCalle activa; los tests de
+    # la política anterior (permiso + perfil) la apagan. Ver _politica_datacalle.
+    _politica_datacalle(activa=False)
     return {"cordoba": cordoba, "salta": salta, "rio_cuarto": rio_cuarto}
 
 
@@ -417,3 +420,135 @@ def test_solo_acepta_get_y_head(client, escenario):
 
     assert client.head(URL).status_code == 200
     assert client.post(URL).status_code == 405
+
+
+# ---------- Alcance desde el núcleo (asignaciones de "Administración de tableros") ----------
+
+
+def _politica_datacalle(activa=True):
+    """Ficha y política de DataCalle (las crea la migración dashboard/0011)."""
+    from dashboard.models import ConfiguracionTableroInterno, Tablero
+
+    tablero, _ = Tablero.objects.update_or_create(
+        slug="datacalle-2da-convocatoria",
+        defaults={"nombre": "2da convocatoria", "ruta_interna": URL, "activo": True},
+    )
+    ConfiguracionTableroInterno.objects.update_or_create(
+        codigo="datacalle", defaults={"tablero": tablero, "activa": activa}
+    )
+    return tablero
+
+
+def test_asignacion_provincial_del_nucleo_recorta_sin_permiso_legacy(client, escenario):
+    from dashboard.models import ConcesionTablero
+
+    tablero = _politica_datacalle()
+    usuario = _usuario("asignado_salta")
+    ConcesionTablero.objects.create(
+        usuario=usuario, tablero=tablero, tipo="provincia", provincia=escenario["salta"]
+    )
+    client.force_login(usuario)
+
+    respuesta = client.get(URL)
+
+    assert respuesta.status_code == 200
+    assert {f["p"] for f in respuesta.context["tablero_datos"]["filas"]} == {"Salta"}
+    assert respuesta.context["tablero_alcance"] == {
+        "nacional": False,
+        "provincias": ["Salta"],
+    }
+
+
+def test_asignacion_nacional_del_nucleo_ve_todo_el_pais(client, escenario):
+    from dashboard.models import ConcesionTablero
+
+    tablero = _politica_datacalle()
+    usuario = _usuario("asignado_nacional")
+    ConcesionTablero.objects.create(usuario=usuario, tablero=tablero, tipo="nacional")
+    client.force_login(usuario)
+
+    respuesta = client.get(URL)
+
+    assert respuesta.context["tablero_alcance"]["nacional"] is True
+    assert {f["p"] for f in respuesta.context["tablero_datos"]["filas"]} == {
+        "Córdoba",
+        "Salta",
+    }
+
+
+def test_politica_activa_sin_asignacion_deniega_aunque_tenga_permiso_legacy(
+    client, escenario
+):
+    _politica_datacalle()
+    client.force_login(_provincial("legacy_con_politica", escenario["cordoba"]))
+
+    assert client.get(URL).status_code == 403
+    # Autoriza antes del 405: sin alcance, cualquier método da 403
+    assert client.post(URL).status_code == 403
+
+
+def test_core_inaccesible_falla_cerrado(client, escenario, settings):
+    from unittest.mock import patch
+
+    import requests
+
+    settings.SISOC_CORE_ORIGIN = "http://core:8000"
+    client.force_login(_provincial("prov_sin_core", escenario["cordoba"]))
+    with patch("requests.Session.get", side_effect=requests.ConnectionError):
+        assert client.get(URL).status_code == 503
+        assert client.head(URL).status_code == 503
+
+
+@pytest.mark.parametrize(
+    ("respuesta_nucleo", "codigo"),
+    [
+        ({"estado": "denegado"}, 403),
+        ({"estado": "provincial", "provincias": []}, 503),
+        ({"estado": "provincial", "provincias": [True]}, 503),
+        ({"estado": "nacional", "provincias": [1]}, 503),
+        ({"estado": "otro"}, 503),
+    ],
+)
+def test_respuesta_del_nucleo_invalida_o_denegada(
+    client, escenario, settings, respuesta_nucleo, codigo
+):
+    from unittest.mock import patch
+
+    settings.SISOC_CORE_ORIGIN = "http://core:8000"
+    client.force_login(_provincial("prov_respuesta", escenario["cordoba"]))
+    with patch("requests.Session.get") as llamada:
+        llamada.return_value.status_code = 200
+        llamada.return_value.json.return_value = respuesta_nucleo
+        assert client.get(URL).status_code == codigo
+
+
+def test_consulta_remota_reenvia_solo_la_sesion(client, escenario, settings):
+    from unittest.mock import patch
+
+    settings.SISOC_CORE_ORIGIN = "http://core:8000"
+    client.force_login(_usuario("remoto_provincial"))
+    with patch("requests.Session.get") as llamada:
+        llamada.return_value.status_code = 200
+        llamada.return_value.json.return_value = {
+            "estado": "provincial",
+            "provincias": [escenario["cordoba"].pk],
+        }
+        respuesta = client.get(URL + "?provincia=999")
+
+    assert respuesta.status_code == 200
+    assert {f["p"] for f in respuesta.context["tablero_datos"]["filas"]} == {"Córdoba"}
+    assert llamada.call_args.args[0] == (
+        "http://core:8000/interno/tableros/datacalle/alcance/"
+    )
+    assert set(llamada.call_args.kwargs["cookies"]) == {"sessionid"}
+    assert llamada.call_args.kwargs["allow_redirects"] is False
+
+
+def test_sin_origen_y_sin_nucleo_en_el_proceso_falla_cerrado(
+    client, escenario, settings
+):
+    settings.ROOT_URLCONF = "dispositivos_runtime.urls"
+    settings.SISOC_CORE_ORIGIN = ""
+    client.force_login(_provincial("prov_aislado", escenario["cordoba"]))
+
+    assert client.get(URL).status_code == 503

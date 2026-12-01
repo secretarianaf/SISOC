@@ -170,7 +170,7 @@ def _es_ruta_tablero(path):
             path,
         )
         or path == "/centrodeinfancia/interno/tableros/centros/"
-        or path == "/interno/tableros/celiaquia/alcance/"
+        or re.fullmatch(r"/interno/tableros/[-a-zA-Z0-9_]+/alcance/", path)
         or re.fullmatch(r"/dashboard/administracion/datos/cdi/buscar/", path)
         or re.fullmatch(r"/dashboard/administracion/datos/cdi/[^/]+/[0-9]+/", path)
     )

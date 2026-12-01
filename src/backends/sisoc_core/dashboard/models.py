@@ -216,7 +216,7 @@ class Tablero(models.Model):
         user,
         *,
         configuracion=...,
-        configuracion_celiaquia_actual=...,
+        configuraciones_remotas=...,
         tableros_nacionales=None,
     ):
         if not user or not user.is_authenticated:
@@ -230,7 +230,7 @@ class Tablero(models.Model):
             user,
             self,
             configuracion=configuracion,
-            configuracion_celiaquia_actual=configuracion_celiaquia_actual,
+            configuraciones_remotas=configuraciones_remotas,
         )
         if decision is not None:
             return decision
@@ -274,7 +274,7 @@ class ConfiguracionTableroInterno(models.Model):
     class Meta:
         constraints = [
             models.CheckConstraint(
-                condition=Q(codigo__in=("progresar_curso", "celiaquia")),
+                condition=Q(codigo__in=("progresar_curso", "celiaquia", "datacalle")),
                 name="dashboard_interno_codigo_valido",
             )
         ]

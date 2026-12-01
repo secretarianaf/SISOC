@@ -2680,6 +2680,11 @@
   "regex": "^interno/tableros/celiaquia/alcance/\\Z"
  },
  {
+  "name": "dashboard_alcance_tablero",
+  "namespace": "",
+  "regex": "^interno/tableros/(?P<codigo>[-a-zA-Z0-9_]+)/alcance/\\Z"
+ },
+ {
   "name": "dashboard_asignaciones_usuario",
   "namespace": "",
   "regex": "^dashboard/administracion/datos/usuarios/(?P<usuario_id>[0-9]+)/\\Z"

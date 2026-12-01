@@ -515,5 +515,23 @@
             "dashboard.view_dashboard"
         ]
     }
+},
+{
+    "model": "dashboard.tablero",
+    "pk": 300501,
+    "fields": {
+        "nombre": "2da convocatoria",
+        "slug": "datacalle-2da-convocatoria",
+        "grupo_menu": "DataCalle",
+        "subgrupo_menu": "",
+        "url": "",
+        "ruta_interna": "/datacalle/tablero/",
+        "mensaje_construccion": "",
+        "orden": 32,
+        "activo": true,
+        "permisos": [
+            "datacalle.view_tablero_datacalle"
+        ]
+    }
 }
 ]

@@ -60,7 +60,11 @@ recibe el tráfico y atiende a los backends por proxy.
 | --- | --- | --- |
 | Configuración | `src/backends/config/` | settings, URLconfs, middlewares, registro de backends y de URLs |
 | Kernel | `src/backends/kernel/` | código común: `core`, `users`, `iam`, `ciudadanos`, `organizaciones`, `audittrail`, `catalogo_intervenciones`, `healthcheck`, `sentry` |
-| Core | `src/backends/sisoc_core/` | `usuarios` (gestión de usuarios y login PWA), `dashboard`, `encuestas`, `insumos` |
+| Core | `src/backends/sisoc_core/` | `usuarios` (gestión de usuarios y login PWA), `dashboard`, `encuestas`, `insumos`, `cursos` |
+
+El constructor de cursos vive en `src/backends/sisoc_core/cursos/`. Se abre desde
+Administración del sistema → Cursos (`/cursos/`) y expone el catálogo publicado
+en `/api/cursos/`.
 
 ### Verticales
 

@@ -35,6 +35,7 @@ class TableroAdminForm(forms.ModelForm):
             "nombre",
             "slug",
             "grupo_menu",
+            "subgrupo_menu",
             "url",
             "ruta_interna",
             "mensaje_construccion",
@@ -68,6 +69,17 @@ class TableroAdminForm(forms.ModelForm):
     def clean_grupo_menu(self):
         return (self.cleaned_data.get("grupo_menu") or "").strip()
 
+    def clean_subgrupo_menu(self):
+        return (self.cleaned_data.get("subgrupo_menu") or "").strip()
+
+    def clean(self):
+        cleaned_data = super().clean()
+        if cleaned_data.get("subgrupo_menu") and not cleaned_data.get("grupo_menu"):
+            self.add_error(
+                "subgrupo_menu", "Para usar un submenú, cargá también el grupo de menú."
+            )
+        return cleaned_data
+
     def clean_visible_menu(self):
         if self.add_prefix("visible_menu_presente") not in self.data:
             return self.instance.visible_menu
@@ -87,8 +99,16 @@ class TableroAdminForm(forms.ModelForm):
 @admin.register(Tablero)
 class TableroAdmin(SisocModelAdmin):
     form = TableroAdminForm
-    list_display = ("nombre", "grupo_menu", "slug", "activo", "visible_menu", "orden")
+    list_display = (
+        "nombre",
+        "grupo_menu",
+        "subgrupo_menu",
+        "slug",
+        "activo",
+        "visible_menu",
+        "orden",
+    )
     list_filter = ("activo", "visible_menu", "grupo_menu")
     ordering = ("orden", "nombre")
-    search_fields = ("nombre", "slug", "grupo_menu")
+    search_fields = ("nombre", "slug", "grupo_menu", "subgrupo_menu")
     prepopulated_fields = {"slug": ("nombre",)}

@@ -7,6 +7,7 @@ import { etiquetaRol } from "./dominio/permisos";
 import { ExpedienteListPage } from "./pages/ExpedienteListPage";
 import { ExpedienteFormPage } from "./pages/ExpedienteFormPage";
 import { ExpedienteDetailPage } from "./pages/ExpedienteDetailPage";
+import { LegajoPage } from "./pages/LegajoPage";
 import { CupoDashboardPage } from "./pages/CupoDashboardPage";
 import { CupoProvinciaPage } from "./pages/CupoProvinciaPage";
 import { PagoListPage } from "./pages/PagoListPage";
@@ -49,6 +50,7 @@ function AppV2() {
         <Route path="expedientes" element={<ExpedienteListPage />} />
         <Route path="expedientes/nuevo" element={<ExpedienteFormPage />} />
         <Route path="expedientes/:id" element={<ExpedienteDetailPage />} />
+        <Route path="expedientes/:id/legajos/:legajoId" element={<LegajoPage />} />
         <Route path="cupos" element={<CupoDashboardPage />} />
         <Route path="cupos/:provinciaId" element={<CupoProvinciaPage />} />
         <Route path="pagos/:provinciaId" element={<PagoListPage />} />

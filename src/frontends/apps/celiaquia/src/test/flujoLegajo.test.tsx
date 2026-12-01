@@ -65,7 +65,7 @@ const envolver = (nodo: React.ReactNode) =>
 describe("ValidacionRenaper", () => {
   const consultar = async () => {
     envolver(<ValidacionRenaper legajoId={9} expedienteId={4} />);
-    fireEvent.click(screen.getByRole("button", { name: /Validar con RENAPER/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Validar RENAPER/ }));
     return screen.findByRole("dialog");
   };
 
@@ -75,7 +75,7 @@ describe("ValidacionRenaper", () => {
     // Sin consultar no hay nada que aceptar.
     expect(screen.queryByRole("button", { name: "Aceptar identidad" })).toBeNull();
 
-    fireEvent.click(screen.getByRole("button", { name: /Validar con RENAPER/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Validar RENAPER/ }));
 
     const modal = await screen.findByRole("dialog");
     expect(within(modal).getByText(/Validación RENAPER · Ana Perez/)).toBeInTheDocument();
@@ -129,30 +129,17 @@ describe("RespuestaSubsanacion", () => {
     fireEvent.change(input);
   };
 
-  it("muestra la observación publicada por la que se pidió", () => {
-    envolver(
-      <RespuestaSubsanacion
-        legajoId={9}
-        expedienteId={4}
-        motivo="Falta el dorso del DNI"
-      />,
-    );
-    expect(screen.getByText("Falta el dorso del DNI")).toBeInTheDocument();
-    expect(screen.getByText("Publicado")).toBeInTheDocument();
-  });
-
   it("no deja confirmar sin adjuntar: el back lo rechaza igual", () => {
-    envolver(<RespuestaSubsanacion legajoId={9} expedienteId={4} motivo="x" />);
+    envolver(<RespuestaSubsanacion legajoId={9} expedienteId={4} />);
 
     expect(screen.getByRole("button", { name: /Confirmar subsanación/ })).toBeDisabled();
-    expect(screen.getByText(/Adjuntá al menos un archivo/)).toBeInTheDocument();
   });
 
   it("sube cada respuesta con su descripción y después confirma la subsanación", async () => {
     // Subir la evidencia no cambia el estado: sin confirmar el legajo seguía
     // en SUBSANAR y no se podía aprobar ni rechazar.
     const { container } = envolver(
-      <RespuestaSubsanacion legajoId={9} expedienteId={4} motivo="x" />,
+      <RespuestaSubsanacion legajoId={9} expedienteId={4} />,
     );
     const frente = new File(["x"], "frente.pdf", { type: "application/pdf" });
     adjuntar(container, frente);
@@ -176,12 +163,12 @@ describe("RespuestaSubsanacion", () => {
   it("apila varios archivos y manda uno por respuesta", async () => {
     responderSubsanacion.mockClear();
     const { container } = envolver(
-      <RespuestaSubsanacion legajoId={9} expedienteId={4} motivo="x" />,
+      <RespuestaSubsanacion legajoId={9} expedienteId={4} />,
     );
     const a = new File(["x"], "frente.pdf", { type: "application/pdf" });
     const b = new File(["y"], "dorso.pdf", { type: "application/pdf" });
     adjuntar(container, a, 0);
-    fireEvent.click(screen.getByRole("button", { name: /Agregar otro archivo/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Agregar archivo/ }));
     adjuntar(container, b, 1);
 
     fireEvent.click(screen.getByRole("button", { name: /Confirmar subsanación/ }));
@@ -192,9 +179,10 @@ describe("RespuestaSubsanacion", () => {
   });
 
   it("limita la descripción a 255 caracteres", () => {
-    envolver(<RespuestaSubsanacion legajoId={9} expedienteId={4} motivo="x" />);
+    envolver(<RespuestaSubsanacion legajoId={9} expedienteId={4} />);
 
     expect(screen.getByLabelText("Descripción")).toHaveAttribute("maxlength", "255");
+    expect(screen.getByText("Hasta 255 caracteres")).toBeInTheDocument();
   });
 });
 

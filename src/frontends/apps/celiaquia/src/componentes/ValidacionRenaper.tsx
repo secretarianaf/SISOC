@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import Alert from "@mui/material/Alert";
 import Button from "@mui/material/Button";
 import Stack from "@mui/material/Stack";
 import Table from "@mui/material/Table";
@@ -8,14 +7,31 @@ import TableBody from "@mui/material/TableBody";
 import TableCell from "@mui/material/TableCell";
 import TableHead from "@mui/material/TableHead";
 import TableRow from "@mui/material/TableRow";
-import BadgeIcon from "@mui/icons-material/Badge";
-import { ConfirmDialog, DataField, DataFieldGroup, StateChip, useNotify } from "@sisoc/ui/ds";
+import Typography from "@mui/material/Typography";
+import PersonIcon from "@mui/icons-material/Person";
+import { ConfirmDialog, StateChip, useNotify } from "@sisoc/ui/ds";
 import { mensajeDeError } from "@sisoc/api";
 import type { ValidacionRenaper as Comparacion } from "@sisoc/api";
 import { api } from "../api";
 
-/** Etiqueta legible de cada campo comparado. */
-const etiqueta = (campo: string) => campo.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
+/** Etiquetas de los campos que compara el back; el resto se arma desde el nombre. */
+const ETIQUETAS: Record<string, string> = {
+  documento: "DNI",
+  fecha_nacimiento: "Fecha de nacimiento",
+  codigo_postal: "Código postal",
+  piso_departamento: "Piso y departamento",
+};
+
+const etiqueta = (campo: string) =>
+  ETIQUETAS[campo] ?? campo.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
+
+/** "B · vigente hasta el 12/03/2031": lo que informa RENAPER sobre el ejemplar del DNI. */
+function lineaEjemplar(datos: Record<string, unknown> | undefined): string {
+  if (!datos) return "";
+  const { ejemplar, vencimiento, vencido } = datos as { ejemplar?: string; vencimiento?: string; vencido?: boolean };
+  const vigencia = vencimiento ? `${vencido ? "vencido el" : "vigente hasta el"} ${vencimiento}` : "";
+  return [ejemplar, vigencia].filter(Boolean).join(" · ");
+}
 
 const normalizar = (valor: unknown) => String(valor ?? "").trim().toLowerCase();
 
@@ -40,49 +56,40 @@ export function ValidacionRenaper({
   const queryClient = useQueryClient();
   const notify = useNotify();
   const [comparacion, setComparacion] = useState<Comparacion | null>(null);
-  const [error, setError] = useState("");
 
   const consultar = useMutation({
     mutationFn: () => api.legajos.validarRenaper(legajoId),
     onSuccess: (datos) => {
-      setError("");
       setComparacion(datos);
     },
-    onError: (e) => setError(mensajeDeError(e)),
+    onError: (e) => notify(mensajeDeError(e), { severity: "error" }),
   });
 
   const aceptar = useMutation({
     mutationFn: () => api.legajos.guardarValidacionRenaper(legajoId, "1"),
     onSuccess: () => {
       notify(`Identidad de ${comparacion?.ciudadano_nombre ?? "la persona"} aceptada: quedó guardada en el legajo`);
-      setError("");
       setComparacion(null);
-      queryClient.invalidateQueries({ queryKey: ["expediente", expedienteId, "legajos"] });
+      queryClient.invalidateQueries({ queryKey: ["expediente", expedienteId] });
     },
-    onError: (e) => setError(mensajeDeError(e)),
+    onError: (e) => notify(mensajeDeError(e), { severity: "error" }),
   });
 
   const campos = comparacion
     ? [...new Set([...Object.keys(comparacion.datos_provincia ?? {}), ...Object.keys(comparacion.datos_renaper ?? {})])]
     : [];
-  const ejemplar = Object.entries(comparacion?.datos_ejemplar ?? {}).filter(([, v]) => v);
+  const ejemplar = lineaEjemplar(comparacion?.datos_ejemplar);
 
   return (
-    <Stack spacing={1.5} sx={{ alignItems: "flex-start" }}>
+    <>
       <Button
-        variant="outlined"
-        startIcon={<BadgeIcon />}
+        variant="text"
+        startIcon={<PersonIcon />}
         disabled={deshabilitado || consultar.isPending}
         onClick={() => consultar.mutate()}
       >
-        {consultar.isPending ? "Consultando…" : "Validar con RENAPER"}
+        {consultar.isPending ? "Consultando…" : "Validar RENAPER"}
       </Button>
-
-      {error ? (
-        <Alert severity="error" onClose={() => setError("")} sx={{ alignSelf: "stretch" }}>
-          {error}
-        </Alert>
-      ) : null}
 
       <ConfirmDialog
         open={Boolean(comparacion)}
@@ -122,16 +129,17 @@ export function ValidacionRenaper({
             })}
           </TableBody>
         </Table>
-        {ejemplar.length > 0 ? (
+        {ejemplar ? (
           <Stack sx={{ mt: 2 }}>
-            <DataFieldGroup title="Ejemplar del DNI">
-              {ejemplar.map(([campo, valor]) => (
-                <DataField key={campo} label={etiqueta(campo)} value={String(valor)} />
-              ))}
-            </DataFieldGroup>
+            <Typography variant="caption" color="text.secondary">
+              Ejemplar del DNI
+            </Typography>
+            <Typography variant="body2" color="text.primary">
+              {ejemplar}
+            </Typography>
           </Stack>
         ) : null}
       </ConfirmDialog>
-    </Stack>
+    </>
   );
 }

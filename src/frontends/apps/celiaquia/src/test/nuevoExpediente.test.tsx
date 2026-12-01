@@ -68,7 +68,20 @@ beforeEach(() => {
 describe("Nuevo expediente", () => {
   it("muestra la ayuda del formato GDE desde el principio", async () => {
     montar();
-    expect(await screen.findByText(/Formato: EX-año-número-APN-repartición/)).toBeInTheDocument();
+    expect(await screen.findByText(/Formato GDE, por ejemplo EX-2026-108480391-APN-DDNAYF#MCH/)).toBeInTheDocument();
+  });
+
+  it("arma la página como Figma: volver, programa, datos y pie fuera de la tarjeta", async () => {
+    montar();
+
+    expect(await screen.findByRole("link", { name: "Volver" })).toHaveAttribute("href", "/expedientes");
+    expect(screen.getByText("Celiaquía · nómina de la provincia")).toBeInTheDocument();
+    expect(screen.getByText("Datos del expediente")).toBeInTheDocument();
+    expect(screen.getByText("Los campos con * son obligatorios.")).toBeInTheDocument();
+    expect(screen.getByPlaceholderText("EX-AAAA-NNNNNNNNN-APN-REPARTICIÓN")).toBeInTheDocument();
+    expect(screen.getByPlaceholderText("Aclaraciones sobre la nómina o el expediente")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Descargar plantilla" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Cancelar" })).toHaveAttribute("href", "/expedientes");
   });
 
   it("un número que no cumple el formato GDE pasa a error y avisa Revisá 1 campo", async () => {
@@ -81,6 +94,7 @@ describe("Nuevo expediente", () => {
       await screen.findByText(/Revisá el formato: EX-año-número-APN-repartición\. Por ejemplo/),
     ).toBeInTheDocument();
     expect(screen.getByText("Revisá 1 campo")).toBeInTheDocument();
+    expect(screen.getByText(/El número de expediente no tiene el formato GDE/)).toBeInTheDocument();
     expect(numero).toHaveAttribute("aria-invalid", "true");
   });
 
@@ -120,7 +134,8 @@ describe("Nuevo expediente", () => {
     fireEvent.click(boton);
 
     expect(await screen.findByText("Sosa")).toBeInTheDocument();
-    expect(screen.getByText(/Al crear el expediente se cargan los legajos/)).toBeInTheDocument();
+    expect(screen.getByText(/legajos\.xlsx · 1 fila · 2 columnas/)).toBeInTheDocument();
+    expect(screen.getByText(/Desplazá la tabla hacia los costados/)).toBeInTheDocument();
   });
 
   it("sin archivo, crear marca el campo como obligatorio y no llama a la API", async () => {

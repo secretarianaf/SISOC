@@ -4,11 +4,16 @@ import { useMutation } from "@tanstack/react-query";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import Alert from "@mui/material/Alert";
+import AlertTitle from "@mui/material/AlertTitle";
 import Button from "@mui/material/Button";
-import Paper from "@mui/material/Paper";
+import Card from "@mui/material/Card";
+import CardContent from "@mui/material/CardContent";
 import Stack from "@mui/material/Stack";
 import TextField from "@mui/material/TextField";
-import { FileField, PageHeader, useNotify } from "@sisoc/ui/ds";
+import DownloadIcon from "@mui/icons-material/Download";
+import RestaurantIcon from "@mui/icons-material/Restaurant";
+import VisibilityIcon from "@mui/icons-material/Visibility";
+import { FileField, PageHeader, SectionHeader, useNotify } from "@sisoc/ui/ds";
 import { descargarBlob, mensajeDeError } from "@sisoc/api";
 import type { ExclusionImportacion, PreviewExcel } from "@sisoc/api";
 import { api } from "../api";
@@ -19,6 +24,8 @@ import { VistaPreviaExcel } from "../componentes/nuevoExpediente/VistaPreviaExce
 import {
   AYUDA_ARCHIVO,
   AYUDA_GDE,
+  PLACEHOLDER_GDE,
+  detalleDeErrores,
   MAX_BYTES_EXCEL,
   nuevoExpedienteSchema,
   resumenDeErrores,
@@ -26,7 +33,11 @@ import {
 } from "../componentes/nuevoExpediente/validacion";
 import type { NuevoExpedienteForm } from "../componentes/nuevoExpediente/validacion";
 
-const MIGAS = [{ label: "Expedientes", href: "/expedientes" }, { label: "Nuevo expediente" }];
+const SUBTITULO = "Celiaquía · nómina de la provincia";
+const VOLVER = "/expedientes";
+
+/** Los campos van al ~55% del ancho; las observaciones, a todo. */
+const ANCHO_CAMPO = { xs: "100%", md: "55%" };
 
 /** El expediente se creó pero el archivo no se pudo procesar: hay que ir a verlo. */
 class ProcesamientoFallido extends Error {
@@ -115,7 +126,7 @@ export function ExpedienteFormPage() {
   if (!puedeCrearExpediente(sesion.data?.rol)) {
     return (
       <>
-        <PageHeader title="Nuevo expediente" breadcrumbs={MIGAS} />
+        <PageHeader title="Nuevo expediente" subtitle={SUBTITULO} icon={<RestaurantIcon />} backTo={VOLVER} />
         <Alert
           severity="info"
           action={
@@ -133,7 +144,7 @@ export function ExpedienteFormPage() {
   if (excluidos) {
     return (
       <>
-        <PageHeader title="Nuevo expediente" breadcrumbs={MIGAS} />
+        <PageHeader title="Nuevo expediente" subtitle={SUBTITULO} icon={<RestaurantIcon />} backTo={VOLVER} />
         <Stack spacing={2}>
           <Alert
             severity="info"
@@ -158,19 +169,27 @@ export function ExpedienteFormPage() {
     );
   }
 
-  const cantidadErrores = Object.keys(errors).length;
+  const camposConError = Object.keys(errors);
+  const cantidadErrores = camposConError.length;
 
   return (
     <>
-      <PageHeader
-        title="Nuevo expediente"
-        subtitle="Cargá el Excel armado con la plantilla: al crear, se cargan los legajos."
-        breadcrumbs={MIGAS}
-      />
+      <PageHeader title="Nuevo expediente" subtitle={SUBTITULO} icon={<RestaurantIcon />} backTo={VOLVER} />
 
-      <Stack spacing={3} sx={{ maxWidth: 900 }}>
+      <Stack
+        component="form"
+        noValidate
+        spacing={3}
+        onSubmit={handleSubmit((datos) => {
+          setErrorServidor(null);
+          crear.mutate(datos);
+        })}
+      >
         {cantidadErrores > 0 ? (
-          <Alert severity="error">{resumenDeErrores(cantidadErrores)}</Alert>
+          <Alert severity="error">
+            <AlertTitle>{resumenDeErrores(cantidadErrores)}</AlertTitle>
+            {detalleDeErrores(camposConError)}
+          </Alert>
         ) : null}
         {errorServidor ? (
           <Alert severity="error" onClose={() => setErrorServidor(null)}>
@@ -178,89 +197,84 @@ export function ExpedienteFormPage() {
           </Alert>
         ) : null}
 
-        <Paper
-          variant="outlined"
-          component="form"
-          noValidate
-          onSubmit={handleSubmit((datos) => {
-            setErrorServidor(null);
-            crear.mutate(datos);
-          })}
-          sx={{ p: 3 }}
-        >
-          <Stack spacing={3}>
-            <TextField
-              label="Número de expediente"
-              placeholder="EX-2026-108480391-APN-DDNAYF#MCH"
-              error={Boolean(errors.numero)}
-              helperText={errors.numero?.message ?? AYUDA_GDE}
-              fullWidth
-              {...register("numero")}
-            />
+        <Card>
+          <CardContent>
+            <SectionHeader title="Datos del expediente" subtitle="Los campos con * son obligatorios." />
+            <Stack spacing={3}>
+              <TextField
+                label="Número de expediente"
+                placeholder={PLACEHOLDER_GDE}
+                error={Boolean(errors.numero)}
+                helperText={errors.numero?.message ?? AYUDA_GDE}
+                sx={{ width: ANCHO_CAMPO }}
+                {...register("numero")}
+              />
 
-            <Controller
-              name="archivo"
-              control={control}
-              render={({ field }) => (
-                <FileField
-                  label="Archivo Excel"
-                  required
-                  accept=".xlsx"
-                  maxSizeBytes={MAX_BYTES_EXCEL}
-                  helperText={AYUDA_ARCHIVO}
-                  error={errors.archivo?.message}
-                  value={field.value ?? null}
-                  onChange={(f) => {
-                    field.onChange(f);
-                    setPreview(null);
-                  }}
+              <Stack spacing={1} sx={{ width: ANCHO_CAMPO }}>
+                <Controller
+                  name="archivo"
+                  control={control}
+                  render={({ field }) => (
+                    <FileField
+                      label="Archivo Excel"
+                      required
+                      accept=".xlsx"
+                      maxSizeBytes={MAX_BYTES_EXCEL}
+                      helperText={AYUDA_ARCHIVO}
+                      error={errors.archivo?.message}
+                      value={field.value ?? null}
+                      onChange={(f) => {
+                        field.onChange(f);
+                        setPreview(null);
+                      }}
+                    />
+                  )}
                 />
-              )}
-            />
-
-            <TextField
-              label="Observaciones"
-              multiline
-              minRows={3}
-              fullWidth
-              {...register("observaciones")}
-            />
-
-            <Stack
-              direction={{ xs: "column", sm: "row" }}
-              spacing={1.5}
-              useFlexGap
-              sx={{ justifyContent: "space-between" }}
-            >
-              <Stack direction={{ xs: "column", sm: "row" }} spacing={1} useFlexGap>
-                <Button
-                  variant="outlined"
-                  onClick={() => plantilla.mutate()}
-                  disabled={plantilla.isPending}
-                >
-                  Descargar plantilla
-                </Button>
-                <Button
-                  variant="outlined"
-                  disabled={!archivo || previsualizar.isPending}
-                  onClick={() => archivo && previsualizar.mutate(archivo)}
-                >
-                  {previsualizar.isPending ? "Leyendo…" : "Previsualizar Excel"}
-                </Button>
+                <Stack direction={{ xs: "column", sm: "row" }} spacing={1} useFlexGap>
+                  {/* "Buscar IDs de localidades" (Figma) no se dibuja: no hay consulta antes de crear. */}
+                  <Button
+                    variant="text"
+                    startIcon={<DownloadIcon />}
+                    onClick={() => plantilla.mutate()}
+                    disabled={plantilla.isPending}
+                  >
+                    Descargar plantilla
+                  </Button>
+                  <Button
+                    variant="outlined"
+                    startIcon={<VisibilityIcon />}
+                    disabled={!archivo || previsualizar.isPending}
+                    onClick={() => archivo && previsualizar.mutate(archivo)}
+                  >
+                    {previsualizar.isPending ? "Leyendo…" : "Previsualizar Excel"}
+                  </Button>
+                </Stack>
               </Stack>
-              <Stack direction={{ xs: "column", sm: "row" }} spacing={1} useFlexGap>
-                <Button variant="text" component={RouterLink} to="/expedientes">
-                  Cancelar
-                </Button>
-                <Button type="submit" variant="contained" loading={crear.isPending}>
-                  Crear expediente
-                </Button>
-              </Stack>
+
+              <TextField
+                label="Observaciones"
+                placeholder="Aclaraciones sobre la nómina o el expediente"
+                helperText="Opcional"
+                multiline
+                minRows={3}
+                fullWidth
+                {...register("observaciones")}
+              />
             </Stack>
-          </Stack>
-        </Paper>
+          </CardContent>
+        </Card>
 
-        {preview ? <VistaPreviaExcel preview={preview} /> : null}
+        {preview && archivo ? <VistaPreviaExcel preview={preview} archivo={archivo.name} /> : null}
+
+        {/* Pie de la página, fuera de la tarjeta (Figma). */}
+        <Stack direction="row" spacing={1} sx={{ justifyContent: "flex-end" }}>
+          <Button variant="text" component={RouterLink} to={VOLVER}>
+            Cancelar
+          </Button>
+          <Button type="submit" variant="contained" loading={crear.isPending}>
+            Crear expediente
+          </Button>
+        </Stack>
       </Stack>
     </>
   );

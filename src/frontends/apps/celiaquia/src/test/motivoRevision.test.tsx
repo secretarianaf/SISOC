@@ -42,16 +42,29 @@ describe("MotivoRevision", () => {
   it("tilda de entrada solo las observaciones pendientes", async () => {
     montar();
 
-    const pendiente = await screen.findByLabelText("RENAPER: el DNI no coincide");
+    const pendiente = await screen.findByLabelText("RENAPER");
     expect(pendiente).toBeChecked();
-    expect(screen.getByLabelText("ANSES: certificación vencida")).not.toBeChecked();
+    expect(screen.getByLabelText("ANSES")).not.toBeChecked();
+  });
+
+  it("explica cada observación: nueva o ya comunicada, con su detalle", async () => {
+    montar();
+
+    expect(await screen.findByText("Nueva: el DNI no coincide")).toBeInTheDocument();
+    expect(screen.getByText("Ya comunicada: certificación vencida")).toBeInTheDocument();
+  });
+
+  it("rechazar avisa que es definitivo", async () => {
+    montar(vi.fn(), "RECHAZAR");
+
+    expect(await screen.findByText("El rechazo es definitivo")).toBeInTheDocument();
   });
 
   it("manda los ids elegidos y el texto libre", async () => {
     const onConfirmar = montar();
 
-    fireEvent.click(await screen.findByLabelText("ANSES: certificación vencida"));
-    fireEvent.change(screen.getByLabelText("Detalle"), {
+    fireEvent.click(await screen.findByLabelText("ANSES"));
+    fireEvent.change(screen.getByLabelText(/Detalle para la provincia/), {
       target: { value: "Revisar la documentación" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Pedir subsanación" }));
@@ -66,7 +79,7 @@ describe("MotivoRevision", () => {
   it("no deja confirmar sin observaciones ni texto", async () => {
     montar();
 
-    fireEvent.click(await screen.findByLabelText("RENAPER: el DNI no coincide"));
+    fireEvent.click(await screen.findByLabelText("RENAPER"));
 
     expect(screen.getByRole("button", { name: "Pedir subsanación" })).toBeDisabled();
   });
@@ -74,22 +87,22 @@ describe("MotivoRevision", () => {
   it("avisa en el campo Detalle por qué no deja confirmar", async () => {
     montar();
 
-    fireEvent.click(await screen.findByLabelText("RENAPER: el DNI no coincide"));
+    fireEvent.click(await screen.findByLabelText("RENAPER"));
 
     expect(
-      screen.getByText("Obligatorio si no marcaste ninguna observación"),
+      screen.getByText("Obligatorio si no marcaste ninguna observación."),
     ).toBeInTheDocument();
   });
 
   it("al abrir, la regla del Detalle es ayuda y no error; pasa a error al desmarcar todo", async () => {
     montar();
 
-    const casilla = await screen.findByLabelText("RENAPER: el DNI no coincide");
-    expect(screen.getByLabelText("Detalle")).toHaveAttribute("aria-invalid", "false");
-    expect(screen.getByText("Obligatorio si no marcaste ninguna observación")).toBeInTheDocument();
+    const casilla = await screen.findByLabelText("RENAPER");
+    expect(screen.getByLabelText(/Detalle para la provincia/)).toHaveAttribute("aria-invalid", "false");
+    expect(screen.getByText("Obligatorio si no marcaste ninguna observación.")).toBeInTheDocument();
 
     fireEvent.click(casilla);
-    expect(screen.getByLabelText("Detalle")).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByLabelText(/Detalle para la provincia/)).toHaveAttribute("aria-invalid", "true");
   });
 
   it("sin observaciones disponibles, al abrir el Detalle no aparece en error", async () => {
@@ -97,7 +110,7 @@ describe("MotivoRevision", () => {
     montar();
 
     await waitFor(() => expect(motivoPreview).toHaveBeenCalled());
-    const detalle = await screen.findByLabelText("Detalle");
+    const detalle = await screen.findByLabelText(/Detalle para la provincia/);
     await waitFor(() => expect(detalle).toHaveAttribute("aria-invalid", "false"));
     expect(screen.getByRole("button", { name: "Pedir subsanación" })).toBeDisabled();
   });
@@ -106,8 +119,8 @@ describe("MotivoRevision", () => {
     const onConfirmar = montar(vi.fn(), "RECHAZAR");
 
     expect(await screen.findByText("Rechazar el legajo 5")).toBeInTheDocument();
-    fireEvent.click(await screen.findByLabelText("RENAPER: el DNI no coincide"));
-    fireEvent.change(screen.getByLabelText("Detalle"), {
+    fireEvent.click(await screen.findByLabelText("RENAPER"));
+    fireEvent.change(screen.getByLabelText(/Detalle para la provincia/), {
       target: { value: "No corresponde" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Rechazar legajo" }));
@@ -121,7 +134,7 @@ describe("MotivoRevision", () => {
 
   it("acepta hasta cinco adjuntos y los manda", async () => {
     const onConfirmar = montar();
-    await screen.findByLabelText("RENAPER: el DNI no coincide");
+    await screen.findByLabelText("RENAPER");
     const archivo = new File(["x"], "nota.pdf", { type: "application/pdf" });
 
     const input = screen.getByTestId("file-field-input");

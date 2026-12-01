@@ -1,17 +1,28 @@
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import Grid from "@mui/material/Grid";
 import Link from "@mui/material/Link";
 import Stack from "@mui/material/Stack";
 import Typography from "@mui/material/Typography";
-import { FileField, StateChip } from "@sisoc/ui/ds";
+import { FileField } from "@sisoc/ui/ds";
 import { mensajeDeError } from "@sisoc/api";
 import type { ArchivoLegajo } from "@sisoc/api";
 import { api } from "../api";
-import { estadoDocumentacion } from "../dominio/estados";
 import { FORMATOS_DOCUMENTO, MAX_ARCHIVO_BYTES } from "./detalle/formato";
 
+/** Nombre del archivo: el último tramo de la URL, o la etiqueta si no se puede leer. */
+function nombreDeArchivo(url: string, alternativa: string): string {
+  const ultimo = url.split("?")[0]?.split("/").filter(Boolean).pop();
+  if (!ultimo) return alternativa;
+  try {
+    return decodeURIComponent(ultimo);
+  } catch {
+    return ultimo;
+  }
+}
+
 /**
- * Documentación de un legajo.
+ * Documentación de un legajo (el contenido de la tarjeta: el título lo pone la página).
  *
  * Qué archivos pide cada legajo depende del rol (beneficiaria, responsable o
  * ambos) y lo decide el back en `legajo.archivos`: acá no se asume nada. Con
@@ -49,34 +60,29 @@ export function ArchivosLegajo({
 
   if (archivos.length === 0) return null;
 
-  const faltantes = archivos.filter((a) => !a.cargado).length;
-  const estado = estadoDocumentacion(faltantes === 0);
-
   return (
-    <Stack spacing={2}>
-      <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
-        <Typography variant="overline" color="text.primary">
-          Documentación
-        </Typography>
-        <StateChip label={faltantes === 0 ? estado.label : `Faltan ${faltantes}`} color={estado.color} />
-      </Stack>
-
+    <Grid container spacing={3}>
       {archivos.map((a) => (
-        <Stack
-          key={a.campo}
-          direction={{ xs: "column", sm: "row" }}
-          spacing={1.5}
-          sx={{ alignItems: { sm: "flex-start" } }}
-        >
+        <Grid key={a.campo} size={{ xs: 12, md: soloLectura ? 4 : 6 }}>
           {soloLectura ? (
-            <Typography variant="body2" sx={{ flex: 1, minWidth: 180 }}>
-              {a.etiqueta}
-            </Typography>
+            <Stack>
+              <Typography variant="caption" color="text.secondary">
+                {a.etiqueta}
+              </Typography>
+              <Typography variant="body2" sx={{ fontWeight: 700, overflowWrap: "anywhere" }}>
+                {a.cargado ? nombreDeArchivo(a.url, a.etiqueta) : "Sin cargar"}
+              </Typography>
+              {a.cargado && a.url ? (
+                <Link href={a.url} target="_blank" rel="noopener" variant="caption">
+                  Ver archivo
+                </Link>
+              ) : null}
+            </Stack>
           ) : (
-            <Stack sx={{ flex: 1, minWidth: 0 }}>
+            <Stack spacing={0.5}>
               <FileField
                 label={a.etiqueta}
-                helperText="PDF, JPG o PNG, hasta 10 MB"
+                helperText="PDF, JPG o PNG."
                 accept={FORMATOS_DOCUMENTO}
                 maxSizeBytes={MAX_ARCHIVO_BYTES}
                 value={null}
@@ -86,25 +92,19 @@ export function ArchivosLegajo({
                   if (archivo) subir.mutate({ archivo, slot: a.slot });
                 }}
               />
+              {a.cargado && a.url ? (
+                <Link href={a.url} target="_blank" rel="noopener" variant="body2">
+                  Ver archivo
+                </Link>
+              ) : (
+                <Typography variant="body2" color="text.secondary">
+                  Sin cargar
+                </Typography>
+              )}
             </Stack>
           )}
-          <Stack
-            direction="row"
-            spacing={1}
-            sx={{ alignItems: "center", minHeight: { sm: 56 }, flexShrink: 0 }}
-          >
-            {a.cargado && a.url ? (
-              <Link href={a.url} target="_blank" rel="noopener" variant="body2">
-                Ver archivo
-              </Link>
-            ) : (
-              <Typography variant="body2" color="text.secondary">
-                Sin cargar
-              </Typography>
-            )}
-          </Stack>
-        </Stack>
+        </Grid>
       ))}
-    </Stack>
+    </Grid>
   );
 }

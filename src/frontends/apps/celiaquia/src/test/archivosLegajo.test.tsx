@@ -59,16 +59,6 @@ describe("ArchivosLegajo", () => {
     expect(screen.getByLabelText(/Certificacion de ANSES/)).toBeInTheDocument();
   });
 
-  it("avisa cuántos faltan, porque bloquean el envío del expediente", () => {
-    montar();
-    expect(screen.getByText("Faltan 1")).toBeInTheDocument();
-  });
-
-  it("marca la documentación completa cuando no falta ninguno", () => {
-    montar(archivos.map((a) => ({ ...a, cargado: true, url: "x" })));
-    expect(screen.getByText("Completa")).toBeInTheDocument();
-  });
-
   it("ofrece ver el archivo ya cargado y marca el que falta", () => {
     montar();
 
@@ -86,6 +76,10 @@ describe("ArchivosLegajo", () => {
 
     expect(container.querySelector('input[type="file"]')).toBeNull();
     expect(screen.getByRole("link", { name: "Ver archivo" })).toBeInTheDocument();
+    // Etiqueta del tipo, nombre del archivo en negrita y lo que falta, a la vista.
+    expect(screen.getByText("DNI (foto) o partida de nacimiento")).toBeInTheDocument();
+    expect(screen.getByText("dni.pdf")).toBeInTheDocument();
+    expect(screen.getByText("Sin cargar")).toBeInTheDocument();
   });
 
   it("sube al slot que corresponde, no al primero libre", async () => {

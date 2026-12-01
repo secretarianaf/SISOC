@@ -12,6 +12,7 @@ import { CupoProvinciaPage } from "./pages/CupoProvinciaPage";
 import { PagoListPage } from "./pages/PagoListPage";
 import { PagoDetailPage } from "./pages/PagoDetailPage";
 import { ReportePage } from "./pages/ReportePage";
+import { ReporteCanonicoPage } from "./pages/ReporteCanonicoPage";
 import { SinPermisoPage } from "./pages/SinPermisoPage";
 import { CanonicalExpedientesList } from "./canonicalExpedientes";
 import type { matchCanonicalScreen } from "./canonical/screens";
@@ -29,7 +30,7 @@ export function App({ canonicalReport = false, canonicalExpedientes = false, can
     return (
       <AppShell modulo="Celiaquía" secciones={seccionesReporteCanonico}>
         <Routes>
-          <Route path={CANONICAL_REPORT_PATH} element={<ReportePage canonical />} />
+          <Route path={CANONICAL_REPORT_PATH} element={<ReporteCanonicoPage canonical />} />
         </Routes>
       </AppShell>
     );

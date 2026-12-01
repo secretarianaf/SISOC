@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { ThemeProvider } from "@sisoc/ui";
+import { DsThemeProvider, SnackbarProvider } from "@sisoc/ui/ds";
 import type { FilaCupoProvincia } from "@sisoc/api";
 
 /**
@@ -38,18 +38,21 @@ const filas: FilaCupoProvincia[] = [
 
 const dashboard = vi.fn().mockResolvedValue(filas);
 const configurar = vi.fn().mockResolvedValue({});
-vi.mock("../api", () => ({ api: { cupos: { dashboard, configurar } } }));
+const sesion = vi.fn().mockResolvedValue({ rol: "coordinacion" });
+vi.mock("../api", () => ({ api: { cupos: { dashboard, configurar }, sesion: { obtener: sesion } } }));
 
 const { CupoDashboardPage } = await import("../pages/CupoDashboardPage");
 
 const montar = () =>
   render(
     <QueryClientProvider client={new QueryClient()}>
-      <ThemeProvider>
-        <MemoryRouter>
-          <CupoDashboardPage />
-        </MemoryRouter>
-      </ThemeProvider>
+      <DsThemeProvider>
+        <SnackbarProvider>
+          <MemoryRouter>
+            <CupoDashboardPage />
+          </MemoryRouter>
+        </SnackbarProvider>
+      </DsThemeProvider>
     </QueryClientProvider>,
   );
 
@@ -66,10 +69,10 @@ describe("CupoDashboardPage", () => {
     montar();
     await screen.findByText("Formosa");
 
-    expect(screen.getByRole("button", { name: /Asignar cupo/ })).toBeEnabled();
-    expect(screen.getByRole("button", { name: "Editar" })).toBeEnabled();
+    expect(await screen.findByRole("button", { name: /Asignar cupo/ })).toBeEnabled();
+    expect(screen.getByRole("button", { name: /Editar cupo/ })).toBeEnabled();
     // Solo la configurada tiene detalle que ver.
-    expect(screen.getAllByRole("link", { name: "Ver" })).toHaveLength(1);
+    expect(screen.getAllByRole("button", { name: /Ver cupo/ })).toHaveLength(1);
   });
 
   it("asigna el cupo usando el id de provincia, no el del cupo", async () => {
@@ -77,7 +80,7 @@ describe("CupoDashboardPage", () => {
     montar();
     await screen.findByText("Buenos Aires");
 
-    fireEvent.click(screen.getByRole("button", { name: /Asignar cupo/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /Asignar cupo/ }));
     fireEvent.change(await screen.findByLabelText("Cupo total"), {
       target: { value: "500" },
     });
@@ -90,16 +93,16 @@ describe("CupoDashboardPage", () => {
     montar();
     await screen.findByText("Formosa");
 
-    fireEvent.click(screen.getByRole("button", { name: "Editar" }));
+    fireEvent.click(await screen.findByRole("button", { name: /Editar cupo/ }));
     expect(await screen.findByLabelText("Cupo total")).toHaveValue(4358);
   });
 
   it("no deja guardar un cupo vacío ni negativo", async () => {
     montar();
     await screen.findByText("Buenos Aires");
-    fireEvent.click(screen.getByRole("button", { name: /Asignar cupo/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /Asignar cupo/ }));
 
-    const guardar = screen.getByRole("button", { name: "Guardar" });
+    const guardar = await screen.findByRole("button", { name: "Guardar" });
     expect(guardar).toBeDisabled();
 
     fireEvent.change(await screen.findByLabelText("Cupo total"), {
@@ -113,10 +116,10 @@ describe("CupoDashboardPage", () => {
     // hacía que la base tirara "Out of range value" y el usuario viera un 500.
     montar();
     await screen.findByText("Buenos Aires");
-    fireEvent.click(screen.getByRole("button", { name: /Asignar cupo/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /Asignar cupo/ }));
 
     const campo = await screen.findByLabelText("Cupo total");
-    const guardar = screen.getByRole("button", { name: "Guardar" });
+    const guardar = await screen.findByRole("button", { name: "Guardar" });
 
     fireEvent.change(campo, { target: { value: "4294967296" } });
     expect(guardar).toBeDisabled();
@@ -130,11 +133,11 @@ describe("CupoDashboardPage", () => {
   it("rechaza un decimal: la columna guarda enteros", async () => {
     montar();
     await screen.findByText("Buenos Aires");
-    fireEvent.click(screen.getByRole("button", { name: /Asignar cupo/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /Asignar cupo/ }));
 
     fireEvent.change(await screen.findByLabelText("Cupo total"), {
       target: { value: "10.5" },
     });
-    expect(screen.getByRole("button", { name: "Guardar" })).toBeDisabled();
+    expect(await screen.findByRole("button", { name: "Guardar" })).toBeDisabled();
   });
 });

@@ -447,9 +447,12 @@
         leyenda("avance", [["Observadas", C.azul], ["Entrevistadas", C.teal]]);
         $("ch-avance").parentElement.style.height = "260px";
         const linea = (label, data, color) => ({ label, data, borderColor: color, backgroundColor: color, borderWidth: 2, pointRadius: idx.length < 15 ? 3 : 0, pointHoverRadius: 4, tension: 0.2 });
+        // Si el rango cruza de año, el eje lleva el año (dd/mm/aa): una fecha mal cargada se ve enseguida
+        const conAnio = idx[0].slice(0, 4) !== idx[idx.length - 1].slice(0, 4);
+        const etiquetaDia = (s) => (conAnio ? `${diaTxt(s)}/${s.slice(2, 4)}` : diaTxt(s));
         dibujar("avance", {
             type: "line",
-            data: { labels: idx.map(diaTxt), datasets: [linea("Observadas", ob, C.azul), linea("Entrevistadas", en, C.teal)] },
+            data: { labels: idx.map(etiquetaDia), datasets: [linea("Observadas", ob, C.azul), linea("Entrevistadas", en, C.teal)] },
             options: {
                 interaction: { mode: "index", intersect: false },
                 scales: {

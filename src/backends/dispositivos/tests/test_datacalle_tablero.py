@@ -251,6 +251,27 @@ def test_un_grupo_cerca_de_medianoche_cuenta_en_el_dia_de_su_cabecera(escenario)
     assert por_dia["2026-09-17"]["obs"] == 1
 
 
+def test_una_encuesta_con_fecha_posterior_a_su_carga_cuenta_el_dia_de_carga(db):
+    """Un año mal tipeado (2623) no puede estirar el avance por siglos."""
+    provincia = Provincia.objects.create(nombre="Catamarca")
+    municipio = Municipio.objects.create(nombre="Capital", provincia=provincia)
+    operativo = _relevamiento(provincia, municipio, "Operativo")
+    caso = _caso(
+        operativo,
+        _utc(2623, 11, 20, 15, 0),
+        grupoId="c1",
+        esCabeceraGrupo="si",
+        personasObservadas=1,
+        realizaEntrevista="si",
+    )
+    Encuesta.objects.filter(pk=caso.pk).update(created_at=_utc(2026, 11, 28, 15, 0))
+
+    datos = _tablero()
+
+    assert [f["dia"] for f in datos["filas"]] == ["2026-11-28"]
+    assert datos["dias"] == ["2026-09-15", "2026-11-28"]
+
+
 def test_todas_las_filas_tienen_la_misma_forma(escenario):
     filas = _tablero()["filas"]
 

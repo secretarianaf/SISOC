@@ -15,7 +15,8 @@ Reglas de conteo (las mismas de ``encuestas.resumen_de_casos``):
 
 Cada grupo cuenta en el día en que se observó (fecha de su cabecera, en hora de
 Argentina) con todos sus casos, para que un grupo relevado cerca de la
-medianoche no quede partido en dos días.
+medianoche no quede partido en dos días. Si la fecha de la encuesta es posterior
+al día en que se cargó, cuenta el día de carga.
 """
 
 from collections import Counter, defaultdict
@@ -119,9 +120,19 @@ def _lista(valor):
 
 
 def _dia(fecha_inicio, creado):
-    """Día del caso en hora de Argentina (SISOC guarda en UTC)."""
-    momento = fecha_inicio or creado
-    return timezone.localtime(momento).date() if momento else None
+    """Día del caso en hora de Argentina (SISOC guarda en UTC).
+
+    Una encuesta no puede ser posterior a su carga: si la fecha cae después del
+    día en que se cargó (año mal tipeado, reloj del celular), cuenta el día de
+    carga. Si no, una sola fecha lejana estira el eje del avance por siglos.
+    """
+    dia_carga = timezone.localtime(creado).date() if creado else None
+    if not fecha_inicio:
+        return dia_carga
+    dia = timezone.localtime(fecha_inicio).date()
+    if dia_carga and dia > dia_carga:
+        return dia_carga
+    return dia
 
 
 def _fila_vacia(clave):

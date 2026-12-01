@@ -538,9 +538,12 @@ SPECTACULAR_SETTINGS = {
     },
     "SECURITY": [{"ApiKeyAuth": []}],
     "ENUM_NAME_OVERRIDES": {
-        # `rol` de la sesion de Celiaquia: sin esto, `RolEnum` (rol del legajo)
-        # pasa a llamarse `LegajoRolEnum` y cambia el contrato existente.
-        # Los dos nombres se fijan: ante un choque spectacular renombra ambos.
+        # `rol` de la sesion de Celiaquia y `rol` del legajo: los dos tienen el
+        # campo `rol`, y ante el choque spectacular renombraria ambos (el
+        # contrato existente `RolEnum` pasaria a `LegajoRolEnum`). Van literales
+        # porque config no importa verticales; `test_api_sesion` verifica que
+        # coincidan con `celiaquia.scope.ROL_SESION_CHOICES` y
+        # `ExpedienteCiudadano.ROLE_CHOICES`.
         "SesionRolEnum": [
             ("provincia", "Provincia"),
             ("coordinacion", "Coordinación"),

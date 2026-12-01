@@ -95,6 +95,9 @@ class ExpedienteSerializer(serializers.ModelSerializer):
     provincia = serializers.SerializerMethodField()
     usuario_provincia = UsuarioResumenSerializer(read_only=True)
     legajos_total = serializers.SerializerMethodField()
+    legajos_a_subsanar = serializers.SerializerMethodField()
+    legajos_subsanados = serializers.SerializerMethodField()
+    equipo_tecnico = serializers.SerializerMethodField()
 
     class Meta:
         model = Expediente
@@ -106,10 +109,37 @@ class ExpedienteSerializer(serializers.ModelSerializer):
             "usuario_provincia",
             "observaciones",
             "legajos_total",
+            "legajos_a_subsanar",
+            "legajos_subsanados",
+            "equipo_tecnico",
             "fecha_creacion",
             "fecha_modificacion",
             "fecha_cierre",
         ]
+
+    def get_legajos_a_subsanar(self, obj) -> int:
+        """Legajos con subsanacion pedida; lo anota el listado, el detalle cuenta."""
+
+        anotado = getattr(obj, "legajos_a_subsanar_count", None)
+        if anotado is not None:
+            return anotado
+        return obj.expediente_ciudadanos.filter(revision_tecnico="SUBSANAR").count()
+
+    def get_legajos_subsanados(self, obj) -> int:
+        anotado = getattr(obj, "legajos_subsanados_count", None)
+        if anotado is not None:
+            return anotado
+        return obj.expediente_ciudadanos.filter(revision_tecnico="SUBSANADO").count()
+
+    def get_equipo_tecnico(self, obj) -> list[str]:
+        """Nombres del equipo tecnico con asignacion activa."""
+
+        asignaciones = getattr(obj, "asignaciones_activas", None)
+        if asignaciones is None:
+            asignaciones = obj.asignaciones_tecnicos.filter(activa=True).select_related(
+                "tecnico"
+            )
+        return [a.tecnico.get_full_name() or a.tecnico.username for a in asignaciones]
 
     def get_provincia(self, obj) -> str:
         """Provincia derivada del perfil de quien creo el expediente.
@@ -932,38 +962,3 @@ class RegistroErroneoSerializer(serializers.ModelSerializer):
             "creado_en",
             "procesado_en",
         ]
-
-
-# --- Sesion ---------------------------------------------------------------
-
-
-ROL_SESION_CHOICES = [
-    ("provincia", "Provincia"),
-    ("coordinacion", "Coordinación"),
-    ("tecnico", "Equipo técnico"),
-]
-
-
-class SesionProvinciaSerializer(serializers.Serializer):
-    id = serializers.IntegerField()
-    nombre = serializers.CharField()
-
-
-class SesionAccesosSerializer(serializers.Serializer):
-    expedientes = serializers.BooleanField()
-    cupos = serializers.BooleanField()
-    reporte = serializers.BooleanField()
-
-
-class SesionSerializer(serializers.Serializer):
-    """Quien mira el modulo: lo minimo para que el front dibuje por rol.
-
-    Nunca mail, permisos crudos ni credenciales. `rol` sigue la precedencia de
-    `scope.rol_celiaquia`; `provincia` solo se informa con una unica provincia.
-    """
-
-    id = serializers.IntegerField()
-    nombre = serializers.CharField()
-    rol = serializers.ChoiceField(choices=ROL_SESION_CHOICES, allow_null=True)
-    provincia = SesionProvinciaSerializer(allow_null=True)
-    accesos = SesionAccesosSerializer()

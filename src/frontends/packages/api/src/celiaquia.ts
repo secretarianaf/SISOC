@@ -28,6 +28,8 @@ import type {
   RegistroErroneo,
   ReprocesoResultado,
   Sesion,
+  ExpedienteConteos,
+  FiltrosBandeja,
 } from "./tipos";
 
 /**
@@ -44,10 +46,22 @@ export const celiaquiaApi = (http: AxiosInstance) => ({
   },
 
   expedientes: {
-    listar: (params?: { estado?: string; numero_expediente?: string; page?: number }) =>
+    listar: (params?: FiltrosBandeja & { page?: number }) =>
       http
         .get<Paginado<Expediente>>("expedientes/", { params })
         .then((r) => r.data),
+
+    /** Expedientes visibles por estado, para los chips (ignora `estado`). */
+    conteos: (params?: Omit<FiltrosBandeja, "estado">) =>
+      http
+        .get<ExpedienteConteos>("expedientes/conteos/", { params })
+        .then((r) => r.data),
+
+    /** La bandeja filtrada, en Excel, con el mismo alcance que el listado. */
+    exportar: (params?: FiltrosBandeja) =>
+      http
+        .get("expedientes/exportar/", { params, responseType: "blob" })
+        .then((r) => r.data as Blob),
 
     obtener: (id: number) =>
       http.get<Expediente>(`expedientes/${id}/`).then((r) => r.data),
@@ -268,9 +282,18 @@ export const celiaquiaApi = (http: AxiosInstance) => ({
       estado_cupo?: string;
       page?: number;
     }) => http.get<Reporte>("reporte/", { params }).then((r) => r.data),
+
+    /** Resumen del reporte en Excel: solo agregados, sin datos personales. */
+    exportar: (params?: { provincia?: number; fecha_desde?: string; fecha_hasta?: string }) =>
+      http
+        .get("reporte/exportar/", { params, responseType: "blob" })
+        .then((r) => r.data as Blob),
   },
 
   legajos: {
+    /** Un legajo por id, acotado a los expedientes que el usuario puede ver. */
+    obtener: (id: number) => http.get<Legajo>(`legajos/${id}/`).then((r) => r.data),
+
     listar: (params?: {
       expediente?: number;
       revision_tecnico?: string;

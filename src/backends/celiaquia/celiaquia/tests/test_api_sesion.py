@@ -190,3 +190,17 @@ def test_coordinacion_antes_que_tecnico(client):
     )
 
     assert _get(client, user).json()["rol"] == "coordinacion"
+
+
+def test_los_enums_fijados_en_settings_coinciden_con_su_fuente():
+    """settings no puede importar el vertical: este test evita que diverjan."""
+    from django.conf import settings
+
+    from celiaquia.models import ExpedienteCiudadano
+    from celiaquia.scope import ROL_SESION_CHOICES
+
+    overrides = settings.SPECTACULAR_SETTINGS["ENUM_NAME_OVERRIDES"]
+    assert [tuple(c) for c in overrides["SesionRolEnum"]] == list(ROL_SESION_CHOICES)
+    assert [tuple(c) for c in overrides["RolEnum"]] == list(
+        ExpedienteCiudadano.ROLE_CHOICES
+    )

@@ -67,6 +67,10 @@ export type UsuarioResumen = Schemas["UsuarioResumen"];
 /** Quien mira el modulo: rol para dibujar solo lo que el servidor acepta. */
 export type Sesion = Schemas["Sesion"];
 export type RolSesion = Schemas["SesionRolEnum"];
+/** Expedientes visibles por estado (`expedientes/conteos/`). */
+export type ExpedienteConteos = Schemas["ExpedienteConteos"];
+/** Filtros de la bandeja que aceptan listado, conteos y exportacion. */
+export type FiltrosBandeja = { estado?: string; numero_expediente?: string; id?: number };
 /** Lo que devuelve `preview-excel/`. `PreviewExcel` a secas es el request. */
 export type PreviewExcel = Schemas["PreviewExcelResultado"];
 export type AccionResultado = Schemas["AccionResultado"];

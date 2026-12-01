@@ -177,6 +177,24 @@ Política de actualización:
 - El `main.tsx` de ejemplo de la skill se adapta con `import type { ReactNode }`.
   No se copia literal.
 
+### Nuevo DS SISOC (`@sisoc/ui/ds`, #3004)
+
+- Los módulos que migran al Nuevo DS SISOC importan de `@sisoc/ui/ds`:
+  `DsThemeProvider` (usa `getTheme(mode)` de `theme.ts` y la misma clave
+  `app.theme`), `DsAppShell` (header, sidebar de tres niveles con Cerrar sesión
+  al pie) y las composiciones del núcleo (`DataTable`, `StateChip`, `FilterBar`,
+  `FileField`, `NextStepAlert`, `ConfirmDialog`, `SnackbarProvider`, entre otras).
+- Es una entrada separada a propósito: varios nombres coinciden con los
+  componentes legacy de la raíz de `@sisoc/ui`, que siguen usando las pantallas
+  canónicas hasta que se migren. Un módulo migra cambiando su provider y su shell.
+- Documentación del DS: `src/frontends/packages/ui/docs/` (tema, núcleo,
+  `README-ds.md` para adoptar el shell y `README-componentes-ds.md` con el
+  catálogo). Cada módulo suma su archivo (Celiaquía:
+  `src/frontends/apps/celiaquia/docs/modulo-celiaquia.md`).
+- Primera adopción: `/v2/celiaquia/`. Ver
+  `docs/registro/cambios/2026-T4/2026-12-01-3004-celiaquia-nuevo-ds.md` y
+  `docs/registro/decisiones/2026-12-01-3004-nuevo-ds-reutilizable.md`.
+
 ## 5. Layout y navegación de `/v2/`
 
 - El layout (AppBar + Drawer) es **propio de `/v2/`**: vive en `@sisoc/ui` y no

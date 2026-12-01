@@ -29,8 +29,6 @@
                 {% endif %}
             </div>
             <div class="cursos-acciones">
-                <a class="btn btn-outline-secondary"
-                   href="{% url 'cursos_listar' curso.programa %}">Volver al listado</a>
                 {% if perms.cursos.change_curso %}
                     <a class="btn btn-primary" href="{% url 'cursos_editar' curso.pk %}">
                         {% if curso.publicado %}

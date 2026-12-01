@@ -16,6 +16,10 @@ PAS agrega el valor obligatorio del curso, expresado en puntos enteros desde
 cero. Se guarda con el borrador y queda disponible para la integración futura
 con las métricas de Formación PAS.
 
+El botón Volver de las pantallas lo pone la plantilla común; el formulario
+ofrece Cancelar junto a Guardar. El menú marca Cursos como activo solo en las
+rutas que empiezan con `cursos/`, no en las de cursos de VAT.
+
 La publicación hacia FCH, los endpoints de catálogo y detalle y el cómputo por
 titular corresponden a la integración posterior.
 

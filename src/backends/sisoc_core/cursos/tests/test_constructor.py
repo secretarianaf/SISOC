@@ -1,6 +1,11 @@
+import re
+from types import SimpleNamespace
+
 import pytest
+from django.contrib.auth.context_processors import PermWrapper
 from django.contrib.auth.models import Permission
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.template.loader import render_to_string
 from django.urls import reverse
 
 from cursos.forms import CursoForm
@@ -312,3 +317,27 @@ def test_editar_curso_sin_preguntas_ofrece_agregar_sin_abrir_campos(client, edit
     assert not respuesta.context["preguntas"].forms
     assert b"Agregar pregunta" in respuesta.content
     assert b'id="id_pregunta-0-enunciado"' not in respuesta.content
+
+
+@pytest.mark.parametrize(
+    ("ruta", "activo"),
+    [
+        ("cursos/<int:pk>/editar/", True),
+        ("vat/cursos/<int:pk>/", False),
+        ("api/vat/web/cursos/", False),
+    ],
+)
+def test_menu_marca_cursos_solo_en_sus_rutas(rf, editor, ruta, activo):
+    request = rf.get("/")
+    request.user = editor
+    request.resolver_match = SimpleNamespace(route=ruta)
+    html = render_to_string(
+        "includes/sidebar/opciones.html",
+        {"request": request, "perms": PermWrapper(editor)},
+    )
+    enlace = re.search(
+        r'<a href="' + re.escape(reverse("cursos_programas")) + r'"\s+class="([^"]*)"',
+        html,
+    )
+    assert enlace
+    assert ("active" in enlace.group(1).split()) is activo

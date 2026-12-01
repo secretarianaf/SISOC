@@ -6,6 +6,8 @@ import DialogActions from "@mui/material/DialogActions";
 import DialogContent from "@mui/material/DialogContent";
 import DialogContentText from "@mui/material/DialogContentText";
 import DialogTitle from "@mui/material/DialogTitle";
+import IconButton from "@mui/material/IconButton";
+import CloseIcon from "@mui/icons-material/Close";
 
 export interface ConfirmDialogProps {
   open: boolean;
@@ -67,7 +69,17 @@ export function ConfirmDialog({
         paper: { component: "form", noValidate: true, onSubmit: handleSubmit } as object,
       }}
     >
-      <DialogTitle id={titleId}>{title}</DialogTitle>
+      <DialogTitle id={titleId} sx={{ pr: 7 }}>
+        {title}
+      </DialogTitle>
+      <IconButton
+        aria-label="Cerrar diálogo"
+        onClick={onClose}
+        disabled={loading}
+        sx={{ position: "absolute", right: 12, top: 12 }}
+      >
+        <CloseIcon />
+      </IconButton>
       <DialogContent>
         {body ? (
           <DialogContentText component="div" id={descriptionId}>
@@ -76,7 +88,7 @@ export function ConfirmDialog({
         ) : null}
         {children}
       </DialogContent>
-      <DialogActions sx={{ justifyContent: "space-between" }}>
+      <DialogActions>
         <Button variant="text" onClick={onClose} disabled={loading}>
           {cancelLabel}
         </Button>

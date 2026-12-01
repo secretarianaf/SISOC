@@ -30,8 +30,9 @@ it("el botón de acción llama a onConfirm y Cancelar a onClose", () => {
 
 it("Cancelar queda a la izquierda de la acción", () => {
   renderWithTheme(<ConfirmDialog {...base} onConfirm={vi.fn()} onClose={vi.fn()} />);
-  const buttons = screen.getAllByRole("button");
-  expect(buttons.map((b) => b.textContent)).toEqual(["Cancelar", "Eliminar expediente"]);
+  // The close X is a separate icon button; the action row keeps Cancelar before the action.
+  const acciones = screen.getAllByRole("button").filter((b) => b.textContent);
+  expect(acciones.map((b) => b.textContent)).toEqual(["Cancelar", "Eliminar expediente"]);
 });
 
 it("destructivo usa el color error", () => {
@@ -71,4 +72,13 @@ it("los campos hijos van dentro de un formulario noValidate y Enter confirma", (
 it("cerrado no renderiza el diálogo", () => {
   renderWithTheme(<ConfirmDialog {...base} open={false} onConfirm={vi.fn()} onClose={vi.fn()} />);
   expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+it("tiene un boton Cerrar arriba a la derecha que llama a onClose", () => {
+  const onClose = vi.fn();
+  renderWithTheme(
+    <ConfirmDialog open title="Titulo" confirmLabel="Confirmar" onConfirm={vi.fn()} onClose={onClose} />,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Cerrar diálogo" }));
+  expect(onClose).toHaveBeenCalled();
 });

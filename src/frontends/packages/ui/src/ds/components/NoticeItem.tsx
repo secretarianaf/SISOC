@@ -8,7 +8,7 @@ import type { StateChipProps } from "./StateChip";
 export interface NoticeItemProps {
   title: ReactNode;
   description?: ReactNode;
-  /** Chip a la derecha del título. */
+  /** Chip al extremo derecho de la fila del título (Figma). */
   chip?: StateChipProps;
   /** Autoría y fecha, en caption. */
   meta?: ReactNode;
@@ -19,7 +19,7 @@ export function NoticeItem({ title, description, chip, meta }: NoticeItemProps) 
   return (
     <Box sx={{ borderTop: (t) => `${t.border.thin}px solid ${t.palette.divider}`, py: 2 }}>
       <Stack spacing={0.5}>
-        <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
+        <Stack direction="row" spacing={1} sx={{ alignItems: "center", justifyContent: "space-between" }}>
           <Typography variant="subtitle1Medium" color="text.primary">
             {title}
           </Typography>

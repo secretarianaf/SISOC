@@ -15,7 +15,7 @@ export interface StateChipProps extends Omit<ChipProps, "color" | "variant" | "o
  * Chip de estado, solo display. Fondo `{color}.main` y texto `contrastText`;
  * el neutral es el `default` del theme (`action.selected` y `text.primary`).
  */
-export function StateChip({ color = "neutral", dot = true, size = "small", ...rest }: StateChipProps) {
+export function StateChip({ color = "neutral", dot = true, size = "small", sx, ...rest }: StateChipProps) {
   return (
     <Chip
       size={size}
@@ -36,6 +36,8 @@ export function StateChip({ color = "neutral", dot = true, size = "small", ...re
         ) : undefined
       }
       {...rest}
+      // A state label is short and must never be cut: the chip keeps its natural width.
+      sx={[{ maxWidth: "none", "& .MuiChip-label": { overflow: "visible" } }, ...(Array.isArray(sx) ? sx : [sx])]}
     />
   );
 }

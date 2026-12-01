@@ -4191,7 +4191,7 @@
     "sections": [
       {
         "id": "encabezado",
-        "title": "ABORDAJE COMUNITARIO / FORMULARIO DE SEGUIMIENTO DE ESPACIOS COMUNITARIOS / SERVICIOS INTEGRALES DE PROMOCIÓN HUMANA / LÍNEA TRADICIONAL y MÓDULOS SECOS / -Referente Organización y/o Referente del Espacio Comunitario-",
+        "title": "ABORDAJE COMUNITARIO\nFORMULARIO DE SEGUIMIENTO DE ESPACIOS COMUNITARIOS\nSERVICIOS INTEGRALES DE PROMOCIÓN HUMANA\nLÍNEA TRADICIONAL y MÓDULOS SECOS\n-Referente Organización y/o Referente del Espacio Comunitario-",
         "fields": [
           {
             "name": "codigo_proyecto",
@@ -4248,7 +4248,7 @@
           },
           {
             "name": "actividad_visitada_otra",
-            "label": "2.1.Nombre de la actividad:",
+            "label": "Nombre de la actividad",
             "type": "text"
           },
           {
@@ -4556,7 +4556,7 @@
           },
           {
             "name": "mejoras_otras",
-            "label": "Otras. Especificar:",
+            "label": "Especificar:",
             "type": "text"
           },
           {
@@ -4588,7 +4588,7 @@
           },
           {
             "name": "dificultades_otras",
-            "label": "Otras. Especificar:",
+            "label": "Especificar:",
             "type": "text"
           },
           {
@@ -4649,7 +4649,7 @@
     "sections": [
       {
         "id": "encabezado",
-        "title": "ABORDAJE COMUNITARIO / ACTA DE SEGUIMIENTO DE ESPACIOS COMUNITARIOS / SERVICIOS INTEGRALES DE PROMOCIÓN HUMANA / LÍNEA TRADICIONAL y MÓDULOS SECOS / -Responsable Actividad SIPH-",
+        "title": "ABORDAJE COMUNITARIO\nACTA DE SEGUIMIENTO DE ESPACIOS COMUNITARIOS\nSERVICIOS INTEGRALES DE PROMOCIÓN HUMANA\nLÍNEA TRADICIONAL y MÓDULOS SECOS\n-Responsable Actividad SIPH-",
         "fields": [
           {
             "name": "codigo_proyecto",
@@ -4741,7 +4741,7 @@
           },
           {
             "name": "actividad_visitada_otra",
-            "label": "3.1. Nombre de la actividad:",
+            "label": "Nombre de la actividad",
             "type": "text"
           },
           {

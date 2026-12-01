@@ -9,7 +9,10 @@ import datetime
 import io
 import json
 import re
+import runpy
+import sys
 import zipfile
+from pathlib import Path
 
 import pytest
 from django.contrib.auth import get_user_model
@@ -615,3 +618,34 @@ def test_las_plantillas_nuevas_no_traen_comentarios_ni_textos_de_trabajo():
         assert "Gescom" not in xml and "GESCOM" not in xml
         # El logo institucional va en el encabezado de la primera página.
         assert [n for n in z.namelist() if n.startswith("word/media/")], nombre
+
+
+SCRIPT_PLANTILLAS_2026 = (
+    Path(__file__).resolve().parents[1]
+    / "relevamientos"
+    / "scripts"
+    / "armar_plantillas_siph_2026.py"
+)
+DOCX_VERSIONADOS = (
+    SCRIPT_PLANTILLAS_2026.parents[1] / "templates" / "relevamientos" / "docx"
+)
+
+
+@pytest.mark.parametrize(
+    "nombre", ["seguimiento_siph_v2.docx", "acta_seguimiento_siph.docx"]
+)
+def test_el_script_regenera_las_plantillas_versionadas(tmp_path, monkeypatch, nombre):
+    monkeypatch.setattr(sys, "argv", ["armar", str(tmp_path)])
+
+    runpy.run_path(str(SCRIPT_PLANTILLAS_2026), run_name="__main__")
+
+    # El cuerpo generado es el mismo que el versionado: la plantilla del repo
+    # sale del script y no quedó editada a mano.
+    with (
+        zipfile.ZipFile(tmp_path / nombre) as generado,
+        zipfile.ZipFile(DOCX_VERSIONADOS / nombre) as versionado,
+    ):
+        xml = generado.read("word/document.xml").decode("utf-8")
+        assert xml == versionado.read("word/document.xml").decode("utf-8")
+    assert "{{ tecnico_nombre }}" in xml
+    assert "{{ comentarios_finales }}" in xml

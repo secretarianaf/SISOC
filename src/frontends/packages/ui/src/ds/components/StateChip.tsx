@@ -7,7 +7,7 @@ export type StateChipColor = "success" | "warning" | "error" | "info" | "neutral
 export interface StateChipProps extends Omit<ChipProps, "color" | "variant" | "onClick" | "onDelete"> {
   /** Criterio de color: nucleo-componentes §4. Neutral clasifica sin medir gravedad. */
   color?: StateChipColor;
-  /** Punto indicador antes de la etiqueta. */
+  /** Punto indicador antes de la etiqueta (Figma: siempre; `false` lo quita). */
   dot?: boolean;
 }
 
@@ -15,7 +15,7 @@ export interface StateChipProps extends Omit<ChipProps, "color" | "variant" | "o
  * Chip de estado, solo display. Fondo `{color}.main` y texto `contrastText`;
  * el neutral es el `default` del theme (`action.selected` y `text.primary`).
  */
-export function StateChip({ color = "neutral", dot = false, size = "small", ...rest }: StateChipProps) {
+export function StateChip({ color = "neutral", dot = true, size = "small", ...rest }: StateChipProps) {
   return (
     <Chip
       size={size}
@@ -26,8 +26,8 @@ export function StateChip({ color = "neutral", dot = false, size = "small", ...r
             component="span"
             aria-hidden="true"
             sx={{
-              width: 8,
-              height: 8,
+              width: 6,
+              height: 6,
               ml: 1,
               borderRadius: (t) => `${t.radius.full}px`,
               bgcolor: "currentColor",

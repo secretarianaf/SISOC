@@ -114,3 +114,46 @@ it("por defecto se dibuja sobre su propio Paper outlined; con surface none, sin 
   );
   expect(sin.container.querySelector(".MuiPaper-root")).toBeNull();
 });
+
+it("una columna con secondary muestra la línea de apoyo bajo el valor", () => {
+  renderWithTheme(
+    <DataTable
+      aria-label="Legajos"
+      columns={[{ id: "n", header: "Persona", render: (r) => r.nombre, secondary: (r) => `${r.legajos} legajos` }]}
+      rows={rows}
+      getRowId={(r) => r.id}
+    />,
+  );
+  expect(screen.getByText("26 legajos")).toBeTruthy();
+});
+
+it("isNested marca solo las filas anidadas con el marcador de subnivel", () => {
+  renderWithTheme(
+    <DataTable aria-label="Legajos" columns={columns} rows={rows} getRowId={(r) => r.id} isNested={(r) => r.id === 2} />,
+  );
+  expect(screen.getAllByTestId("ds-nested-marker")).toHaveLength(1);
+  expect(within(screen.getByText("Misiones").closest("td")!).getByTestId("ds-nested-marker")).toBeTruthy();
+});
+
+it("las acciones de fila son primary por defecto y error para lo destructivo; la paginación ofrece Filas por página", () => {
+  const onRows = vi.fn();
+  renderWithTheme(
+    <DataTable
+      aria-label="Expedientes"
+      columns={columns}
+      rows={rows}
+      getRowId={(r) => r.id}
+      actions={() => (
+        <RowActions>
+          <RowAction label="Ver" icon={<span />} />
+          <RowAction label="Borrar" color="error" icon={<span />} />
+        </RowActions>
+      )}
+      pagination={{ page: 0, rowsPerPage: 10, count: 96, onPageChange: vi.fn(), onRowsPerPageChange: onRows }}
+    />,
+  );
+  expect(screen.getAllByRole("button", { name: "Ver" })[0]!.className).toContain("MuiIconButton-colorPrimary");
+  expect(screen.getAllByRole("button", { name: "Borrar" })[0]!.className).toContain("MuiIconButton-colorError");
+  expect(screen.getByText("Filas por página")).toBeTruthy();
+  expect(screen.getByText("1–10 de 96")).toBeTruthy();
+});

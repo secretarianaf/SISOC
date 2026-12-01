@@ -15,21 +15,21 @@ const options = [
 it("marca como presionada solo la opción seleccionada y muestra el conteo", () => {
   renderWithTheme(<FilterChipGroup aria-label="Estado" options={options} value="ASIGNADO" onChange={vi.fn()} />);
   expect(screen.getByRole("group", { name: "Estado" })).toBeTruthy();
-  expect(screen.getByRole("button", { name: "Asignado (3)" }).getAttribute("aria-pressed")).toBe("true");
-  expect(screen.getByRole("button", { name: "Todos (12)" }).getAttribute("aria-pressed")).toBe("false");
+  expect(screen.getByRole("button", { name: "Asignado · 3" }).getAttribute("aria-pressed")).toBe("true");
+  expect(screen.getByRole("button", { name: "Todos · 12" }).getAttribute("aria-pressed")).toBe("false");
 });
 
 it("llama a onChange con el valor de la opción clickeada", () => {
   const onChange = vi.fn();
   renderWithTheme(<FilterChipGroup aria-label="Estado" options={options} value="" onChange={onChange} />);
-  fireEvent.click(screen.getByRole("button", { name: "Asignado (3)" }));
+  fireEvent.click(screen.getByRole("button", { name: "Asignado · 3" }));
   expect(onChange).toHaveBeenCalledExactlyOnceWith("ASIGNADO");
 });
 
 it("se activa con el teclado (Enter)", () => {
   const onChange = vi.fn();
   renderWithTheme(<FilterChipGroup aria-label="Estado" options={options} value="" onChange={onChange} />);
-  fireEvent.keyDown(screen.getByRole("button", { name: "Asignado (3)" }), { key: "Enter" });
+  fireEvent.keyDown(screen.getByRole("button", { name: "Asignado · 3" }), { key: "Enter" });
   expect(onChange).toHaveBeenCalledExactlyOnceWith("ASIGNADO");
 });
 
@@ -45,7 +45,7 @@ it("la variante outlined también refleja la selección", () => {
     <FilterChipGroup aria-label="Estado" options={options} value="ASIGNADO" onChange={vi.fn()} variant="outlined" />,
     "dark",
   );
-  const selected = screen.getByRole("button", { name: "Asignado (3)" });
+  const selected = screen.getByRole("button", { name: "Asignado · 3" });
   expect(selected.className).toContain("MuiChip-outlined");
   expect(selected.getAttribute("aria-pressed")).toBe("true");
 });

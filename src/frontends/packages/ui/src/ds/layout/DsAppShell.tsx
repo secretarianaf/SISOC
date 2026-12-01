@@ -2,21 +2,25 @@ import { useRef, useState } from "react";
 import type { MouseEvent, ReactNode } from "react";
 import Box from "@mui/material/Box";
 import Container from "@mui/material/Container";
-import Toolbar from "@mui/material/Toolbar";
 import useMediaQuery from "@mui/material/useMediaQuery";
 import { useTheme } from "@mui/material/styles";
-import { DsHeader } from "./DsHeader";
-import { DsSidebar } from "./DsSidebar";
+import { DsHeader, DS_HEADER_HEIGHT } from "./DsHeader";
+import { DsSidebar, type DsSidebarProps } from "./DsSidebar";
 import { DsFooter } from "./DsFooter";
 import type { DsNavItem, DsUser } from "./types";
 
 export type DsAppShellProps = {
-  moduleName: string;
+  /** Nombre accesible del logo; el header no lo muestra. */
+  moduleName?: string;
   navigation: DsNavItem[];
   user?: DsUser;
   /** Si se pasa, Cerrar sesión es un boton que lo llama; si no, un link a `logoutHref`. */
   onLogout?: () => void;
   logoutHref?: string;
+  /** Logo del header (sobre fondo oscuro); por defecto el logo SISOC del DS. */
+  brandLogo?: string;
+  /** Enlace superior del sidebar; `null` lo oculta. */
+  modulesLink?: DsSidebarProps["modulesLink"];
   children: ReactNode;
 };
 
@@ -27,6 +31,8 @@ export function DsAppShell({
   user,
   onLogout,
   logoutHref,
+  brandLogo,
+  modulesLink,
   children,
 }: DsAppShellProps) {
   const theme = useTheme();
@@ -62,6 +68,7 @@ export function DsAppShell({
       <DsHeader
         moduleName={moduleName}
         user={user}
+        brandLogo={brandLogo}
         onMenuClick={desktop ? undefined : () => setDrawerOpen(true)}
       />
       <DsSidebar
@@ -71,6 +78,7 @@ export function DsAppShell({
         onClose={() => setDrawerOpen(false)}
         onLogout={onLogout}
         logoutHref={logoutHref}
+        modulesLink={modulesLink}
       />
       <Box
         component="main"
@@ -86,7 +94,7 @@ export function DsAppShell({
           outline: "none",
         }}
       >
-        <Toolbar />
+        <Box sx={{ height: DS_HEADER_HEIGHT, flexShrink: 0 }} />
         <Container maxWidth="xl" sx={{ py: { xs: 2, md: 3 }, px: { xs: 2, md: 3 }, flex: 1 }}>
           {children}
         </Container>

@@ -55,3 +55,9 @@ it("KeyFigure dibuja el divisor solo cuando se pide", () => {
   expect(marked).toHaveLength(1);
   expect(marked[0].textContent).toContain("Segunda");
 });
+
+it("lleva un borde izquierdo de acento en el color de la tarjeta", () => {
+  const { container } = renderWithTheme(<StatCard volanta="Usados" value={3} color="warning" />);
+  const card = container.querySelector(".MuiCard-root") as HTMLElement;
+  expect(getComputedStyle(card).borderLeftWidth).toBe("4px");
+});

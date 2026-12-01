@@ -18,7 +18,8 @@ Detalle de diseño: `nucleo-componentes.md` (§3) y `especificacion-theme.md`.
 | `NextStepAlert` | MUI/Alert (próximo paso) | `kind` (advance, blocked, other-role, done), `title`, `description`, `blockers` | `<NextStepAlert kind="advance" title="Próximo paso: confirmá el envío" />` |
 | `ConfirmDialog` | MUI/Dialog | `open`, `title`, `body`, `children`, `confirmLabel`, `destructive`, `loading`, `confirmDisabled`, `onConfirm`, `onClose` | `<ConfirmDialog open title="¿Eliminar?" confirmLabel="Eliminar" destructive onConfirm={f} onClose={g} />` |
 | `SnackbarProvider`, `useNotify` | MUI/Snackbar | `notify(mensaje, { severity, action })` | `const notify = useNotify(); notify("Legajo aprobado");` |
-| `PageHeader` | Encabezado de página | `title`, `subtitle`, `breadcrumbs` (`label`, `href`), `actions`, `titleVariant` | `<PageHeader title="Expedientes" breadcrumbs={[{ label: "Inicio", href: "/" }, { label: "Expedientes" }]} />` |
+| `PageHeader`, `ProgramIcon`, `SectionHeader` | Encabezado de página y de sección | `PageHeader`: `title`, `subtitle`, `backTo` / `onBack` (botón "Volver" outlined), `actions` (misma fila que Volver, a la derecha), `icon` (`ProgramIcon`), `status`, `breadcrumbs`, `titleVariant` (default `h4`); `SectionHeader`: `title`, `subtitle`, `action` | `<PageHeader title="Expediente 294" backTo="/expedientes" actions={<Button>Historial</Button>} status={<StateChip label="Asignado" />} />` |
+| `DataPanel` | Panel "Datos generales" | `title`, `subtitle`, `columns` (default 3), hijos `DataFieldGroup` | `<DataPanel title="Datos generales" subtitle="Última actualización: 13/10/2026">…</DataPanel>` |
 
 Notas de uso:
 
@@ -26,3 +27,6 @@ Notas de uso:
 - `ConfirmDialog`: el papel es un `form noValidate`; Enter confirma. Los hijos son campos, no otro `form`.
 - `SnackbarProvider` va una vez en la raíz; encola los avisos y muestra uno por vez (6 s, abajo a la izquierda).
 - `PageHeader` usa `react-router-dom` para los enlaces: debe estar dentro de un router.
+- Paridad con Figma (Nuevo DS SISOC): `StateChip` lleva el punto por defecto (`dot={false}` lo quita); `FilterChipGroup` es `outlined` por defecto y rotula "Etiqueta · N"; `StatCard` tiene borde izquierdo de acento de 4 px y elevación; `RowAction` es `primary` por defecto (`error` para borrar).
+- `DataTable`: cada columna admite `secondary(row)` (línea caption bajo el valor) y la tabla `isNested(row)` (marcador de subnivel en la primera columna); la paginación trae "Filas por página".
+- `FilterBar`: el campo de texto lleva lupa y `placeholder` (el nombre accesible es la etiqueta del campo); "Agregar filtro" no hace nada sin valor; `quickFilters` (slot para `FilterChipGroup`), "Limpiar filtros" (`showClear`, default true) y `resultCount` ("96 expedientes").

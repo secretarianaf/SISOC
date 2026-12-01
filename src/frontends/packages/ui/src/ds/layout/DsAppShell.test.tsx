@@ -61,7 +61,7 @@ afterEach(() => {
 });
 
 describe("DsAppShell en desktop", () => {
-  it("selecciona toda la cadena y pone el acento solo en la hoja", () => {
+  it("selecciona toda la cadena y la pinta toda con el acento (Figma)", () => {
     mockViewport(true);
     renderShell();
     const section = screen.getByRole("button", { name: "Módulos" });
@@ -79,8 +79,46 @@ describe("DsAppShell en desktop", () => {
 
     const accent = getComputedStyle(within(leaf).getByText("Expedientes")).color;
     expect(accent).toBe("rgb(255, 192, 0)");
-    expect(labelColor(module_)).not.toBe(accent);
-    expect(labelColor(section)).not.toBe(accent);
+    expect(labelColor(module_)).toBe(accent);
+    expect(labelColor(section)).toBe(accent);
+    expect(labelColor(screen.getByRole("link", { name: "Cupos" }))).not.toBe(accent);
+  });
+
+  it("arriba del menú hay un enlace Tus módulos y los items de nivel 1 y 2 llevan icono o punto", () => {
+    mockViewport(true);
+    renderShell();
+    const back = screen.getByRole("link", { name: "Tus módulos" });
+    expect(back.getAttribute("href")).toBe("/inicio/");
+    expect(within(screen.getByRole("button", { name: "Módulos" })).getByTestId("AppsIcon")).toBeTruthy();
+    expect(within(screen.getByRole("link", { name: "Tableros" })).getByTestId("DashboardIcon")).toBeTruthy();
+    expect(within(screen.getByRole("button", { name: "Celiaquía" })).getByTestId("ds-nav-dot")).toBeTruthy();
+  });
+
+  it("modulesLink={null} oculta el enlace y modulesLink cambia destino y texto", () => {
+    mockViewport(true);
+    const { unmount } = renderShell("/tableros", { modulesLink: null });
+    expect(screen.queryByRole("link", { name: "Tus módulos" })).toBeNull();
+    unmount();
+    renderShell("/tableros", { modulesLink: { href: "/mis-modulos/", label: "Inicio" } });
+    expect(screen.getByRole("link", { name: "Inicio" }).getAttribute("href")).toBe("/mis-modulos/");
+  });
+
+  it("el header muestra el logo SISOC, sin nombre de módulo, y el avatar con iniciales antes del toggle", () => {
+    mockViewport(true);
+    renderShell();
+    const banner = screen.getByRole("banner");
+    expect(within(banner).getByRole("img", { name: "SISOC · Celiaquía" })).toBeTruthy();
+    expect(within(banner).queryByText("Celiaquía")).toBeNull();
+    const buttons = within(banner).getAllByRole("button");
+    expect(buttons[0]!.getAttribute("aria-label")).toBe("Menú de usuario");
+    expect(within(buttons[0]!).getByText("AP")).toBeTruthy();
+    expect(buttons[1]!.getAttribute("aria-label")).toBe("Cambiar a modo oscuro");
+  });
+
+  it("el footer muestra el logo del Ministerio", () => {
+    mockViewport(true);
+    renderShell();
+    expect(within(screen.getByRole("contentinfo")).getByRole("img", { name: /Ministerio de Capital Humano/ })).toBeTruthy();
   });
 
   it("deja Cerrar sesión fuera del bloque que scrollea", () => {

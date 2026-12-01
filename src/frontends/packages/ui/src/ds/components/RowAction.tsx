@@ -14,7 +14,7 @@ export interface RowActionProps
 }
 
 /** IconButton de una fila de tabla, con Tooltip y aria-label. */
-export function RowAction({ label, icon, color = "default", disabled, ...rest }: RowActionProps) {
+export function RowAction({ label, icon, color = "primary", disabled, ...rest }: RowActionProps) {
   const button = (
     <IconButton size="small" color={color} aria-label={label} disabled={disabled} {...rest}>
       {icon}

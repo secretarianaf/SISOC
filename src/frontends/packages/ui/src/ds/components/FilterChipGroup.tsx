@@ -5,7 +5,7 @@ import { alpha } from "@mui/material/styles";
 export interface FilterChipOption {
   value: string;
   label: string;
-  /** Cantidad opcional: se muestra en la etiqueta, "Asignado (3)". */
+  /** Cantidad opcional: se muestra en la etiqueta, "Asignado · 3". */
   count?: number;
   disabled?: boolean;
 }
@@ -28,14 +28,14 @@ export function FilterChipGroup({
   options,
   value,
   onChange,
-  variant = "filled",
+  variant = "outlined",
   "aria-label": ariaLabel,
 }: FilterChipGroupProps) {
   return (
     <Stack role="group" aria-label={ariaLabel} direction="row" useFlexGap spacing={1} sx={{ flexWrap: "wrap" }}>
       {options.map((option) => {
         const selected = option.value === value;
-        const label = option.count === undefined ? option.label : `${option.label} (${option.count})`;
+        const label = option.count === undefined ? option.label : `${option.label} · ${option.count}`;
         return (
           <Chip
             key={option.value}
@@ -53,6 +53,7 @@ export function FilterChipGroup({
                   borderColor: theme.palette.divider,
                   ...(selected && {
                     borderColor: theme.palette.primary.main,
+                    color: theme.palette.primary.main,
                     bgcolor: alpha(theme.palette.primary.main, 0.08),
                   }),
                 })),

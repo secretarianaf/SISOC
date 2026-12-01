@@ -1,6 +1,10 @@
 import { useId, useState } from "react";
 import type { KeyboardEvent } from "react";
 import AddIcon from "@mui/icons-material/Add";
+import SearchIcon from "@mui/icons-material/Search";
+import InputAdornment from "@mui/material/InputAdornment";
+import Typography from "@mui/material/Typography";
+import type { ReactNode } from "react";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import MenuItem from "@mui/material/MenuItem";
@@ -33,6 +37,12 @@ export interface FilterBarProps {
   /** Filtros aplicados (uno por campo). Se combinan con Y. */
   value: AppliedFilterValue[];
   onChange: (value: AppliedFilterValue[]) => void;
+  /** Filtros rápidos (`FilterChipGroup`) entre la barra y los filtros aplicados. */
+  quickFilters?: ReactNode;
+  /** Muestra "Limpiar filtros" junto a los aplicados (deshabilitado si no hay). Default true. */
+  showClear?: boolean;
+  /** Línea de resultados bajo la barra, por ejemplo "96 expedientes". */
+  resultCount?: ReactNode;
 }
 
 const firstUnused = (fields: FilterField[], applied: AppliedFilterValue[]) =>
@@ -47,7 +57,7 @@ const displayValue = (field: FilterField | undefined, value: string) =>
  * al anterior. Al tocar un chip vuelve a la barra ("Actualizar filtro" y Cancelar);
  * Esc cancela la edición. API controlada.
  */
-export function FilterBar({ fields, value, onChange }: FilterBarProps) {
+export function FilterBar({ fields, value, onChange, quickFilters, showClear = true, resultCount }: FilterBarProps) {
   const baseId = useId();
   const [fieldId, setFieldId] = useState(() => firstUnused(fields, value));
   const [draft, setDraft] = useState("");
@@ -134,8 +144,17 @@ export function FilterBar({ fields, value, onChange }: FilterBarProps) {
         ) : (
           <TextField
             id={`${baseId}-valor`}
-            label={field.label}
             placeholder={field.placeholder}
+            slotProps={{
+              htmlInput: { "aria-label": field.label },
+              input: {
+                startAdornment: (
+                  <InputAdornment position="start">
+                    <SearchIcon />
+                  </InputAdornment>
+                ),
+              },
+            }}
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             onKeyDown={(e) => {
@@ -148,7 +167,7 @@ export function FilterBar({ fields, value, onChange }: FilterBarProps) {
           />
         )}
         <Stack direction="row" spacing={1} sx={{ height: 56, alignItems: "center", flexShrink: 0 }}>
-          <Button variant="outlined" startIcon={<AddIcon />} disabled={!canSubmit} onClick={submit}>
+          <Button variant="outlined" startIcon={<AddIcon />} onClick={submit}>
             {editing ? "Actualizar filtro" : "Agregar filtro"}
           </Button>
           {editing ? (
@@ -158,22 +177,44 @@ export function FilterBar({ fields, value, onChange }: FilterBarProps) {
           ) : null}
         </Stack>
       </Stack>
-      {value.length > 0 ? (
-        <Box role="group" aria-label="Filtros aplicados" sx={{ display: "flex", flexWrap: "wrap", gap: 1 }}>
-          {value.map((applied) => {
-            const def = fields.find((f) => f.id === applied.field);
-            return (
-              <AppliedFilter
-                key={applied.field}
-                field={def?.label ?? applied.field}
-                value={displayValue(def, applied.value)}
-                editing={editing === applied.field}
-                onEdit={() => edit(applied)}
-                onRemove={() => remove(applied.field)}
-              />
-            );
-          })}
+      {quickFilters}
+      {value.length > 0 || showClear ? (
+        <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1, alignItems: "center" }}>
+          {value.length > 0 ? (
+            <Box role="group" aria-label="Filtros aplicados" sx={{ display: "flex", flexWrap: "wrap", gap: 1 }}>
+              {value.map((applied) => {
+                const def = fields.find((f) => f.id === applied.field);
+                return (
+                  <AppliedFilter
+                    key={applied.field}
+                    field={def?.label ?? applied.field}
+                    value={displayValue(def, applied.value)}
+                    editing={editing === applied.field}
+                    onEdit={() => edit(applied)}
+                    onRemove={() => remove(applied.field)}
+                  />
+                );
+              })}
+            </Box>
+          ) : null}
+          {showClear ? (
+            <Button
+              variant="text"
+              disabled={value.length === 0}
+              onClick={() => {
+                onChange([]);
+                reset([]);
+              }}
+            >
+              Limpiar filtros
+            </Button>
+          ) : null}
         </Box>
+      ) : null}
+      {resultCount ? (
+        <Typography variant="body2" color="text.secondary">
+          {resultCount}
+        </Typography>
       ) : null}
     </Stack>
   );

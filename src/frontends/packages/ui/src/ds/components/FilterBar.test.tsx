@@ -49,9 +49,19 @@ it("Enter agrega un chip y la barra pasa al campo siguiente sin usar, vacío", (
   expect(screen.queryByRole("textbox")).toBeNull();
 });
 
-it("el botón Agregar filtro está deshabilitado sin valor", () => {
-  renderWithTheme(<Harness />);
-  expect((screen.getByRole("button", { name: "Agregar filtro" }) as HTMLButtonElement).disabled).toBe(true);
+it("Agregar filtro sin valor no crea ningún filtro", () => {
+  const spy = vi.fn();
+  renderWithTheme(<Harness spy={spy} />);
+  fireEvent.click(screen.getByRole("button", { name: "Agregar filtro" }));
+  expect(spy).not.toHaveBeenCalled();
+});
+
+it("Limpiar filtros quita todo y queda deshabilitado sin filtros", () => {
+  const spy = vi.fn();
+  renderWithTheme(<Harness initial={[{ field: "nombre", value: "Sosa" }]} spy={spy} />);
+  fireEvent.click(screen.getByRole("button", { name: "Limpiar filtros" }));
+  expect(spy).toHaveBeenLastCalledWith([]);
+  expect((screen.getByRole("button", { name: "Limpiar filtros" }) as HTMLButtonElement).disabled).toBe(true);
 });
 
 it("un filtro nuevo del mismo campo reemplaza al anterior", () => {

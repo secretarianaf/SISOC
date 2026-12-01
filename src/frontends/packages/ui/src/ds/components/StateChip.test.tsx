@@ -24,8 +24,11 @@ it("el neutral es el color por defecto", () => {
   expect(screen.getByText("Egresado").closest(".MuiChip-root")?.className).toContain("MuiChip-colorDefault");
 });
 
-it("sin punto no hay icono", () => {
-  const { container } = renderWithTheme(<StateChip label="Activo" color="success" />);
+it("por defecto muestra el punto y con dot=false no hay icono", () => {
+  const { container: withDot } = renderWithTheme(<StateChip label="Activo" color="success" />);
+  expect(withDot.querySelector(".MuiChip-icon")).not.toBeNull();
+  cleanup();
+  const { container } = renderWithTheme(<StateChip label="Activo" color="success" dot={false} />);
   expect(container.querySelector(".MuiChip-icon")).toBeNull();
 });
 

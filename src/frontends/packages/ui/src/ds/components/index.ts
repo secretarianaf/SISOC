@@ -26,5 +26,7 @@ export { ConfirmDialog } from "./ConfirmDialog";
 export type { ConfirmDialogProps } from "./ConfirmDialog";
 export { SnackbarProvider, useNotify } from "./SnackbarProvider";
 export type { Notify, NotifyOptions } from "./SnackbarProvider";
-export { PageHeader } from "./PageHeader";
+export { PageHeader, ProgramIcon, SectionHeader } from "./PageHeader";
 export type { PageHeaderProps, PageHeaderCrumb } from "./PageHeader";
+export { DataPanel } from "./DataPanel";
+export type { DataPanelProps } from "./DataPanel";

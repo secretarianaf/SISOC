@@ -43,3 +43,10 @@ const navigation = [
 ## Convivencia con lo anterior
 
 Las pantallas canónicas/legacy siguen con `ThemeProvider`, `buildTheme` y `AppShell` hasta que migren. `theme.ts` no se modifica (INET depende de él).
+
+## Shell según Figma
+
+- `DsHeader` (82 px con la línea ámbar): logo SISOC (`brandLogo` para cambiarlo), textura de marca, avatar con iniciales (`user.initials` o derivadas del nombre) y el toggle de modo, en ese orden. No muestra el nombre del módulo (`moduleName` solo da el nombre accesible del logo).
+- `DsSidebar` (230 px): arriba "← Tus módulos" (`modulesLink`, default `/inicio/`, `null` lo oculta) y un divisor; secciones de nivel 1 con icono (Módulos, Administración y Tableros tienen uno por defecto), módulos de nivel 2 con punto y tareas de nivel 3 con el marcador de subnivel. Toda la cadena seleccionada se pinta con `nav.accent`. Cerrar sesión queda al pie.
+- `DsFooter`: logo blanco del Ministerio de Capital Humano centrado sobre `nav.surface`, con la línea ámbar arriba.
+- Assets fijos permitidos (especificacion-theme §7), en `ds/assets/`: `sisoc-logo-dark.png`, `header-texture.png` y `ministerio-capital-humano.png`, exportados del archivo Figma "Nuevo DS SISOC". Los importa el bundler de la app (`vite/client`).

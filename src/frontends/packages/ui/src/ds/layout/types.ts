@@ -8,7 +8,7 @@ export type DsNavItem = {
   label: string;
   /** Ruta de react-router. Un item con `children` solo despliega; sin `children` navega. */
   to?: string;
-  /** Icono de nivel 1 y 2. El nivel 3 usa siempre el marcador de subnivel. */
+  /** Icono de nivel 1 y 2 (nivel 2 sin icono muestra un punto). El nivel 3 usa siempre el marcador de subnivel. */
   icon?: ReactElement;
   /** Solo coincide con la ruta exacta (como `end` de NavLink). */
   end?: boolean;
@@ -18,4 +18,6 @@ export type DsNavItem = {
 export type DsUser = {
   name: string;
   roleLabel?: string;
+  /** Iniciales del avatar; por defecto salen del nombre. */
+  initials?: string;
 };

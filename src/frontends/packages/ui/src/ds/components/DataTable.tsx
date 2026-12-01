@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import Box from "@mui/material/Box";
 import Paper from "@mui/material/Paper";
 import CircularProgress from "@mui/material/CircularProgress";
+import SubdirectoryArrowRight from "@mui/icons-material/SubdirectoryArrowRight";
 import Table from "@mui/material/Table";
 import TableBody from "@mui/material/TableBody";
 import TableCell from "@mui/material/TableCell";
@@ -17,6 +18,8 @@ export interface DataTableColumn<T> {
   width?: number | string;
   align?: "left" | "right" | "center";
   render: (row: T) => ReactNode;
+  /** Línea secundaria (caption) debajo del valor, por ejemplo "1 hijo a cargo". */
+  secondary?: (row: T) => ReactNode;
 }
 
 export interface DataTablePagination {
@@ -46,6 +49,8 @@ export interface DataTableProps<T> {
    * Use "none" when the table already lives inside a Card, Paper or Dialog.
    */
   surface?: "outlined" | "none";
+  /** Filas anidadas: muestran el marcador de subnivel antes del valor de la primera columna. */
+  isNested?: (row: T) => boolean;
   pagination?: DataTablePagination;
   loading?: boolean;
   emptyMessage?: ReactNode;
@@ -74,6 +79,7 @@ export function DataTable<T>({
   emptyMessage = "No hay resultados.",
   "aria-label": ariaLabel,
   surface = "outlined",
+  isNested,
 }: DataTableProps<T>) {
   const colSpan = columns.length + (actions ? 1 : 0);
   const superficie =
@@ -119,11 +125,31 @@ export function DataTable<T>({
             ) : (
               rows.map((row) => (
                 <TableRow key={getRowId(row)} hover>
-                  {columns.map((col) => (
-                    <TableCell key={col.id} align={col.align}>
-                      {col.render(row)}
-                    </TableCell>
-                  ))}
+                  {columns.map((col, index) => {
+                    const secondary = col.secondary?.(row);
+                    const nested = index === 0 && isNested?.(row) === true;
+                    return (
+                      <TableCell key={col.id} align={col.align}>
+                        <Box sx={{ display: "flex", alignItems: "center", gap: 1, justifyContent: col.align === "right" ? "flex-end" : "flex-start" }}>
+                          {nested ? (
+                            <SubdirectoryArrowRight
+                              fontSize="small"
+                              data-testid="ds-nested-marker"
+                              sx={{ color: "text.secondary", flexShrink: 0 }}
+                            />
+                          ) : null}
+                          <Box sx={{ minWidth: 0 }}>
+                            {col.render(row)}
+                            {secondary ? (
+                              <Typography variant="caption" color="text.secondary" sx={{ display: "block" }}>
+                                {secondary}
+                              </Typography>
+                            ) : null}
+                          </Box>
+                        </Box>
+                      </TableCell>
+                    );
+                  })}
                   {actions ? (
                     <TableCell align="right" sx={stickyActions} data-sticky-actions="true">
                       {actions(row)}

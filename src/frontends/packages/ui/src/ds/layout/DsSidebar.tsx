@@ -1,7 +1,7 @@
 import { useState } from "react";
+import type { ReactElement } from "react";
 import { Link as RouterLink, matchPath, useLocation } from "react-router-dom";
 import Drawer from "@mui/material/Drawer";
-import Toolbar from "@mui/material/Toolbar";
 import Box from "@mui/material/Box";
 import List from "@mui/material/List";
 import ListItemButton from "@mui/material/ListItemButton";
@@ -10,11 +10,33 @@ import ListItemText from "@mui/material/ListItemText";
 import Collapse from "@mui/material/Collapse";
 import Divider from "@mui/material/Divider";
 import ExpandMore from "@mui/icons-material/ExpandMore";
+import ChevronRight from "@mui/icons-material/ChevronRight";
+import ArrowBack from "@mui/icons-material/ArrowBack";
+import AppsIcon from "@mui/icons-material/Apps";
+import SettingsIcon from "@mui/icons-material/Settings";
+import DashboardIcon from "@mui/icons-material/Dashboard";
 import SubdirectoryArrowRight from "@mui/icons-material/SubdirectoryArrowRight";
 import LogoutIcon from "@mui/icons-material/Logout";
+import { DS_HEADER_HEIGHT } from "./DsHeader";
 import type { DsNavItem } from "./types";
 
-export const DS_SIDEBAR_WIDTH = 272;
+export const DS_SIDEBAR_WIDTH = 230;
+
+/** Iconos de las secciones de nivel 1 conocidas (Figma); un item puede pasar su propio `icon`. */
+const SECTION_ICONS: Record<string, ReactElement> = {
+  "Módulos": <AppsIcon />,
+  "Administración": <SettingsIcon />,
+  "Tableros": <DashboardIcon />,
+};
+
+const Dot = () => (
+  <Box
+    component="span"
+    aria-hidden="true"
+    data-testid="ds-nav-dot"
+    sx={{ width: 4, height: 4, ml: 0.75, borderRadius: "50%", bgcolor: "currentColor" }}
+  />
+);
 
 const matches = (item: DsNavItem, pathname: string) =>
   Boolean(item.to && matchPath({ path: item.to, end: item.end ?? false }, pathname));
@@ -59,31 +81,30 @@ function NavNode({ item, level, pathname, nodeKey, overrides, onToggle, onNaviga
         className={level === 1 ? "sisoc-section" : undefined}
         selected={active}
         sx={(t) => ({
-          pl: 2 * level,
+          // Toda la cadena seleccionada lleva el acento (Figma): lo pone el theme en `.Mui-selected`.
+          pl: level === 1 ? 2 : 2 * level,
+          mb: 0.5,
           py: level === 1 ? 1 : 0.75,
           "& .MuiListItemText-primary": level === 1 ? t.typography.subtitle1Medium : undefined,
-          // El acento significa "estas aca": los ancestros quedan seleccionados pero sin acento.
-          ...(active && !leaf
-            ? { "&.Mui-selected .MuiListItemText-primary": { color: t.palette.nav.text } }
-            : {}),
         })}
       >
         {level === 3 ? (
           <ListItemIcon>
             <SubdirectoryArrowRight fontSize="small" />
           </ListItemIcon>
-        ) : item.icon ? (
-          <ListItemIcon>{item.icon}</ListItemIcon>
+        ) : (item.icon ?? (level === 1 ? SECTION_ICONS[item.label] : undefined)) ? (
+          <ListItemIcon>{item.icon ?? SECTION_ICONS[item.label]}</ListItemIcon>
+        ) : level === 2 ? (
+          <ListItemIcon>
+            <Dot />
+          </ListItemIcon>
         ) : null}
         <ListItemText
           primary={item.label}
           slotProps={{ primary: level === 1 ? undefined : { variant: "body2" } }}
         />
         {expandable ? (
-          <ExpandMore
-            fontSize="small"
-            sx={{ transform: open ? "rotate(180deg)" : "none", transition: "transform 150ms" }}
-          />
+          open ? <ExpandMore fontSize="small" /> : <ChevronRight fontSize="small" />
         ) : null}
       </ListItemButton>
 
@@ -117,6 +138,8 @@ export type DsSidebarProps = {
   onClose?: () => void;
   onLogout?: () => void;
   logoutHref?: string;
+  /** Enlace superior "← Tus módulos". `null` lo oculta. */
+  modulesLink?: { label?: string; href: string } | null;
 };
 
 export function DsSidebar({
@@ -126,6 +149,7 @@ export function DsSidebar({
   onClose,
   onLogout,
   logoutHref = "/logout/",
+  modulesLink = { href: "/inicio/" },
 }: DsSidebarProps) {
   const { pathname } = useLocation();
   const [overrides, setOverrides] = useState<Record<string, boolean>>({});
@@ -149,7 +173,7 @@ export function DsSidebar({
         },
       }}
     >
-      <Toolbar sx={{ flexShrink: 0 }} />
+      <Box sx={{ height: DS_HEADER_HEIGHT, flexShrink: 0 }} />
 
       {/* Solo este bloque scrollea: Cerrar sesión queda fuera. */}
       <Box
@@ -158,6 +182,20 @@ export function DsSidebar({
         data-testid="ds-nav-scroll"
         sx={{ flex: 1, overflowY: "auto", px: 1, py: 1 }}
       >
+        {modulesLink ? (
+          <>
+            <ListItemButton component="a" href={modulesLink.href} sx={{ pl: 2, py: 1.5, mb: 0.5 }}>
+              <ListItemIcon>
+                <ArrowBack fontSize="small" />
+              </ListItemIcon>
+              <ListItemText
+                primary={modulesLink.label ?? "Tus módulos"}
+                slotProps={{ primary: { variant: "captionBold" } }}
+              />
+            </ListItemButton>
+            <Divider sx={{ borderColor: "nav.divider", mx: 1, my: 1 }} />
+          </>
+        ) : null}
         {navigation.map((item) => (
           <List key={item.label} disablePadding sx={{ mb: 0.5 }}>
             <NavNode

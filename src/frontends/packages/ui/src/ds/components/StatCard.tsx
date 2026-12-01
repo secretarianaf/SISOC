@@ -20,7 +20,14 @@ export interface StatCardProps {
 /** Tarjeta con una cifra destacada: volanta, valor y referencia. */
 export function StatCard({ volanta, value, reference, color = "primary" }: StatCardProps) {
   return (
-    <Card sx={{ height: "100%" }}>
+    <Card
+      sx={(t) => ({
+        height: "100%",
+        // Figma: borde izquierdo de acento (4px) en el color de la tarjeta y elevación suave.
+        borderLeft: `${t.border.accent}px solid ${t.palette[color].main}`,
+        boxShadow: t.shadows[2],
+      })}
+    >
       <CardContent sx={{ p: 2, "&:last-child": { pb: 2 } }}>
         <Stack spacing={0.5}>
           <Typography variant="overline" color="text.secondary">

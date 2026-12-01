@@ -147,8 +147,8 @@ describe("bandeja de expedientes", () => {
 
   it("los chips muestran la cantidad de cada estado", async () => {
     montar("coordinacion");
-    expect(await screen.findByRole("button", { name: "Todos (3)" })).toBeInTheDocument();
-    expect(await screen.findByRole("button", { name: "Asignado (1)" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Todos · 3" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Asignado · 1" })).toBeInTheDocument();
   });
 
   it("Eliminar: el dialogo explica el efecto y despues avisa", async () => {

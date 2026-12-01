@@ -43,3 +43,33 @@ it("sin migas no hay navegación y titleVariant h4 cambia la tipografía", () =>
   expect(screen.queryByRole("navigation")).toBeNull();
   expect(screen.getByRole("heading", { level: 1 }).className).toContain("MuiTypography-h4");
 });
+
+it("backTo muestra el botón Volver como enlace y onBack como botón", () => {
+  const { unmount } = setup({ title: "Detalle", backTo: "/expedientes" });
+  expect(screen.getByRole("link", { name: "Volver" }).getAttribute("href")).toBe("/expedientes");
+  unmount();
+  let called = 0;
+  setup({ title: "Detalle", onBack: () => (called += 1) });
+  screen.getByRole("button", { name: "Volver" }).click();
+  expect(called).toBe(1);
+});
+
+it("sin backTo ni onBack no hay Volver", () => {
+  setup({ title: "Bandeja" });
+  expect(screen.queryByText("Volver")).toBeNull();
+});
+
+it("acciones en la misma fila que Volver, y ícono y estado junto al título", () => {
+  setup({
+    title: "Expediente 294",
+    backTo: "/x",
+    actions: <button type="button">Historial</button>,
+    icon: <span data-testid="icono" />,
+    status: <span>Asignado</span>,
+  });
+  const volver = screen.getByRole("link", { name: "Volver" });
+  const historial = screen.getByRole("button", { name: "Historial" });
+  expect(volver.parentElement?.parentElement).toBe(historial.parentElement?.parentElement);
+  expect(screen.getByTestId("icono")).toBeTruthy();
+  expect(screen.getByText("Asignado")).toBeTruthy();
+});

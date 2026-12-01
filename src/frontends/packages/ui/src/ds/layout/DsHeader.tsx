@@ -95,7 +95,11 @@ export function DsHeader({ moduleName, user, onMenuClick, brandLogo = sisocLogo,
                 onClick={(e) => setAnchor(e.currentTarget)}
                 sx={{ p: 0 }}
               >
-                <Avatar sx={{ width: 40, height: 40, bgcolor: "grey.400", color: "grey.900" }}>
+                {/* Figma draws a grey avatar. `grey.*` is not used directly in components, so the
+                    avatar takes the nav tokens: nav.textMuted (#D6D3D1) over nav.surface is 5.0:1 in
+                    light (#045F5B) and 8.3:1 in dark (#073B38), and the initials in nav.surface over
+                    nav.textMuted keep the same ratios (>= 3:1 in both modes). */}
+                <Avatar sx={{ width: 40, height: 40, bgcolor: "nav.textMuted", color: "nav.surface" }}>
                   <Typography variant="subtitle1Medium" component="span">
                     {user.initials ?? initials(user.name)}
                   </Typography>

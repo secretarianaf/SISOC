@@ -1,12 +1,13 @@
 import { useState } from "react";
 import { Link as RouterLink, useNavigate } from "react-router-dom";
-import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import Stack from "@mui/material/Stack";
 import AddIcon from "@mui/icons-material/Add";
 import DeleteIcon from "@mui/icons-material/Delete";
+import DownloadIcon from "@mui/icons-material/Download";
 import EditIcon from "@mui/icons-material/Edit";
 import FileDownloadIcon from "@mui/icons-material/FileDownload";
 import MoveToInboxIcon from "@mui/icons-material/MoveToInbox";
@@ -30,6 +31,7 @@ import {
 import type { AppliedFilterValue, DataTableColumn, FilterField } from "@sisoc/ui/ds";
 import { api } from "../api";
 import { accionesFila } from "../componentes/bandeja/accionesFila";
+import { equipoTecnico, resumenSubsanacion } from "../componentes/bandeja/formato";
 import { AsignarEquipoDialog } from "../componentes/bandeja/AsignarEquipoDialog";
 import { ESTADOS_CIRCUITO, estadoExpediente } from "../dominio/estados";
 import {
@@ -38,9 +40,11 @@ import {
   puedeDescargarExcelOriginal,
   tituloBandeja,
 } from "../dominio/permisos";
+import { AVISO_DESPUES_DEL_ENVIO } from "../dominio/proximoPaso";
 import { useRol } from "../dominio/sesion";
 
 const CAMPOS: FilterField[] = [
+  { id: "id", label: "ID", placeholder: "Escribí el ID del expediente, por ejemplo 294" },
   { id: "numero", label: "Número", placeholder: "Escribí el número, por ejemplo EX-2026-…" },
   {
     id: "estado",
@@ -57,9 +61,9 @@ const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno
 /**
  * Bandeja de expedientes por rol (modulo-celiaquia.md, "Bandejas").
  *
- * Counts on the quick chips (Coordinación only, "Todos" has none): the list API
- * has no per-state totals, so each chip runs one cached `count` query (page 1 of
- * its own estado). That is at most three small requests per load.
+ * Counts on the quick chips (Coordinación only, "Todos" has none): one `conteos`
+ * query with the same filters as the list except the estado, so the chips keep
+ * their totals while a chip is selected.
  */
 export function ExpedienteListPage() {
   const rol = useRol();
@@ -68,34 +72,35 @@ export function ExpedienteListPage() {
   const queryClient = useQueryClient();
   const [estado, setEstado] = useState("");
   const [numero, setNumero] = useState("");
+  const [id, setId] = useState("");
   const [pagina, setPagina] = useState(0);
   const [dialogo, setDialogo] = useState<Dialogo | null>(null);
 
   const consulta = useQuery({
-    queryKey: ["expedientes", { estado, busqueda: numero, page: pagina + 1 }],
+    queryKey: ["expedientes", { estado, busqueda: numero, id, page: pagina + 1 }],
     queryFn: () =>
       api.expedientes.listar({
         estado: estado || undefined,
         numero_expediente: numero || undefined,
+        id: id ? Number(id) : undefined,
         page: pagina + 1,
       }),
   });
 
   const estadosChip = rol === undefined ? [] : estadosConTarea(rol);
-  const conteos = useQueries({
-    queries: estadosChip.map((e) => ({
-      queryKey: ["expedientes", "conteo", e],
-      queryFn: () => api.expedientes.listar({ estado: e || undefined, page: 1 }),
-      select: (d: { count: number }) => d.count,
-      staleTime: 30_000,
-    })),
+  const conteos = useQuery({
+    queryKey: ["expedientes", "conteos", { busqueda: numero, id }],
+    queryFn: () =>
+      api.expedientes.conteos({ numero_expediente: numero || undefined, id: id ? Number(id) : undefined }),
+    enabled: estadosChip.length > 0,
+    staleTime: 30_000,
   });
   const opcionesChip = [
     { value: "", label: "Todos" },
-    ...estadosChip.map((e, i) => ({
+    ...estadosChip.map((e) => ({
       value: e,
       label: estadoExpediente(e).label,
-      count: conteos[i]?.data,
+      count: conteos.data?.por_estado[e] ?? (conteos.data ? 0 : undefined),
     })),
   ];
 
@@ -138,11 +143,30 @@ export function ExpedienteListPage() {
     onError: fallo,
   });
 
+  const exportar = useMutation({
+    mutationFn: async () =>
+      descargarBlob(
+        await api.expedientes.exportar({
+          estado: estado || undefined,
+          numero_expediente: numero || undefined,
+          id: id ? Number(id) : undefined,
+        }),
+        "expedientes.xlsx",
+      ),
+    onError: (e) => notify(mensajeDeError(e), { severity: "error" }),
+  });
+
   const filtros: AppliedFilterValue[] = [
+    ...(id ? [{ field: "id", value: id }] : []),
     ...(numero ? [{ field: "numero", value: numero }] : []),
     ...(estado ? [{ field: "estado", value: estado }] : []),
   ];
   const aplicar = (lista: AppliedFilterValue[]) => {
+    const nuevoId = (lista.find((f) => f.field === "id")?.value ?? "").trim();
+    if (nuevoId && !/^\d+$/.test(nuevoId)) {
+      notify("El ID tiene que ser un número, por ejemplo 294.", { severity: "info" });
+    }
+    setId(/^\d+$/.test(nuevoId) ? nuevoId : "");
     setNumero(lista.find((f) => f.field === "numero")?.value ?? "");
     setEstado(lista.find((f) => f.field === "estado")?.value ?? "");
     setPagina(0);
@@ -172,6 +196,13 @@ export function ExpedienteListPage() {
           />
         );
       },
+      secondary: (e) => resumenSubsanacion(e.legajos_a_subsanar, e.legajos_subsanados),
+    },
+    {
+      id: "equipo",
+      header: "Equipo técnico",
+      width: 160,
+      render: (e) => equipoTecnico(e.equipo_tecnico),
     },
   ];
 
@@ -260,6 +291,16 @@ export function ExpedienteListPage() {
         titleVariant="h4Bold"
         // The hub lives in Django, outside this SPA router: a plain navigation, not a route.
         onBack={() => window.location.assign("/inicio/")}
+        actions={
+          <Button
+            variant="text"
+            startIcon={<DownloadIcon />}
+            disabled={exportar.isPending}
+            onClick={() => exportar.mutate()}
+          >
+            Exportar búsqueda
+          </Button>
+        }
       />
 
       <Stack spacing={2}>
@@ -302,8 +343,7 @@ export function ExpedienteListPage() {
             getRowId={(e) => e.id}
             actions={acciones}
             actionsWidth={124}
-            // Figma min is 1138 including Equipo técnico (160), not available in the list API.
-            minWidth={978}
+            minWidth={1138}
             loading={consulta.isPending}
             emptyMessage="No hay expedientes que coincidan con el filtro."
             pagination={{
@@ -337,7 +377,7 @@ export function ExpedienteListPage() {
         <ConfirmDialog
           open
           title={`¿Confirmar el envío del expediente ${sel.id}?`}
-          body={`${sel.provincia} · ${plural(sel.legajos_total, "legajo", "legajos")}. Después del envío ya no vas a poder eliminar legajos, editar datos personales ni reemplazar documentos: las correcciones se piden por subsanación.`}
+          body={`${sel.provincia} · ${plural(sel.legajos_total, "legajo", "legajos")}. ${AVISO_DESPUES_DEL_ENVIO}`}
           confirmLabel="Confirmar envío"
           loading={confirmar.isPending}
           onConfirm={() => confirmar.mutate(sel)}

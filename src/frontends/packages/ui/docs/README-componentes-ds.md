@@ -29,4 +29,6 @@ Notas de uso:
 - `PageHeader` usa `react-router-dom` para los enlaces: debe estar dentro de un router.
 - Paridad con Figma (Nuevo DS SISOC): `StateChip` lleva el punto por defecto (`dot={false}` lo quita); `FilterChipGroup` es `outlined` por defecto y rotula "Etiqueta · N"; `StatCard` tiene borde izquierdo de acento de 4 px y elevación; `RowAction` es `primary` por defecto (`error` para borrar).
 - `DataTable`: cada columna admite `secondary(row)` (línea caption bajo el valor) y la tabla `isNested(row)` (marcador de subnivel en la primera columna); la paginación trae "Filas por página".
+- `FilterChipGroup` es el componente de Sisoc/Filter chip: vive en el core (no quedó pendiente en el módulo Celiaquía), y la bandeja lo usa para los filtros rápidos por estado.
+- `DsHeader`: el avatar del usuario usa tokens de navegación (`nav.textMuted` de fondo, iniciales en `nav.surface`) en lugar de `grey.*`, que no se usa directo en componentes; ambos modos superan 3:1.
 - `FilterBar`: el campo de texto lleva lupa y `placeholder` (el nombre accesible es la etiqueta del campo); "Agregar filtro" no hace nada sin valor; `quickFilters` (slot para `FilterChipGroup`), "Limpiar filtros" (`showClear`, default true) y `resultCount` ("96 expedientes").

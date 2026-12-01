@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Alert from "@mui/material/Alert";
 import Button from "@mui/material/Button";
@@ -18,6 +18,31 @@ const MAX_DESCRIPCION = 255;
 
 type Respuesta = { key: number; archivo: File | null; observacionId: string; descripcion: string };
 
+/** Fallo de una subida, con lo que ya había quedado guardado. */
+class SubidaFallida extends Error {
+  constructor(
+    readonly subidos: string[],
+    readonly fallido: string,
+    readonly pendientes: string[],
+    readonly causa: unknown,
+  ) {
+    super(mensajeDeError(causa));
+  }
+}
+
+const nombreDe = (r: Respuesta) => r.archivo?.name ?? "archivo";
+
+/** Plain-language account of what was stored and what was not. */
+function textoDeFallo({ subidos, fallido, pendientes, message }: SubidaFallida) {
+  const partes = [
+    subidos.length > 0 ? `Ya se subió: ${subidos.join(", ")}.` : "",
+    `No se pudo subir: ${fallido} (${message}).`,
+    pendientes.length > 0 ? `Falta subir: ${pendientes.join(", ")}.` : "",
+    "Tocá Confirmar subsanación para reintentar: solo se vuelve a subir lo que falta.",
+  ];
+  return partes.filter(Boolean).join(" ");
+}
+
 const respuestaVacia = (key: number): Respuesta => ({ key, archivo: null, observacionId: "", descripcion: "" });
 
 /**
@@ -27,6 +52,10 @@ const respuestaVacia = (key: number): Respuesta => ({ key, archivo: null, observ
  * archivos apilables, cada uno con "Responde a" y una descripción de hasta 255
  * caracteres. Confirmar la subsanación exige al menos un archivo: sube cada
  * respuesta y después pasa el legajo a revisión técnica.
+ *
+ * Las respuestas se suben de a una. Las que ya quedaron guardadas se recuerdan
+ * (por clave de fila) y un reintento no las vuelve a subir; el formulario no se
+ * borra al fallar. La subsanación se confirma una sola vez, con todo subido.
  *
  * Solo aparece cuando el legajo está en SUBSANAR (lo exige el back).
  */
@@ -50,6 +79,8 @@ export function RespuestaSubsanacion({
   const [respuestas, setRespuestas] = useState<Respuesta[]>([respuestaVacia(0)]);
   const [siguiente, setSiguiente] = useState(1);
   const [error, setError] = useState("");
+  // Filas ya subidas: se salta en el reintento. Ref para leerlo dentro del bucle sin esperar un render.
+  const subidas = useRef(new Set<number>());
 
   // Las observaciones abiertas para "Responde a". Si el servidor no las
   // entrega, la respuesta vale para todas.
@@ -59,18 +90,32 @@ export function RespuestaSubsanacion({
     retry: false,
   });
 
-  const actualizar = (key: number, cambios: Partial<Respuesta>) =>
+  const actualizar = (key: number, cambios: Partial<Respuesta>) => {
+    // Otro archivo en una fila ya subida es una respuesta nueva: hay que subirla.
+    if (cambios.archivo !== undefined) subidas.current.delete(key);
     setRespuestas((previas) => previas.map((r) => (r.key === key ? { ...r, ...cambios } : r)));
+  };
 
   const conArchivo = respuestas.filter((r) => r.archivo);
 
   const confirmar = useMutation({
     mutationFn: async () => {
-      for (const r of conArchivo) {
-        await api.legajos.responderSubsanacion(legajoId, [r.archivo as File], {
-          descripcion: r.descripcion.trim() || undefined,
-          observacion_id: r.observacionId ? Number(r.observacionId) : undefined,
-        });
+      for (const [i, r] of conArchivo.entries()) {
+        if (subidas.current.has(r.key)) continue;
+        try {
+          await api.legajos.responderSubsanacion(legajoId, [r.archivo as File], {
+            descripcion: r.descripcion.trim() || undefined,
+            observacion_id: r.observacionId ? Number(r.observacionId) : undefined,
+          });
+        } catch (e) {
+          throw new SubidaFallida(
+            conArchivo.filter((x) => subidas.current.has(x.key)).map(nombreDe),
+            nombreDe(r),
+            conArchivo.slice(i + 1).filter((x) => !subidas.current.has(x.key)).map(nombreDe),
+            e,
+          );
+        }
+        subidas.current.add(r.key);
       }
       await api.legajos.confirmarSubsanacion(legajoId);
     },
@@ -80,7 +125,7 @@ export function RespuestaSubsanacion({
       queryClient.invalidateQueries({ queryKey: ["expediente", expedienteId] });
       onConfirmada?.();
     },
-    onError: (e) => setError(mensajeDeError(e)),
+    onError: (e) => setError(e instanceof SubidaFallida ? textoDeFallo(e) : mensajeDeError(e)),
   });
 
   const bloqueado = deshabilitado || confirmar.isPending;

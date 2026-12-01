@@ -20,6 +20,7 @@ import { descargarBlob, mensajeDeError } from "@sisoc/api";
 import type { Expediente, ProcesamientoResultado } from "@sisoc/api";
 import { api } from "../../api";
 import { estadoExpediente } from "../../dominio/estados";
+import { AVISO_DESPUES_DEL_ENVIO } from "../../dominio/proximoPaso";
 import {
   puedeConfirmarEnvio,
   puedeDescargarNominas,
@@ -269,7 +270,7 @@ export function BarraExpediente({
       <ConfirmDialog
         open={dialogo === "confirmar"}
         title={`¿Confirmar el envío del expediente ${id}?`}
-        body={`${expediente.provincia} · ${expediente.legajos_total} ${expediente.legajos_total === 1 ? "legajo con la documentación completa" : "legajos con la documentación completa"}. Después del envío ya no vas a poder eliminar legajos, editar datos personales ni reemplazar documentos: las correcciones se piden por subsanación.`}
+        body={`${expediente.provincia} · ${expediente.legajos_total} ${expediente.legajos_total === 1 ? "legajo con la documentación completa" : "legajos con la documentación completa"}. ${AVISO_DESPUES_DEL_ENVIO}`}
         confirmLabel="Confirmar envío"
         loading={confirmarEnvio.isPending}
         onClose={() => setDialogo(null)}

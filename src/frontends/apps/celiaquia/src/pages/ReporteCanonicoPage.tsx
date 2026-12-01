@@ -110,24 +110,7 @@ function FilaResumen({ label, count, percentage, subtitle, onSelect, selected }:
  * cuenta como persona única o como dupla son de negocio y replicarlas daría dos
  * reportes que no cierran entre sí.
  */
-export function ReporteCanonicoPage({ canonical = false }: { canonical?: boolean } = {}) {
-  return canonical ? <ReporteCanonico /> : <ReporteV2 />;
-}
-
-function ReporteV2() {
-  const [aplicados, setAplicados] = useState<Filtros>(VACIOS);
-  const [page, setPage] = useState(1);
-  return (
-    <ReporteContenido
-      aplicados={aplicados}
-      page={page}
-      setPage={setPage}
-      onFilters={(filtros) => { setAplicados(filtros); setPage(1); }}
-    />
-  );
-}
-
-function ReporteCanonico() {
+export function ReporteCanonicoPage() {
   const [params, setParams] = useSearchParams();
   const filtros = { ...VACIOS };
   for (const campo of Object.keys(filtros) as (keyof Filtros)[]) {
@@ -140,7 +123,6 @@ function ReporteCanonico() {
   return (
     <ReporteContenido
       key={params.toString()}
-      canonical
       aplicados={filtros}
       page={page}
       setPage={(nextPage) => setParams((prev) => {
@@ -160,10 +142,9 @@ type ReporteContenidoProps = {
   page: number;
   setPage: (page: number) => void;
   onFilters: (filtros: Filtros) => void;
-  canonical?: boolean;
 };
 
-function ReporteContenido({ aplicados, page, setPage, onFilters, canonical }: ReporteContenidoProps) {
+function ReporteContenido({ aplicados, page, setPage, onFilters }: ReporteContenidoProps) {
   const [filtros, setFiltros] = useState<Filtros>(aplicados);
   const [busquedaRapida, setBusquedaRapida] = useState("");
 
@@ -192,7 +173,7 @@ function ReporteContenido({ aplicados, page, setPage, onFilters, canonical }: Re
 
   const r = consulta.data;
   const termino = busquedaRapida.trim().toLowerCase();
-  const casosVisibles = canonical && termino
+  const casosVisibles = termino
     ? r.casos.filter((caso) => [
         caso.ciudadano, caso.documento, caso.expediente_numero || `#${caso.expediente_id}`,
         caso.provincia, caso.revision_tecnico, caso.resultado_sintys, caso.estado_cupo,
@@ -201,20 +182,20 @@ function ReporteContenido({ aplicados, page, setPage, onFilters, canonical }: Re
       ].join(" ").toLowerCase().includes(termino))
     : r.casos;
 
-  const ranking = canonical ? r.expedientes_por_provincia.slice(0, 8) : r.expedientes_por_provincia;
+  const ranking = r.expedientes_por_provincia.slice(0, 8);
 
   return (
     <>
       <PageHeader
         title="Reporte de Celiaquía"
-        crumbs={canonical ? [] : [{ label: "Expedientes", href: "/expedientes" }, { label: "Reporte" }]}
-        actions={canonical ? <Button component="a" href="/">Volver a SISOC</Button> : undefined}
+        crumbs={[]}
+        actions={<Button component="a" href="/">Volver a SISOC</Button>}
       />
 
       <Stack spacing={3}>
         <SectionCard title="Filtros">
           <Grid
-            component={canonical ? "form" : "div"}
+            component="form"
             container
             spacing={2}
             onSubmit={(event: FormEvent<HTMLFormElement>) => { event.preventDefault(); aplicar(); }}
@@ -291,13 +272,7 @@ function ReporteContenido({ aplicados, page, setPage, onFilters, canonical }: Re
             ))}
             <Grid size={{ xs: 12 }}>
               <Stack direction="row" spacing={1}>
-                <Button
-                  variant="contained"
-                  type={canonical ? "submit" : "button"}
-                  onClick={canonical ? undefined : aplicar}
-                >
-                  Aplicar
-                </Button>
+                <Button variant="contained" type="submit">Aplicar</Button>
                 <Button type="button" onClick={limpiar}>Limpiar</Button>
               </Stack>
             </Grid>
@@ -360,7 +335,7 @@ function ReporteContenido({ aplicados, page, setPage, onFilters, canonical }: Re
                         label={String(it.label)}
                         count={String(it.count)}
                         percentage={String(it.percentage ?? it.porcentaje ?? 0)}
-                        onSelect={canonical && code ? () => aplicarAcceso(campo, code) : undefined}
+                        onSelect={code ? () => aplicarAcceso(campo, code) : undefined}
                         selected={aplicados[campo] === code}
                       />
                     );
@@ -426,13 +401,13 @@ function ReporteContenido({ aplicados, page, setPage, onFilters, canonical }: Re
                 {ranking.map((p, i) => {
                   const label = String(p.nombre ?? p.label ?? p.provincia ?? "");
                   const provinciaId = p.provincia_id;
-                  const permiteFiltrar = canonical && !r.es_usuario_provincial
+                  const permiteFiltrar = !r.es_usuario_provincial
                     && typeof provinciaId === "number" && provinciaId > 0;
                   return (
                     <FilaResumen
                       key={`${label}-${i}`}
                       label={label}
-                      subtitle={canonical ? `${String(p.expedientes ?? 0)} expedientes` : undefined}
+                      subtitle={`${String(p.expedientes ?? 0)} expedientes`}
                       count={String(p.casos ?? p.count ?? 0)}
                       percentage={String(p.share ?? p.percentage ?? 0)}
                       onSelect={permiteFiltrar ? () => aplicarAcceso("provincia", String(provinciaId)) : undefined}
@@ -451,21 +426,19 @@ function ReporteContenido({ aplicados, page, setPage, onFilters, canonical }: Re
         </Grid>
 
         <SectionCard title="Detalle" disableGutters>
-          {canonical ? (
-            <Stack spacing={1} sx={{ p: 2 }}>
-              <TextField
-                type="search"
-                label="Buscar en esta página"
-                placeholder="Filtrar filas visibles"
-                size="small"
-                value={busquedaRapida}
-                onChange={(e) => setBusquedaRapida(e.target.value)}
-              />
-              <Typography variant="caption" role="status" aria-label="Resultados de la búsqueda rápida">
-                {casosVisibles.length} {casosVisibles.length === 1 ? "registro visible" : "registros visibles"} en esta página
-              </Typography>
-            </Stack>
-          ) : null}
+          <Stack spacing={1} sx={{ p: 2 }}>
+            <TextField
+              type="search"
+              label="Buscar en esta página"
+              placeholder="Filtrar filas visibles"
+              size="small"
+              value={busquedaRapida}
+              onChange={(e) => setBusquedaRapida(e.target.value)}
+            />
+            <Typography variant="caption" role="status" aria-label="Resultados de la búsqueda rápida">
+              {casosVisibles.length} {casosVisibles.length === 1 ? "registro visible" : "registros visibles"} en esta página
+            </Typography>
+          </Stack>
           <TableContainer component={Paper} variant="outlined" sx={{ overflowX: "auto" }}>
             <Table size="small" sx={{ minWidth: 980 }}>
               <TableHead>
@@ -473,7 +446,7 @@ function ReporteContenido({ aplicados, page, setPage, onFilters, canonical }: Re
                   <TableCell>Persona</TableCell>
                   <TableCell>Expediente</TableCell>
                   <TableCell>Provincia</TableCell>
-                  {canonical ? <TableCell>Rol</TableCell> : null}
+                  <TableCell>Rol</TableCell>
                   <TableCell>Revisión</TableCell>
                   <TableCell>Sintys</TableCell>
                   <TableCell>Cupo</TableCell>
@@ -487,23 +460,21 @@ function ReporteContenido({ aplicados, page, setPage, onFilters, canonical }: Re
                     <TableCell>
                       <Typography variant="body2">{c.ciudadano}</Typography>
                       <Typography variant="caption" color="text.secondary">
-                        {canonical && c.expediente_id !== null && c.documento
+                        {c.expediente_id !== null && c.documento
                           ? <Link href={`/celiaquia/expedientes/${c.expediente_id}/`}>{c.documento}</Link>
                           : c.documento}
                       </Typography>
                     </TableCell>
                     <TableCell>{c.expediente_numero || `#${c.expediente_id}`}</TableCell>
                     <TableCell>{c.provincia}</TableCell>
-                    {canonical ? (
-                      <TableCell>
-                        <Stack direction="row" spacing={1}>
-                          <StateChip label={c.clasificacion_label ?? "-"} tone={tonoRol(c.clasificacion_tone)} />
-                          {c.integra_dupla === true ? (
-                            <StateChip label="Dupla" tone="info" title="Hijo aprobado asociado a un responsable aprobado" />
-                          ) : null}
-                        </Stack>
-                      </TableCell>
-                    ) : null}
+                    <TableCell>
+                      <Stack direction="row" spacing={1}>
+                        <StateChip label={c.clasificacion_label ?? "-"} tone={tonoRol(c.clasificacion_tone)} />
+                        {c.integra_dupla === true ? (
+                          <StateChip label="Dupla" tone="info" title="Hijo aprobado asociado a un responsable aprobado" />
+                        ) : null}
+                      </Stack>
+                    </TableCell>
                     <TableCell>
                       <StateChip
                         label={c.revision_tecnico}
@@ -523,7 +494,7 @@ function ReporteContenido({ aplicados, page, setPage, onFilters, canonical }: Re
                 ))}
                 {casosVisibles.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={canonical ? 9 : 8}>
+                    <TableCell colSpan={9}>
                       <Typography variant="body2" color="text.secondary">
                         {r.casos.length === 0
                           ? "No hay casos para los filtros aplicados."

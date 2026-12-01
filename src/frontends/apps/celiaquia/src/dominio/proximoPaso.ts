@@ -1,6 +1,8 @@
 import type { Legajo } from "@sisoc/api";
 import type { NextStepKind } from "@sisoc/ui/ds";
 import { formatearFecha } from "@sisoc/ui";
+import { comoEstado } from "./estados";
+import { esNacion } from "./permisos";
 import type { Rol } from "./permisos";
 
 /**
@@ -17,7 +19,9 @@ export type ProximoPaso = {
   blockers?: string[];
 };
 
-const esNacion = (rol: Rol) => rol === "coordinacion" || rol === "tecnico";
+/** What the sender loses on confirming (modulo-celiaquia.md, "Diálogos", Confirmar envío). One copy for the dialogs and the notice. */
+export const AVISO_DESPUES_DEL_ENVIO =
+  "Después del envío ya no vas a poder eliminar legajos, editar datos personales ni reemplazar documentos: las correcciones se piden por subsanación.";
 
 const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`;
 
@@ -50,7 +54,8 @@ export function proximoPasoExpediente({ rol, estado, legajos, registrosErroneos 
   const subsanados = legajos.filter((l) => l.revision_tecnico === "SUBSANADO").length;
   const pendientes = legajos.filter((l) => (l.revision_tecnico ?? "PENDIENTE") === "PENDIENTE").length;
 
-  switch (estado) {
+  // Typed switch: a misspelled state in a `case` fails typecheck.
+  switch (comoEstado(estado)) {
     case "EN_ESPERA": {
       if (rol === "provincia") {
         const sinDocumentacion = legajos.filter((l) => l.archivos_ok === false).length;
@@ -71,7 +76,7 @@ export function proximoPasoExpediente({ rol, estado, legajos, registrosErroneos 
         return {
           kind: "advance",
           title: "Próximo paso: confirmá el envío",
-          description: `${plural(legajos.length, "legajo con la documentación completa", "legajos con la documentación completa")}. Después del envío ya no vas a poder editar datos ni reemplazar documentos.`,
+          description: `${plural(legajos.length, "legajo con la documentación completa", "legajos con la documentación completa")}. ${AVISO_DESPUES_DEL_ENVIO}`,
         };
       }
       return {

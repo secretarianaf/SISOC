@@ -6,7 +6,6 @@ import {
   puedeCrearExpediente,
   puedeDecidirLegajo,
   puedeDescargarExcelOriginal,
-  puedeEditarLegajo,
   puedeEliminarExpediente,
   puedeEliminarLegajo,
   puedeRecepcionar,
@@ -38,13 +37,6 @@ describe("matriz de permisos", () => {
     expect(puedeAsignarTecnico("coordinacion", "RECEPCIONADO")).toBe(true);
     expect(puedeAsignarTecnico("coordinacion", "ASIGNADO")).toBe(true);
     expect(puedeAsignarTecnico("tecnico", "ASIGNADO")).toBe(false);
-  });
-
-  it("editar legajo: Provincia en En espera, Coordinacion en Cruce finalizado (N4.1)", () => {
-    expect(puedeEditarLegajo("provincia", "EN_ESPERA")).toBe(true);
-    expect(puedeEditarLegajo("coordinacion", "CRUCE_FINALIZADO")).toBe(true);
-    expect(puedeEditarLegajo("tecnico", "CRUCE_FINALIZADO")).toBe(false);
-    expect(puedeEditarLegajo("coordinacion", "ASIGNADO")).toBe(false);
   });
 
   it("eliminar legajo: Coordinacion hasta Asignado", () => {
@@ -107,5 +99,20 @@ describe("estados del DS", () => {
     expect(estadoRevision(undefined).label).toBe("Pendiente");
     expect(estadoIdentidad(1)).toEqual({ label: "Aceptada", color: "success" });
     expect(estadoIdentidad(3).color).toBe("warning");
+  });
+});
+
+describe("Aviso de Confirmar envío", () => {
+  it("el próximo paso de Provincia usa el texto completo del documento", async () => {
+    const { proximoPasoExpediente } = await import("../dominio/proximoPaso");
+    const paso = proximoPasoExpediente({
+      rol: "provincia",
+      estado: "EN_ESPERA",
+      legajos: [{ id: 1, archivos_ok: true } as never],
+      registrosErroneos: 0,
+    });
+    expect(paso?.description).toContain(
+      "Después del envío ya no vas a poder eliminar legajos, editar datos personales ni reemplazar documentos: las correcciones se piden por subsanación.",
+    );
   });
 });

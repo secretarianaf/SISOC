@@ -31,7 +31,7 @@ export function App({ canonicalReport = false, canonicalExpedientes = false, can
     return (
       <AppShell modulo="Celiaquía" secciones={seccionesReporteCanonico}>
         <Routes>
-          <Route path={CANONICAL_REPORT_PATH} element={<ReporteCanonicoPage canonical />} />
+          <Route path={CANONICAL_REPORT_PATH} element={<ReporteCanonicoPage />} />
         </Routes>
       </AppShell>
     );

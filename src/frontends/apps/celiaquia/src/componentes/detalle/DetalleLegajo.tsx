@@ -1,7 +1,7 @@
 import Stack from "@mui/material/Stack";
 import { NextStepAlert, NoticeItem } from "@sisoc/ui/ds";
 import type { Legajo } from "@sisoc/api";
-import { puedeComentarTecnico, puedeGestionarDocumentacion, puedeResponderSubsanacion } from "../../dominio/permisos";
+import { esNacion, puedeComentarTecnico, puedeGestionarDocumentacion, puedeResponderSubsanacion } from "../../dominio/permisos";
 import type { Rol } from "../../dominio/permisos";
 import { proximoPasoLegajo } from "../../dominio/proximoPaso";
 import { ArchivosLegajo } from "../ArchivosLegajo";
@@ -12,7 +12,6 @@ import { EstadoLegajo } from "../legajo/EstadoLegajo";
 import { HistorialSubsanacion } from "../legajo/HistorialSubsanacion";
 import { SeccionLegajo } from "../legajo/SeccionLegajo";
 
-const esNacion = (rol: Rol) => rol === "coordinacion" || rol === "tecnico";
 
 /**
  * Cuerpo de la página de un legajo (Figma): una tarjeta por sección.

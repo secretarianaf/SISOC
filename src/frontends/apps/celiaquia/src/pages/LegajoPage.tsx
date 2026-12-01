@@ -16,28 +16,15 @@ import type { RevisionPedida } from "../componentes/LegajosTable";
 import { estadoRevision } from "../dominio/estados";
 import { useRol } from "../dominio/sesion";
 
+type Accion = RevisionPedida["accion"];
+
 /** Snackbar text after each review decision (modulo-celiaquia.md, "Snackbars"). */
-const textoDecision = (accion: RevisionPedida["accion"], legajoId: number) =>
-  accion === "APROBAR"
-    ? `Legajo ${legajoId} aprobado`
-    : accion === "SUBSANAR"
-      ? `Subsanación pedida para el legajo ${legajoId}`
-      : accion === "RECHAZAR"
-        ? `Legajo ${legajoId} rechazado`
-        : `Legajo ${legajoId} eliminado`;
-
-const MAX_PAGINAS = 100;
-
-/** El API no tiene "un legajo": se lo busca en la lista paginada del expediente. */
-async function buscarLegajo(expedienteId: number, legajoId: number): Promise<Legajo | null> {
-  for (let pagina = 1; pagina <= MAX_PAGINAS; pagina++) {
-    const resultado = await api.expedientes.legajos(expedienteId, { page: pagina });
-    const encontrado = resultado.results.find((l) => l.id === legajoId);
-    if (encontrado) return encontrado;
-    if (!resultado.next) return null;
-  }
-  return null;
-}
+const TEXTO_DECISION: Record<Accion, (legajoId: number) => string> = {
+  APROBAR: (id) => `Legajo ${id} aprobado`,
+  SUBSANAR: (id) => `Subsanación pedida para el legajo ${id}`,
+  RECHAZAR: (id) => `Legajo ${id} rechazado`,
+  ELIMINAR: (id) => `Legajo ${id} eliminado`,
+};
 
 function Estado({ children }: { children: React.ReactNode }) {
   return <Box sx={{ display: "flex", justifyContent: "center", py: 6 }}>{children}</Box>;
@@ -63,7 +50,11 @@ export function LegajoPage() {
 
   const legajo = useQuery({
     queryKey: ["expediente", expedienteId, "legajo", legajoNumero],
-    queryFn: () => buscarLegajo(expedienteId, legajoNumero),
+    queryFn: async () => {
+      const encontrado = await api.legajos.obtener(legajoNumero);
+      // Un legajo de otro expediente no se muestra bajo este.
+      return encontrado.expediente_id === expedienteId ? encontrado : null;
+    },
     enabled: habilitado,
   });
 
@@ -76,7 +67,7 @@ export function LegajoPage() {
         documentacion_complementaria: pedido.documentacion_complementaria,
       }),
     onSuccess: (_data, pedido) => {
-      notify(textoDecision(pedido.accion, pedido.legajoId));
+      notify(TEXTO_DECISION[pedido.accion](pedido.legajoId));
       queryClient.invalidateQueries({ queryKey: ["expediente", expedienteId] });
       // Cada decisión vuelve al expediente.
       navigate(volver);

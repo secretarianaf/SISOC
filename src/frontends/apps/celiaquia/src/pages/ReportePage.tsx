@@ -1,20 +1,21 @@
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
+import Button from "@mui/material/Button";
 import CircularProgress from "@mui/material/CircularProgress";
 import Grid from "@mui/material/Grid";
 import MenuItem from "@mui/material/MenuItem";
 import Stack from "@mui/material/Stack";
 import TextField from "@mui/material/TextField";
 import DashboardIcon from "@mui/icons-material/Dashboard";
-import { mensajeDeError } from "@sisoc/api";
-import { PageHeader, SectionHeader, StatCard } from "@sisoc/ui/ds";
+import DownloadIcon from "@mui/icons-material/Download";
+import { descargarBlob, mensajeDeError } from "@sisoc/api";
+import { PageHeader, SectionHeader, StatCard, useNotify } from "@sisoc/ui/ds";
 import { api } from "../api";
 import { GrupoBarras } from "../componentes/reporte/GrupoBarras";
 import { itemsBarra } from "../componentes/reporte/itemsBarra";
 import type { ItemBarra } from "../componentes/reporte/itemsBarra";
-import { ReporteCanonicoPage } from "./ReporteCanonicoPage";
 import { nombreDeMes } from "../componentes/reporte/meses";
 
 /** Revisiones que el Figma agrupa en "En revisión". */
@@ -26,10 +27,10 @@ const ROLES: Record<string, string> = {
   doble_rol: "Recibe y es responsable",
   responsable: "Solo responsable",
 };
+// Figma shows only these three; any other code the back sends (e.g. menor de edad) is left out.
 
 const ANIOS = 5;
 const TOP_PROVINCIAS = 6;
-
 
 const sinPorcentaje = (items: ItemBarra[]): ItemBarra[] => items.map(({ label, count }) => ({ label, count }));
 
@@ -39,17 +40,14 @@ const sinPorcentaje = (items: ItemBarra[]): ItemBarra[] => items.map(({ label, c
  * `reporte_service` en el back, el mismo que usa la pantalla Django: acá solo se
  * escala cada grupo a su máximo (y se suman las tres revisiones de "En revisión").
  *
- * Con `canonical` delega en la pantalla canónica (tema anterior), que no cambia.
+ * La pantalla canónica (tema anterior) es `ReporteCanonicoPage`, montada por App.
  */
-export function ReportePage({ canonical = false }: { canonical?: boolean } = {}) {
-  return canonical ? <ReporteCanonicoPage canonical /> : <ReporteDs />;
-}
-
-function ReporteDs() {
+export function ReportePage() {
   const anioActual = new Date().getFullYear();
+  const notify = useNotify();
   const [provincia, setProvincia] = useState("");
-  // Entrada histórica de /v2 (fijada en canonicalReport.test): sin período, todo el histórico.
-  const [anio, setAnio] = useState("");
+  // El período arranca en el año en curso (Figma); "Todos" sigue disponible.
+  const [anio, setAnio] = useState(String(anioActual));
 
   const consulta = useQuery({
     queryKey: ["reporte", provincia, anio],
@@ -65,6 +63,19 @@ function ReporteDs() {
   });
 
   const r = consulta.data;
+
+  const exportar = useMutation({
+    mutationFn: async () =>
+      descargarBlob(
+        await api.reporte.exportar({
+          provincia: provincia ? Number(provincia) : undefined,
+          fecha_desde: anio ? `${anio}-01-01` : undefined,
+          fecha_hasta: anio ? `${anio}-12-31` : undefined,
+        }),
+        "reporte-celiaquia.xlsx",
+      ),
+    onError: (e) => notify(mensajeDeError(e), { severity: "error" }),
+  });
 
   const filtros = (
     <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
@@ -112,6 +123,16 @@ function ReporteDs() {
       icon={<DashboardIcon />}
       backTo="/expedientes"
       status={filtros}
+      actions={
+        <Button
+          variant="text"
+          startIcon={<DownloadIcon />}
+          disabled={exportar.isPending}
+          onClick={() => exportar.mutate()}
+        >
+          Exportar
+        </Button>
+      }
     />
   );
 
@@ -141,10 +162,12 @@ function ReporteDs() {
     .slice(0, TOP_PROVINCIAS);
   const clasif = r.clasificacion_aprobados as { items?: Record<string, unknown>[] };
   const porRol = sinPorcentaje(
-    (clasif.items ?? []).map((fila) => {
-      const [item] = itemsBarra([fila], ["label"]);
-      return { ...item, label: ROLES[String(fila.code)] ?? item.label };
-    }),
+    (clasif.items ?? [])
+      .filter((fila) => String(fila.code) in ROLES)
+      .map((fila) => {
+        const [item] = itemsBarra([fila], ["label"]);
+        return { ...item, label: ROLES[String(fila.code)] };
+      }),
   );
   const porMes = sinPorcentaje(itemsBarra(r.tendencia_mensual, ["label", "mes"])).map((i) => ({
     ...i,

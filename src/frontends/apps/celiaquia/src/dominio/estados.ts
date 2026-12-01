@@ -19,7 +19,17 @@ export const ESTADOS_CIRCUITO = [
   "CRUCE_FINALIZADO",
 ] as const;
 
-export type EstadoExpediente = (typeof ESTADOS_CIRCUITO)[number];
+/** Internal states old records may still carry (not offered as filters). */
+export const ESTADOS_INTERNOS = ["CREADO", "PROCESADO", "PROCESO_DE_CRUCE"] as const;
+
+/** Every expediente state the module knows: a typo in `dominio/` fails typecheck. */
+export type EstadoExpediente = (typeof ESTADOS_CIRCUITO)[number] | (typeof ESTADOS_INTERNOS)[number];
+
+const CONOCIDOS: readonly string[] = [...ESTADOS_CIRCUITO, ...ESTADOS_INTERNOS];
+
+/** The one place an API string becomes a typed state; unknown states give `undefined`. */
+export const comoEstado = (estado: string): EstadoExpediente | undefined =>
+  CONOCIDOS.includes(estado) ? (estado as EstadoExpediente) : undefined;
 
 const EXPEDIENTE: Record<string, EstadoVisual> = {
   EN_ESPERA: { label: "En espera", color: "warning" },

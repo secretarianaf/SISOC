@@ -2,11 +2,17 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { DsThemeProvider } from "@sisoc/ui/ds";
+import { DsThemeProvider, SnackbarProvider } from "@sisoc/ui/ds";
 import type { Reporte } from "@sisoc/api";
 
 const obtener = vi.hoisted(() => vi.fn());
-vi.mock("../api", () => ({ api: { reporte: { obtener } } }));
+const exportar = vi.hoisted(() => vi.fn());
+const descargarBlob = vi.hoisted(() => vi.fn());
+vi.mock("@sisoc/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@sisoc/api")>()),
+  descargarBlob,
+}));
+vi.mock("../api", () => ({ api: { reporte: { obtener, exportar } } }));
 const { ReportePage } = await import("../pages/ReportePage");
 const { nombreDeMes } = await import("../componentes/reporte/meses");
 
@@ -51,9 +57,11 @@ const montar = () =>
   render(
     <QueryClientProvider client={new QueryClient()}>
       <DsThemeProvider>
-        <MemoryRouter>
-          <ReportePage />
-        </MemoryRouter>
+        <SnackbarProvider>
+          <MemoryRouter>
+            <ReportePage />
+          </MemoryRouter>
+        </SnackbarProvider>
       </DsThemeProvider>
     </QueryClientProvider>,
   );
@@ -73,6 +81,7 @@ describe("ReportePage (DS)", () => {
           { code: "beneficiario", label: "Beneficiario", count: 8, percentage: 66 },
           { code: "doble_rol", label: "Doble rol", count: 3, percentage: 25 },
           { code: "responsable", label: "Responsable", count: 1, percentage: 9 },
+          { code: "menor_de_edad", label: "Menor de edad", count: 2, percentage: 3 },
         ],
       },
     });
@@ -92,17 +101,24 @@ describe("ReportePage (DS)", () => {
     expect(screen.getByRole("meter", { name: "Recibe la prestación" })).toHaveAttribute("aria-valuemax", "8");
     expect(screen.getByRole("meter", { name: "Recibe y es responsable" })).toBeInTheDocument();
     expect(screen.getByRole("meter", { name: "Solo responsable" })).toBeInTheDocument();
+    // Figma muestra solo los tres roles.
+    expect(screen.queryByRole("meter", { name: /Menor de edad/ })).not.toBeInTheDocument();
     expect(screen.getByRole("meter", { name: "Noviembre" })).toHaveAttribute("aria-valuetext", "10");
   });
 
-  it("el Período manda el año completo al back", async () => {
+  it("el Período arranca en el año en curso y manda el año completo al back", async () => {
     obtener.mockResolvedValue(reporte);
     montar();
     await screen.findByText("Resumen");
 
     const anio = new Date().getFullYear();
-    // Sin período elegido: todo el histórico (entrada histórica de /v2).
-    expect(obtener).toHaveBeenLastCalledWith({ provincia: undefined, page: 1 });
+    expect(screen.getByRole("combobox", { name: "Período" })).toHaveTextContent(String(anio));
+    expect(obtener).toHaveBeenLastCalledWith({
+      provincia: undefined,
+      fecha_desde: `${anio}-01-01`,
+      fecha_hasta: `${anio}-12-31`,
+      page: 1,
+    });
 
     fireEvent.mouseDown(screen.getByRole("combobox", { name: "Período" }));
     fireEvent.click(await screen.findByRole("option", { name: String(anio - 1) }));
@@ -114,6 +130,33 @@ describe("ReportePage (DS)", () => {
         page: 1,
       }),
     );
+  });
+});
+
+describe("Exportar del reporte", () => {
+  it("baja el resumen con la Provincia y el Período vigentes", async () => {
+    obtener.mockResolvedValue(reporte);
+    exportar.mockResolvedValue(new Blob(["x"]));
+    montar();
+    await screen.findByText("Resumen");
+
+    fireEvent.click(screen.getByRole("button", { name: "Exportar" }));
+    const anio = new Date().getFullYear();
+    await waitFor(() => expect(descargarBlob).toHaveBeenCalledWith(expect.any(Blob), "reporte-celiaquia.xlsx"));
+    expect(exportar).toHaveBeenCalledWith({
+      provincia: undefined,
+      fecha_desde: `${anio}-01-01`,
+      fecha_hasta: `${anio}-12-31`,
+    });
+  });
+
+  it("si falla, avisa con un mensaje de error", async () => {
+    obtener.mockResolvedValue(reporte);
+    exportar.mockRejectedValue(new Error("boom"));
+    montar();
+    await screen.findByText("Resumen");
+    fireEvent.click(screen.getByRole("button", { name: "Exportar" }));
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
   });
 });
 

@@ -178,6 +178,43 @@ describe("RespuestaSubsanacion", () => {
     expect(responderSubsanacion).toHaveBeenNthCalledWith(2, 9, [b], expect.anything());
   });
 
+  it("si falla la subida N, el reintento sube solo lo que falta y confirma una vez", async () => {
+    responderSubsanacion.mockReset();
+    confirmarSubsanacion.mockClear();
+    responderSubsanacion
+      .mockResolvedValueOnce({}) // a: sube
+      .mockRejectedValueOnce(new Error("Sin conexión")) // b: falla
+      .mockResolvedValue({}); // reintento
+    const { container } = envolver(<RespuestaSubsanacion legajoId={9} expedienteId={4} />);
+    const a = new File(["x"], "a.pdf", { type: "application/pdf" });
+    const b = new File(["y"], "b.pdf", { type: "application/pdf" });
+    const c = new File(["z"], "c.pdf", { type: "application/pdf" });
+    adjuntar(container, a, 0);
+    fireEvent.click(screen.getByRole("button", { name: /Agregar archivo/ }));
+    adjuntar(container, b, 1);
+    fireEvent.click(screen.getByRole("button", { name: /Agregar archivo/ }));
+    adjuntar(container, c, 2);
+
+    fireEvent.click(screen.getByRole("button", { name: /Confirmar subsanación/ }));
+
+    // Dice qué se subió y qué no, en lenguaje simple, y no confirma.
+    const alerta = await screen.findByRole("alert");
+    expect(alerta).toHaveTextContent("a.pdf");
+    expect(alerta).toHaveTextContent("b.pdf");
+    expect(alerta).toHaveTextContent("c.pdf");
+    expect(alerta).toHaveTextContent(/ya se subió/i);
+    expect(alerta).toHaveTextContent(/no se pudo subir/i);
+    expect(confirmarSubsanacion).not.toHaveBeenCalled();
+    expect(responderSubsanacion).toHaveBeenCalledTimes(2);
+
+    // Reintento: el formulario sigue con los tres archivos y solo se suben b y c.
+    fireEvent.click(screen.getByRole("button", { name: /Confirmar subsanación/ }));
+    await waitFor(() => expect(confirmarSubsanacion).toHaveBeenCalledTimes(1));
+    expect(responderSubsanacion).toHaveBeenCalledTimes(4);
+    expect(responderSubsanacion).toHaveBeenNthCalledWith(3, 9, [b], expect.anything());
+    expect(responderSubsanacion).toHaveBeenNthCalledWith(4, 9, [c], expect.anything());
+  });
+
   it("limita la descripción a 255 caracteres", () => {
     envolver(<RespuestaSubsanacion legajoId={9} expedienteId={4} />);
 

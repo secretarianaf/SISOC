@@ -13,7 +13,7 @@ import type { Legajo } from "@sisoc/api";
 const m = vi.hoisted(() => ({
   sesion: vi.fn(),
   obtener: vi.fn(),
-  legajos: vi.fn(),
+  legajo: vi.fn(),
   revisar: vi.fn(),
   comentarios: vi.fn(),
   crearComentarioTecnico: vi.fn(),
@@ -23,8 +23,9 @@ const m = vi.hoisted(() => ({
 vi.mock("../api", () => ({
   api: {
     sesion: { obtener: m.sesion },
-    expedientes: { obtener: m.obtener, legajos: m.legajos },
+    expedientes: { obtener: m.obtener },
     legajos: {
+      obtener: m.legajo,
       revisar: m.revisar,
       comentarios: m.comentarios,
       crearComentarioTecnico: m.crearComentarioTecnico,
@@ -70,7 +71,7 @@ const preparar = (
 ) => {
   m.sesion.mockResolvedValue({ id: 1, nombre: "Ana", rol, provincia: null, accesos: {} });
   m.obtener.mockResolvedValue({ id: 5, estado, provincia: "Corrientes", legajos_total: lista.length });
-  m.legajos.mockResolvedValue({ count: lista.length, next: null, previous: null, results: lista });
+  m.legajo.mockResolvedValue(lista[0]);
 };
 
 const montar = () =>
@@ -162,19 +163,17 @@ describe("Encabezado del legajo", () => {
     expect(nombresDeBotones()).not.toContain("Aprobar");
   });
 
-  it("encuentra el legajo aunque no esté en la primera página", async () => {
-    preparar("tecnico", "ASIGNADO", {}, [legajo({ id: 7 })]);
-    m.legajos
-      .mockResolvedValueOnce({ count: 2, next: "p2", previous: null, results: [legajo({ id: 7 })] })
-      .mockResolvedValueOnce({ count: 2, next: null, previous: "p1", results: [legajo()] });
+  it("pide el legajo por su id, sin recorrer las páginas del expediente", async () => {
+    preparar("tecnico", "ASIGNADO");
     montar();
 
     expect(await screen.findByRole("heading", { level: 1, name: "Mariela Acosta" })).toBeInTheDocument();
-    expect(m.legajos).toHaveBeenCalledTimes(2);
+    expect(m.legajo).toHaveBeenCalledTimes(1);
+    expect(m.legajo).toHaveBeenCalledWith(101);
   });
 
   it("avisa cuando el legajo no pertenece al expediente", async () => {
-    preparar("tecnico", "ASIGNADO", {}, [legajo({ id: 7 })]);
+    preparar("tecnico", "ASIGNADO", { expediente_id: 9 });
     montar();
 
     expect(await screen.findByText("Legajo no encontrado")).toBeInTheDocument();

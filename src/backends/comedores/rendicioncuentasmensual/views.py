@@ -608,9 +608,10 @@ class RendicionCuentaMensualDetailView(
                             "estado": rendicion.estado,
                             "estado_display": rendicion.get_estado_display(),
                             "puede_descargar_pdf": (
-                                RendicionCuentaMensualService.rendicion_esta_completamente_validada(
+                                RendicionCuentaMensualService.modo_descarga_pdf(
                                     rendicion
                                 )
+                                is not None
                             ),
                             "download_url": (
                                 reverse(
@@ -644,10 +645,10 @@ class RendicionCuentaMensualDetailView(
         context["scope_proyecto"] = (
             RendicionCuentaMensualService.obtener_scope_proyecto(rendicion)
         )
-        context["puede_descargar_pdf"] = (
-            RendicionCuentaMensualService.rendicion_esta_completamente_validada(
-                rendicion
-            )
+        modo_pdf = RendicionCuentaMensualService.modo_descarga_pdf(rendicion)
+        context["puede_descargar_pdf"] = modo_pdf is not None
+        context["pdf_es_previsualizacion"] = (
+            modo_pdf == RendicionCuentaMensualService.PDF_MODO_PREVISUALIZACION
         )
         context["puede_revisar_documentos"] = self._user_can_review_documentos(
             self.request.user, rendicion
@@ -937,15 +938,20 @@ class RendicionCuentaMensualDownloadPdfView(LoginRequiredMixin, DetailView):
         if solicitud is None:
             messages.info(
                 request,
-                "El PDF todavía no está listo. Usá «Generar descarga» y esperá "
-                "a que termine.",
+                "El PDF todavía no está listo. Generalo desde el botón del "
+                "detalle y esperá a que termine.",
             )
             return HttpResponseRedirect(detalle_url)
 
+        es_previsualizacion = (
+            RendicionCuentaMensualService.modo_descarga_pdf(rendicion)
+            == RendicionCuentaMensualService.PDF_MODO_PREVISUALIZACION
+        )
         return FileResponse(
             solicitud.archivo.open("rb"),
             as_attachment=True,
-            filename=self.construir_nombre_archivo(rendicion),
+            filename=("PREVISUALIZACION-" if es_previsualizacion else "")
+            + self.construir_nombre_archivo(rendicion),
             content_type="application/pdf",
         )
 

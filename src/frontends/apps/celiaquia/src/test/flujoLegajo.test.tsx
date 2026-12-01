@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { ThemeProvider } from "@sisoc/ui";
+import { DsThemeProvider, SnackbarProvider } from "@sisoc/ui/ds";
 
 /**
  * Tramo final del flujo: asignar técnico, validar con RENAPER y responder una
@@ -25,6 +25,10 @@ const responderSubsanacion = vi
 const confirmarSubsanacion = vi
   .fn()
   .mockResolvedValue({ id: 9, revision_tecnico: "SUBSANADO" });
+const motivoPreview = vi.fn().mockResolvedValue({
+  tiene_observaciones: true,
+  opciones: [{ id: 11, etiqueta: "ANSES: certificación vencida", pendiente: false }],
+});
 const tecnicos = vi
   .fn()
   .mockResolvedValue([{ id: 3, nombre: "Lopez, Juan" }]);
@@ -37,6 +41,7 @@ vi.mock("../api", () => ({
       guardarValidacionRenaper,
       responderSubsanacion,
       confirmarSubsanacion,
+      motivoPreview,
     },
     expedientes: { tecnicos, asignarTecnico, desasignarTecnico: vi.fn() },
   },
@@ -51,63 +56,80 @@ const { AsignacionTecnico } = await import("../componentes/AsignacionTecnico");
 const envolver = (nodo: React.ReactNode) =>
   render(
     <QueryClientProvider client={new QueryClient()}>
-      <ThemeProvider>{nodo}</ThemeProvider>
+      <DsThemeProvider>
+        <SnackbarProvider>{nodo}</SnackbarProvider>
+      </DsThemeProvider>
     </QueryClientProvider>,
   );
 
 describe("ValidacionRenaper", () => {
-  it("consulta primero y recién después deja confirmar", async () => {
+  const consultar = async () => {
+    envolver(<ValidacionRenaper legajoId={9} expedienteId={4} />);
+    fireEvent.click(screen.getByRole("button", { name: /Validar con RENAPER/ }));
+    return screen.findByRole("dialog");
+  };
+
+  it("consulta primero y recién después deja aceptar la identidad", async () => {
     envolver(<ValidacionRenaper legajoId={9} expedienteId={4} />);
 
-    // Sin consultar no hay nada que confirmar.
-    expect(screen.queryByRole("button", { name: "Datos correctos" })).toBeNull();
+    // Sin consultar no hay nada que aceptar.
+    expect(screen.queryByRole("button", { name: "Aceptar identidad" })).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: /Validar con RENAPER/ }));
 
     const modal = await screen.findByRole("dialog");
-    expect(within(modal).getByText(/Ana Perez/)).toBeInTheDocument();
-    expect(
-      within(modal).getByRole("button", { name: "Datos correctos" }),
-    ).toBeEnabled();
+    expect(within(modal).getByText(/Validación RENAPER · Ana Perez/)).toBeInTheDocument();
+    expect(within(modal).getByRole("button", { name: "Aceptar identidad" })).toBeEnabled();
+    expect(within(modal).getByRole("button", { name: "Cerrar" })).toBeEnabled();
   });
 
-  it("muestra lado a lado lo cargado y lo que devuelve RENAPER", async () => {
-    envolver(<ValidacionRenaper legajoId={9} expedienteId={4} />);
-    fireEvent.click(screen.getByRole("button", { name: /Validar con RENAPER/ }));
-    const modal = await screen.findByRole("dialog");
+  it("muestra lado a lado lo cargado y lo que devuelve RENAPER, con el resultado en texto", async () => {
+    const modal = await consultar();
 
-    expect(within(modal).getByText("Ana")).toBeInTheDocument();
+    // Nombre: "Ana" contra "ANA" coincide; el apellido también.
     expect(within(modal).getByText("ANA")).toBeInTheDocument();
+    expect(within(modal).getAllByText("Coincide")).toHaveLength(2);
+    expect(within(modal).queryByText("Difiere")).toBeNull();
   });
 
-  it("no deja pedir subsanación sin motivo", async () => {
-    envolver(<ValidacionRenaper legajoId={9} expedienteId={4} />);
-    fireEvent.click(screen.getByRole("button", { name: /Validar con RENAPER/ }));
-    const modal = await screen.findByRole("dialog");
-
-    const pedir = within(modal).getByRole("button", { name: /Pedir subsanación/ });
-    expect(pedir).toBeDisabled();
-
-    fireEvent.change(within(modal).getByLabelText(/Motivo/), {
-      target: { value: "La foto no coincide" },
+  it("marca como Difiere el campo que no coincide", async () => {
+    validarRenaper.mockResolvedValueOnce({
+      success: true,
+      ciudadano_nombre: "Ana Perez",
+      documento: "27254145751",
+      datos_provincia: { nombre: "Ana", apellido: "Perez" },
+      datos_renaper: { nombre: "Ana", apellido: "Peres" },
+      datos_ejemplar: {},
     });
-    expect(pedir).toBeEnabled();
+    const modal = await consultar();
+
+    expect(within(modal).getAllByText("Difiere")).toHaveLength(1);
+    expect(within(modal).getAllByText("Coincide")).toHaveLength(1);
   });
 
-  it("confirmar manda el estado que corresponde", async () => {
-    envolver(<ValidacionRenaper legajoId={9} expedienteId={4} />);
-    fireEvent.click(screen.getByRole("button", { name: /Validar con RENAPER/ }));
-    const modal = await screen.findByRole("dialog");
-    fireEvent.click(within(modal).getByRole("button", { name: "Datos correctos" }));
+  it("aceptar la identidad la guarda como correcta y avisa", async () => {
+    const modal = await consultar();
+    fireEvent.click(within(modal).getByRole("button", { name: "Aceptar identidad" }));
 
     await waitFor(() =>
-      expect(guardarValidacionRenaper).toHaveBeenCalledWith(9, "1", undefined),
+      expect(guardarValidacionRenaper).toHaveBeenCalledWith(9, "1"),
     );
+    expect(
+      await screen.findByText(
+        "Identidad de Ana Perez aceptada: quedó guardada en el legajo",
+      ),
+    ).toBeInTheDocument();
   });
 });
 
 describe("RespuestaSubsanacion", () => {
-  it("muestra el motivo por el que se pidió", () => {
+  const adjuntar = (container: HTMLElement, archivo: File, indice = 0) => {
+    const input = container.querySelectorAll('input[type="file"]')[indice];
+    Object.defineProperty(input, "files", { value: [archivo], configurable: true });
+    fireEvent.change(input);
+  };
+
+  it("muestra la observación publicada por la que se pidió", () => {
     envolver(
       <RespuestaSubsanacion
         legajoId={9}
@@ -116,66 +138,63 @@ describe("RespuestaSubsanacion", () => {
       />,
     );
     expect(screen.getByText("Falta el dorso del DNI")).toBeInTheDocument();
+    expect(screen.getByText("Publicado")).toBeInTheDocument();
   });
 
-  it("no deja enviar sin adjuntar: el back lo rechaza igual", () => {
+  it("no deja confirmar sin adjuntar: el back lo rechaza igual", () => {
     envolver(<RespuestaSubsanacion legajoId={9} expedienteId={4} motivo="x" />);
 
-    expect(screen.getByRole("button", { name: /Enviar respuesta/ })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /Confirmar subsanación/ })).toBeDisabled();
     expect(screen.getByText(/Adjuntá al menos un archivo/)).toBeInTheDocument();
   });
 
-  it("confirmar es un paso aparte: subir la evidencia no cambia el estado", async () => {
-    // Era el bug: se subian los archivos, se enviaba el comentario, y el
-    // legajo seguia en SUBSANAR, asi que no se podia aprobar ni rechazar.
-    envolver(<RespuestaSubsanacion legajoId={9} expedienteId={4} motivo="x" />);
-
-    const confirmar = screen.getByRole("button", {
-      name: /Confirmar subsanación/,
+  it("sube cada respuesta con su descripción y después confirma la subsanación", async () => {
+    // Subir la evidencia no cambia el estado: sin confirmar el legajo seguía
+    // en SUBSANAR y no se podía aprobar ni rechazar.
+    const { container } = envolver(
+      <RespuestaSubsanacion legajoId={9} expedienteId={4} motivo="x" />,
+    );
+    const frente = new File(["x"], "frente.pdf", { type: "application/pdf" });
+    adjuntar(container, frente);
+    fireEvent.change(screen.getByLabelText("Descripción"), {
+      target: { value: "Dorso escaneado" },
     });
-    expect(confirmar).toBeEnabled();
-    fireEvent.click(confirmar);
+    fireEvent.click(screen.getByRole("button", { name: /Confirmar subsanación/ }));
 
+    await waitFor(() =>
+      expect(responderSubsanacion).toHaveBeenCalledWith(9, [frente], {
+        descripcion: "Dorso escaneado",
+        observacion_id: undefined,
+      }),
+    );
     await waitFor(() => expect(confirmarSubsanacion).toHaveBeenCalledWith(9));
     expect(
-      await screen.findByText(/vuelve a revisión técnica/),
+      await screen.findByText("Subsanación del legajo 9 confirmada"),
     ).toBeInTheDocument();
   });
 
-  it("avisa que falta confirmar despues de subir la evidencia", async () => {
+  it("apila varios archivos y manda uno por respuesta", async () => {
+    responderSubsanacion.mockClear();
     const { container } = envolver(
       <RespuestaSubsanacion legajoId={9} expedienteId={4} motivo="x" />,
     );
-    const input = container.querySelector('input[type="file"]')!;
-    const a = new File(["x"], "frente.pdf");
-    Object.defineProperty(input, "files", { value: [a], configurable: true });
-    fireEvent.change(input);
-    fireEvent.click(screen.getByRole("button", { name: /Enviar respuesta/ }));
+    const a = new File(["x"], "frente.pdf", { type: "application/pdf" });
+    const b = new File(["y"], "dorso.pdf", { type: "application/pdf" });
+    adjuntar(container, a, 0);
+    fireEvent.click(screen.getByRole("button", { name: /Agregar otro archivo/ }));
+    adjuntar(container, b, 1);
 
-    expect(await screen.findByText(/Falta confirmar/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Confirmar subsanación/ }));
+
+    await waitFor(() => expect(responderSubsanacion).toHaveBeenCalledTimes(2));
+    expect(responderSubsanacion).toHaveBeenNthCalledWith(1, 9, [a], expect.anything());
+    expect(responderSubsanacion).toHaveBeenNthCalledWith(2, 9, [b], expect.anything());
   });
 
-  it("acepta varios archivos a la vez, porque son evidencia nueva", async () => {
-    const { container } = envolver(
-      <RespuestaSubsanacion legajoId={9} expedienteId={4} motivo="x" />,
-    );
-    const input = container.querySelector('input[type="file"]')!;
-    expect(input).toHaveAttribute("multiple");
+  it("limita la descripción a 255 caracteres", () => {
+    envolver(<RespuestaSubsanacion legajoId={9} expedienteId={4} motivo="x" />);
 
-    const a = new File(["x"], "frente.pdf");
-    const b = new File(["y"], "dorso.pdf");
-    Object.defineProperty(input, "files", { value: [a, b], configurable: true });
-    fireEvent.change(input);
-
-    expect(await screen.findByText("frente.pdf")).toBeInTheDocument();
-    expect(screen.getByText("dorso.pdf")).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole("button", { name: /Enviar respuesta/ }));
-    await waitFor(() =>
-      expect(responderSubsanacion).toHaveBeenCalledWith(9, [a, b], {
-        descripcion: undefined,
-      }),
-    );
+    expect(screen.getByLabelText("Descripción")).toHaveAttribute("maxlength", "255");
   });
 });
 

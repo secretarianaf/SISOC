@@ -1,7 +1,7 @@
 import { MemoryRouter } from "react-router-dom";
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { ThemeProvider } from "@sisoc/ui";
+import { DsThemeProvider } from "@sisoc/ui/ds";
 import type { ExclusionImportacion } from "@sisoc/api";
 import { ExclusionesImportacion } from "../componentes/ExclusionesImportacion";
 
@@ -34,9 +34,9 @@ const exclusiones: ExclusionImportacion[] = [
 const montar = (datos: ExclusionImportacion[]) =>
   render(
     <MemoryRouter>
-      <ThemeProvider>
+      <DsThemeProvider>
         <ExclusionesImportacion exclusiones={datos} />
-      </ThemeProvider>
+      </DsThemeProvider>
     </MemoryRouter>,
   );
 

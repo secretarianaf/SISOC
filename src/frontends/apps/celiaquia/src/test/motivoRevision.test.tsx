@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { ThemeProvider } from "@sisoc/ui";
+import { DsThemeProvider } from "@sisoc/ui/ds";
 
 /**
  * Motivo de subsanación o rechazo (issue #2592).
@@ -22,17 +22,17 @@ vi.mock("../api", () => ({ api: { legajos: { motivoPreview } } }));
 
 const { MotivoRevision } = await import("../componentes/MotivoRevision");
 
-const montar = (onConfirmar = vi.fn()) => {
+const montar = (onConfirmar = vi.fn(), accion: "SUBSANAR" | "RECHAZAR" = "SUBSANAR") => {
   render(
     <QueryClientProvider client={new QueryClient()}>
-      <ThemeProvider>
+      <DsThemeProvider>
         <MotivoRevision
           legajoId={5}
-          accion="SUBSANAR"
+          accion={accion}
           onCancelar={vi.fn()}
           onConfirmar={onConfirmar}
         />
-      </ThemeProvider>
+      </DsThemeProvider>
     </QueryClientProvider>,
   );
   return onConfirmar;
@@ -51,10 +51,10 @@ describe("MotivoRevision", () => {
     const onConfirmar = montar();
 
     fireEvent.click(await screen.findByLabelText("ANSES: certificación vencida"));
-    fireEvent.change(screen.getByLabelText("Texto complementario"), {
+    fireEvent.change(screen.getByLabelText("Detalle"), {
       target: { value: "Revisar la documentación" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Confirmar" }));
+    fireEvent.click(screen.getByRole("button", { name: "Pedir subsanación" }));
 
     expect(onConfirmar).toHaveBeenCalledWith({
       texto_libre: "Revisar la documentación",
@@ -68,6 +68,48 @@ describe("MotivoRevision", () => {
 
     fireEvent.click(await screen.findByLabelText("RENAPER: el DNI no coincide"));
 
-    expect(screen.getByRole("button", { name: "Confirmar" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Pedir subsanación" })).toBeDisabled();
+  });
+
+  it("avisa en el campo Detalle por qué no deja confirmar", async () => {
+    montar();
+
+    fireEvent.click(await screen.findByLabelText("RENAPER: el DNI no coincide"));
+
+    expect(
+      screen.getByText("Obligatorio si no marcaste ninguna observación"),
+    ).toBeInTheDocument();
+  });
+
+  it("rechazar usa su título y su acción, y confirma con los mismos datos", async () => {
+    const onConfirmar = montar(vi.fn(), "RECHAZAR");
+
+    expect(await screen.findByText("Rechazar el legajo 5")).toBeInTheDocument();
+    fireEvent.click(await screen.findByLabelText("RENAPER: el DNI no coincide"));
+    fireEvent.change(screen.getByLabelText("Detalle"), {
+      target: { value: "No corresponde" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Rechazar legajo" }));
+
+    expect(onConfirmar).toHaveBeenCalledWith({
+      texto_libre: "No corresponde",
+      observaciones_ids: [],
+      documentacion_complementaria: [],
+    });
+  });
+
+  it("acepta hasta cinco adjuntos y los manda", async () => {
+    const onConfirmar = montar();
+    await screen.findByLabelText("RENAPER: el DNI no coincide");
+    const archivo = new File(["x"], "nota.pdf", { type: "application/pdf" });
+
+    const input = screen.getByTestId("file-field-input");
+    Object.defineProperty(input, "files", { value: [archivo], configurable: true });
+    fireEvent.change(input);
+    fireEvent.click(screen.getByRole("button", { name: "Pedir subsanación" }));
+
+    expect(onConfirmar).toHaveBeenCalledWith(
+      expect.objectContaining({ documentacion_complementaria: [archivo] }),
+    );
   });
 });

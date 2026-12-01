@@ -5,6 +5,7 @@ import {
   puedeConfirmarEnvio,
   puedeCrearExpediente,
   puedeDecidirLegajo,
+  puedeDescargarExcelOriginal,
   puedeEditarLegajo,
   puedeEliminarExpediente,
   puedeEliminarLegajo,
@@ -65,10 +66,17 @@ describe("matriz de permisos", () => {
     expect(puedeResponderSubsanacion("tecnico", "ASIGNADO", "SUBSANAR")).toBe(false);
   });
 
-  it("subir el cruce: Coordinacion y equipo tecnico en Asignado (N19)", () => {
+  it("subir el cruce: solo el equipo tecnico en Asignado, como exige el servidor", () => {
     expect(puedeSubirCruce("tecnico", "ASIGNADO")).toBe(true);
-    expect(puedeSubirCruce("coordinacion", "ASIGNADO")).toBe(true);
+    expect(puedeSubirCruce("tecnico", "CRUCE_FINALIZADO")).toBe(false);
+    expect(puedeSubirCruce("coordinacion", "ASIGNADO")).toBe(false);
     expect(puedeSubirCruce("provincia", "ASIGNADO")).toBe(false);
+  });
+
+  it("el Excel original solo lo descarga Coordinacion", () => {
+    expect(puedeDescargarExcelOriginal("coordinacion")).toBe(true);
+    expect(puedeDescargarExcelOriginal("provincia")).toBe(false);
+    expect(puedeDescargarExcelOriginal("tecnico")).toBe(false);
   });
 
   it("sin rol no se dibuja ninguna accion", () => {

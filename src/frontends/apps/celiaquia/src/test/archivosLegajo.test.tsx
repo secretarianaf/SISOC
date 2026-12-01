@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { ThemeProvider } from "@sisoc/ui";
+import { DsThemeProvider, SnackbarProvider } from "@sisoc/ui/ds";
 import type { ArchivoLegajo } from "@sisoc/api";
 
 /**
@@ -34,17 +34,20 @@ const archivos: ArchivoLegajo[] = [
   },
 ];
 
-const montar = (datos: ArchivoLegajo[] = archivos, deshabilitado = false) =>
+const montar = (datos: ArchivoLegajo[] = archivos, deshabilitado = false, soloLectura = false) =>
   render(
     <QueryClientProvider client={new QueryClient()}>
-      <ThemeProvider>
-        <ArchivosLegajo
-          legajoId={9}
-          expedienteId={4}
-          archivos={datos}
-          deshabilitado={deshabilitado}
-        />
-      </ThemeProvider>
+      <DsThemeProvider>
+        <SnackbarProvider>
+          <ArchivosLegajo
+            legajoId={9}
+            expedienteId={4}
+            archivos={datos}
+            deshabilitado={deshabilitado}
+            soloLectura={soloLectura}
+          />
+        </SnackbarProvider>
+      </DsThemeProvider>
     </QueryClientProvider>,
   );
 
@@ -52,8 +55,8 @@ describe("ArchivosLegajo", () => {
   it("usa las etiquetas que manda el back, no una lista fija", () => {
     montar();
 
-    expect(screen.getByText(/DNI \(foto\)/)).toBeInTheDocument();
-    expect(screen.getByText(/Certificacion de ANSES/)).toBeInTheDocument();
+    expect(screen.getByLabelText(/DNI \(foto\)/)).toBeInTheDocument();
+    expect(screen.getByLabelText(/Certificacion de ANSES/)).toBeInTheDocument();
   });
 
   it("avisa cuántos faltan, porque bloquean el envío del expediente", () => {
@@ -66,7 +69,7 @@ describe("ArchivosLegajo", () => {
     expect(screen.getByText("Completa")).toBeInTheDocument();
   });
 
-  it("ofrece ver el archivo ya cargado y subir el que falta", () => {
+  it("ofrece ver el archivo ya cargado y marca el que falta", () => {
     montar();
 
     expect(screen.getByRole("link", { name: "Ver archivo" })).toHaveAttribute(
@@ -74,14 +77,21 @@ describe("ArchivosLegajo", () => {
       "https://sisoc.test/media/dni.pdf",
     );
     expect(screen.getByText("Sin cargar")).toBeInTheDocument();
-    // El cargado se reemplaza; el que falta se sube.
-    expect(screen.getByRole("button", { name: /Reemplazar/ })).toBeEnabled();
-    expect(screen.getByRole("button", { name: /Subir/ })).toBeEnabled();
+    // Cada slot tiene su campo de archivo, con la etiqueta que manda el back.
+    expect(screen.getAllByRole("button", { name: /Seleccionar/ })).toHaveLength(2);
+  });
+
+  it("después del envío los originales quedan de solo lectura", () => {
+    const { container } = montar(archivos, false, true);
+
+    expect(container.querySelector('input[type="file"]')).toBeNull();
+    expect(screen.getByRole("link", { name: "Ver archivo" })).toBeInTheDocument();
   });
 
   it("sube al slot que corresponde, no al primero libre", async () => {
     const { container } = montar();
     const inputs = container.querySelectorAll('input[type="file"]');
+    expect(inputs).toHaveLength(2);
     const archivo = new File(["x"], "anses.pdf", { type: "application/pdf" });
 
     // `files` es de solo lectura en jsdom: hay que definirlo a mano.

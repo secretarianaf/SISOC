@@ -63,8 +63,16 @@ export const puedeResponderSubsanacion = (rol: Rol, estado: string, revision: st
 export const puedeCorregirEvaluacion = (rol: Rol, estado: string) =>
   rol === "coordinacion" && es(estado, "ASIGNADO", "CRUCE_FINALIZADO");
 
+/**
+ * Only the assigned technical team runs the cross (api_views `cruce`: técnico
+ * asignado or admin). The doc's N19 also lists Coordinación, but the server
+ * rejects it, so it is not drawn (D1). Admin shows up as "coordinacion".
+ */
 export const puedeSubirCruce = (rol: Rol, estado: string) =>
-  esNacion(rol) && es(estado, "ASIGNADO");
+  rol === "tecnico" && es(estado, "ASIGNADO");
+
+/** The server hands the Excel original only to Coordinación and admin (api_views `excel_masivo`). */
+export const puedeDescargarExcelOriginal = (rol: Rol) => rol === "coordinacion";
 
 export const puedeReprocesarCruce = (rol: Rol, estado: string) =>
   esNacion(rol) && es(estado, "CRUCE_FINALIZADO");

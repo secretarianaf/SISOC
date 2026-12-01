@@ -14,7 +14,7 @@ Detalle de diseño: `nucleo-componentes.md` (§3) y `especificacion-theme.md`.
 | `FileField` | Sisoc/File field | `value: File \| null`, `onChange`, `accept`, `maxSizeBytes`, `required`, `label`, `helperText`, `error` | `<FileField label="Excel" accept=".xlsx" maxSizeBytes={5e6} value={f} onChange={setF} />` |
 | `NoticeItem` | Sisoc/Notice item | `title`, `description`, `chip` (props de `StateChip`), `meta` | `<NoticeItem title="ANSES" chip={{ label: "Nueva", color: "warning" }} meta="12/11/2026" />` |
 | `BarRow` | Sisoc/Bar row | `label`, `value`, `max`, `valueLabel` | `<BarRow label="Chaco" value={50} max={200} />` |
-| `DataTable`, `RowAction`, `RowActions` | Patrón de filas de tabla | `columns` (`id`, `header`, `width`, `align`, `render`), `rows`, `getRowId`, `actions`, `minWidth`, `pagination`, `loading`, `emptyMessage`; acción: `label` (obligatorio), `icon`, `color` | `<DataTable aria-label="Expedientes" columns={c} rows={r} getRowId={(x) => x.id} actions={(x) => <RowActions><RowAction label="Ver" icon={<Visibility />} /></RowActions>} />` |
+| `DataTable`, `RowAction`, `RowActions` | Patrón de filas de tabla | `columns` (`id`, `header`, `width`, `align`, `render`), `rows`, `getRowId`, `actions`, `minWidth`, `surface`, `pagination`, `loading`, `emptyMessage`; acción: `label` (obligatorio), `icon`, `color` | `<DataTable aria-label="Expedientes" columns={c} rows={r} getRowId={(x) => x.id} actions={(x) => <RowActions><RowAction label="Ver" icon={<Visibility />} /></RowActions>} />` |
 | `NextStepAlert` | MUI/Alert (próximo paso) | `kind` (advance, blocked, other-role, done), `title`, `description`, `blockers` | `<NextStepAlert kind="advance" title="Próximo paso: confirmá el envío" />` |
 | `ConfirmDialog` | MUI/Dialog | `open`, `title`, `body`, `children`, `confirmLabel`, `destructive`, `loading`, `confirmDisabled`, `onConfirm`, `onClose` | `<ConfirmDialog open title="¿Eliminar?" confirmLabel="Eliminar" destructive onConfirm={f} onClose={g} />` |
 | `SnackbarProvider`, `useNotify` | MUI/Snackbar | `notify(mensaje, { severity, action })` | `const notify = useNotify(); notify("Legajo aprobado");` |
@@ -22,7 +22,7 @@ Detalle de diseño: `nucleo-componentes.md` (§3) y `especificacion-theme.md`.
 
 Notas de uso:
 
-- `DataTable`: la columna `actions` queda fija a la derecha; la tabla hace scroll horizontal por debajo de `minWidth`.
+- `DataTable`: la columna `actions` queda fija a la derecha; la tabla hace scroll horizontal por debajo de `minWidth`. Por defecto se dibuja sobre su propio `Paper` outlined (`surface="outlined"`), para que la columna fija coincida con las filas; dentro de un `Card`, `Paper` o `Dialog` usar `surface="none"`.
 - `ConfirmDialog`: el papel es un `form noValidate`; Enter confirma. Los hijos son campos, no otro `form`.
 - `SnackbarProvider` va una vez en la raíz; encola los avisos y muestra uno por vez (6 s, abajo a la izquierda).
 - `PageHeader` usa `react-router-dom` para los enlaces: debe estar dentro de un router.

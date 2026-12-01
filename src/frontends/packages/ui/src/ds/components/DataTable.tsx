@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import Box from "@mui/material/Box";
+import Paper from "@mui/material/Paper";
 import CircularProgress from "@mui/material/CircularProgress";
 import Table from "@mui/material/Table";
 import TableBody from "@mui/material/TableBody";
@@ -39,6 +40,12 @@ export interface DataTableProps<T> {
   actionsWidth?: number | string;
   /** Ancho mínimo útil: por debajo hay scroll horizontal. */
   minWidth?: number;
+  /**
+   * "outlined" (default) draws the table on its own outlined Paper, so the sticky
+   * actions column (background.paper) matches the rows on any page background.
+   * Use "none" when the table already lives inside a Card, Paper or Dialog.
+   */
+  surface?: "outlined" | "none";
   pagination?: DataTablePagination;
   loading?: boolean;
   emptyMessage?: ReactNode;
@@ -66,10 +73,13 @@ export function DataTable<T>({
   loading = false,
   emptyMessage = "No hay resultados.",
   "aria-label": ariaLabel,
+  surface = "outlined",
 }: DataTableProps<T>) {
   const colSpan = columns.length + (actions ? 1 : 0);
+  const superficie =
+    surface === "outlined" ? { component: Paper, variant: "outlined" as const, sx: { overflow: "hidden" } } : {};
   return (
-    <Box>
+    <Box {...superficie}>
       <TableContainer sx={{ overflowX: "auto" }}>
         <Table aria-label={ariaLabel} aria-busy={loading} sx={{ minWidth }}>
           <TableHead>

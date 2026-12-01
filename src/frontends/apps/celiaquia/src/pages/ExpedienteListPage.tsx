@@ -4,7 +4,6 @@ import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/rea
 import Alert from "@mui/material/Alert";
 import Button from "@mui/material/Button";
 import Link from "@mui/material/Link";
-import Paper from "@mui/material/Paper";
 import Stack from "@mui/material/Stack";
 import AddIcon from "@mui/icons-material/Add";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutlined";
@@ -284,26 +283,24 @@ export function ExpedienteListPage() {
             {mensajeDeError(consulta.error)}
           </Alert>
         ) : (
-          <Paper variant="outlined">
-            <DataTable
-              aria-label="Expedientes"
-              columns={columnas}
-              rows={consulta.data?.results ?? []}
-              getRowId={(e) => e.id}
-              actions={acciones}
-              actionsWidth={124}
-              minWidth={1138}
-              loading={consulta.isPending}
-              emptyMessage="No hay expedientes que coincidan con el filtro."
-              pagination={{
-                page: pagina,
-                rowsPerPage: TAMANO_PAGINA,
-                rowsPerPageOptions: [TAMANO_PAGINA],
-                count: consulta.data?.count ?? 0,
-                onPageChange: setPagina,
-              }}
-            />
-          </Paper>
+          <DataTable
+            aria-label="Expedientes"
+            columns={columnas}
+            rows={consulta.data?.results ?? []}
+            getRowId={(e) => e.id}
+            actions={acciones}
+            actionsWidth={124}
+            minWidth={1138}
+            loading={consulta.isPending}
+            emptyMessage="No hay expedientes que coincidan con el filtro."
+            pagination={{
+              page: pagina,
+              rowsPerPage: TAMANO_PAGINA,
+              rowsPerPageOptions: [TAMANO_PAGINA],
+              count: consulta.data?.count ?? 0,
+              onPageChange: setPagina,
+            }}
+          />
         )}
       </Stack>
 

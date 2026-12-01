@@ -313,6 +313,7 @@ export function BarraExpediente({
         <DialogTitle>Historial de estados</DialogTitle>
         <DialogContent dividers sx={{ p: 0 }}>
           <DataTable
+            surface="none"
             aria-label="Historial de estados"
             loading={historial.isPending}
             rows={historial.data ?? []}

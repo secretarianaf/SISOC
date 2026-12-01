@@ -405,6 +405,7 @@ export function RegistrosErroneos({
       ) : null}
 
       <DataTable
+        surface="none"
         aria-label="Registros con errores"
         rows={registros}
         getRowId={(r) => r.id}

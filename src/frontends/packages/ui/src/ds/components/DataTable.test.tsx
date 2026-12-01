@@ -101,3 +101,16 @@ it("RowAction deshabilitado sigue teniendo nombre accesible", () => {
   renderWithTheme(<RowAction label="Editar" icon={<span>x</span>} disabled />);
   expect((screen.getByRole("button", { name: "Editar" }) as HTMLButtonElement).disabled).toBe(true);
 });
+
+it("por defecto se dibuja sobre su propio Paper outlined; con surface none, sin superficie", () => {
+  const { container, unmount } = renderWithTheme(
+    <DataTable aria-label="Con superficie" columns={columns} rows={rows} getRowId={(r) => r.id} />,
+  );
+  expect(container.querySelector(".MuiPaper-outlined")).not.toBeNull();
+  unmount();
+
+  const sin = renderWithTheme(
+    <DataTable aria-label="Sin superficie" surface="none" columns={columns} rows={rows} getRowId={(r) => r.id} />,
+  );
+  expect(sin.container.querySelector(".MuiPaper-root")).toBeNull();
+});

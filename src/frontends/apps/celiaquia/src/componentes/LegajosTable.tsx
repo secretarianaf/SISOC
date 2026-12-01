@@ -137,6 +137,7 @@ export function LegajosTable({
         </Stack>
       </Stack>
       <DataTable
+        surface="none"
         aria-label="Legajos del expediente"
         columns={columnas}
         rows={filas}

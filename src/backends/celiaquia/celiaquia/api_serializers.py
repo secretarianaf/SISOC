@@ -932,3 +932,38 @@ class RegistroErroneoSerializer(serializers.ModelSerializer):
             "creado_en",
             "procesado_en",
         ]
+
+
+# --- Sesion ---------------------------------------------------------------
+
+
+ROL_SESION_CHOICES = [
+    ("provincia", "Provincia"),
+    ("coordinacion", "Coordinación"),
+    ("tecnico", "Equipo técnico"),
+]
+
+
+class SesionProvinciaSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    nombre = serializers.CharField()
+
+
+class SesionAccesosSerializer(serializers.Serializer):
+    expedientes = serializers.BooleanField()
+    cupos = serializers.BooleanField()
+    reporte = serializers.BooleanField()
+
+
+class SesionSerializer(serializers.Serializer):
+    """Quien mira el modulo: lo minimo para que el front dibuje por rol.
+
+    Nunca mail, permisos crudos ni credenciales. `rol` sigue la precedencia de
+    `scope.rol_celiaquia`; `provincia` solo se informa con una unica provincia.
+    """
+
+    id = serializers.IntegerField()
+    nombre = serializers.CharField()
+    rol = serializers.ChoiceField(choices=ROL_SESION_CHOICES, allow_null=True)
+    provincia = SesionProvinciaSerializer(allow_null=True)
+    accesos = SesionAccesosSerializer()

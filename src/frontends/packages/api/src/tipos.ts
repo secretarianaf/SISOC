@@ -64,6 +64,9 @@ export type Organismo = Schemas["Organismo"];
 export type TipoCruce = Schemas["TipoCruce"];
 export type TipoDocumento = Schemas["TipoDocumento"];
 export type UsuarioResumen = Schemas["UsuarioResumen"];
+/** Quien mira el modulo: rol para dibujar solo lo que el servidor acepta. */
+export type Sesion = Schemas["Sesion"];
+export type RolSesion = Schemas["SesionRolEnum"];
 /** Lo que devuelve `preview-excel/`. `PreviewExcel` a secas es el request. */
 export type PreviewExcel = Schemas["PreviewExcelResultado"];
 export type AccionResultado = Schemas["AccionResultado"];

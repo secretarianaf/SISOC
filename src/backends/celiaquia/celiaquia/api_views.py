@@ -31,6 +31,7 @@ from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
+from rest_framework.views import APIView
 
 from celiaquia.api_permissions import (
     TieneAccesoCupos,
@@ -38,6 +39,7 @@ from celiaquia.api_permissions import (
     TieneAccesoReporte,
 )
 from celiaquia.api_serializers import (
+    SesionSerializer,
     AccionResultadoSerializer,
     ArchivoSerializer,
     AsignacionTecnicoSerializer,
@@ -105,6 +107,7 @@ from celiaquia.scope import (
     is_coordinador,
     is_provincial,
     is_tecnico,
+    rol_celiaquia,
     scope_expedientes,
     tecnicos_asignables,
 )
@@ -138,6 +141,7 @@ from celiaquia.services import registros_erroneos_service, validacion_renaper_se
 
 # pylint: enable=no-name-in-module
 from core.models import Localidad, Municipio, Nacionalidad, Provincia, Sexo
+from users.territorial_scope import get_effective_scopes
 
 
 def _error_renaper(payload: dict, estado_http: int) -> Exception:
@@ -844,6 +848,44 @@ class ExpedienteViewSet(viewsets.ReadOnlyModelViewSet):
         except DjangoValidationError as exc:
             raise _traducir_error(exc) from exc
         return Response({"detail": "Tecnico desasignado."})
+
+
+class SesionView(APIView):
+    """Rol, nombre y provincia de quien usa el modulo (solo lectura).
+
+    Cualquier usuario con sesion la consulta: describe al propio usuario y no
+    abre datos del modulo. Los permisos de cada accion siguen en sus vistas.
+    """
+
+    permission_classes = [IsAuthenticated]
+    http_method_names = ["get", "head", "options"]
+
+    @extend_schema(responses=SesionSerializer)
+    def get(self, request):
+        user = request.user
+        rol = rol_celiaquia(user)
+        provincia = None
+        if rol == "provincia":
+            provincia_ids = {scope.provincia_id for scope in get_effective_scopes(user)}
+            if len(provincia_ids) == 1:
+                provincia = (
+                    Provincia.objects.filter(pk=provincia_ids.pop())
+                    .values("id", "nombre")
+                    .first()
+                )
+        accesos = {
+            "expedientes": TieneAccesoExpedientes().has_permission(request, self),
+            "cupos": TieneAccesoCupos().has_permission(request, self),
+            "reporte": TieneAccesoReporte().has_permission(request, self),
+        }
+        data = {
+            "id": user.pk,
+            "nombre": user.get_full_name() or user.username,
+            "rol": rol,
+            "provincia": provincia,
+            "accesos": accesos,
+        }
+        return Response(SesionSerializer(data).data)
 
 
 class ReporteViewSet(viewsets.ViewSet):

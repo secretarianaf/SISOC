@@ -157,6 +157,15 @@ describe("requests de comentarios, subsanacion y lookups", () => {
     };
   };
 
+  it("la sesion pide el rol con un GET sin parametros", async () => {
+    const { llamadas, http } = clienteFalso();
+    await celiaquiaApi(http).sesion.obtener();
+
+    expect(llamadas).toEqual([
+      { metodo: "get", url: "sesion/", body: undefined, config: undefined },
+    ]);
+  });
+
   it("el historial de comentarios pega al legajo", async () => {
     const { llamadas, http } = clienteFalso();
     await celiaquiaApi(http).legajos.comentarios(9);

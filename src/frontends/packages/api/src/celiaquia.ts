@@ -27,6 +27,7 @@ import type {
   UsuarioResumen,
   RegistroErroneo,
   ReprocesoResultado,
+  Sesion,
 } from "./tipos";
 
 /**
@@ -37,6 +38,11 @@ import type {
  * obvio a que endpoint corresponde cada uno.
  */
 export const celiaquiaApi = (http: AxiosInstance) => ({
+  sesion: {
+    /** Rol, nombre, provincia y accesos de quien usa el modulo. */
+    obtener: () => http.get<Sesion>("sesion/").then((r) => r.data),
+  },
+
   expedientes: {
     listar: (params?: { estado?: string; numero_expediente?: string; page?: number }) =>
       http

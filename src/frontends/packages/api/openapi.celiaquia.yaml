@@ -2056,6 +2056,27 @@ paths:
                 items:
                   $ref: '#/components/schemas/Reporte'
           description: ''
+  /api/celiaquia/sesion/:
+    get:
+      operationId: sesion_retrieve
+      description: |-
+        Rol, nombre y provincia de quien usa el modulo (solo lectura).
+
+        Cualquier usuario con sesion la consulta: describe al propio usuario y no
+        abre datos del modulo. Los permisos de cada accion siguen en sus vistas.
+      tags:
+      - sesion
+      security:
+      - tokenAuth: []
+      - cookieAuth: []
+      - ApiKeyAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Sesion'
+          description: ''
   /api/celiaquia/tipos-cruce/:
     get:
       operationId: tipos_cruce_list
@@ -3772,6 +3793,68 @@ components:
         * `beneficiario` - Solo Beneficiario
         * `responsable` - Solo Responsable
         * `beneficiario_y_responsable` - Beneficiario y Responsable
+    Sesion:
+      type: object
+      description: |-
+        Quien mira el modulo: lo minimo para que el front dibuje por rol.
+
+        Nunca mail, permisos crudos ni credenciales. `rol` sigue la precedencia de
+        `scope.rol_celiaquia`; `provincia` solo se informa con una unica provincia.
+      properties:
+        id:
+          type: integer
+        nombre:
+          type: string
+        rol:
+          nullable: true
+          oneOf:
+          - $ref: '#/components/schemas/SesionRolEnum'
+          - $ref: '#/components/schemas/NullEnum'
+        provincia:
+          allOf:
+          - $ref: '#/components/schemas/SesionProvincia'
+          nullable: true
+        accesos:
+          $ref: '#/components/schemas/SesionAccesos'
+      required:
+      - accesos
+      - id
+      - nombre
+      - provincia
+      - rol
+    SesionAccesos:
+      type: object
+      properties:
+        expedientes:
+          type: boolean
+        cupos:
+          type: boolean
+        reporte:
+          type: boolean
+      required:
+      - cupos
+      - expedientes
+      - reporte
+    SesionProvincia:
+      type: object
+      properties:
+        id:
+          type: integer
+        nombre:
+          type: string
+      required:
+      - id
+      - nombre
+    SesionRolEnum:
+      enum:
+      - provincia
+      - coordinacion
+      - tecnico
+      type: string
+      description: |-
+        * `provincia` - Provincia
+        * `coordinacion` - Coordinación
+        * `tecnico` - Equipo técnico
     SolicitarSubsanacion:
       type: object
       properties:

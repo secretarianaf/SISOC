@@ -104,6 +104,30 @@ def scope_expedientes(queryset: QuerySet, user) -> QuerySet:
     return queryset.filter(usuario_provincia=user)
 
 
+ROL_PROVINCIA = "provincia"
+ROL_COORDINACION = "coordinacion"
+ROL_TECNICO = "tecnico"
+
+
+def rol_celiaquia(user) -> str | None:
+    """Rol con el que el usuario ve el modulo, con la precedencia de `scope_expedientes`.
+
+    El front v2 lo usa para dibujar solo lo que el servidor acepta; si las dos
+    precedencias divergieran, la pantalla ofreceria acciones de otro rol. El
+    superusuario ve todo, como Coordinacion.
+    """
+
+    if is_admin(user):
+        return ROL_COORDINACION
+    if is_provincial(user):
+        return ROL_PROVINCIA
+    if is_coordinador(user):
+        return ROL_COORDINACION
+    if is_tecnico(user):
+        return ROL_TECNICO
+    return None
+
+
 __all__ = [
     "ROLE_COORDINADOR_CELIAQUIA_PERMISSION",
     "ROLE_TECNICO_CELIAQUIA_PERMISSION",
@@ -113,6 +137,7 @@ __all__ = [
     "is_coordinador",
     "is_provincial",
     "is_tecnico",
+    "rol_celiaquia",
     "scope_expedientes",
     "user_has_permission",
 ]

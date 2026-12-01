@@ -533,6 +533,19 @@ SPECTACULAR_SETTINGS = {
     },
     "SECURITY": [{"ApiKeyAuth": []}],
     "ENUM_NAME_OVERRIDES": {
+        # `rol` de la sesion de Celiaquia: sin esto, `RolEnum` (rol del legajo)
+        # pasa a llamarse `LegajoRolEnum` y cambia el contrato existente.
+        # Los dos nombres se fijan: ante un choque spectacular renombra ambos.
+        "SesionRolEnum": [
+            ("provincia", "Provincia"),
+            ("coordinacion", "Coordinación"),
+            ("tecnico", "Equipo técnico"),
+        ],
+        "RolEnum": [
+            ("beneficiario", "Solo Beneficiario"),
+            ("responsable", "Solo Responsable"),
+            ("beneficiario_y_responsable", "Beneficiario y Responsable"),
+        ],
         "ActividadCentroEstadoEnum": [
             ("planificada", "Planificada"),
             ("en_curso", "En curso"),

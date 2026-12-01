@@ -84,7 +84,7 @@ export function proximoPasoExpediente({ rol, estado, legajos, registrosErroneos 
         return {
           kind: "advance",
           title: "Próximo paso: asigná el equipo técnico",
-          description: "Lo hacés desde la bandeja de expedientes.",
+          description: "Elegilo en Equipo técnico, más abajo, o desde la bandeja de expedientes.",
         };
       }
       return { kind: "other-role", title: "Próximo paso: Nación tiene que asignar el equipo técnico" };

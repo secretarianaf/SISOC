@@ -26,6 +26,7 @@ import { DetalleLegajo } from "../componentes/detalle/DetalleLegajo";
 import { estadoExpediente } from "../dominio/estados";
 import { bloqueosDeEnvio, proximoPasoExpediente } from "../dominio/proximoPaso";
 import { useRol } from "../dominio/sesion";
+import { puedeAsignarTecnico } from "../dominio/permisos";
 
 /** Snackbar text after each review decision (modulo-celiaquia.md, "Snackbars"). */
 const textoDecision = (accion: RevisionPedida["accion"], legajoId: number) =>
@@ -206,7 +207,9 @@ export function ExpedienteDetailPage() {
           ) : null}
         </div>
 
-        {asignaciones.data ? (
+        {/* Who reviews: shown once someone is assigned, or to whoever can assign (Coordinación). */}
+        {asignaciones.data &&
+        (asignaciones.data.some((a) => a.activa) || puedeAsignarTecnico(rol, exp.estado)) ? (
           <AsignacionTecnico expedienteId={expedienteId} asignaciones={asignaciones.data} />
         ) : null}
 

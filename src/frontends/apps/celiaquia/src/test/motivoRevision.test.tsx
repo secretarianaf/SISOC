@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { DsThemeProvider } from "@sisoc/ui/ds";
 
@@ -79,6 +79,27 @@ describe("MotivoRevision", () => {
     expect(
       screen.getByText("Obligatorio si no marcaste ninguna observación"),
     ).toBeInTheDocument();
+  });
+
+  it("al abrir, la regla del Detalle es ayuda y no error; pasa a error al desmarcar todo", async () => {
+    montar();
+
+    const casilla = await screen.findByLabelText("RENAPER: el DNI no coincide");
+    expect(screen.getByLabelText("Detalle")).toHaveAttribute("aria-invalid", "false");
+    expect(screen.getByText("Obligatorio si no marcaste ninguna observación")).toBeInTheDocument();
+
+    fireEvent.click(casilla);
+    expect(screen.getByLabelText("Detalle")).toHaveAttribute("aria-invalid", "true");
+  });
+
+  it("sin observaciones disponibles, al abrir el Detalle no aparece en error", async () => {
+    motivoPreview.mockResolvedValueOnce({ tiene_observaciones: false, opciones: [] });
+    montar();
+
+    await waitFor(() => expect(motivoPreview).toHaveBeenCalled());
+    const detalle = await screen.findByLabelText("Detalle");
+    await waitFor(() => expect(detalle).toHaveAttribute("aria-invalid", "false"));
+    expect(screen.getByRole("button", { name: "Pedir subsanación" })).toBeDisabled();
   });
 
   it("rechazar usa su título y su acción, y confirma con los mismos datos", async () => {

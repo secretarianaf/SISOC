@@ -47,6 +47,7 @@ export function MotivoRevision({
   // `null` hasta que se toca algo: mientras tanto valen las pendientes.
   const [tocadas, setTocadas] = useState<number[] | null>(null);
   const [archivos, setArchivos] = useState<File[]>([]);
+  const [detalleTocado, setDetalleTocado] = useState(false);
 
   const opciones = useQuery({
     queryKey: ["legajo", legajoId, "motivo-preview"],
@@ -61,6 +62,9 @@ export function MotivoRevision({
 
   // Sin observaciones ni detalle no hay nada que comunicar: el back lo rechaza.
   const vacio = elegidas.length === 0 && !textoLibre.trim();
+  // The rule shows as help from the start; it turns into an error only once the
+  // person interacted (nucleo-componentes: FormHelperText).
+  const mostrarError = vacio && !opciones.isLoading && (detalleTocado || tocadas !== null);
 
   return (
     <ConfirmDialog
@@ -107,8 +111,9 @@ export function MotivoRevision({
           fullWidth
           value={textoLibre}
           onChange={(e) => setTextoLibre(e.target.value)}
-          error={vacio && !opciones.isLoading}
-          helperText={vacio && !opciones.isLoading ? "Obligatorio si no marcaste ninguna observación" : undefined}
+          onBlur={() => setDetalleTocado(true)}
+          error={mostrarError}
+          helperText="Obligatorio si no marcaste ninguna observación"
         />
         <Stack spacing={1.5}>
           <Typography variant="overline" color="text.primary">

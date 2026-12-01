@@ -154,6 +154,18 @@ describe("Próximo paso del expediente", () => {
     expect(await screen.findByText("Próximo paso: confirmá el envío")).toBeInTheDocument();
   });
 
+  it("el bloque Equipo técnico no se muestra a Provincia antes de la asignación, y sí a Coordinación", async () => {
+    preparar({ rol: "provincia", estado: "EN_ESPERA" });
+    const { unmount } = montar();
+    await screen.findByText("Próximo paso: confirmá el envío");
+    expect(screen.queryByRole("heading", { name: "Equipo técnico" })).toBeNull();
+    unmount();
+
+    preparar({ rol: "coordinacion", estado: "RECEPCIONADO" });
+    montar();
+    expect(await screen.findByRole("heading", { name: "Equipo técnico" })).toBeInTheDocument();
+  });
+
   it("Nación con el expediente asignado: pide revisar los legajos subsanados", async () => {
     preparar({
       rol: "tecnico",

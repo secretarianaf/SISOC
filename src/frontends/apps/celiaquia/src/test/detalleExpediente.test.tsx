@@ -109,12 +109,24 @@ const montar = () =>
           <MemoryRouter initialEntries={["/expedientes/5"]}>
             <Routes>
               <Route path="/expedientes/:id" element={<ExpedienteDetailPage />} />
+              <Route path="/expedientes/:id/legajos/:legajoId" element={<p>Página del legajo</p>} />
             </Routes>
           </MemoryRouter>
         </SnackbarProvider>
       </DsThemeProvider>
     </QueryClientProvider>,
   );
+
+const CUPO_CORRIENTES = {
+  provincia_id: 1,
+  provincia: "Corrientes",
+  cupo_id: 3,
+  total_asignado: 120,
+  usados: 40,
+  disponibles: 80,
+  fuera: 6,
+  configurado: true,
+};
 
 const botones = () => screen.getAllByRole("button").map((b) => b.textContent?.trim());
 
@@ -142,8 +154,9 @@ describe("Próximo paso del expediente", () => {
 
     const aviso = await screen.findByRole("status");
     expect(within(aviso).getByText("Próximo paso: resolvé lo pendiente para confirmar el envío")).toBeInTheDocument();
-    expect(within(aviso).getByText("2 registros con errores por corregir")).toBeInTheDocument();
-    expect(within(aviso).getByText("1 legajo sin la documentación obligatoria")).toBeInTheDocument();
+    expect(
+      within(aviso).getByText("Corregí o eliminá los 2 registros con errores y cargá la documentación obligatoria de 1 legajo."),
+    ).toBeInTheDocument();
     expect(aviso).toHaveClass("MuiAlert-colorWarning");
   });
 
@@ -154,16 +167,13 @@ describe("Próximo paso del expediente", () => {
     expect(await screen.findByText("Próximo paso: confirmá el envío")).toBeInTheDocument();
   });
 
-  it("el bloque Equipo técnico no se muestra a Provincia antes de la asignación, y sí a Coordinación", async () => {
-    preparar({ rol: "provincia", estado: "EN_ESPERA" });
-    const { unmount } = montar();
-    await screen.findByText("Próximo paso: confirmá el envío");
-    expect(screen.queryByRole("heading", { name: "Equipo técnico" })).toBeNull();
-    unmount();
-
+  it("no hay tarjeta de Equipo técnico: el equipo se ve en Datos generales", async () => {
     preparar({ rol: "coordinacion", estado: "RECEPCIONADO" });
     montar();
-    expect(await screen.findByRole("heading", { name: "Equipo técnico" })).toBeInTheDocument();
+
+    expect(await screen.findByText("Próximo paso: asigná el equipo técnico")).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Equipo técnico" })).toBeNull();
+    expect(screen.getByText("Sin asignar")).toBeInTheDocument();
   });
 
   it("Nación con el expediente asignado: pide revisar los legajos subsanados", async () => {
@@ -175,7 +185,7 @@ describe("Próximo paso del expediente", () => {
     montar();
 
     expect(await screen.findByText("Próximo paso: revisá los legajos subsanados")).toBeInTheDocument();
-    expect(screen.getByText(/1 subsanado, 1 pendiente y 0 a subsanar/)).toBeInTheDocument();
+    expect(screen.getByText(/1 legajo subsanado espera tu revisión\. Cuando termines, subí el Excel de cruce\./)).toBeInTheDocument();
   });
 
   it("Provincia con el expediente asignado: pide responder las subsanaciones con la cantidad", async () => {
@@ -187,19 +197,19 @@ describe("Próximo paso del expediente", () => {
     montar();
 
     expect(await screen.findByText("Próximo paso: respondé las subsanaciones")).toBeInTheDocument();
-    expect(screen.getByText(/Tenés 2 legajos a subsanar/)).toBeInTheDocument();
+    expect(screen.getByText(/2 legajos están a subsanar\. El resto lo está revisando/)).toBeInTheDocument();
   });
 
-  it("Cruce finalizado: Nación no tiene nada pendiente y Provincia espera a Nación", async () => {
+  it("Cruce finalizado: Nación revisa la nómina y Provincia espera a Nación", async () => {
     preparar({ rol: "coordinacion", estado: "CRUCE_FINALIZADO", legajos: [legajo({ estado_cupo: "DENTRO" })] });
     const nacion = montar();
-    expect(await screen.findByText("Nada pendiente: el cruce con SINTyS terminó")).toBeInTheDocument();
-    expect(screen.getByText(/1 legajo dentro del cupo/)).toBeInTheDocument();
+    expect(await screen.findByText("Próximo paso: revisá la nómina de aprobados")).toBeInTheDocument();
+    expect(screen.getByText(/El cruce terminó y el PRD está generado/)).toBeInTheDocument();
     nacion.unmount();
 
     preparar({ rol: "provincia", estado: "CRUCE_FINALIZADO" });
     montar();
-    expect(await screen.findByText("Próximo paso: Nación tiene que cerrar el expediente")).toBeInTheDocument();
+    expect(await screen.findByText("Próximo paso: Nación tiene que finalizar el expediente")).toBeInTheDocument();
   });
 });
 
@@ -261,13 +271,20 @@ describe("Barra de acciones del expediente", () => {
   });
 
   it("Subir Excel de cruce exige el archivo y avisa el resultado", async () => {
-    preparar({ rol: "tecnico", estado: "ASIGNADO", legajos: [legajo({ estado_cupo: "DENTRO" })] });
+    preparar({
+      rol: "tecnico",
+      estado: "ASIGNADO",
+      legajos: [legajo({ estado_cupo: "DENTRO", revision_tecnico: "APROBADO" })],
+    });
+    m.dashboard.mockResolvedValue([CUPO_CORRIENTES]);
     montar();
 
     fireEvent.click(await screen.findByRole("button", { name: "Subir Excel de cruce" }));
     const dialogo = await screen.findByRole("dialog", { name: "Subir Excel de cruce del expediente 5" });
     const ejecutar = within(dialogo).getByRole("button", { name: "Ejecutar cruce" });
     expect(ejecutar).toBeDisabled();
+    expect(await within(dialogo).findByText("El expediente cumple los requisitos")).toBeInTheDocument();
+    expect(within(dialogo).getByText(/tiene cupo configurado \(80 lugares disponibles\)/)).toBeInTheDocument();
 
     const archivo = new File(["x"], "cruce.xlsx");
     const input = within(dialogo).getByTestId("file-field-input");
@@ -277,6 +294,30 @@ describe("Barra de acciones del expediente", () => {
 
     await waitFor(() => expect(m.subirCruce).toHaveBeenCalledWith(5, archivo));
     expect(await screen.findByText("Cruce finalizado: 1 legajo dentro del cupo. PRD generado.")).toBeInTheDocument();
+  });
+
+  it("Subir Excel de cruce sin legajos aprobados avisa y no deja ejecutar", async () => {
+    preparar({ rol: "tecnico", estado: "ASIGNADO" });
+    m.dashboard.mockResolvedValue([CUPO_CORRIENTES]);
+    montar();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Subir Excel de cruce" }));
+    const dialogo = await screen.findByRole("dialog", { name: "Subir Excel de cruce del expediente 5" });
+    expect(await within(dialogo).findByText("El expediente todavía no cumple los requisitos")).toBeInTheDocument();
+
+    const input = within(dialogo).getByTestId("file-field-input");
+    Object.defineProperty(input, "files", { value: [new File(["x"], "cruce.xlsx")], configurable: true });
+    fireEvent.change(input);
+    expect(within(dialogo).getByRole("button", { name: "Ejecutar cruce" })).toBeDisabled();
+  });
+
+  it("Provincia no ve el cupo provincial (el servidor no se lo da)", async () => {
+    preparar({ rol: "provincia", estado: "ASIGNADO" });
+    m.dashboard.mockResolvedValue([CUPO_CORRIENTES]);
+    montar();
+
+    await screen.findByRole("region", { name: "Datos generales" });
+    expect(screen.queryByRole("heading", { name: "Cupo provincial" })).toBeNull();
   });
 
   it("Coordinación ve el cupo provincial con Stat cards", async () => {
@@ -296,8 +337,30 @@ describe("Barra de acciones del expediente", () => {
     montar();
 
     expect(await screen.findByRole("heading", { name: "Cupo provincial" })).toBeInTheDocument();
+    expect(screen.getByText("Corrientes · cupo vigente")).toBeInTheDocument();
     expect(screen.getByText("120")).toBeInTheDocument();
+    expect(screen.getByText("Total asignado")).toBeInTheDocument();
     expect(screen.getByText("Fuera de cupo")).toBeInTheDocument();
+  });
+
+  it("Datos generales: equipo técnico activo, resumen de legajos y carga", async () => {
+    preparar({
+      rol: "coordinacion",
+      estado: "ASIGNADO",
+      legajos: [legajo({ revision_tecnico: "SUBSANAR" }), legajo({ id: 102, revision_tecnico: "SUBSANADO" })],
+    });
+    m.asignaciones.mockResolvedValue([
+      { id: 1, tecnico: { id: 9, nombre: "Laura Méndez" }, fecha_asignacion: "2026-10-08T10:00:00-03:00", activa: true },
+      { id: 2, tecnico: { id: 8, nombre: "Pedro Viejo" }, fecha_asignacion: "2026-10-01T10:00:00-03:00", activa: false },
+    ]);
+    montar();
+
+    const panel = within(await screen.findByRole("region", { name: "Datos generales" }));
+    expect(await panel.findByText("Laura Méndez")).toBeInTheDocument();
+    expect(panel.queryByText(/Pedro Viejo/)).toBeNull();
+    expect(panel.getByText("2 personas · 1 a subsanar · 1 subsanado")).toBeInTheDocument();
+    expect(panel.getByText(/Pcia · 07\/10\/2026/)).toBeInTheDocument();
+    expect(panel.getByRole("button", { name: "Descargar Excel original" })).toBeInTheDocument();
   });
 });
 
@@ -310,7 +373,8 @@ describe("Fila de legajo", () => {
     expect(within(tabla).getByText("CUIL 27-28441963-1")).toBeInTheDocument();
     expect(within(tabla).getByText("Beneficiaria y responsable")).toBeInTheDocument();
     expect(within(tabla).getByText("Pendiente")).toBeInTheDocument();
-    expect(within(tabla).getByText("1 de 1")).toBeInTheDocument();
+    expect(within(tabla).getByText("1 archivo")).toBeInTheDocument();
+    expect(within(tabla).getByText("#101")).toBeInTheDocument();
   });
 
   it("Provincia en espera puede ver y eliminar; el equipo técnico solo ve", async () => {
@@ -333,6 +397,42 @@ describe("Fila de legajo", () => {
     expect(await screen.findByText("Respuesta de la provincia para revisar")).toBeInTheDocument();
   });
 
+  it("Ver legajo abre la página del legajo", async () => {
+    preparar({ rol: "tecnico", estado: "ASIGNADO" });
+    montar();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Ver legajo 101" }));
+    expect(await screen.findByText("Página del legajo")).toBeInTheDocument();
+  });
+
+  it("sin legajos: subtítulo y aviso, sin buscador ni tabla", async () => {
+    preparar({ rol: "provincia", estado: "EN_ESPERA", legajos: [] });
+    montar();
+
+    expect(await screen.findByText("Este expediente no tiene legajos cargados.")).toBeInTheDocument();
+    expect(screen.getByText("Sin legajos")).toBeInTheDocument();
+    expect(screen.queryByRole("table", { name: "Legajos del expediente" })).toBeNull();
+  });
+
+  it("la observación de un legajo con documentación incompleta dice qué falta", async () => {
+    preparar({
+      rol: "provincia",
+      estado: "EN_ESPERA",
+      legajos: [
+        legajo({
+          archivos_ok: false,
+          archivos: [
+            { slot: 1, campo: "archivo1", etiqueta: "la negativa ANSES", cargado: false, url: null },
+          ] as unknown as Legajo["archivos"],
+        }),
+      ],
+    });
+    montar();
+
+    expect(await screen.findByText("Falta la negativa ANSES.")).toBeInTheDocument();
+    expect(screen.getByText("1 persona · 1 con documentación incompleta")).toBeInTheDocument();
+  });
+
   it("eliminar un legajo pide confirmación y avisa", async () => {
     preparar({ rol: "provincia", estado: "EN_ESPERA" });
     montar();
@@ -343,83 +443,5 @@ describe("Fila de legajo", () => {
 
     await waitFor(() => expect(m.revisar).toHaveBeenCalledWith(101, expect.objectContaining({ accion: "ELIMINAR" })));
     expect(await screen.findByText("Legajo 101 eliminado")).toBeInTheDocument();
-  });
-});
-
-describe("Detalle del legajo y decisiones", () => {
-  const abrir = async () => {
-    fireEvent.click(await screen.findByRole("button", { name: "Ver legajo 101" }));
-    return screen.findByRole("region", { name: "Detalle del legajo 101" });
-  };
-
-  it("muestra el próximo paso y las cinco dimensiones del estado", async () => {
-    preparar({ rol: "tecnico", estado: "ASIGNADO" });
-    montar();
-
-    const panel = within(await abrir());
-    expect(panel.getByText("Próximo paso: aprobá, pedí subsanación o rechazá el legajo")).toBeInTheDocument();
-    for (const dimension of ["Revisión", "Documentación", "Identidad (RENAPER)", "Cruce SINTyS", "Cupo"]) {
-      expect(panel.getAllByText(dimension).length).toBeGreaterThan(0);
-    }
-    expect(panel.getByText("Aceptada")).toBeInTheDocument();
-  });
-
-  it("aprobar con la identidad validada manda la decisión y avisa", async () => {
-    preparar({ rol: "tecnico", estado: "ASIGNADO" });
-    montar();
-
-    fireEvent.click(within(await abrir()).getByRole("button", { name: "Aprobar" }));
-    const dialogo = await screen.findByRole("dialog", { name: "¿Aprobar el legajo 101?" });
-    expect(within(dialogo).getByText(/Mariela Acosta · CUIL 27-28441963-1/)).toBeInTheDocument();
-    expect(within(dialogo).queryByLabelText(/Justificación/)).toBeNull();
-    fireEvent.click(within(dialogo).getByRole("button", { name: "Aprobar legajo" }));
-
-    await waitFor(() => expect(m.revisar).toHaveBeenCalledWith(101, expect.objectContaining({ accion: "APROBAR" })));
-    expect(await screen.findByText("Legajo 101 aprobado")).toBeInTheDocument();
-  });
-
-  it("sin identidad validada, aprobar exige la justificación y la manda", async () => {
-    preparar({ rol: "tecnico", estado: "ASIGNADO", legajos: [legajo({ estado_validacion_renaper: 0 })] });
-    montar();
-
-    fireEvent.click(within(await abrir()).getByRole("button", { name: "Aprobar" }));
-    const dialogo = await screen.findByRole("dialog", { name: "¿Aprobar el legajo 101?" });
-    const aprobar = within(dialogo).getByRole("button", { name: "Aprobar legajo" });
-    expect(aprobar).toBeDisabled();
-
-    fireEvent.change(within(dialogo).getByLabelText(/Justificación/), { target: { value: "DNI verificado en papel" } });
-    expect(aprobar).toBeEnabled();
-    fireEvent.click(aprobar);
-
-    await waitFor(() =>
-      expect(m.revisar).toHaveBeenCalledWith(
-        101,
-        expect.objectContaining({ accion: "APROBAR", texto_libre: "DNI verificado en papel" }),
-      ),
-    );
-  });
-
-  it("el legajo ya aprobado no ofrece decisiones", async () => {
-    preparar({ rol: "tecnico", estado: "ASIGNADO", legajos: [legajo({ revision_tecnico: "APROBADO" })] });
-    montar();
-
-    const panel = within(await abrir());
-    expect(panel.queryByRole("button", { name: "Aprobar" })).toBeNull();
-    expect(panel.getByText(/Nada pendiente: legajo aprobado el/)).toBeInTheDocument();
-  });
-
-  it("Provincia con un legajo a subsanar ve la respuesta, no las decisiones", async () => {
-    preparar({
-      rol: "provincia",
-      estado: "ASIGNADO",
-      legajos: [legajo({ revision_tecnico: "SUBSANAR", subsanacion_motivo: "Falta el dorso del DNI" })],
-    });
-    montar();
-
-    const panel = within(await abrir());
-    expect(panel.getByText("Tu respuesta")).toBeInTheDocument();
-    expect(panel.getByText("Falta el dorso del DNI")).toBeInTheDocument();
-    expect(panel.queryByRole("button", { name: "Aprobar" })).toBeNull();
-    expect(panel.queryByRole("button", { name: "Validar con RENAPER" })).toBeNull();
   });
 });

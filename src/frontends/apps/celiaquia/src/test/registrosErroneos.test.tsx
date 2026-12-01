@@ -94,6 +94,11 @@ describe("RegistrosErroneos", () => {
   it("muestra la fila con error y su mensaje", () => {
     montar();
 
+    // Figma: subtítulo con la cantidad, persona con "Documento N" y acción para todos.
+    expect(screen.getByText(/1 fila del Excel no se cargó/)).toBeInTheDocument();
+    expect(screen.getByText("Documento 27254145751")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Reprocesar todos" })).toBeEnabled();
+
     // Lenguaje claro: campo y qué corregir, nunca el mensaje técnico.
     expect(
       screen.getByText(/Municipio: el valor no está en la lista/),
@@ -108,7 +113,7 @@ describe("RegistrosErroneos", () => {
     montar();
     const modal = await abrirEditor();
 
-    const documento = within(modal).getByLabelText("Documento");
+    const documento = within(modal).getByLabelText("Documento (CUIL) *");
     fireEvent.change(documento, { target: { value: "27222222222" } });
     expect(documento).toHaveValue("27222222222");
   });
@@ -117,7 +122,7 @@ describe("RegistrosErroneos", () => {
     montar();
     const modal = await abrirEditor();
 
-    for (const campo of ["Sexo", "Nacionalidad", "Municipio", "Localidad"]) {
+    for (const campo of ["Sexo *", "Nacionalidad *", "Municipio (ID) *", "Localidad (ID) *"]) {
       const control = within(modal).getByLabelText(campo);
       expect(
         control.getAttribute("role") === "combobox" ||
@@ -162,10 +167,10 @@ describe("campos del responsable", () => {
     const modal = await abrirEditor();
 
     expect(
-      within(modal).queryByRole("combobox", { name: /Sexo responsable/ }) !==
+      within(modal).queryByRole("combobox", { name: /Sexo del responsable/ }) !==
         null ||
         within(modal)
-          .getByLabelText(/Sexo responsable/)
+          .getByLabelText(/Sexo del responsable/)
           .closest(".MuiSelect-root") !== null,
     ).toBe(true);
   });
@@ -177,7 +182,7 @@ describe("campos del responsable", () => {
     const modal = await abrirEditor();
 
     const control = await within(modal).findByRole("combobox", {
-      name: /Localidad responsable/,
+      name: /Localidad del responsable/,
     });
     expect(control).toHaveAttribute("aria-autocomplete", "list");
   });
@@ -198,7 +203,7 @@ describe("campos del responsable", () => {
     const modal = await abrirEditor();
 
     const control = await within(modal).findByRole("combobox", {
-      name: /Localidad responsable/,
+      name: /Localidad del responsable/,
     });
     fireEvent.change(control, { target: { value: "Berisso" } });
     fireEvent.click(await screen.findByText(/Berisso \(Berisso\)/));
@@ -213,7 +218,7 @@ describe("campos de fecha", () => {
     montar();
     const modal = await abrirEditor();
 
-    const fecha = within(modal).getByLabelText("Fecha nacimiento");
+    const fecha = within(modal).getByLabelText("Fecha de nacimiento *");
     expect(fecha).toHaveValue("25/06/2000");
   });
 
@@ -221,7 +226,7 @@ describe("campos de fecha", () => {
     montar();
     const modal = await abrirEditor();
 
-    const fecha = within(modal).getByLabelText("Fecha nacimiento");
+    const fecha = within(modal).getByLabelText("Fecha de nacimiento *");
     fireEvent.change(fecha, { target: { value: "01/01/1990" } });
     expect(fecha).toHaveValue("01/01/1990");
   });

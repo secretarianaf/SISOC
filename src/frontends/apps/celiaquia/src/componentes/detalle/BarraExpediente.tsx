@@ -1,5 +1,7 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import Alert from "@mui/material/Alert";
+import AlertTitle from "@mui/material/AlertTitle";
 import Button from "@mui/material/Button";
 import Dialog from "@mui/material/Dialog";
 import DialogActions from "@mui/material/DialogActions";
@@ -74,6 +76,19 @@ export function BarraExpediente({
     enabled: dialogo === "historial",
   });
 
+  // Requisitos del cruce: se leen de lo que ya tiene la pantalla (misma caché que el detalle).
+  const legajosCruce = useQuery({
+    queryKey: ["expediente", id, "legajos"],
+    queryFn: () => api.expedientes.legajos(id),
+    enabled: dialogo === "cruce",
+  });
+  const cuposCruce = useQuery({
+    queryKey: ["cupos", "dashboard"],
+    queryFn: () => api.cupos.dashboard(),
+    enabled: dialogo === "cruce",
+    retry: false,
+  });
+
   const descargar = useMutation({
     mutationFn: async (tipo: "original" | "sintys" | "aprobados") => {
       if (tipo === "original") {
@@ -124,6 +139,7 @@ export function BarraExpediente({
       });
       const dentro = legajos.results.filter((l) => l.estado_cupo === "DENTRO").length;
       notify(`Cruce finalizado: ${dentro} ${dentro === 1 ? "legajo dentro" : "legajos dentro"} del cupo. PRD generado.`);
+      queryClient.invalidateQueries({ queryKey: ["cupos"] });
       refrescar();
     },
     onError: (e) => setErrorCruce(mensajeDeError(e)),
@@ -164,6 +180,12 @@ export function BarraExpediente({
   const procesarPosible = rol === "provincia" && estado === "CREADO";
   const excelOriginal = puedeDescargarExcelOriginal(rol);
 
+  const aprobados = (legajosCruce.data?.results ?? []).filter((l) => l.revision_tecnico === "APROBADO").length;
+  const filaCupo = cuposCruce.data?.find((f) => f.provincia === expediente.provincia && f.configurado);
+  // Sin permiso para leer el cupo no hay con qué desmentirlo: solo se exige lo que se puede comprobar.
+  const sinCupo = cuposCruce.isSuccess && !filaCupo;
+  const requisitosOk = legajosCruce.isSuccess && aprobados > 0 && !sinCupo;
+
   return (
     <>
       <Stack
@@ -172,17 +194,17 @@ export function BarraExpediente({
         useFlexGap
         role="toolbar"
         aria-label="Acciones del expediente"
-        sx={{ flexWrap: "wrap", alignItems: "center" }}
+        sx={{ flexWrap: "wrap", alignItems: "center", justifyContent: { md: "flex-end" } }}
       >
         {puedeEditarExpediente(rol, estado) ? (
-          <Button variant="text" size="large" startIcon={<EditIcon />} onClick={abrirEditar}>
+          <Button variant="text" startIcon={<EditIcon />} onClick={abrirEditar}>
             Editar datos
           </Button>
         ) : null}
         {excelOriginal ? (
           <Button
             variant="text"
-            size="large"
+           
             startIcon={<DownloadIcon />}
             disabled={descargar.isPending}
             onClick={() => descargar.mutate("original")}
@@ -193,7 +215,7 @@ export function BarraExpediente({
         {nomina && estado === "ASIGNADO" ? (
           <Button
             variant="text"
-            size="large"
+           
             startIcon={<DownloadIcon />}
             disabled={descargar.isPending}
             onClick={() => descargar.mutate("sintys")}
@@ -204,7 +226,7 @@ export function BarraExpediente({
         {nomina && estado === "CRUCE_FINALIZADO" ? (
           <Button
             variant="text"
-            size="large"
+           
             startIcon={<DownloadIcon />}
             disabled={descargar.isPending}
             onClick={() => descargar.mutate("aprobados")}
@@ -212,13 +234,13 @@ export function BarraExpediente({
             Nómina de aprobados
           </Button>
         ) : null}
-        <Button variant="text" size="large" startIcon={<HistoryIcon />} onClick={() => setDialogo("historial")}>
+        <Button variant="text" startIcon={<HistoryIcon />} onClick={() => setDialogo("historial")}>
           Historial
         </Button>
         {procesarPosible ? (
           <Button
             variant="contained"
-            size="large"
+           
             startIcon={<UploadFileIcon />}
             loading={procesar.isPending}
             onClick={() => procesar.mutate()}
@@ -229,7 +251,7 @@ export function BarraExpediente({
         {confirmarEnvioPosible ? (
           <Button
             variant="contained"
-            size="large"
+           
             startIcon={<SendIcon />}
             disabled={bloqueos.length > 0}
             onClick={() => setDialogo("confirmar")}
@@ -238,7 +260,7 @@ export function BarraExpediente({
           </Button>
         ) : null}
         {subirCrucePosible ? (
-          <Button variant="contained" size="large" startIcon={<UploadFileIcon />} onClick={() => setDialogo("cruce")}>
+          <Button variant="contained" startIcon={<UploadFileIcon />} onClick={() => setDialogo("cruce")}>
             Subir Excel de cruce
           </Button>
         ) : null}
@@ -260,21 +282,36 @@ export function BarraExpediente({
         body="El cruce con SINTyS marca las coincidencias, asigna el cupo y genera el PRD. Al terminar, el expediente pasa a Cruce finalizado."
         confirmLabel="Ejecutar cruce"
         loading={subirCruce.isPending}
-        confirmDisabled={!archivoCruce}
+        confirmDisabled={!archivoCruce || !requisitosOk}
         onClose={() => {
           setDialogo(null);
           setErrorCruce("");
         }}
         onConfirm={() => archivoCruce && subirCruce.mutate(archivoCruce)}
       >
-        <Stack sx={{ mt: 2 }}>
+        <Stack spacing={2} sx={{ mt: 2 }}>
+          {legajosCruce.isSuccess ? (
+            requisitosOk ? (
+              <Alert severity="success">
+                <AlertTitle>El expediente cumple los requisitos</AlertTitle>
+                {`Hay legajos aprobados, la provincia es ${expediente.provincia}${filaCupo ? ` y tiene cupo configurado (${filaCupo.disponibles ?? 0} ${filaCupo.disponibles === 1 ? "lugar disponible" : "lugares disponibles"})` : ""}.`}
+              </Alert>
+            ) : (
+              <Alert severity="warning">
+                <AlertTitle>El expediente todavía no cumple los requisitos</AlertTitle>
+                {aprobados === 0
+                  ? "No hay legajos aprobados: aprobá al menos uno para ejecutar el cruce."
+                  : `La provincia ${expediente.provincia} no tiene cupo configurado.`}
+              </Alert>
+            )
+          ) : null}
           <FileField
-            label="Excel de cruce"
+            label="Excel de documentos"
             accept=".xlsx,.xls"
             value={archivoCruce}
             onChange={setArchivoCruce}
             error={errorCruce || undefined}
-            helperText="Obligatorio. Excel (.xlsx) con la respuesta de SINTyS"
+            helperText="Excel con la columna de documentos (CUIL o DNI). Solo se cruzan los legajos aprobados."
           />
         </Stack>
       </ConfirmDialog>

@@ -7,6 +7,8 @@ import { Link as RouterLink } from "react-router-dom";
 import { DataTable } from "@sisoc/ui/ds";
 import type { DataTableColumn } from "@sisoc/ui/ds";
 import type { ExclusionImportacion } from "@sisoc/api";
+import { estadoExpediente } from "../dominio/estados";
+import { formatearCuil } from "./detalle/formato";
 
 /**
  * Filas que el Excel traía bien pero que no se importaron.
@@ -62,26 +64,34 @@ const columnas: DataTableColumn<ExclusionImportacion>[] = [
   },
 ];
 
+/** "La persona con CUIL … ya tiene un legajo en el expediente N, en estado X." */
+function detalleDe(e: ExclusionImportacion): string {
+  if (!e.expediente_origen_id) return `La persona con CUIL ${formatearCuil(e.documento)}: ${e.motivo}.`;
+  const estado = e.estado_expediente_origen ? estadoExpediente(e.estado_expediente_origen).label : "";
+  return `La persona con CUIL ${formatearCuil(e.documento)} ya tiene un legajo en el expediente ${e.expediente_origen_id}${estado ? `, en estado ${estado}` : ""}.`;
+}
+
 export function ExclusionesImportacion({ exclusiones }: { exclusiones: ExclusionImportacion[] }) {
   if (exclusiones.length === 0) return null;
+
+  // Una sola persona se explica en el aviso; varias llevan la tabla con el detalle.
+  const unica = exclusiones.length === 1 ? exclusiones[0] : null;
 
   return (
     <Stack spacing={2}>
       <Alert severity="info">
-        <AlertTitle>
-          {exclusiones.length === 1
-            ? "1 persona no incorporada"
-            : `${exclusiones.length} personas no incorporadas`}
-        </AlertTitle>
-        Ya están en el programa: no se pueden cargar dos veces.
+        <AlertTitle>{unica ? "No se creó 1 legajo" : `${exclusiones.length} personas no se cargaron`}</AlertTitle>
+        {unica ? detalleDe(unica) : "Ya están en el programa: no se pueden cargar dos veces."}
       </Alert>
-      <DataTable
-        aria-label="Personas no incorporadas"
-        columns={columnas}
-        rows={exclusiones}
-        getRowId={(e) => `${e.fila}-${e.documento}`}
-        minWidth={640}
-      />
+      {unica ? null : (
+        <DataTable
+          aria-label="Personas no incorporadas"
+          columns={columnas}
+          rows={exclusiones}
+          getRowId={(e) => `${e.fila}-${e.documento}`}
+          minWidth={640}
+        />
+      )}
     </Stack>
   );
 }

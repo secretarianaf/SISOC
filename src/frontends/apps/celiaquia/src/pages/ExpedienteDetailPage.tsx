@@ -1,16 +1,13 @@
-import { useRef, useState } from "react";
-import { useParams } from "react-router-dom";
+import { useState } from "react";
+import { useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Alert from "@mui/material/Alert";
 import AlertTitle from "@mui/material/AlertTitle";
 import Box from "@mui/material/Box";
-import Card from "@mui/material/Card";
-import CardContent from "@mui/material/CardContent";
 import CircularProgress from "@mui/material/CircularProgress";
-import Grid from "@mui/material/Grid";
 import Stack from "@mui/material/Stack";
-import Typography from "@mui/material/Typography";
-import { ConfirmDialog, DataField, DataFieldGroup, NextStepAlert, PageHeader, StateChip, useNotify } from "@sisoc/ui/ds";
+import RestaurantIcon from "@mui/icons-material/Restaurant";
+import { ConfirmDialog, NextStepAlert, PageHeader, StateChip, useNotify } from "@sisoc/ui/ds";
 import { formatearFecha } from "@sisoc/ui";
 import { mensajeDeError, SinPermiso } from "@sisoc/api";
 import type { Legajo, ProcesamientoResultado } from "@sisoc/api";
@@ -19,14 +16,12 @@ import { LegajosTable } from "../componentes/LegajosTable";
 import type { RevisionPedida } from "../componentes/LegajosTable";
 import { RegistrosErroneos } from "../componentes/RegistrosErroneos";
 import { ExclusionesImportacion } from "../componentes/ExclusionesImportacion";
-import { AsignacionTecnico } from "../componentes/AsignacionTecnico";
 import { BarraExpediente } from "../componentes/detalle/BarraExpediente";
 import { BloqueCupo } from "../componentes/detalle/BloqueCupo";
-import { DetalleLegajo } from "../componentes/detalle/DetalleLegajo";
+import { DatosGenerales } from "../componentes/detalle/DatosGenerales";
 import { estadoExpediente } from "../dominio/estados";
 import { bloqueosDeEnvio, proximoPasoExpediente } from "../dominio/proximoPaso";
 import { useRol } from "../dominio/sesion";
-import { puedeAsignarTecnico } from "../dominio/permisos";
 
 /** Snackbar text after each review decision (modulo-celiaquia.md, "Snackbars"). */
 const textoDecision = (accion: RevisionPedida["accion"], legajoId: number) =>
@@ -48,9 +43,8 @@ export function ExpedienteDetailPage() {
   const queryClient = useQueryClient();
   const notify = useNotify();
   const rol = useRol();
-  const panelRef = useRef<HTMLDivElement>(null);
+  const navigate = useNavigate();
 
-  const [legajoAbiertoId, setLegajoAbiertoId] = useState<number | null>(null);
   const [legajoAEliminar, setLegajoAEliminar] = useState<Legajo | null>(null);
   const [procesado, setProcesado] = useState<ProcesamientoResultado | null>(null);
 
@@ -90,8 +84,6 @@ export function ExpedienteDetailPage() {
       }),
     onSuccess: (_data, pedido) => {
       notify(textoDecision(pedido.accion, pedido.legajoId));
-      // Cada decisión vuelve al expediente.
-      setLegajoAbiertoId(null);
       setLegajoAEliminar(null);
       queryClient.invalidateQueries({ queryKey: ["expediente", expedienteId] });
     },
@@ -129,91 +121,48 @@ export function ExpedienteDetailPage() {
     registrosErroneos: cantidadRegistros,
   });
   const bloqueos = bloqueosDeEnvio(lista, cantidadRegistros);
-  const legajoAbierto = lista.find((l) => l.id === legajoAbiertoId) ?? null;
-
-  const abrirLegajo = (legajo: Legajo) => {
-    setLegajoAbiertoId(legajo.id);
-    // El panel aparece debajo de la tabla: se lo lleva a la vista.
-    requestAnimationFrame(() => panelRef.current?.scrollIntoView?.({ behavior: "smooth", block: "start" }));
-  };
+  const subtitulo = [exp.numero_expediente || "Sin número de expediente", exp.provincia, formatearFecha(exp.fecha_creacion)]
+    .filter(Boolean)
+    .join(" · ");
 
   return (
     <>
       <PageHeader
-        breadcrumbs={[{ label: "Expedientes", href: "/expedientes" }, { label: `Expediente ${exp.id}` }]}
-        title={
-          <Stack direction="row" spacing={1.5} component="span" sx={{ alignItems: "center", flexWrap: "wrap" }} useFlexGap>
-            <span>Expediente {exp.id}</span>
-            <StateChip label={visual.label} color={visual.color} />
-          </Stack>
-        }
+        backTo="/expedientes"
+        actions={<BarraExpediente expediente={exp} rol={rol} bloqueos={bloqueos} onProcesado={setProcesado} />}
+        icon={<RestaurantIcon />}
+        title={`Expediente ${exp.id}`}
+        status={<StateChip label={visual.label} color={visual.color} />}
+        subtitle={subtitulo}
       />
 
       <Stack spacing={3}>
         {proximo ? <NextStepAlert {...proximo} /> : null}
 
-        <BarraExpediente expediente={exp} rol={rol} bloqueos={bloqueos} onProcesado={setProcesado} />
-
-        <BloqueCupo rol={rol} provincia={exp.provincia} />
-
-        <Card>
-          <CardContent>
-            <Typography variant="h6" component="h2" sx={{ mb: 2 }}>
-              Datos generales
-            </Typography>
-            <Grid container spacing={3}>
-              <Grid size={{ xs: 12, md: 6 }}>
-                <DataFieldGroup>
-                  <DataField label="ID del expediente" value={exp.id} />
-                  <DataField label="Número de expediente" value={exp.numero_expediente} />
-                  <DataField label="Fecha de creación" value={formatearFecha(exp.fecha_creacion)} />
-                </DataFieldGroup>
-              </Grid>
-              <Grid size={{ xs: 12, md: 6 }}>
-                <DataFieldGroup>
-                  <DataField label="Provincia" value={exp.provincia} />
-                  <DataField label="Legajos" value={exp.legajos_total ?? 0} />
-                  <DataField label="Observaciones" value={exp.observaciones} />
-                </DataFieldGroup>
-              </Grid>
-            </Grid>
-          </CardContent>
-        </Card>
-
         {procesado?.excluidos_detalle?.length ? (
           <ExclusionesImportacion exclusiones={procesado.excluidos_detalle} />
         ) : null}
+
+        {registros.data ? <RegistrosErroneos registros={registros.data} expedienteId={expedienteId} /> : null}
+
+        <BloqueCupo rol={rol} provincia={exp.provincia} />
+
+        <DatosGenerales
+          expediente={exp}
+          rol={rol}
+          legajos={lista}
+          asignaciones={asignaciones.data ?? []}
+          registrosErroneos={cantidadRegistros}
+        />
 
         <LegajosTable
           legajos={lista}
           cargando={legajos.isPending}
           rol={rol}
           estado={exp.estado}
-          abiertoId={legajoAbiertoId}
-          onVer={abrirLegajo}
+          onVer={(legajo) => navigate(`/expedientes/${expedienteId}/legajos/${legajo.id}`)}
           onEliminar={setLegajoAEliminar}
         />
-
-        <div ref={panelRef}>
-          {legajoAbierto ? (
-            <DetalleLegajo
-              legajo={legajoAbierto}
-              estadoExpediente={exp.estado}
-              rol={rol}
-              revisando={revisar.isPending}
-              onCerrar={() => setLegajoAbiertoId(null)}
-              onRevisar={(pedido) => revisar.mutate(pedido)}
-            />
-          ) : null}
-        </div>
-
-        {/* Who reviews: shown once someone is assigned, or to whoever can assign (Coordinación). */}
-        {asignaciones.data &&
-        (asignaciones.data.some((a) => a.activa) || puedeAsignarTecnico(rol, exp.estado)) ? (
-          <AsignacionTecnico expedienteId={expedienteId} asignaciones={asignaciones.data} />
-        ) : null}
-
-        {registros.data ? <RegistrosErroneos registros={registros.data} expedienteId={expedienteId} /> : null}
       </Stack>
 
       <ConfirmDialog

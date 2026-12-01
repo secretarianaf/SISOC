@@ -18,7 +18,6 @@ import {
   DataTable,
   RowAction,
   RowActions,
-  StateChip,
   useNotify,
 } from "@sisoc/ui/ds";
 import { camposInvalidosDeError, mensajeDeError } from "@sisoc/api";
@@ -26,6 +25,7 @@ import type { RegistroErroneo } from "@sisoc/api";
 import { api } from "../api";
 import {
   erroresDeRegistro,
+  etiquetaDeCampo,
   personaDeRegistro,
 } from "./nuevoExpediente/erroresRegistro";
 
@@ -51,8 +51,31 @@ const filaDe = (registro: RegistroErroneo): Fila => {
   );
 };
 
-const etiqueta = (campo: string) =>
-  campo.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
+const ETIQUETAS_EDITOR: Record<string, string> = {
+  municipio: "Municipio (ID)",
+  localidad: "Localidad (ID)",
+  documento: "Documento (CUIL)",
+};
+
+/** Columnas obligatorias del beneficiario (el responsable se completa entero o no se carga). */
+const OBLIGATORIOS = new Set([
+  "apellido",
+  "nombre",
+  "documento",
+  "fecha_nacimiento",
+  "sexo",
+  "nacionalidad",
+  "municipio",
+  "localidad",
+  "calle",
+  "altura",
+  "codigo_postal",
+]);
+
+const etiqueta = (campo: string) => {
+  const base = ETIQUETAS_EDITOR[campo] ?? etiquetaDeCampo(campo);
+  return OBLIGATORIOS.has(campo) ? `${base} *` : base;
+};
 
 /**
  * Editor de una fila con error.
@@ -179,10 +202,18 @@ function ModalEdicion({
 
 
   const persona = personaDeRegistro(registro);
-  const enError = useMemo(
-    () => new Set([...erroresDeRegistro(registro).map((e) => e.campo), ...invalidos]),
-    [registro, invalidos],
+  const erroresPorCampo = useMemo(
+    () => new Map(erroresDeRegistro(registro).map((e) => [e.campo, e.texto])),
+    [registro],
   );
+  const enError = useMemo(
+    () => new Set([...erroresPorCampo.keys(), ...invalidos]),
+    [erroresPorCampo, invalidos],
+  );
+  const textoDeError = (campo: string) => {
+    const texto = erroresPorCampo.get(campo);
+    return texto ? texto.charAt(0).toUpperCase() + texto.slice(1) : undefined;
+  };
   const campos = Object.keys(valores).sort(
     (x, y) => Number(enError.has(y)) - Number(enError.has(x)),
   );
@@ -245,7 +276,7 @@ function ModalEdicion({
                         helperText={
                           valorActual && !elegida
                             ? `El archivo traía "${valorActual}": elegí la localidad`
-                            : undefined
+                            : textoDeError(campo)
                         }
                       />
                     )}
@@ -272,7 +303,7 @@ function ModalEdicion({
                         ? "Elegí primero un municipio válido"
                       : esCatalogo && valorActual && !enLista
                         ? `El archivo traía "${valorActual}": elegí el valor correcto`
-                        : undefined
+                        : textoDeError(campo)
                   }
                   onChange={(e) => cambiar(campo, e.target.value)}
                 >
@@ -373,19 +404,16 @@ export function RegistrosErroneos({
         spacing={1}
         sx={{ p: 2, justifyContent: "space-between", alignItems: { sm: "center" } }}
       >
-        <Stack spacing={0.5}>
-          <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
-            <Typography variant="h6" component="h2" id="registros-erroneos-titulo">
-              Registros con errores
-            </Typography>
-            <StateChip color="error" label={`${registros.length}`} />
-          </Stack>
-          <Typography variant="body2" color="text.secondary">
+        <div>
+          <Typography variant="h6" component="h2" id="registros-erroneos-titulo">
+            Registros con errores
+          </Typography>
+          <Typography variant="caption" color="text.secondary" sx={{ display: "block" }}>
             {soloLectura
               ? "Solo lectura: no tenés permisos para corregirlos"
-              : "Corregí cada fila: al guardar se valida y se crea el legajo"}
+              : `${registros.length === 1 ? "1 fila del Excel no se cargó" : `${registros.length} filas del Excel no se cargaron`}. ${registros.length === 1 ? "Corregila o eliminala" : "Corregilas o eliminalas"} antes de confirmar el envío.`}
           </Typography>
-        </Stack>
+        </div>
         {soloLectura ? null : (
           <Button
             variant="outlined"
@@ -393,7 +421,7 @@ export function RegistrosErroneos({
             onClick={() => reprocesar.mutate()}
             disabled={ocupado}
           >
-            {reprocesar.isPending ? "Reprocesando…" : "Reprocesar"}
+            {reprocesar.isPending ? "Reprocesando…" : "Reprocesar todos"}
           </Button>
         )}
       </Stack>
@@ -416,7 +444,7 @@ export function RegistrosErroneos({
             id: "fila",
             header: "Fila",
             width: 64,
-            render: (r) => <StateChip label={`${r.fila_excel}`} />,
+            render: (r) => r.fila_excel,
           },
           {
             id: "persona",
@@ -427,7 +455,7 @@ export function RegistrosErroneos({
                 <>
                   <Typography variant="body2">{p.nombre}</Typography>
                   <Typography variant="caption" color="text.secondary">
-                    {p.documento || "sin documento"}
+                    {p.documento ? `Documento ${p.documento}` : "Sin documento"}
                   </Typography>
                 </>
               );

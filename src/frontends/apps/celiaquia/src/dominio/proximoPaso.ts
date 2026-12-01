@@ -53,13 +53,19 @@ export function proximoPasoExpediente({ rol, estado, legajos, registrosErroneos 
   switch (estado) {
     case "EN_ESPERA": {
       if (rol === "provincia") {
-        const blockers = bloqueosDeEnvio(legajos, registrosErroneos);
-        if (blockers.length > 0) {
+        const sinDocumentacion = legajos.filter((l) => l.archivos_ok === false).length;
+        if (registrosErroneos > 0 || sinDocumentacion > 0) {
+          const pasos = [
+            registrosErroneos > 0
+              ? `${registrosErroneos === 1 ? "Corregí o eliminá el registro con errores" : `Corregí o eliminá los ${registrosErroneos} registros con errores`}`
+              : "",
+            sinDocumentacion > 0 ? `cargá la documentación obligatoria de ${plural(sinDocumentacion, "legajo", "legajos")}` : "",
+          ].filter(Boolean);
+          const frase = pasos.join(" y ");
           return {
             kind: "blocked",
             title: "Próximo paso: resolvé lo pendiente para confirmar el envío",
-            description: "Mientras haya pendientes no podés confirmar el envío:",
-            blockers,
+            description: `${frase.charAt(0).toUpperCase()}${frase.slice(1)}.`,
           };
         }
         return {
@@ -68,23 +74,32 @@ export function proximoPasoExpediente({ rol, estado, legajos, registrosErroneos 
           description: `${plural(legajos.length, "legajo con la documentación completa", "legajos con la documentación completa")}. Después del envío ya no vas a poder editar datos ni reemplazar documentos.`,
         };
       }
-      return { kind: "other-role", title: "Próximo paso: la provincia tiene que confirmar el envío" };
+      return {
+        kind: "other-role",
+        title: "Próximo paso: la provincia tiene que confirmar el envío",
+        description: "Puede corregir legajos y documentación hasta confirmar el envío.",
+      };
     }
     case "CONFIRMACION_DE_ENVIO":
       if (rol === "coordinacion") {
         return {
           kind: "advance",
           title: "Próximo paso: recepcioná el expediente",
-          description: "Lo hacés desde la bandeja de expedientes.",
+          description: "Recepcionalo desde la bandeja para poder asignar el equipo técnico.",
         };
       }
-      return { kind: "other-role", title: "Próximo paso: Nación tiene que recepcionar el expediente" };
+      return {
+        kind: "other-role",
+        title: "Próximo paso: Nación tiene que recepcionar el expediente",
+        description:
+          "Ya no podés editar legajos ni documentación. Si hace falta corregir algo, Nación lo pide por subsanación.",
+      };
     case "RECEPCIONADO":
       if (rol === "coordinacion") {
         return {
           kind: "advance",
           title: "Próximo paso: asigná el equipo técnico",
-          description: "Elegilo en Equipo técnico, más abajo, o desde la bandeja de expedientes.",
+          description: "Asignalo desde la bandeja, con Asignar equipo técnico. Después, el equipo revisa los legajos.",
         };
       }
       return { kind: "other-role", title: "Próximo paso: Nación tiene que asignar el equipo técnico" };
@@ -94,17 +109,31 @@ export function proximoPasoExpediente({ rol, estado, legajos, registrosErroneos 
           return {
             kind: "blocked",
             title: "Próximo paso: respondé las subsanaciones",
-            description: `Tenés ${plural(aSubsanar, "legajo a subsanar", "legajos a subsanar")}. Nación no puede seguir con el cruce hasta recibir tu respuesta.`,
+            description: `${aSubsanar === 1 ? "1 legajo está" : `${aSubsanar} legajos están`} a subsanar. El resto lo está revisando el equipo técnico de Nación.`,
           };
         }
         return { kind: "other-role", title: "Próximo paso: Nación está revisando los legajos" };
       }
       if (nacion) {
-        if (subsanados + pendientes > 0) {
+        // El cruce lo ejecuta solo el equipo técnico asignado (D1).
+        const cierre = rol === "tecnico" ? " Cuando termines, subí el Excel de cruce." : "";
+        if (subsanados > 0) {
+          const esperan = `${subsanados === 1 ? "1 legajo subsanado espera" : `${subsanados} legajos subsanados esperan`} tu revisión`;
+          const enProvincia =
+            aSubsanar > 0
+              ? ` y ${aSubsanar === 1 ? "1 está" : `${aSubsanar} están`} a subsanar por la provincia`
+              : "";
           return {
             kind: "advance",
-            title: subsanados > 0 ? "Próximo paso: revisá los legajos subsanados" : "Próximo paso: revisá los legajos pendientes",
-            description: `${plural(subsanados, "subsanado", "subsanados")}, ${plural(pendientes, "pendiente", "pendientes")} y ${plural(aSubsanar, "a subsanar", "a subsanar")}. Después, subí el Excel de cruce.`,
+            title: "Próximo paso: revisá los legajos subsanados",
+            description: `${esperan}${enProvincia}.${cierre}`,
+          };
+        }
+        if (pendientes > 0) {
+          return {
+            kind: "advance",
+            title: "Próximo paso: revisá los legajos pendientes",
+            description: `${plural(pendientes, "pendiente", "pendientes")} y ${plural(aSubsanar, "a subsanar", "a subsanar")}.${cierre}`,
           };
         }
         return {
@@ -116,15 +145,19 @@ export function proximoPasoExpediente({ rol, estado, legajos, registrosErroneos 
       return null;
     }
     case "CRUCE_FINALIZADO": {
-      const dentro = legajos.filter((l) => l.estado_cupo === "DENTRO").length;
       if (nacion) {
         return {
-          kind: "done",
-          title: "Nada pendiente: el cruce con SINTyS terminó",
-          description: `${plural(dentro, "legajo dentro del cupo", "legajos dentro del cupo")}. Podés descargar la nómina de aprobados.`,
+          kind: "advance",
+          title: "Próximo paso: revisá la nómina de aprobados",
+          description: "El cruce terminó y el PRD está generado. Revisá la nómina de aprobados.",
         };
       }
-      return { kind: "other-role", title: "Próximo paso: Nación tiene que cerrar el expediente" };
+      return {
+        kind: "other-role",
+        title: "Próximo paso: Nación tiene que finalizar el expediente",
+        description:
+          "El cruce terminó. Cuando Nación lo finalice, las personas aprobadas con lugar en el cupo empiezan a cobrar con el próximo pago.",
+      };
     }
     default:
       return null;
@@ -153,7 +186,7 @@ export function proximoPasoLegajo({ rol, estadoExpediente, legajo }: ContextoLeg
       return {
         kind: "blocked",
         title: `Próximo paso: respondé la subsanación pedida el ${formatearFecha(legajo.subsanacion_solicitada_en)}`,
-        description: "Subí la evidencia y confirmá la subsanación para que vuelva a revisión técnica.",
+        description: "El equipo técnico pidió corregir observaciones. Respondé con al menos un archivo y confirmá la subsanación.",
       };
     }
     return null;
@@ -164,6 +197,7 @@ export function proximoPasoLegajo({ rol, estadoExpediente, legajo }: ContextoLeg
       return {
         kind: "advance",
         title: `Próximo paso: revisá la respuesta de la provincia del ${formatearFecha(legajo.subsanacion_enviada_en)}`,
+        description: "Decidí si aprobás, pedís otra subsanación o rechazás.",
       };
     }
     if (revision === "APROBADO") {

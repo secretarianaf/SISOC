@@ -1,21 +1,21 @@
 import { useQuery } from "@tanstack/react-query";
 import Box from "@mui/material/Box";
 import Grid from "@mui/material/Grid";
-import Typography from "@mui/material/Typography";
-import { StatCard } from "@sisoc/ui/ds";
+import { SectionHeader, StatCard } from "@sisoc/ui/ds";
 import { api } from "../../api";
-import { puedeGestionarCupo } from "../../dominio/permisos";
 import type { Rol } from "../../dominio/permisos";
 
 /**
- * Cupo provincial del expediente (solo Coordinación).
+ * Cupo provincial del expediente (Nación).
  *
- * Título como encabezado de sección y las Stat cards directo sobre el fondo,
- * sin una tarjeta que las envuelva: en oscuro, tarjeta sobre tarjeta no se
- * separa. Si la provincia no tiene cupo configurado no se dibuja nada.
+ * Provincia no lo ve: `cupos/dashboard` exige el permiso del dashboard de cupos,
+ * que el seed de permisos no le da a los perfiles estrictamente provinciales.
+ * Sin ese dato el bloque no se dibuja, y tampoco si la provincia no tiene cupo
+ * configurado. Las Stat cards van directo sobre el fondo (en oscuro, tarjeta sobre
+ * tarjeta no se separa).
  */
 export function BloqueCupo({ rol, provincia }: { rol: Rol; provincia: string | null | undefined }) {
-  const habilitado = puedeGestionarCupo(rol);
+  const habilitado = rol === "coordinacion" || rol === "tecnico";
   const cupos = useQuery({
     queryKey: ["cupos", "dashboard"],
     queryFn: () => api.cupos.dashboard(),
@@ -26,26 +26,23 @@ export function BloqueCupo({ rol, provincia }: { rol: Rol; provincia: string | n
   const fila = cupos.data?.find((f) => f.provincia === provincia && f.configurado);
   if (!habilitado || !fila) return null;
 
+  const total = fila.total_asignado ?? 0;
+
   return (
     <Box component="section" aria-labelledby="cupo-provincial">
-      <Typography id="cupo-provincial" variant="h6" component="h2">
-        Cupo provincial
-      </Typography>
-      <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-        {fila.provincia}
-      </Typography>
+      <SectionHeader title={<span id="cupo-provincial">Cupo provincial</span>} subtitle={`${fila.provincia} · cupo vigente`} />
       <Grid container spacing={2}>
         <Grid size={{ xs: 12, sm: 6, md: 3 }}>
-          <StatCard volanta="Total" value={fila.total_asignado ?? 0} reference="lugares asignados" color="primary" />
+          <StatCard volanta="Total asignado" value={total} reference="cupos" color="primary" />
         </Grid>
         <Grid size={{ xs: 12, sm: 6, md: 3 }}>
-          <StatCard volanta="Usados" value={fila.usados ?? 0} reference="personas con cupo" color="info" />
+          <StatCard volanta="Usados" value={fila.usados ?? 0} reference={`de ${total}`} color="secondary" />
         </Grid>
         <Grid size={{ xs: 12, sm: 6, md: 3 }}>
-          <StatCard volanta="Disponibles" value={fila.disponibles ?? 0} reference="lugares libres" color="success" />
+          <StatCard volanta="Disponibles" value={fila.disponibles ?? 0} reference={`de ${total}`} color="success" />
         </Grid>
         <Grid size={{ xs: 12, sm: 6, md: 3 }}>
-          <StatCard volanta="Fuera de cupo" value={fila.fuera ?? 0} reference="en lista de espera" color="warning" />
+          <StatCard volanta="Fuera de cupo" value={fila.fuera ?? 0} reference="personas" color="warning" />
         </Grid>
       </Grid>
     </Box>

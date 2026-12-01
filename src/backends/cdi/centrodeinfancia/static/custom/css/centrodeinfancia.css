@@ -422,3 +422,66 @@
     .cdi-dist-row .cdi-dist-bar,
     .cdi-dist-row .cdi-dist-pct { display: none; }
 }
+
+/* ── Modal "Estado del CDI" (#2945) ─────────────────────── */
+.cdi-page .cdi-estado-modal .modal-body { padding: 20px 22px; }
+.cdi-page .cdi-estado-modal .modal-footer { border-top: 1px solid var(--cdi-line); }
+
+.cdi-estado-legend {
+    margin-bottom: 12px;
+    font-size: 15px;
+    color: var(--cdi-dim);
+}
+.cdi-estado-legend strong { color: #ffffff; }
+
+.cdi-estado-opciones { display: grid; gap: 8px; }
+
+.cdi-estado-opcion {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin: 0;
+    padding: 12px 14px;
+    border: 1px solid var(--cdi-line);
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.04);
+    cursor: pointer;
+    transition: background 0.15s, border-color 0.15s;
+}
+.cdi-estado-opcion:hover { background: rgba(255, 255, 255, 0.08); }
+.cdi-estado-opcion:has(input:checked) {
+    border-color: var(--cdi-gold);
+    background: rgba(231, 186, 97, 0.1);
+}
+.cdi-estado-opcion:has(input:focus-visible) { outline: 2px solid var(--cdi-gold); outline-offset: 2px; }
+
+.cdi-estado-opcion input {
+    flex: none;
+    margin: 0;
+    background-color: transparent;
+    border-color: rgba(255, 255, 255, 0.55);
+    cursor: pointer;
+}
+.cdi-estado-opcion input:checked { background-color: var(--cdi-gold); border-color: var(--cdi-gold); }
+.cdi-estado-opcion input:focus { box-shadow: none; }
+
+.cdi-estado-opcion__nombre { flex: 1; font-weight: 700; color: #ffffff; }
+
+.cdi-estado-dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+.cdi-estado-dot--activo { background: var(--cdf-green, #6ea015); }
+.cdi-estado-dot--pendiente { background: var(--cdi-gold); }
+.cdi-estado-dot--baja { background: rgba(255, 255, 255, 0.45); }
+
+.cdi-estado-nota {
+    display: flex;
+    gap: 10px;
+    margin-top: 16px;
+    padding: 10px 12px;
+    border-left: 3px solid var(--cdi-gold);
+    border-radius: 6px;
+    background: rgba(255, 255, 255, 0.05);
+    font-size: 13.5px;
+    line-height: 1.45;
+    color: var(--cdi-dim);
+}
+.cdi-estado-nota i { color: var(--cdi-gold); }

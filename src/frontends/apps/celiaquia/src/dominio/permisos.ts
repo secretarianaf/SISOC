@@ -1,0 +1,100 @@
+import type { RolSesion } from "@sisoc/api";
+
+/**
+ * Who can do what, by role and expediente state (modulo-celiaquia.md, "Matriz
+ * de permisos"). The screen draws only what the server accepts (D1); the server
+ * still enforces it. Rows marked "a validar" in the doc follow what the design
+ * draws today. Finalizado/Reabrir are out of scope (no backend yet).
+ *
+ * Every screen must ask these functions instead of comparing roles inline.
+ */
+export type Rol = RolSesion | null | undefined;
+
+const es = (estado: string, ...estados: string[]) => estados.includes(estado);
+
+export const puedeCrearExpediente = (rol: Rol) => rol === "provincia";
+
+export const puedeEditarExpediente = (rol: Rol, estado: string) =>
+  rol === "provincia" && es(estado, "EN_ESPERA");
+
+export const puedeConfirmarEnvio = (rol: Rol, estado: string) =>
+  rol === "provincia" && es(estado, "EN_ESPERA");
+
+export const puedeEliminarExpediente = (rol: Rol) => rol === "coordinacion";
+
+export const puedeRecepcionar = (rol: Rol, estado: string) =>
+  rol === "coordinacion" && es(estado, "CONFIRMACION_DE_ENVIO");
+
+export const puedeAsignarTecnico = (rol: Rol, estado: string) =>
+  rol === "coordinacion" && es(estado, "RECEPCIONADO", "ASIGNADO");
+
+export const puedeGestionarDocumentacion = (rol: Rol, estado: string) =>
+  rol === "provincia" && es(estado, "EN_ESPERA");
+
+export const puedeCorregirRegistrosErroneos = (rol: Rol, estado: string) =>
+  rol === "provincia" && es(estado, "EN_ESPERA");
+
+export const puedeEditarLegajo = (rol: Rol, estado: string) =>
+  (rol === "provincia" && es(estado, "EN_ESPERA")) ||
+  (rol === "coordinacion" && es(estado, "CRUCE_FINALIZADO"));
+
+export const puedeEliminarLegajo = (rol: Rol, estado: string) =>
+  (rol === "provincia" && es(estado, "EN_ESPERA")) ||
+  (rol === "coordinacion" &&
+    es(estado, "EN_ESPERA", "CONFIRMACION_DE_ENVIO", "RECEPCIONADO", "ASIGNADO"));
+
+const esNacion = (rol: Rol) => rol === "coordinacion" || rol === "tecnico";
+
+/** Approve, ask for a fix or reject: only from Pendiente or Subsanado. */
+export const puedeDecidirLegajo = (rol: Rol, estado: string, revision: string | null | undefined) =>
+  esNacion(rol) &&
+  es(estado, "ASIGNADO", "CRUCE_FINALIZADO") &&
+  es(revision ?? "PENDIENTE", "PENDIENTE", "SUBSANADO");
+
+export const puedeValidarRenaper = (rol: Rol, estado: string) =>
+  esNacion(rol) && es(estado, "ASIGNADO", "CRUCE_FINALIZADO");
+
+export const puedeComentarTecnico = (rol: Rol, estado: string) =>
+  esNacion(rol) && es(estado, "ASIGNADO", "CRUCE_FINALIZADO");
+
+export const puedeResponderSubsanacion = (rol: Rol, estado: string, revision: string | null | undefined) =>
+  rol === "provincia" && es(estado, "ASIGNADO") && revision === "SUBSANAR";
+
+export const puedeCorregirEvaluacion = (rol: Rol, estado: string) =>
+  rol === "coordinacion" && es(estado, "ASIGNADO", "CRUCE_FINALIZADO");
+
+export const puedeSubirCruce = (rol: Rol, estado: string) =>
+  esNacion(rol) && es(estado, "ASIGNADO");
+
+export const puedeReprocesarCruce = (rol: Rol, estado: string) =>
+  esNacion(rol) && es(estado, "CRUCE_FINALIZADO");
+
+export const puedeDescargarNominas = (rol: Rol, estado: string) =>
+  esNacion(rol) && es(estado, "ASIGNADO", "CRUCE_FINALIZADO");
+
+export const puedeGestionarCupo = (rol: Rol) => rol === "coordinacion";
+
+/** Bandeja title per role (modulo-celiaquia.md, "Roles"). */
+export const tituloBandeja = (rol: Rol) =>
+  rol === "provincia"
+    ? "Mis expedientes"
+    : rol === "tecnico"
+      ? "Mis expedientes asignados"
+      : "Bandeja de Subsecretaría";
+
+export const etiquetaRol = (rol: Rol) =>
+  rol === "provincia"
+    ? "Provincia"
+    : rol === "coordinacion"
+      ? "Coordinación"
+      : rol === "tecnico"
+        ? "Equipo técnico"
+        : "Sin rol en Celiaquía";
+
+/** States where each role has something to do: the quick filter chips. */
+export const estadosConTarea = (rol: Rol): string[] =>
+  rol === "provincia"
+    ? ["EN_ESPERA", "ASIGNADO"]
+    : rol === "tecnico"
+      ? ["ASIGNADO", "CRUCE_FINALIZADO"]
+      : ["CONFIRMACION_DE_ENVIO", "RECEPCIONADO", "ASIGNADO", "CRUCE_FINALIZADO"];

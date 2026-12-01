@@ -1,6 +1,9 @@
 import { Navigate, Route, Routes } from "react-router-dom";
 import { AppShell } from "@sisoc/ui";
-import { CANONICAL_REPORT_PATH, secciones, seccionesReporteCanonico } from "./navegacion";
+import { DsAppShell } from "@sisoc/ui/ds";
+import { CANONICAL_REPORT_PATH, navegacion, seccionesReporteCanonico } from "./navegacion";
+import { useSesion } from "./dominio/sesion";
+import { etiquetaRol } from "./dominio/permisos";
 import { ExpedienteListPage } from "./pages/ExpedienteListPage";
 import { ExpedienteFormPage } from "./pages/ExpedienteFormPage";
 import { ExpedienteDetailPage } from "./pages/ExpedienteDetailPage";
@@ -31,8 +34,15 @@ export function App({ canonicalReport = false, canonicalExpedientes = false, can
       </AppShell>
     );
   }
+  return <AppV2 />;
+}
+
+/** The /v2/celiaquia/ app on the Nuevo DS SISOC shell. */
+function AppV2() {
+  const { data: sesion } = useSesion();
+  const user = sesion ? { name: sesion.nombre, roleLabel: etiquetaRol(sesion.rol) } : undefined;
   return (
-    <AppShell modulo="Celiaquía" secciones={secciones}>
+    <DsAppShell moduleName="Celiaquía" navigation={navegacion(sesion?.accesos)} user={user}>
       <Routes>
         <Route path="/" element={<Navigate to="/expedientes" replace />} />
         <Route path="expedientes" element={<ExpedienteListPage />} />
@@ -46,6 +56,6 @@ export function App({ canonicalReport = false, canonicalExpedientes = false, can
         <Route path="sin-permiso" element={<SinPermisoPage />} />
         <Route path="*" element={<Navigate to="/expedientes" replace />} />
       </Routes>
-    </AppShell>
+    </DsAppShell>
   );
 }

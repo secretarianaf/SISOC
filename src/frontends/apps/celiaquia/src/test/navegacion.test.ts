@@ -1,8 +1,8 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { BASE, secciones } from "../navegacion";
-import type { NavSection } from "@sisoc/ui";
+import { BASE, navegacion } from "../navegacion";
+import type { DsNavItem } from "@sisoc/ui/ds";
 
 /**
  * Contrato entre el Drawer y el router.
@@ -25,10 +25,10 @@ const rutasDeclaradas = [...app.matchAll(/path="([^"]+)"/g)]
   .filter((p) => p !== "*")
   .map((p) => (p.startsWith("/") ? p : `/${p}`));
 
-const enlaces = (items: NavSection["items"]): string[] =>
-  items.flatMap((n) => [...(n.href ? [n.href] : []), ...enlaces(n.children ?? [])]);
+const enlaces = (items: DsNavItem[]): string[] =>
+  items.flatMap((n) => [...(n.to ? [n.to] : []), ...enlaces(n.children ?? [])]);
 
-const hrefs = secciones.flatMap((s) => enlaces(s.items));
+const hrefs = enlaces(navegacion());
 
 describe("enlaces del sidebar", () => {
   it("no repiten el basename, porque lo antepone el router", () => {
@@ -51,6 +51,18 @@ describe("enlaces del sidebar", () => {
   it("hay al menos un enlace, para que el test no pase por vacio", () => {
     expect(hrefs.length).toBeGreaterThan(0);
     expect(rutasDeclaradas).toContain("/expedientes");
+  });
+});
+
+describe("tareas segun accesos de la sesion", () => {
+  it("oculta cupos y reporte a quien solo ve expedientes", () => {
+    expect(enlaces(navegacion({ expedientes: true, cupos: false, reporte: false }))).toEqual([
+      "/expedientes",
+    ]);
+  });
+
+  it("muestra todo mientras la sesion no llego", () => {
+    expect(enlaces(navegacion())).toEqual(["/expedientes", "/cupos", "/reporte"]);
   });
 });
 

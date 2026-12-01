@@ -1,4 +1,7 @@
+import { createElement } from "react";
+import RestaurantIcon from "@mui/icons-material/Restaurant";
 import type { NavSection } from "@sisoc/ui";
+import type { DsNavItem } from "@sisoc/ui/ds";
 
 /**
  * Prefijo con el que Django publica esta app. Lo consume `BrowserRouter` como
@@ -19,29 +22,35 @@ export const seccionesReporteCanonico: NavSection[] = [
 ];
 
 /**
- * Secciones del Drawer.
+ * Sidebar of the DS shell: section > module > tasks (3 levels).
  *
- * Cada `href` tiene que corresponder a una ruta declarada en `App.tsx`. Lo
- * verifica `src/test/navegacion.test.ts`: un link sin ruta caia en el comodin
- * `*`, que redirige a expedientes, y daba la sensacion de que el menu "no
- * hacia nada".
- *
- * Mientras la API no exponga el contexto del usuario con sesion, esto es fijo
- * (ver frontend_v2.md, seccion 5).
+ * Every `to` must match a route declared in `App.tsx`; `src/test/navegacion.test.ts`
+ * checks it (a link without a route fell into `*` and looked like a dead menu).
+ * Tasks the person cannot open are hidden using `accesos` from the session; while
+ * the session loads every task shows, and the server still guards each route.
  */
-export const secciones: NavSection[] = [
-  {
-    label: "Módulos",
-    esModulos: true,
-    items: [
-      {
-        label: "Celiaquía",
-        children: [
-          { label: "Expedientes", href: "/expedientes" },
-          { label: "Cupos por provincia", href: "/cupos" },
-          { label: "Reporte", href: "/reporte" },
-        ],
-      },
-    ],
-  },
-];
+export type AccesosNavegacion = { expedientes: boolean; cupos: boolean; reporte: boolean };
+
+export const navegacion = (accesos?: AccesosNavegacion): DsNavItem[] => {
+  const candidatas = [
+    { label: "Expedientes", to: "/expedientes", visible: accesos?.expedientes ?? true },
+    { label: "Cupos por provincia", to: "/cupos", visible: accesos?.cupos ?? true },
+    { label: "Reporte", to: "/reporte", visible: accesos?.reporte ?? true },
+  ];
+  const tareas: DsNavItem[] = candidatas
+    .filter((tarea) => tarea.visible)
+    .map(({ label, to }) => ({ label, to }));
+  return [
+    {
+      label: "Módulos",
+      children: [
+        {
+          label: "Celiaquía",
+          // Provisional module icon (modulo-celiaquia.md, "Pendientes").
+          icon: createElement(RestaurantIcon),
+          children: tareas,
+        },
+      ],
+    },
+  ];
+};

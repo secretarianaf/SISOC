@@ -116,6 +116,18 @@ class Relevamiento(SoftDeleteModelMixin, models.Model):
         verbose_name = "Relevamiento DataCalle"
         verbose_name_plural = "Relevamientos DataCalle"
         ordering = ["-fecha_inicio", "denominacion"]
+        permissions = [
+            (
+                "view_tablero_datacalle",
+                "Puede ver el tablero Personas en situación de calle"
+                " - 2da convocatoria",
+            ),
+            (
+                "view_tablero_datacalle_nacional",
+                "Puede ver el tablero Personas en situación de calle"
+                " - 2da convocatoria de todo el país",
+            ),
+        ]
         indexes = [
             models.Index(fields=["provincia", "estado"]),
             models.Index(fields=["fecha_inicio"]),

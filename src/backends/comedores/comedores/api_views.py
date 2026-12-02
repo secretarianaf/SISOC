@@ -54,6 +54,7 @@ from comedores.models import (
     Observacion,
     PrestacionAlimentariaConformidad,
 )
+from comedores.pagination import ComedorListPagination
 from comedores.services.comedor_service import ComedorService
 from comedores.services.certificacion_prestaciones_service import (
     FUENTE_PRESTACIONES_SIN_DATOS,
@@ -128,6 +129,31 @@ ALLOWED_COMPROBANTE_CONTENT_TYPES = {
 }
 
 
+class _LazyPwaSpaceRows:
+    """Secuencia que arma las filas sólo de lo que se rebana (la página)."""
+
+    def __init__(self, queryset, build_rows):
+        self._queryset = queryset
+        self._build_rows = build_rows
+        self._count = None
+
+    def count(self):
+        if self._count is None:
+            self._count = self._queryset.count()
+        return self._count
+
+    def __len__(self):
+        return self.count()
+
+    def __getitem__(self, key):
+        if isinstance(key, slice):
+            return self._build_rows(self._queryset[key])
+        return self._build_rows(self._queryset[key : key + 1])[0]
+
+    def __iter__(self):
+        return iter(self._build_rows(self._queryset))
+
+
 @extend_schema(tags=["Comedores"])
 class ComedorDetailViewSet(
     mixins.RetrieveModelMixin, viewsets.GenericViewSet
@@ -136,6 +162,7 @@ class ComedorDetailViewSet(
     authentication_classes = [TokenAuthentication]
     permission_classes = [IsAuthenticated]
     http_method_names = ["get", "post", "patch", "head", "options"]
+    pagination_class = ComedorListPagination
 
     @staticmethod
     def _filter_pwa_visible_spaces(queryset):
@@ -168,22 +195,10 @@ class ComedorDetailViewSet(
             )
         return projects_by_organization
 
-    def _get_pwa_spaces_selector_rows(self, user):
-        access_rows = list(
-            get_access_rows(user).select_related(
-                "comedor__provincia",
-                "comedor__localidad",
-                "comedor__organizacion",
-                "comedor__programa",
-                "comedor__ultimo_estado__estado_general__estado_actividad",
-                "comedor__ultimo_estado__estado_general__estado_proceso",
-            )
-        )
-        comedor_ids = get_accessible_comedor_ids(user)
-        access_by_comedor_id = {row.comedor_id: row for row in access_rows}
-
+    def _get_pwa_visible_comedores_queryset(self, user):
+        """Comedores PWA visibles del usuario, ordenados (sin evaluar)."""
         queryset = (
-            Comedor.objects.filter(id__in=comedor_ids)
+            Comedor.objects.filter(id__in=get_accessible_comedor_ids(user))
             .select_related(
                 "provincia",
                 "localidad",
@@ -194,12 +209,33 @@ class ComedorDetailViewSet(
             )
             .order_by("nombre", "id")
         )
-        queryset = self._filter_pwa_visible_spaces(queryset)
-        proyectos_por_organizacion = self._get_active_projects_by_organization(queryset)
+        return self._filter_pwa_visible_spaces(queryset)
+
+    def _build_pwa_spaces_selector_rows(self, user, comedores):
+        """Arma las filas del selector sólo para los comedores recibidos."""
+        comedores = list(comedores)
+        access_by_comedor_id = {
+            row.comedor_id: row
+            for row in get_access_rows(user).filter(
+                comedor_id__in=[comedor.id for comedor in comedores]
+            )
+        }
+        proyectos_por_organizacion = self._get_active_projects_by_organization(
+            comedores
+        )
+        es_coordinador = None
 
         rows = []
-        for comedor in queryset:
+        for comedor in comedores:
             access = access_by_comedor_id.get(comedor.id)
+            if access:
+                tipo_asociacion = getattr(access, "tipo_asociacion", None)
+            else:
+                if es_coordinador is None:
+                    es_coordinador = is_coordinador_equipo_tecnico_pwa(user)
+                tipo_asociacion = (
+                    "coordinador_equipo_tecnico" if es_coordinador else None
+                )
             ultimo_estado = getattr(comedor, "ultimo_estado", None)
             estado_general = getattr(ultimo_estado, "estado_general", None)
             estado_actividad = getattr(
@@ -237,18 +273,17 @@ class ComedorDetailViewSet(
                     "ultimo_estado__estado_general__estado_proceso__estado": (
                         estado_proceso
                     ),
-                    "tipo_asociacion": (
-                        getattr(access, "tipo_asociacion", None)
-                        if access
-                        else (
-                            "coordinador_equipo_tecnico"
-                            if is_coordinador_equipo_tecnico_pwa(user)
-                            else None
-                        )
-                    ),
+                    "tipo_asociacion": tipo_asociacion,
                 }
             )
         return rows
+
+    def _get_pwa_spaces_selector_rows(self, user):
+        """Filas del selector, construidas de forma perezosa por página."""
+        return _LazyPwaSpaceRows(
+            self._get_pwa_visible_comedores_queryset(user),
+            lambda comedores: self._build_pwa_spaces_selector_rows(user, comedores),
+        )
 
     def _get_assignable_pwa_user_spaces(self, user):
         return [
@@ -269,7 +304,7 @@ class ComedorDetailViewSet(
             page = self.paginate_queryset(rows)
             if page is not None:
                 return self.get_paginated_response(page)
-            return Response(rows, status=status.HTTP_200_OK)
+            return Response(list(rows), status=status.HTTP_200_OK)
         else:
             queryset = ComedorService.get_filtered_comedores(request, user=user)
         page = self.paginate_queryset(queryset)

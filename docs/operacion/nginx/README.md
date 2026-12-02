@@ -43,7 +43,7 @@ El intermedio actual es **Sectigo Public Server Authentication CA DV R36**.
 Conviene repetir la verificación después de cada renovación del certificado:
 es el momento en el que se vuelve a perder.
 
-# Referencias Nginx por entorno
+## Referencias Nginx por entorno
 
 Los archivos `sisoc-produccion.conf` y `sisoc-qa.conf` son candidatos de referencia, no prueba del estado efectivo ni autorizacion para instalarlos. Produccion conserva el contrato suministrado; QA conserva la referencia suministrada. HML tiene un candidato basado en producción; sus rutas, TLS y topología requieren comparación por Infra con hml-old antes de activarlo.
 
@@ -54,3 +54,44 @@ La regla existente para `/media/cdi/` en la referencia de produccion no debe act
 Para probar sin hosts reales: `python src/backends/kernel/tests/test_nginx_docker_contract.py`. El test genera certificados temporales y usa contenedores sin red con archivos sinteticos; no acredita el estado de ningun servidor.
 
 Los deploys no comparan, instalan ni recargan Nginx. Estas referencias no prueban la configuración activa; cualquier cambio en servidores requiere revisión y autorización separadas.
+
+## Límite de solicitudes (limit_req)
+
+Dónde vive la regla:
+
+- **Vhost** (`sisoc-produccion.conf`): `limit_req zone=default burst=40 nodelay;`
+  dentro de `location /`.
+- **Host** (`/etc/nginx/nginx.conf`, bloque `http`): la directiva
+  `limit_req_zone` que define la zona `default`. **No está versionada.**
+
+Si se supera el límite en `location /`, Nginx responde **429** con `Retry-After: 1` y cuerpo
+JSON `{"detail":"Demasiadas solicitudes. Reintente en unos segundos."}`
+(mismo formato `detail` que DRF), en lugar de una página HTML.
+`/admin/` conserva su limitador independiente (`sisoc_admin`) y su respuesta previa.
+
+`burst=40 nodelay` absorbe ráfagas cortas de un mismo cliente sin encolarlas;
+pasado el burst se rechaza de inmediato.
+
+Valores reales de la zona:
+
+| Entorno | Clave | Tasa | Tamaño de zona |
+|---------|-------|------|----------------|
+| PRD     | pendiente de relevar por operador | pendiente | pendiente |
+| HML     | pendiente de relevar por operador | pendiente | pendiente |
+
+No hay valores verificados en el repositorio: no tomar ejemplos de otras ramas
+o documentos como evidencia.
+
+Checklist del operador:
+
+1. Leer `limit_req_zone` en `/etc/nginx/nginx.conf` de PRD y HML y completar la
+   tabla por PR.
+2. Verificar si la clave es la IP del cliente y si oficinas detrás de NAT
+   comparten esa IP (H5).
+3. Verificar si la llamada interna core -> backend PWA (origen de
+    `SISOC_BACKENDS`) pasa por el Nginx público (H4).
+4. Solo con la autorización correspondiente, aplicar el vhost, ejecutar `nginx -t`
+   y recargar si la validación es correcta.
+5. En el entorno autorizado, verificar que al superarse el límite de `location /`
+   el 429 trae `Retry-After` y
+   `Content-Type: application/json`.

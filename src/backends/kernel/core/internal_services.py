@@ -5,6 +5,7 @@ es una fuente de identidad ni un sustituto de los controles del servicio.
 """
 
 import logging
+import time
 from dataclasses import dataclass
 
 import requests
@@ -13,6 +14,7 @@ from core.backend_proxy import backend_de_app, outbound_headers, reenviar_a_back
 
 logger = logging.getLogger(__name__)
 _local_handlers = {}
+SERVICIO_INTERNO_LENTO_MS = 500
 
 
 @dataclass(frozen=True)
@@ -58,6 +60,7 @@ def pedir_json_interno(  # pylint: disable=too-many-arguments
     headers["content-type"] = "application/json"
     if csrf_token:
         headers["x-csrftoken"] = csrf_token
+    inicio = time.monotonic()
     try:
         opciones = {"params": params} if params is not None else {}
         with requests.request(
@@ -69,13 +72,28 @@ def pedir_json_interno(  # pylint: disable=too-many-arguments
             allow_redirects=False,
             **opciones,
         ) as response:
+            duracion_ms = int((time.monotonic() - inicio) * 1000)
+            if duracion_ms > SERVICIO_INTERNO_LENTO_MS:
+                logger.warning(
+                    "Servicio interno lento: %s %s status=%s duracion_ms=%d",
+                    method,
+                    path,
+                    response.status_code,
+                    duracion_ms,
+                )
             try:
                 payload = response.json()
             except ValueError:
                 return RespuestaInterna(503, None)
             return RespuestaInterna(response.status_code, payload)
-    except requests.RequestException:
-        logger.warning("Servicio interno no disponible: %s %s", method, path)
+    except requests.RequestException as exc:
+        logger.warning(
+            "Servicio interno no disponible: %s %s error=%s duracion_ms=%d",
+            method,
+            path,
+            type(exc).__name__,
+            int((time.monotonic() - inicio) * 1000),
+        )
         return RespuestaInterna(503, None)
 
 

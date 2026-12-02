@@ -538,6 +538,22 @@ SPECTACULAR_SETTINGS = {
     },
     "SECURITY": [{"ApiKeyAuth": []}],
     "ENUM_NAME_OVERRIDES": {
+        # `rol` de la sesion de Celiaquia y `rol` del legajo: los dos tienen el
+        # campo `rol`, y ante el choque spectacular renombraria ambos (el
+        # contrato existente `RolEnum` pasaria a `LegajoRolEnum`). Van literales
+        # porque config no importa verticales; `test_api_sesion` verifica que
+        # coincidan con `celiaquia.scope.ROL_SESION_CHOICES` y
+        # `ExpedienteCiudadano.ROLE_CHOICES`.
+        "SesionRolEnum": [
+            ("provincia", "Provincia"),
+            ("coordinacion", "Coordinación"),
+            ("tecnico", "Equipo técnico"),
+        ],
+        "RolEnum": [
+            ("beneficiario", "Solo Beneficiario"),
+            ("responsable", "Solo Responsable"),
+            ("beneficiario_y_responsable", "Beneficiario y Responsable"),
+        ],
         "ActividadCentroEstadoEnum": [
             ("planificada", "Planificada"),
             ("en_curso", "En curso"),
@@ -556,6 +572,10 @@ if os.getenv("FRONTEND_V2_SCHEMA_ONLY") == "1":
 # Dominios / Integraciones
 DOMINIO = os.environ.get("DOMINIO", "localhost:8001")
 PWA_BASE_URL = os.environ.get("PWA_BASE_URL", "")
+# Login de SIIS para "Volver a SIIS" al terminar el recupero (#3015). Solo http(s).
+SIIS_LOGIN_URL = os.environ.get(
+    "SIIS_LOGIN_URL", "https://siis.politicassociales.gob.ar/login"
+).strip()
 
 # Kill-switch de la API server-to-server con la Ticketera (/api/ticketera/).
 # Default True: los endpoints operan igual que hoy. En False responden 503 con

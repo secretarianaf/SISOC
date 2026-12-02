@@ -42,3 +42,41 @@ nginx -t && systemctl reload nginx
 El intermedio actual es **Sectigo Public Server Authentication CA DV R36**.
 Conviene repetir la verificación después de cada renovación del certificado:
 es el momento en el que se vuelve a perder.
+
+## Limite de solicitudes (limit_req)
+
+Donde vive la regla:
+
+- **Vhost** (`sisoc-produccion.conf`): `limit_req zone=default burst=40 nodelay;`
+  dentro de `location /`.
+- **Host** (`/etc/nginx/nginx.conf`, bloque `http`): la directiva
+  `limit_req_zone` que define la zona `default`. **No esta versionada.**
+
+Si se supera el limite, nginx responde **429** con `Retry-After: 1` y cuerpo
+JSON `{"detail":"Demasiadas solicitudes. Reintente en unos segundos."}`
+(mismo formato `detail` que DRF), en lugar de una pagina HTML.
+
+`burst=40 nodelay` absorbe rafagas cortas de un mismo cliente sin encolarlas;
+pasado el burst se rechaza de inmediato.
+
+Valores reales de la zona:
+
+| Entorno | Clave | Tasa | Tamano de zona |
+|---------|-------|------|----------------|
+| PRD     | pendiente de relevar por operador | pendiente | pendiente |
+| HML     | pendiente de relevar por operador | pendiente | pendiente |
+
+No hay valores verificados en el repositorio: no tomar ejemplos de otras ramas
+o documentos como evidencia.
+
+Checklist del operador:
+
+1. Leer `limit_req_zone` en `/etc/nginx/nginx.conf` de PRD y HML y completar la
+   tabla por PR.
+2. Verificar si la clave es la IP del cliente y si oficinas detras de NAT
+   comparten esa IP (H5).
+3. Verificar si la llamada interna core -> backend PWA (origen de
+   `SISOC_BACKENDS`) pasa por el nginx publico (H4).
+4. Aplicar las directivas nuevas del vhost, `nginx -t` y recargar.
+5. Verificar con una rafaga que el 429 trae `Retry-After` y
+   `Content-Type: application/json`.

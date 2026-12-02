@@ -1,9 +1,8 @@
 /* eslint-disable react-refresh/only-export-components -- the module exports the page validator next to the page component. */
 import type { ReactNode } from "react";
-import { ConveniosSection, conveniosSectionValid } from "./organizacionConvenio";
 import { DocumentosSection, documentosSectionValid } from "./organizacionDocumentos";
 import { AvalesSection, avalesSectionValid, FirmantesSection, firmantesSectionValid } from "./organizacionFirmantes";
-import { ComedoresSection, comedoresSectionValid, ProyectosSection, proyectosSectionValid, RegionSection, regionSectionValid } from "./organizacionLegajoDatos";
+import { ComedoresSection, comedoresSectionValid, ProyectosConvenioSection, proyectosConvenioSectionValid } from "./organizacionLegajoDatos";
 import { RendicionesFiltro, rendicionesFiltroValid, RendicionesTable, rendicionesSectionValid } from "./organizacionRendiciones";
 import type { Message } from "./organizacionesForm";
 import { internal, record, text } from "./MainFrame";
@@ -125,14 +124,12 @@ function DatosCard({ datos }: { datos: Datos }) {
 
 /** A legajo section the API built with a partial's builder; null when the payload does not match. */
 function sectionView(section: Block): ReactNode {
-  if (section.kind === "convenios" && conveniosSectionValid(section)) return <ConveniosSection section={section} />;
   if (section.kind === "documentos" && documentosSectionValid(section)) return <DocumentosSection section={section} />;
   if (section.kind === "firmantes" && firmantesSectionValid(section)) return <FirmantesSection section={section} />;
   if (section.kind === "avales" && avalesSectionValid(section)) return <AvalesSection section={section} />;
   if (section.kind === "rendiciones" && rendicionesSectionValid(section)) return <RendicionesTable section={section} />;
   if (section.kind === "rendiciones_filtro" && rendicionesFiltroValid(section)) return <RendicionesFiltro section={section} />;
-  if (section.kind === "region" && regionSectionValid(section)) return <RegionSection section={section} />;
-  if (section.kind === "proyectos" && proyectosSectionValid(section)) return <ProyectosSection section={section} />;
+  if (section.kind === "proyectos_convenio" && proyectosConvenioSectionValid(section)) return <ProyectosConvenioSection section={section} />;
   if (section.kind === "comedores" && comedoresSectionValid(section)) return <ComedoresSection section={section} />;
   return null;
 }

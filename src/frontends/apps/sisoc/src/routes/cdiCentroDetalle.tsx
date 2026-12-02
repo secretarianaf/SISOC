@@ -230,7 +230,7 @@ function EstadoCentroModal({ url, nombre, actual, close }: { url: string; nombre
   }
   // Rendered from the app header, outside the page body: the wrapper gives it the CDI modal look.
   return (
-    <div className="cdf-page cdi-page">
+    <div className="cdf-page cdi-page position-absolute">
       <NativeModal id="modalEstadoCentro" title="Estado del CDI" close={close} busy={busy} size=" modal-dialog-centered cdi-estado-modal" controls="button:not([disabled]),input:not([disabled])">
         <div className="modal-content">
           <form method="post" id="centroEstadoForm" onSubmit={submit}>

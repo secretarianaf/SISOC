@@ -77,3 +77,21 @@ que alimenta el legajo Django y la ficha React).
 - Hombres, Mujeres y Menores de edad siguen contando solo la nómina, por lo
   que ya no suman el total de Asistentes cuando hay identidades reservadas.
 - El tope de nómina no cambia.
+
+## Selector de actividades en el alta de nómina React (2026-12-02)
+
+QA reportó en el issue que, al crear una persona en "Agregar a Nómina", al
+marcar "Actividades" no aparecían las actividades cargadas y el alta fallaba
+con `"on" no es un valor válido`. En el template Django funcionaba.
+
+- Causa: `/api/web/comedores/nomina-crear/` deducía el tipo de cada campo
+  contando los controles que dibuja crispy. Con una sola actividad cargada,
+  "Actividades asociadas" tiene un único checkbox y se informaba como
+  checkbox simple, sin la lista de opciones. Con dos o más funcionaba.
+- Arreglo: `_tipo` en
+  `src/backends/comedores/comedores/web_api_nomina_crear.py` decide por el
+  widget del campo (`CheckboxSelectMultiple`), no por la cantidad de controles.
+- Sin actividades cargadas, la pantalla React
+  (`src/frontends/apps/sisoc/src/routes/comedorNominaCrear.tsx`) muestra
+  "No hay actividades activas para asociar.", el mismo texto del modal.
+- Las reglas de tope de nómina no cambian.

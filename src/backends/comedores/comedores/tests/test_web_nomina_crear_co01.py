@@ -16,6 +16,8 @@ from admisiones.models.admisiones import Admision
 from ciudadanos.models import Ciudadano, Sexo
 from comedores.models import Comedor, Nomina, Programas
 from comedores.services.comedor_service import ComedorService
+from core.models import Dia
+from pwa.models import ActividadEspacioPWA, CatalogoActividadPWA
 
 ROOT = "/api/web/comedores/nomina-crear/"
 
@@ -269,3 +271,66 @@ def test_post_requires_the_csrf_token(directa, persona):
         client.post(_directa(directa), {"ciudadano_id": persona.pk}).status_code == 403
     )
     assert _nominas(directa) == 0
+
+
+@pytest.fixture(name="abordaje")
+def abordaje_fixture():
+    programa, _ = Programas.objects.update_or_create(
+        pk=3,
+        defaults={
+            "nombre": "Abordaje Comunitario - Línea Tradicional",
+            "usa_admision_para_nomina": False,
+        },
+    )
+    return Comedor.objects.create(nombre="Espacio 2917", programa=programa)
+
+
+def _actividad(comedor, nombre):
+    return ActividadEspacioPWA.objects.create(
+        comedor=comedor,
+        catalogo_actividad=CatalogoActividadPWA.objects.create(
+            categoria="Deportes", actividad=nombre
+        ),
+        dia_actividad=Dia.objects.get_or_create(nombre="Lunes")[0],
+        horario_actividad="10 a 12",
+    )
+
+
+def _actividades_asociadas(web, comedor):
+    datos = web.get(_directa(comedor)).json()
+    campos = {f["name"]: f for f in datos["form_extra"]["fields"]}
+    return campos["actividad_ids"]
+
+
+@pytest.mark.parametrize("cantidad", [1, 2])
+def test_the_activities_are_a_list_to_choose_from_even_with_a_single_one(
+    web, abordaje, cantidad
+):
+    """#2917: with one activity the field was sent as a plain checkbox ("on")."""
+    actividades = [_actividad(abordaje, f"Actividad {n}") for n in range(cantidad)]
+
+    campo = _actividades_asociadas(web, abordaje)
+
+    assert campo["kind"] == "checkboxmultiple"
+    assert campo["attrs"] == {}
+    assert {c["value"] for c in campo["choices"]} == {str(a.pk) for a in actividades}
+    assert len(campo["choices"]) == cantidad
+    assert all("Actividad" in c["label"] for c in campo["choices"])
+    assert campo["value"] == []
+
+
+def test_without_activities_the_list_is_sent_empty(web, abordaje):
+    campo = _actividades_asociadas(web, abordaje)
+
+    assert campo["kind"] == "checkboxmultiple"
+    assert campo["choices"] == []
+
+
+def test_the_other_checkboxes_stay_plain_checkboxes(web, abordaje):
+    _actividad(abordaje, "Actividad única")
+
+    datos = web.get(_directa(abordaje)).json()
+
+    tipos = {f["name"]: f["kind"] for f in datos["form_extra"]["fields"]}
+    assert tipos["asistencia_alimentaria"] == "checkbox"
+    assert tipos["asistencia_actividades"] == "checkbox"

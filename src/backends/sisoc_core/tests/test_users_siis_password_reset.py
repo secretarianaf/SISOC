@@ -293,3 +293,34 @@ def test_mail_failure_returns_generic_response_without_leaking(
     assert f"user_id={siis_user.pk}" in caplog.text
     assert "/reset/" not in caplog.text
     assert "smtp caido" not in caplog.text
+
+
+def test_hostile_host_header_does_not_reach_link(integration, siis_user, settings):
+    settings.ALLOWED_HOSTS = ["evil.example", "testserver"]
+    settings.USE_X_FORWARDED_HOST = True
+
+    response = integration.post(
+        RESET,
+        {"username": "solo_siis"},
+        format="json",
+        HTTP_HOST="evil.example",
+        HTTP_X_FORWARDED_HOST="evil.example",
+    )
+
+    assert response.status_code == 200
+    link = _sent_link()
+    assert "evil.example" not in mail.outbox[0].body
+    assert urlsplit(link).netloc == "sisoc.example.gob.ar"
+
+
+def test_username_variants_share_account_rate_limit(integration, siis_user):
+    variants = ["solo_siis", "SOLO_SIIS", " solo_siis ", "Solo_Siis", "solo_siis\t"]
+    statuses = [_request(integration, variant).status_code for variant in variants]
+    assert statuses == [200] * 5
+
+    response = _request(integration, "  SOLO_siis  ")
+
+    assert response.status_code == 429
+    assert response.data == {
+        "detail": "Demasiados intentos. Intente nuevamente en unos minutos."
+    }

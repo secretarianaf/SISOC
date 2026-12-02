@@ -7,6 +7,7 @@ real, detrás de un transporte falso que reemplaza a ``requests``.
 """
 
 import json
+from datetime import datetime, timezone
 from urllib.parse import urlencode
 
 import pytest
@@ -17,7 +18,7 @@ from django.contrib.messages import get_messages
 from django.test import Client, override_settings
 from django.urls import reverse
 
-from centrodefamilia.models import Categoria
+from centrodefamilia.models import Actividad, Categoria
 from ciudadanos.models import Ciudadano
 from core.soft_delete import SoftDeleteModelMixin
 from core.internal_services import RespuestaInterna
@@ -440,8 +441,17 @@ def test_con_el_backend_caido_restaurar_no_da_por_hecha_la_operacion(
         _url("papelera_restore", categoria.pk),
         {"confirmed": "1", "csrfmiddlewaretoken": token},
     )
-    api = core.get(
-        f"/api/web/core/papelera/restaurar/centrodefamilia/categoria/{categoria.pk}/"
+    llamadas = 0
+
+    def _sin_conexion(*args, **kwargs):
+        nonlocal llamadas
+        llamadas += 1
+        raise requests.Timeout("backend_cdf no respondió")
+
+    monkeypatch.setattr("core.internal_services.requests.request", _sin_conexion)
+    api = core.post(
+        f"/api/web/core/papelera/restaurar/centrodefamilia/categoria/{categoria.pk}/",
+        {"confirmed": "1", "csrfmiddlewaretoken": token},
     )
 
     assert respuesta.status_code == 302
@@ -451,6 +461,7 @@ def test_con_el_backend_caido_restaurar_no_da_por_hecha_la_operacion(
         "reintentar."
     ]
     assert api.status_code == 503
+    assert llamadas == 1
     assert Categoria.all_objects.get(pk=categoria.pk).deleted_at is not None
 
 
@@ -512,3 +523,35 @@ def test_consulta_a_varios_backends_suma_los_sanos_e_informa_los_que_fallan(
     assert resultado.filas[0]["deleted_at"].isoformat() == "2026-11-30T10:00:00+00:00"
     assert resultado.total == 1
     assert resultado.no_disponibles == ["cdf", "celiaquia", "pas"]
+
+
+def test_listado_remoto_mantiene_orden_total_entre_paginas(
+    core, monkeypatch, quien_borra
+):
+    categoria_mas_nueva = Categoria.objects.create(pk=91042, nombre="Categoria nueva")
+    categoria_anterior = Categoria.objects.create(pk=91041, nombre="Categoria anterior")
+    actividad = Actividad.objects.create(
+        pk=91041, nombre="Actividad", categoria=categoria_anterior
+    )
+    fecha = datetime(2026, 11, 30, 10, tzinfo=timezone.utc)
+    Categoria.all_objects.filter(
+        pk__in=[categoria_mas_nueva.pk, categoria_anterior.pk]
+    ).update(deleted_at=fecha, deleted_by=quien_borra)
+    Actividad.all_objects.filter(pk=actividad.pk).update(
+        deleted_at=fecha, deleted_by=quien_borra
+    )
+    monkeypatch.setattr(
+        "core.trash_views.iter_modelos_propios", lambda: [Categoria, Actividad]
+    )
+    monkeypatch.setattr("core.trash_views.TrashListView.paginate_by", 1)
+
+    paginas = [
+        core.get("/api/web/core/papelera/", {"page": numero}).json()["rows"]
+        for numero in (1, 2, 3)
+    ]
+
+    assert [fila["label"] for filas in paginas for fila in filas] == [
+        "Categoria nueva",
+        "Actividad",
+        "Categoria anterior",
+    ]

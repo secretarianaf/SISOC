@@ -170,5 +170,9 @@ class PapeleraRestaurarWebView(CoreWebView):
         vista = native_view(
             TrashRestoreView, request, app_label=app_label, model_name=model_name, pk=pk
         )
-        respuesta = vista.post(request._request, app_label, model_name, pk)
+        vista.propagar_no_disponible = True
+        try:
+            respuesta = vista.post(request._request, app_label, model_name, pk)
+        except PapeleraNoDisponible as exc:
+            raise PapeleraSinRespuesta() from exc
         return Response({"ok": True, "redirect": respuesta["Location"]})

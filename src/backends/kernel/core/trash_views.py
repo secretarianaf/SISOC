@@ -233,8 +233,9 @@ def _build_deleted_queryset(models_to_scan, filter_data):
         # Tope por modelo para no materializar tablas enteras
         items.extend(list(qs.order_by("-deleted_at", "-pk")[:LIMITE_POR_MODELO]))
 
-    # Sort combined results by deleted_at desc, pk desc
-    items.sort(key=lambda x: (x.deleted_at, x.pk), reverse=True)
+    # Match the core's total order before any backend-side page truncation.
+    items.sort(key=lambda item: _model_key(type(item)).casefold())
+    items.sort(key=lambda item: (item.deleted_at, int(item.pk)), reverse=True)
     return items
 
 
@@ -306,7 +307,9 @@ def _combinar(items_locales, remoto):
         )
         for fila in remoto.filas
     ]
-    entradas.sort(key=lambda entrada: entrada[:3], reverse=True)
+    # Newest timestamp and numeric PK first; app/model is a stable ascending tie-breaker.
+    entradas.sort(key=lambda entrada: entrada[1].casefold())
+    entradas.sort(key=lambda entrada: (entrada[0], int(entrada[2])), reverse=True)
     return _FilasCombinadas(entradas, len(items_locales) + remoto.total)
 
 
@@ -653,6 +656,8 @@ class TrashRestorePreviewView(LoginRequiredMixin, SuperAdminRequiredMixin, View)
 class TrashRestoreView(LoginRequiredMixin, SuperAdminRequiredMixin, View):
     """Execute restore in cascade from Trash UI."""
 
+    propagar_no_disponible = False
+
     def post(self, request, app_label: str, model_name: str, pk: int):
         if not request.user.is_superuser:
             return HttpResponseForbidden()
@@ -677,6 +682,8 @@ class TrashRestoreView(LoginRequiredMixin, SuperAdminRequiredMixin, View):
             messages.error(request, exc.messages[0])
             return redirect(preview_url)
         except PapeleraNoDisponible:
+            if self.propagar_no_disponible:
+                raise
             return _volver_al_listado_sin_respuesta(request)
         messages.success(
             request,

@@ -38,6 +38,8 @@ Se hizo como los contratos internos existentes (`centrodeinfancia.selector_table
 - La vista previa y la restauración de un registro de un backend las calcula y ejecuta
   ese backend. La Papelera sigue siendo solo para superusuarios: el backend vuelve a
   validar sesión, CSRF y superusuario, y no responde por modelos de otras apps.
+- Los valores de la vista previa se muestran como texto en HTML, incluso cuando
+  contienen caracteres de marcado. La API conserva el texto sin escape HTML.
 - Si un backend no responde, el listado muestra el resto y avisa cuál faltó. Una
   restauración sin respuesta no se reintenta ni se da por hecha: se informa y se vuelve
   al listado.
@@ -53,6 +55,8 @@ Se hizo como los contratos internos existentes (`centrodeinfancia.selector_table
   de Centro de Familia, con cookies y CSRF. Cubre listado combinado, filtro y paginación
   de un modelo remoto, vista previa, restauración por formulario y por API web, permisos
   del contrato interno, backend caído y consulta a varios backends.
+- La regresión de vista previa local comprueba que HTML escape los valores y que la API
+  entregue los mismos caracteres como texto.
 - Suites existentes de papelera (`test_soft_delete_flows.py`, `test_web_api_papelera.py`,
   `test_soft_delete_registry.py`) sin cambios y en verde.
 - No se probó contra backends reales en contenedores separados: la llamada HTTP entre

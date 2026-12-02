@@ -319,6 +319,24 @@ def test_vista_previa_de_un_registro_inexistente_en_el_backend_es_404(core):
     assert core.get(_url("papelera_preview_restore", 999999)).status_code == 404
 
 
+def test_vista_previa_local_muestra_los_campos_como_texto(core, quien_borra):
+    ciudadano = _ciudadano_eliminado(quien_borra)
+    texto = "Ejemplo <nota> & detalle"
+    Ciudadano.all_objects.filter(pk=ciudadano.pk).update(nombre=texto)
+
+    respuesta = core.get(
+        _url("papelera_preview_restore", ciudadano.pk, "ciudadanos", "ciudadano")
+    )
+    api = core.get(
+        f"/api/web/core/papelera/restaurar/ciudadanos/ciudadano/{ciudadano.pk}/"
+    )
+
+    assert respuesta.status_code == 200
+    assert "Ejemplo &lt;nota&gt; &amp; detalle</div>" in respuesta.content.decode()
+    assert api.status_code == 200
+    assert {"label": "Nombre", "value": texto} in api.json()["details"]
+
+
 def test_restaurar_un_registro_de_un_backend_desde_el_formulario(core, quien_borra):
     categoria = _categoria_eliminada("Categoria Restaurada", quien_borra)
 

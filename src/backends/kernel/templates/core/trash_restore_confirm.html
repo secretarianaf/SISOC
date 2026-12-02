@@ -45,7 +45,7 @@
                                 {% for item in registro.details %}
                                     <div class="col-6 col-md-4">
                                         <div class="text-muted small">{{ item.label }}</div>
-                                        <div class="fw-semibold">{{ item.value }}</div>
+                                        <div class="fw-semibold">{{ item.value|force_escape }}</div>
                                     </div>
                                 {% endfor %}
                             </div>

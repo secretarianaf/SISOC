@@ -2,7 +2,9 @@
 
 import logging
 import re
+from urllib.parse import urlsplit
 
+from django.conf import settings
 from django.contrib.auth import get_user_model, password_validation
 from django.core import signing
 from django.core.exceptions import ValidationError
@@ -189,6 +191,23 @@ def create_account(data):
     profile.source = "siis"
     profile.save(update_fields=["dni", "acceso_siis", "acceso_web", "source"])
     return user
+
+
+def siis_login_url():
+    """URL de login SIIS configurada; None si falta o no es http(s) absoluta."""
+    value = str(getattr(settings, "SIIS_LOGIN_URL", "") or "").strip()
+    parts = urlsplit(value)
+    return value if parts.scheme in ("http", "https") and parts.netloc else None
+
+
+def password_reset_destination(user):
+    """Destino final del recupero: solo para cuentas SIIS sin acceso web."""
+    profile = get_profile_or_none(user)
+    if not getattr(profile, "acceso_siis", False) or getattr(
+        profile, "acceso_web", False
+    ):
+        return None
+    return {"app": "siis", "login_url": siis_login_url()}
 
 
 class SIISPasswordResetRequestSerializer(serializers.Serializer):

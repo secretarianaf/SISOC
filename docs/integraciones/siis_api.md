@@ -105,6 +105,10 @@ Recorrido del usuario:
 2. Define la nueva contraseña en la pantalla de SISOC. Se aplica la política de contraseñas de SISOC; una contraseña débil o que no coincide se rechaza en esa pantalla y la vigente no cambia.
 3. Ingresa a SIIS con la nueva contraseña. Desde ese momento el login SIIS rechaza la anterior.
 
+Pantalla final: si la cuenta está habilitada para SIIS y no tiene acceso web, SISOC muestra "Ya podés ingresar en SIIS con tu nueva contraseña." y el botón **Volver a SIIS**, sin el botón de login web de SISOC. El destino del botón sale del setting `SIIS_LOGIN_URL` (variable de entorno del mismo nombre; por defecto `https://siis.politicassociales.gob.ar/login`). Solo se acepta una URL absoluta `http` o `https`; si la variable está vacía o no es válida, se muestra solo el texto. El destino nunca se toma de la URL de la pantalla. Las cuentas con acceso web ven la pantalla de siempre, con **Volver al login**.
+
+La ruta final sigue siendo `/reset/done/`. En la pantalla Django la variante SIIS se decide con una marca de sesión de un solo uso; en el front v2 la confirmación JSON agrega `destino: {"app": "siis", "login_url": ...}` solo para estas cuentas, y la pantalla final lo lee una vez desde `sessionStorage`. Al recargar `/reset/done/` se ve la pantalla de siempre.
+
 El enlace vence según `PASSWORD_RESET_TIMEOUT` (por defecto 3600 segundos) y deja de servir cuando la contraseña cambia, incluso si no venció. Una solicitud nueva no invalida el enlace anterior mientras la contraseña no cambie. El enlace usa el dominio público configurado en `DOMINIO`, no el host de la llamada server-to-server.
 
 - `400`: body no es un objeto JSON, `username` falta o está vacío, o se envió otro campo (por ejemplo `email`).

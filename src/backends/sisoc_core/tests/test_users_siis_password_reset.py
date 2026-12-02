@@ -362,3 +362,144 @@ def test_shared_reset_email_is_unchanged(db):
         "Si no realizaste esta solicitud, puedes ignorar este mensaje.\n\n"
         "Equipo SISOC.\n\n"
     )
+
+
+SIIS_URL = "https://siis.example.gob.ar/ingresar"
+COMPLETE = "/reset/done/"
+SIIS_TEXT = "Ya podés ingresar en SIIS con tu nueva contraseña."
+
+
+def _reset_in_browser(integration):
+    """Native flow: open the mailed link, then save the new password."""
+    _request(integration)
+    browser = Client()
+    form_page = browser.get(urlsplit(_sent_link()).path)
+    assert form_page.status_code == 302
+    response = browser.post(
+        form_page["Location"],
+        {"new_password1": NEW_PASSWORD, "new_password2": NEW_PASSWORD},
+    )
+    return browser, response
+
+
+def _reset_in_json(integration, user):
+    """Front v2 flow: same session exchange, JSON confirmation."""
+    _request(integration)
+    browser = Client()
+    assert browser.get(urlsplit(_sent_link()).path).status_code == 302
+    uid = urlsplit(_sent_link()).path.strip("/").split("/")[1]
+    response = browser.post(
+        f"/api/web/password/reset/{uid}/",
+        f"new_password1={NEW_PASSWORD}&new_password2={NEW_PASSWORD}",
+        content_type="application/x-www-form-urlencoded",
+    )
+    user.refresh_from_db()
+    assert user.check_password(NEW_PASSWORD)
+    return response
+
+
+def _assert_default_complete(page):
+    html = page.content.decode()
+    assert page.status_code == 200
+    assert "Volver al login" in html
+    assert "Volver a SIIS" not in html
+    assert SIIS_TEXT not in html
+
+
+def test_siis_only_completion_offers_return_to_siis(integration, siis_user, settings):
+    settings.SIIS_LOGIN_URL = SIIS_URL
+    browser, response = _reset_in_browser(integration)
+
+    assert response.status_code == 302
+    assert response["Location"] == COMPLETE
+    page = browser.get(COMPLETE)
+    html = page.content.decode()
+    assert page.status_code == 200
+    assert f'href="{SIIS_URL}"' in html
+    assert "Volver a SIIS" in html
+    assert "Volver al login" not in html
+    assert 'href="/login/"' not in html
+    # One-shot: a reload shows the source page.
+    _assert_default_complete(browser.get(COMPLETE))
+
+
+@pytest.mark.parametrize("configured", ["", "javascript:alert(1)", "/relativa"])
+def test_siis_only_completion_without_valid_url_shows_text(
+    integration, siis_user, settings, configured
+):
+    settings.SIIS_LOGIN_URL = configured
+    browser, response = _reset_in_browser(integration)
+
+    assert response["Location"] == COMPLETE
+    html = browser.get(COMPLETE).content.decode()
+    assert SIIS_TEXT in html
+    assert "Volver a SIIS" not in html
+    assert "Volver al login" not in html
+    assert "javascript:" not in html
+
+
+def test_web_account_completion_is_unchanged(integration, siis_user, settings):
+    settings.SIIS_LOGIN_URL = SIIS_URL
+    siis_user.profile.acceso_web = True
+    siis_user.profile.save()
+    browser, response = _reset_in_browser(integration)
+
+    assert response["Location"] == COMPLETE
+    _assert_default_complete(browser.get(COMPLETE))
+
+
+def test_query_string_cannot_select_siis_or_inject_url(db, settings):
+    settings.SIIS_LOGIN_URL = SIIS_URL
+
+    page = Client().get(
+        COMPLETE, {"app": "siis", "login_url": "https://evil.example/", "siis": "1"}
+    )
+
+    _assert_default_complete(page)
+    assert "evil.example" not in page.content.decode()
+
+
+def test_json_confirmation_adds_siis_destination_only_for_siis_only(
+    integration, siis_user, settings
+):
+    settings.SIIS_LOGIN_URL = SIIS_URL
+
+    response = _reset_in_json(integration, siis_user)
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "ok": True,
+        "redirect": COMPLETE,
+        "destino": {"app": "siis", "login_url": SIIS_URL},
+    }
+
+
+def test_json_confirmation_without_url_sends_null(integration, siis_user, settings):
+    settings.SIIS_LOGIN_URL = ""
+
+    response = _reset_in_json(integration, siis_user)
+
+    assert response.json()["destino"] == {"app": "siis", "login_url": None}
+    assert response.json()["redirect"] == COMPLETE
+
+
+def test_json_confirmation_for_web_account_is_unchanged(
+    integration, siis_user, settings
+):
+    settings.SIIS_LOGIN_URL = SIIS_URL
+    siis_user.profile.acceso_web = True
+    siis_user.profile.save()
+
+    response = _reset_in_json(integration, siis_user)
+
+    assert response.json() == {"ok": True, "redirect": COMPLETE}
+
+
+def test_default_siis_login_url_is_the_official_siis_login(integration, siis_user):
+    # Sin override: vale el default de settings (sin la variable SIIS_LOGIN_URL).
+    browser, response = _reset_in_browser(integration)
+
+    assert response["Location"] == COMPLETE
+    html = browser.get(COMPLETE).content.decode()
+    assert 'href="https://siis.politicassociales.gob.ar/login"' in html
+    assert "Volver a SIIS" in html

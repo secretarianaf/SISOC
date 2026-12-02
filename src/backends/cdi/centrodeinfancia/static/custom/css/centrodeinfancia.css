@@ -424,6 +424,7 @@
 }
 
 /* ── Modal "Estado del CDI" (#2945) ─────────────────────── */
+.cdi-page .cdi-estado-modal .modal-header { background: var(--cdf-teal-dark); }
 .cdi-page .cdi-estado-modal .modal-body { padding: 20px 22px; }
 .cdi-page .cdi-estado-modal .modal-footer { border-top: 1px solid var(--cdi-line); }
 

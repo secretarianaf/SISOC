@@ -224,6 +224,10 @@ class CentroDeInfancia(SoftDeleteModelMixin, models.Model):
         ordering = ["nombre"]
         permissions = [
             ("cambiar_estado_centrodeinfancia", "Puede cambiar el estado del CDI"),
+            (
+                "cambiar_dias_apertura_centrodeinfancia",
+                "Puede declarar los días de apertura del CDI",
+            ),
         ]
 
     def __str__(self):
@@ -318,6 +322,68 @@ class CentroDeInfanciaHorarioFuncionamiento(models.Model):
             )
         if errors:
             raise ValidationError(errors)
+
+
+class DiasAperturaCDI(models.Model):
+    """Días de apertura declarados para un mes del CDI (#3013).
+
+    Responde "¿El CDI abrió el 90% o más de los días de apertura previstos?"
+    para un mes. Una fila por (centro, mes): volver a declarar el mes actualiza
+    la fila, y el cambio queda en el audittrail. Un mes sin fila es "Sin dato".
+    El dato es declarado por un usuario: SISOC no tiene los días efectivamente
+    abiertos para calcularlo.
+    """
+
+    centro = models.ForeignKey(
+        CentroDeInfancia,
+        on_delete=models.CASCADE,
+        related_name="dias_apertura",
+        verbose_name="CDI",
+    )
+    periodo = models.DateField(
+        verbose_name="Mes",
+        help_text="Primer día del mes declarado.",
+    )
+    abrio_90 = models.BooleanField(
+        verbose_name="Abrió el 90% o más de los días previstos",
+    )
+    registrado_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="dias_apertura_cdi_registrados",
+        verbose_name="Registrado por",
+    )
+    fecha_registro = models.DateTimeField(
+        auto_now_add=True, verbose_name="Fecha de registro"
+    )
+    actualizado_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="dias_apertura_cdi_actualizados",
+        verbose_name="Actualizado por",
+    )
+    fecha_actualizacion = models.DateTimeField(
+        auto_now=True, verbose_name="Fecha de actualización"
+    )
+
+    class Meta:
+        verbose_name = "Días de apertura del CDI"
+        verbose_name_plural = "Días de apertura del CDI"
+        ordering = ["-periodo"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["centro", "periodo"],
+                name="uniq_cdi_dias_apertura_periodo",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(periodo__day=1),
+                name="cdi_dias_apertura_periodo_dia_1",
+            ),
+        ]
+
+    def __str__(self):
+        valor = "Sí" if self.abrio_90 else "No"
+        return f"{self.centro} — {self.periodo:%m/%Y} [{valor}]"
 
 
 class DepartamentoIpi(models.Model):

@@ -382,6 +382,24 @@ def puede_cambiar_estado_cdi(user):
     return user.has_perm(PERMISO_CAMBIAR_ESTADO_CDI)
 
 
+PERMISO_CAMBIAR_DIAS_APERTURA_CDI = (
+    "centrodeinfancia.cambiar_dias_apertura_centrodeinfancia"
+)
+
+
+def puede_cambiar_dias_apertura_cdi(user):
+    """Días de apertura del CDI (#3013): superusuario y los grupos con el permiso.
+
+    Hoy lo tienen los mismos grupos que el Estado (SIMEPI Administrador, Equipo
+    Nacional y EGP), pero con permiso propio para poder separarlos sin migrar.
+    El alcance territorial de EGP lo aplica la búsqueda acotada del centro
+    (``get_object_scoped_cdi_or_404``).
+    """
+    if not user or not getattr(user, "is_authenticated", False):
+        return False
+    return user.has_perm(PERMISO_CAMBIAR_DIAS_APERTURA_CDI)
+
+
 def tiene_alcance_simepi_nacional(user):
     if not user or not getattr(user, "is_authenticated", False):
         return False

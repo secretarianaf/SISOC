@@ -695,6 +695,11 @@
   "regex": "^api/users/siis/admin\\-token/\\Z"
  },
  {
+  "name": "api-siis-password-reset-request",
+  "namespace": "",
+  "regex": "^api/users/siis/password\\-reset/request/\\Z"
+ },
+ {
   "name": "api-siis-user-create",
   "namespace": "",
   "regex": "^api/users/siis/\\Z"

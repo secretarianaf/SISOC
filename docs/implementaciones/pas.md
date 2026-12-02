@@ -27,6 +27,19 @@ la terminología del prototipo, incluyendo `Número`, `compra de divisas` y
 incluidas las condicionales que correspondan. La presentación se confirma sin
 solicitar ni almacenar una firma con el nombre completo.
 
+El enlace personal de la DDJJ contiene el UUID v4 de la invitación. La posesión
+del enlace da acceso a la declaración de la persona asociada. Al regenerarlo,
+se revocan las invitaciones vigentes anteriores. La invitación solo se consume
+cuando se guarda la DDJJ completa. Abrir el formulario y corregir errores de
+validación conserva la posibilidad de enviarla. Si se configuró una fecha de
+vencimiento, también se verifica antes de guardar.
+
+El formulario, sus datos y la consulta de municipios se sirven con
+`Cache-Control: private, no-store` y `Referrer-Policy: same-origin` en ambas
+versiones. Los registros de acceso que guarden la URL completa pueden contener
+la credencial. El enlace y las exportaciones que lo incluyen requieren el mismo
+cuidado que el token.
+
 ## Cruces, formación y liquidación
 
 El retorno SINTyS (TXT, CSV o XLSX con

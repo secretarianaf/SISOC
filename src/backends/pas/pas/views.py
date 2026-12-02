@@ -6,6 +6,7 @@ from django.http import FileResponse, Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect
 from django.template.loader import render_to_string
 from django.urls import reverse, reverse_lazy
+from django.utils.cache import patch_cache_control
 from django.views.generic import (
     CreateView,
     DeleteView,
@@ -380,7 +381,16 @@ class PasPersonaDetailView(LoginRequiredMixin, DetailView):
         return context
 
 
-class PasDDJJFormularioView(View):
+class PasDDJJEnlacePrivadoView(View):
+    def dispatch(self, request, *args, **kwargs):
+        response = super().dispatch(request, *args, **kwargs)
+        patch_cache_control(response, private=True, no_store=True)
+        # Django necesita el Referer del mismo origen si un POST HTTPS no trae Origin.
+        response["Referrer-Policy"] = "same-origin"
+        return response
+
+
+class PasDDJJFormularioView(PasDDJJEnlacePrivadoView):
     template_name = "pas/ddjj_formulario.html"
 
     def _invitacion(self, token):
@@ -429,7 +439,7 @@ class PasDDJJFormularioView(View):
         )
 
 
-class PasDDJJMunicipiosView(View):
+class PasDDJJMunicipiosView(PasDDJJEnlacePrivadoView):
     def get(self, request, token):
         invitacion = get_object_or_404(PasInvitacionDDJJ, token=token)
         if not invitacion.disponible:

@@ -18,7 +18,7 @@ from reportlab.platypus import (
     TableStyle,
 )
 
-from pas.models import PasDeclaracionJurada, PasInvitacionDDJJ
+from pas.models import PasDeclaracionJurada, PasInvitacionDDJJ, PasPersona
 
 TEXTO_LEGAL_DDJJ = """
 El suscripto declara conocer que la falsedad u omisión de la información consignada
@@ -304,15 +304,14 @@ def _generar_pdf(declaracion):
 
 @transaction.atomic
 def presentar_ddjj(invitacion, form):
-    invitacion = (
-        PasInvitacionDDJJ.objects.select_for_update()
-        .select_related("persona")
-        .get(pk=invitacion.pk)
+    # Mismo orden de bloqueo que al asegurar o regenerar una invitación.
+    persona = PasPersona.objects.select_for_update().get(pk=invitacion.persona_id)
+    invitacion = PasInvitacionDDJJ.objects.select_for_update().get(
+        pk=invitacion.pk, persona=persona
     )
     if not invitacion.disponible:
         raise ValueError("La invitación ya fue utilizada o venció.")
 
-    persona = invitacion.persona
     data = form.cleaned_data
     version = (
         PasDeclaracionJurada.objects.filter(persona=persona).aggregate(

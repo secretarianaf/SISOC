@@ -2,19 +2,21 @@
 
 from dashboard.models import ConcesionTablero
 from dashboard.services.politicas import (
-    RUTA_CELIAQUIA,
-    configuracion_celiaquia,
+    configuraciones_remotas_activas,
     es_embed_externo,
     es_ruta_progresar,
+    remoto_de_concesion,
 )
 
 
 def marcar_estado_concesiones(concesiones, configuracion):
     """Distingue configuración guardada de política efectivamente integrada."""
     resultado = list(concesiones)
-    celiaquia = configuracion_celiaquia()
+    remotas = configuraciones_remotas_activas()
     tableros_internos = {
-        politica.tablero_id for politica in (configuracion, celiaquia) if politica
+        politica.tablero_id
+        for politica in (configuracion, *remotas.values())
+        if politica
     }
     for concesion in resultado:
         concesion.entrada_embed_habilitada = (
@@ -31,11 +33,7 @@ def marcar_estado_concesiones(concesiones, configuracion):
                     and configuracion.tablero_id == concesion.tablero_id
                     and es_ruta_progresar(concesion.tablero.ruta_interna)
                 )
-                or (
-                    celiaquia
-                    and celiaquia.tablero_id == concesion.tablero_id
-                    and concesion.tablero.ruta_interna == RUTA_CELIAQUIA
-                )
+                or remoto_de_concesion(concesion, remotas) is not None
             )
             and concesion.tipo
             in (ConcesionTablero.Tipo.NACIONAL, ConcesionTablero.Tipo.PROVINCIA)

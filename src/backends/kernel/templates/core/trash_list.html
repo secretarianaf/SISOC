@@ -93,21 +93,21 @@
                             <tbody>
                                 {% for row in rows %}
                                     <tr>
-                                        <td>{{ row.obj.pk }}</td>
+                                        <td>{{ row.pk }}</td>
                                         <td>
-                                            {{ row.obj }}
+                                            {{ row.label }}
                                             <div class="small text-muted">{{ row.model_label }}</div>
                                         </td>
-                                        <td>{{ row.obj.deleted_at|date:"d/m/Y H:i" }}</td>
+                                        <td>{{ row.deleted_at|date:"d/m/Y H:i" }}</td>
                                         <td>
-                                            {% if row.obj.deleted_by %}
-                                                {{ row.obj.deleted_by.get_full_name|default:row.obj.deleted_by.username }}
+                                            {% if row.deleted_by %}
+                                                {{ row.deleted_by }}
                                             {% else %}
                                                 <span class="text-muted">-</span>
                                             {% endif %}
                                         </td>
                                         <td class="text-end">
-                                            <a href="{% url 'papelera_preview_restore' row.app_label row.model_name row.obj.pk %}?next={{ current_full_path|urlencode }}"
+                                            <a href="{% url 'papelera_preview_restore' row.app_label row.model_name row.pk %}?next={{ current_full_path|urlencode }}"
                                                class="btn btn-sm btn-outline-success">Restaurar</a>
                                         </td>
                                     </tr>

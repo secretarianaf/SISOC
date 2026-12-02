@@ -30,11 +30,22 @@ type Observacion = { id: number; fecha: string; observador: string; texto: strin
 const ESTADOS_CDI = { activo: ["cdf-pill--success", "Activo"], pendiente: ["cdf-pill--gold", "Pendiente"], baja: ["cdf-pill--muted", "Baja"] } as const;
 type EstadoCdi = keyof typeof ESTADOS_CDI;
 const estadoCdi = (v: unknown): v is EstadoCdi => typeof v === "string" && Object.hasOwn(ESTADOS_CDI, v);
+/** One declared month of "Días de apertura" (#3013): `periodo` is "AAAA-MM". */
+type MesDiasApertura = { periodo: string; periodo_display: string; valor: "si" | "no"; valor_display: string; actualizado_por: string; fecha_actualizacion: string };
+/**
+ * `ultimo` is null when no month was declared ("Sin dato"). `anios` and `meses` build the month/year
+ * selects; `mes_minimo`/`mes_maximo` ("AAAA-MM") disable the months that cannot be declared.
+ */
+type DiasApertura = {
+  ultimo: MesDiasApertura | null; historial: MesDiasApertura[]; anios: number[]; meses: { valor: string; nombre: string }[];
+  mes_minimo: string | null; mes_maximo: string;
+};
+const DIAS_APERTURA_TITULO = "El CDI abrió el 90% o más de los días de apertura previstos";
 export type CentroDetalleData = {
-  centro: { id: number; nombre: string; codigo_cdi: string; lista_url: string; estado: EstadoCdi; estado_display: string };
+  centro: { id: number; nombre: string; codigo_cdi: string; lista_url: string; estado: EstadoCdi; estado_display: string; dias_apertura: DiasApertura };
   /** `trabajadores` is null when the Fuerza de Trabajo rule (#2943) hides the counter. */
   hero: { nomina: number; trabajadores: number | null; formularios: number | null; anio_inicio: string };
-  header: { nomina_url: string; historial_url: string | null; generar_usuario_url: string | null; editar_url: string; eliminar_url: string; estado_url: string | null };
+  header: { nomina_url: string; historial_url: string | null; generar_usuario_url: string | null; editar_url: string; eliminar_url: string; estado_url: string | null; dias_apertura_url: string | null };
   general: Item[];
   mapa: string | null;
   referente: { nombre: string; items: Item[] };
@@ -67,14 +78,25 @@ function usuariosValid(u: unknown) {
     (f.acciones === undefined || f.acciones === null || (record(f.acciones) && typeof f.acciones.activo === "boolean" && text(f.acciones.usuario) && text(f.acciones.url))));
 }
 
+const PERIODO = /^\d{4}-\d{2}$/;
+const periodo = (v: unknown) => text(v) && PERIODO.test(v as string);
+const mesDiasAperturaValid = (m: unknown) => record(m) && periodo(m.periodo) && text(m.periodo_display) && (m.valor === "si" || m.valor === "no") &&
+  text(m.valor_display) && text(m.actualizado_por) && text(m.fecha_actualizacion);
+function diasAperturaValid(d: unknown) {
+  return record(d) && (d.ultimo === null || mesDiasAperturaValid(d.ultimo)) && Array.isArray(d.historial) && d.historial.every(mesDiasAperturaValid) &&
+    Array.isArray(d.anios) && d.anios.length > 0 && d.anios.every(integer) &&
+    Array.isArray(d.meses) && d.meses.every((m) => record(m) && text(m.valor) && /^\d{2}$/.test(m.valor as string) && text(m.nombre)) &&
+    (d.mes_minimo === null || periodo(d.mes_minimo)) && periodo(d.mes_maximo);
+}
+
 export function centroDetalleValid(v: unknown): v is CentroDetalleData {
   if (!record(v) || !record(v.centro) || !record(v.hero) || !record(v.header) || !record(v.referente) || !record(v.funcionamiento) ||
     !record(v.nomina) || !(v.trabajadores === null || record(v.trabajadores)) || !record(v.observaciones)) return false;
   const c = v.centro, h = v.header, o = v.observaciones, n = v.nomina;
   const t = v.trabajadores, f = v.formularios, q = v.calidad;
-  return integer(c.id) && text(c.nombre) && text(c.codigo_cdi) && internal(c.lista_url) && estadoCdi(c.estado) && text(c.estado_display) &&
+  return integer(c.id) && text(c.nombre) && text(c.codigo_cdi) && internal(c.lista_url) && estadoCdi(c.estado) && text(c.estado_display) && diasAperturaValid(c.dias_apertura) &&
     integer(v.hero.nomina) && (v.hero.trabajadores === null || integer(v.hero.trabajadores)) && (v.hero.formularios === null || integer(v.hero.formularios)) && text(v.hero.anio_inicio) &&
-    internal(h.nomina_url) && nullablePath(h.historial_url) && nullablePath(h.generar_usuario_url) && internal(h.editar_url) && internal(h.eliminar_url) && nullablePath(h.estado_url) &&
+    internal(h.nomina_url) && nullablePath(h.historial_url) && nullablePath(h.generar_usuario_url) && internal(h.editar_url) && internal(h.eliminar_url) && nullablePath(h.estado_url) && nullablePath(h.dias_apertura_url) &&
     itemsValid(v.general) && nullableText(v.mapa) && text(v.referente.nombre) && itemsValid(v.referente.items) && itemsValid(v.funcionamiento.items) &&
     rowsValid(v.funcionamiento.horarios, (x) => text(x.dia) && text(x.apertura) && text(x.cierre)) && usuariosValid(v.usuarios) &&
     nullablePath(n.asistencia_url) && internal(n.ver_url) && ["hombres", "mujeres", "x", "menores"].every((k) => integer(n[k])) &&
@@ -105,6 +127,16 @@ export const centroDetalleNavigation = {
 const api = (url: string) => url.replace(/^\/api\//, "");
 const href = (url: string) => safeInternalPath(url) ?? "/";
 
+/** Hero pill of "Días de apertura" (#3013): the latest declared month, or "Sin dato". */
+function DiasAperturaPill({ ultimo }: { ultimo: MesDiasApertura | null }) {
+  const tono = !ultimo ? "cdf-pill--muted" : ultimo.valor === "si" ? "cdf-pill--success" : "cdf-pill--danger";
+  return (
+    <span className={`cdf-pill ${tono}`} id="cdiDiasAperturaPill" title={`¿${DIAS_APERTURA_TITULO}?`}>
+      {ultimo ? `Días de apertura ${ultimo.periodo_display}: ${ultimo.valor_display}` : "Días de apertura: Sin dato"}
+    </span>
+  );
+}
+
 function InfoItem({ item }: { item: Item }) {
   return (
     <div className="cdf-info-item">
@@ -117,10 +149,11 @@ function InfoItem({ item }: { item: Item }) {
   );
 }
 
-/** `{% block app-header %}`: native links, the "Estado" button and the "Acciones" Bootstrap dropdown. */
+/** `{% block app-header %}`: native links, the "Estado" and "Días de apertura" buttons and the "Acciones" Bootstrap dropdown. */
 function HeaderActions({ header, centro }: { header: CentroDetalleData["header"]; centro: CentroDetalleData["centro"] }) {
   const [open, setOpen] = useState(false);
   const [estadoAbierto, setEstadoAbierto] = useState(false);
+  const [diasAbierto, setDiasAbierto] = useState(false);
   const group = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
@@ -136,6 +169,7 @@ function HeaderActions({ header, centro }: { header: CentroDetalleData["header"]
         <a href={href(header.nomina_url)} className="btn btn-md btn-outline-light"><i className="bi bi-people me-1" />Ver Nómina</a>
         {header.historial_url && <a href={href(header.historial_url)} className="btn btn-md btn-outline-light"><i className="bi bi-journal-text me-1" />Historial</a>}
         {header.estado_url && <button type="button" className="btn btn-md btn-outline-light" onClick={() => setEstadoAbierto(true)}><i className="bi bi-toggles me-1" />Estado</button>}
+        {header.dias_apertura_url && <button type="button" className="btn btn-md btn-outline-light" onClick={() => setDiasAbierto(true)}><i className="bi bi-calendar-check me-1" />Días de apertura</button>}
         <div className="btn-group" ref={group}>
           <button className={`btn btn-md dropdown-toggle${open ? " show" : ""}`} type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
             <i className="bi bi-list" />Acciones{" "}
@@ -151,6 +185,9 @@ function HeaderActions({ header, centro }: { header: CentroDetalleData["header"]
       </div>
       {estadoAbierto && header.estado_url && (
         <EstadoCentroModal url={header.estado_url} nombre={centro.nombre} actual={centro.estado} close={() => setEstadoAbierto(false)} />
+      )}
+      {diasAbierto && header.dias_apertura_url && (
+        <DiasAperturaModal url={header.dias_apertura_url} datos={centro.dias_apertura} close={() => setDiasAbierto(false)} />
       )}
     </div>
   );
@@ -260,6 +297,93 @@ function EstadoCentroModal({ url, nombre, actual, close }: { url: string; nombre
             <div className="modal-footer">
               <button type="button" className="btn btn-secondary" onClick={close}>Cancelar</button>
               <button type="submit" className="btn btn-primary" id="centroEstadoConfirmar" disabled={busy}>Confirmar</button>
+            </div>
+          </form>
+        </div>
+      </NativeModal>
+    </div>
+  );
+}
+
+/**
+ * "Días de apertura" modal of the legajo (#3013): month + Sí/No, one POST to the native view, then
+ * the native redirect (which carries the success or validation message). Choosing a month that is
+ * already declared preselects its answer; the declared months are listed below.
+ */
+function DiasAperturaModal({ url, datos, close }: { url: string; datos: DiasApertura; close: () => void }) {
+  const [anio, setAnio] = useState(String(datos.anios[0]));
+  const [mes, setMes] = useState("");
+  const [valor, setValor] = useState<"si" | "no" | "">("");
+  const { busy, send } = useWrite();
+  const fueraDeRango = (a: string, m: string) => `${a}-${m}` > datos.mes_maximo || (datos.mes_minimo !== null && `${a}-${m}` < datos.mes_minimo);
+  /** Picking a month (or a year) keeps only an in-range month and preselects its declared answer. */
+  function elegir(nuevoAnio: string, nuevoMes: string) {
+    const m = nuevoMes && !fueraDeRango(nuevoAnio, nuevoMes) ? nuevoMes : "";
+    setAnio(nuevoAnio);
+    setMes(m);
+    setValor((m && datos.historial.find((h) => h.periodo === `${nuevoAnio}-${m}`)?.valor) || "");
+  }
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    void send(url, new URLSearchParams({ periodo: `${anio}-${mes}`, abrio_90: valor }));
+  }
+  return (
+    // Rendered from the app header, outside the page body: same wrapper as the Estado modal.
+    <div className="cdf-page cdi-page position-absolute">
+      <NativeModal id="modalDiasApertura" title="Días de apertura" close={close} busy={busy} size=" modal-dialog-centered cdi-estado-modal" controls="button:not([disabled]),input:not([disabled])">
+        <div className="modal-content">
+          <form method="post" id="diasAperturaForm" onSubmit={submit}>
+            <div className="modal-header">
+              <h5 className="modal-title" id="modalDiasAperturaLabel">Días de apertura</h5>
+              <button type="button" className="btn-close btn-close-white" aria-label="Cerrar" onClick={close} />
+            </div>
+            <div className="modal-body">
+              <div className="cdi-dias-campo">
+                <span className="cdi-estado-legend d-block" id="diasAperturaMesLabel">Mes</span>
+                <div className="cdi-dias-periodo" role="group" aria-labelledby="diasAperturaMesLabel">
+                  <select className="cdf-input" name="mes" id="diasAperturaMes" aria-label="Mes" required value={mes} onChange={(e) => elegir(anio, e.target.value)}>
+                    <option value="">Elegí el mes</option>
+                    {datos.meses.map((m) => <option key={m.valor} value={m.valor} disabled={fueraDeRango(anio, m.valor)}>{m.nombre}</option>)}
+                  </select>
+                  <select className="cdf-input" name="anio" id="diasAperturaAnio" aria-label="Año" required value={anio} onChange={(e) => elegir(e.target.value, mes)}>
+                    {datos.anios.map((a) => <option key={a} value={String(a)}>{a}</option>)}
+                  </select>
+                </div>
+              </div>
+              <fieldset>
+                <legend className="cdi-estado-legend">{DIAS_APERTURA_TITULO}</legend>
+                <div className="cdi-estado-opciones cdi-dias-opciones">
+                  {(["si", "no"] as const).map((opcion) => (
+                    <label className="cdi-estado-opcion" htmlFor={`diasApertura-${opcion}`} key={opcion}>
+                      <input className="form-check-input" type="radio" name="abrio_90" id={`diasApertura-${opcion}`} value={opcion} required
+                        checked={valor === opcion} onChange={() => setValor(opcion)} />
+                      <span className="cdi-estado-opcion__nombre">{opcion === "si" ? "Sí" : "No"}</span>
+                      <span className={`cdi-estado-dot cdi-estado-dot--${opcion}`} aria-hidden="true" />
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+              <p className="cdi-estado-nota mb-0" id="diasAperturaAviso">
+                <i className="bi bi-info-circle" aria-hidden="true" />
+                <span>Si el mes ya tiene una respuesta, se reemplaza. El cambio queda registrado en el historial.</span>
+              </p>
+              {datos.historial.length > 0 && (
+                <div className="table-responsive cdi-dias-historial">
+                  <table className="table table-sm" id="diasAperturaHistorial">
+                    <caption className="caption-top">Meses declarados</caption>
+                    <thead><tr><th scope="col">Mes</th><th scope="col">Respuesta</th><th scope="col">Última actualización</th></tr></thead>
+                    <tbody>
+                      {datos.historial.map((m) => (
+                        <tr key={m.periodo}><td>{m.periodo_display}</td><td>{m.valor_display}</td><td>{m.fecha_actualizacion} por {m.actualizado_por}</td></tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+            <div className="modal-footer">
+              <button type="button" className="btn btn-secondary" onClick={close}>Cancelar</button>
+              <button type="submit" className="btn btn-primary" disabled={busy}>Confirmar</button>
             </div>
           </form>
         </div>
@@ -533,7 +657,8 @@ export function CentroDetalleContent({ data }: { data: CentroDetalleData }) {
           </div>
           <div className="cdf-hero-side">
             {centro.codigo_cdi && <><span className="cdf-pill cdf-pill--gold">N° {centro.codigo_cdi}</span>{" "}</>}
-            <span className={`cdf-pill ${ESTADOS_CDI[centro.estado][0]}`} id="cdiEstadoPill">{centro.estado_display}</span>
+            <span className={`cdf-pill ${ESTADOS_CDI[centro.estado][0]}`} id="cdiEstadoPill">{centro.estado_display}</span>{" "}
+            <DiasAperturaPill ultimo={centro.dias_apertura.ultimo} />
           </div>
           <div className="cdi-hero-stats">
             <div className="cdi-hero-stat"><b>{hero.nomina}</b><span>Nómina</span></div>

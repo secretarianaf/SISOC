@@ -324,3 +324,41 @@ def test_username_variants_share_account_rate_limit(integration, siis_user):
     assert response.data == {
         "detail": "Demasiados intentos. Intente nuevamente en unos minutos."
     }
+
+
+def test_siis_email_identifies_siis_and_sisoc_management(integration, siis_user):
+    siis_user.first_name = "Ana"
+    siis_user.last_name = "Pérez"
+    siis_user.save()
+
+    _request(integration)
+
+    link = _sent_link()
+    message = mail.outbox[0]
+    assert message.subject == "SIIS - Restablecer contrasena"
+    assert "Hola Ana Pérez," in message.body
+    assert "cuenta de SIIS" in message.body
+    assert "La contraseña de SIIS se administra en SISOC" in message.body
+    assert "ingresá a SIIS con tu nueva contraseña" in message.body
+    assert message.body.count(link) == 1
+
+
+def test_shared_reset_email_is_unchanged(db):
+    from users.services_auth import send_password_reset_link
+
+    user = User.objects.create_user(
+        username="web_user", email="web@example.com", first_name="Ana"
+    )
+
+    send_password_reset_link(user=user, reset_link="https://sisoc.example/reset/x/y/")
+
+    assert len(mail.outbox) == 1
+    assert mail.outbox[0].subject == "SISOC - Restablecer contrasena"
+    assert mail.outbox[0].body == (
+        "Hola Ana,\n\n"
+        "Recibimos una solicitud para restablecer tu contraseña en SISOC.\n\n"
+        "Usa este enlace para continuar:\n\n"
+        "https://sisoc.example/reset/x/y/\n\n\n"
+        "Si no realizaste esta solicitud, puedes ignorar este mensaje.\n\n"
+        "Equipo SISOC.\n\n"
+    )

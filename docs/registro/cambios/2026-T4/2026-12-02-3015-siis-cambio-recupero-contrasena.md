@@ -18,6 +18,7 @@ Fuera de alcance, según el issue: cambio obligatorio al primer ingreso, `curren
 - Límites: 5 solicitudes por IP y username y 60 por IP cada 15 minutos. El límite por IP acota envíos masivos con muchos usernames; como SIIS llama desde su servidor, lo comparten todas sus cuentas. La elección de valores la propuso el agente.
 - El enlace se arma con `DOMINIO` y no con el Host de la solicitud: la llamada es server-to-server y el Host puede ser interno o no público. Es el mismo criterio de los correos de credenciales masivas y generación de usuarios. Decisión propuesta por el agente.
 - El enlace vence según `PASSWORD_RESET_TIMEOUT` (3600 segundos por defecto) y deja de servir al cambiar la contraseña. La pantalla aplica `AUTH_PASSWORD_VALIDATORS`. Al confirmar, se eliminan los tokens DRF de la cuenta.
+- El correo SIIS usa el asunto `SIIS - Restablecer contrasena` y la plantilla `src/backends/kernel/users/templates/user/password_reset_email_siis.txt`, que aclara que la contraseña de SIIS se administra en SISOC. `send_password_reset_link` admite `subject` y `template_name` opcionales; sin ellos el correo compartido queda igual byte a byte (test `test_shared_reset_email_is_unchanged`).
 - Los logs registran solo `user_id`. Si el envío falla se registra el tipo de error sin traceback, porque sus variables locales contienen el enlace, y la respuesta sigue siendo la genérica.
 - SISOC no cierra sesiones que SIIS ya tenga abiertas: el login SIIS no emite token SISOC. La guía recomienda a SIIS cerrar su sesión local tras un cambio.
 

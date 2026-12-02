@@ -23,6 +23,8 @@ TOKEN_MAX_AGE = 3600
 DUPLICATE_MESSAGE = (
     "La cuenta ya existe. Solicitá al soporte de SISOC su habilitación para SIIS."
 )
+# ASCII como el asunto compartido, para evitar problemas de codificación.
+PASSWORD_RESET_SUBJECT = "SIIS - Restablecer contrasena"
 PASSWORD_RESET_DETAIL = (
     "Si la cuenta está habilitada para SIIS, se enviará un enlace "
     "al correo registrado."
@@ -224,7 +226,12 @@ def request_password_reset(username):
     try:
         # Sin request: el enlace usa DOMINIO, no el Host de la llamada server-to-server.
         reset_link = build_password_reset_link(user=user, request=None, front="sisoc")
-        send_password_reset_link(user=user, reset_link=reset_link)
+        send_password_reset_link(
+            user=user,
+            reset_link=reset_link,
+            subject=PASSWORD_RESET_SUBJECT,
+            template_name="user/password_reset_email_siis.txt",
+        )
     except Exception as exc:  # pylint: disable=broad-exception-caught
         # Sin traceback: sus variables locales contienen el enlace.
         logger.error(

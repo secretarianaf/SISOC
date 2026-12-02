@@ -97,6 +97,8 @@ Respuesta `200 OK`, siempre igual:
 
 La respuesta no confirma si la cuenta existe, si tiene correo ni si se envió el enlace. SISOC envía el enlace solo cuando la cuenta está activa, habilitada para SIIS y tiene correo registrado. A una cuenta inexistente, inactiva, sin habilitación SIIS o sin correo no se le envía nada. SIIS debe mostrar el mismo mensaje en todos los casos.
 
+El correo tiene asunto `SIIS - Restablecer contrasena`. Indica que la solicitud es para la cuenta de SIIS, que su contraseña se administra en SISOC y que después hay que ingresar a SIIS con la nueva contraseña. El recupero compartido y el de la web conservan su correo de SISOC.
+
 Recorrido del usuario:
 
 1. Abre el enlace recibido en el correo registrado en SISOC.

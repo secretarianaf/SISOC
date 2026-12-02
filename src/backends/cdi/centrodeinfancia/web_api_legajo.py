@@ -18,7 +18,8 @@ follow the native per-row rule (superuser or own account) and the response is
 
 The writes of the page stay the native views behind the same G1 gate, URL
 permission and CDI-A3 read-only veto: the user status change
-(``cambiar_estado_usuario_cdi``) and the worker soft delete
+(``cambiar_estado_usuario_cdi``), the centre status and opening days
+(``cambiar_estado_centro_cdi``, ``DeclararDiasAperturaCDIView``) and the worker soft delete
 (``TrabajadorCentroInfanciaDeleteView``). A native redirect becomes
 ``{"ok": true, "redirect": <Location>}``; the flash message stays in the
 session for the next GET. The observation modal reuses
@@ -48,7 +49,12 @@ from centrodeinfancia.views import (
     CentroDeInfanciaDetailView,
     TrabajadorCentroInfanciaDeleteView,
 )
-from centrodeinfancia.access import PERMISO_CAMBIAR_ESTADO_CDI, puede_cambiar_estado_cdi
+from centrodeinfancia.access import (
+    PERMISO_CAMBIAR_DIAS_APERTURA_CDI,
+    PERMISO_CAMBIAR_ESTADO_CDI,
+    puede_cambiar_estado_cdi,
+)
+from centrodeinfancia.views_dias_apertura import DeclararDiasAperturaCDIView
 from centrodeinfancia.views_estado_centro import cambiar_estado_centro_cdi
 from centrodeinfancia.views_usuario_cdi import cambiar_estado_usuario_cdi
 from centrodeinfancia.web_api import pending_messages
@@ -445,6 +451,8 @@ class CentroDetalleWebView(APIView):
                 "lista_url": reverse("centrodeinfancia"),
                 "estado": centro.estado,
                 "estado_display": centro.get_estado_display(),
+                # Días de apertura por mes (#3013): último, historial y rango.
+                "dias_apertura": context["dias_apertura"],
             },
             "hero": {
                 "nomina": context["nomina_total"],
@@ -477,6 +485,11 @@ class CentroDetalleWebView(APIView):
                 "estado_url": (
                     f"/api/web/cdi/centros/{centro.pk}/estado/"
                     if puede_cambiar_estado_cdi(user)
+                    else None
+                ),
+                "dias_apertura_url": (
+                    f"/api/web/cdi/centros/{centro.pk}/dias-apertura/"
+                    if context["puede_cambiar_dias_apertura_cdi"]
                     else None
                 ),
             },
@@ -559,6 +572,9 @@ def _json_privada(respuesta):
 
 usuario_estado_web = _post_nativo(PERMISO_VER, cambiar_estado_usuario_cdi)
 centro_estado_web = _post_nativo(PERMISO_CAMBIAR_ESTADO_CDI, cambiar_estado_centro_cdi)
+centro_dias_apertura_web = _post_nativo(
+    PERMISO_CAMBIAR_DIAS_APERTURA_CDI, DeclararDiasAperturaCDIView.as_view()
+)
 trabajador_eliminar_web = _post_nativo(
     PERMISO_BAJA_TRABAJADOR, TrabajadorCentroInfanciaDeleteView.as_view()
 )

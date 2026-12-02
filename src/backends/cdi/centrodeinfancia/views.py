@@ -59,6 +59,7 @@ from centrodeinfancia.access import (
     get_object_scoped_cdi_or_404,
     puede_administrar_usuarios_cdi,
     ids_centros_trabajadores_visibles,
+    puede_cambiar_dias_apertura_cdi,
     puede_cambiar_estado_cdi,
     puede_generar_usuario_cdi,
     puede_ver_trabajadores_cdi,
@@ -102,6 +103,7 @@ from centrodeinfancia.services import (
     puede_reactivar_nomina_cdi_bajo_bloqueo,
     tiene_nomina_cdi_vigente_en_otro_centro,
 )
+from centrodeinfancia.services_dias_apertura import resumen_dias_apertura
 from centrodeinfancia.services_renaper_bloques import (
     BLOQUE_NINO,
     BLOQUE_REFERENTE,
@@ -866,6 +868,10 @@ class CentroDeInfanciaDetailView(LoginRequiredMixin, DetailView):
             self.request.user
         )
         context["estados_cdi"] = CentroDeInfancia.Estado.choices
+        context["puede_cambiar_dias_apertura_cdi"] = puede_cambiar_dias_apertura_cdi(
+            self.request.user
+        )
+        context["dias_apertura"] = resumen_dias_apertura(self.object)
         context["puede_gestionar_referentes_cdi"] = puede_gestionar_referentes_cdi(
             self.request.user, self.object
         )

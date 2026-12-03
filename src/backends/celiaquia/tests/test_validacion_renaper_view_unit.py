@@ -67,7 +67,10 @@ class _Legajo:
         self.revision_tecnico = None
         self.saved_fields = None
         self.ciudadano = ciudadano
-        self.expediente = SimpleNamespace(asignaciones_tecnicos=_Asignaciones(assigned))
+        self.expediente = SimpleNamespace(
+            estado=SimpleNamespace(nombre="ASIGNADO"),
+            asignaciones_tecnicos=_Asignaciones(assigned),
+        )
 
     def save(self, update_fields=None):
         self.saved_fields = update_fields

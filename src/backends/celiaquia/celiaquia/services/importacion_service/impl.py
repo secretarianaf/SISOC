@@ -115,6 +115,7 @@ IMPORTACION_COLUMN_MAP = {
     "telefono_celular_responsable": "telefono_responsable",
     "telefono_responsable": "telefono_responsable",
     "correo_electronico_responsable": "email_responsable",
+    "correo_responsable": "email_responsable",
     "email_responsable": "email_responsable",
     "cuit_responsable": "documento_responsable",
     "documento_responsable": "documento_responsable",
@@ -1958,19 +1959,10 @@ def _beneficiario_requiere_responsable_importacion(payload):
     return edad is not None and edad < 18
 
 
-def _responsable_completo_importacion(payload):
-    return all(
-        _valor_tiene_contenido_importacion(payload.get(field))
-        for field in IMPORTACION_RESPONSABLE_REQUIRED_FIELDS
-    )
-
-
 def _debe_validarse_responsable_importacion(payload):
-    if not _tiene_datos_responsable_importacion(payload):
-        return False
-    if _beneficiario_requiere_responsable_importacion(payload):
-        return True
-    return _responsable_completo_importacion(payload)
+    # Con cualquier dato de responsable se exigen todos los obligatorios, sea
+    # menor o mayor: los campos faltantes terminan como registro erroneo.
+    return _tiene_datos_responsable_importacion(payload)
 
 
 IMPORTACION_NUMERIC_FIELDS = {

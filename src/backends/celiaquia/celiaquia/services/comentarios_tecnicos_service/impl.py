@@ -31,6 +31,7 @@ from celiaquia.comentarios_tecnicos import (
     texto_observacion,
 )
 from celiaquia.models import ExpedienteCiudadano, HistorialComentarios
+from celiaquia.permissions import exigir_expediente_en_revision
 
 logger = logging.getLogger("django")
 
@@ -147,6 +148,7 @@ class ComentariosTecnicosService:
         Devuelve el `HistorialComentarios` creado (o el reenviado), siempre con
         ``es_interno=True``.
         """
+        exigir_expediente_en_revision(legajo.expediente)
         tipo = normalizar_tipo_documento(tipo_documento)
         if not tipo:
             raise ValidationError("Seleccioná un tipo de documento válido.")

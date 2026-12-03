@@ -2,12 +2,13 @@ import logging
 from django.shortcuts import get_object_or_404
 from django.views import View
 from django.http import JsonResponse
-from django.core.exceptions import PermissionDenied
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.utils.decorators import method_decorator
 from django.views.decorators.csrf import csrf_protect
 
 from celiaquia.models import ExpedienteCiudadano
 from celiaquia.permissions import can_confirm_subsanacion
+from celiaquia.validators import validar_documento
 from iam.services import user_has_permission_code
 
 logger = logging.getLogger("django")
@@ -76,6 +77,14 @@ class RespuestaSubsanacionRenaperView(View):
                     {"success": False, "error": "El comentario es obligatorio"},
                     status=400,
                 )
+
+            if archivo:
+                try:
+                    validar_documento(archivo)
+                except ValidationError as exc:
+                    return JsonResponse(
+                        {"success": False, "error": exc.messages[0]}, status=400
+                    )
 
             # Guardar respuesta
             logger.info("Guardando respuesta...")

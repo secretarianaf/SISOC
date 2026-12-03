@@ -58,6 +58,28 @@ def validar_archivo_complementario(archivo):
         )
 
 
+def validar_documento(archivo):
+    """Valida un documento del legajo: PDF, JPG o PNG de hasta 10 MB (D5, #3004).
+
+    Mismos formatos y tope que la documentación complementaria, con mensajes
+    por campo para la API. No cambia `validar_archivo_complementario`.
+    """
+    extension = (archivo.name or "").rsplit(".", 1)[-1].lower()
+    if "." not in (archivo.name or "") or (
+        extension not in COMPLEMENTARIA_ALLOWED_EXTENSIONS
+    ):
+        raise ValidationError("Archivo: tiene que ser PDF, JPG o PNG.")
+
+    if archivo.size > COMPLEMENTARIA_MAX_SIZE_BYTES:
+        raise ValidationError(
+            f"Archivo: no puede superar los {COMPLEMENTARIA_MAX_SIZE_MB} MB."
+        )
+
+    content_type = _content_type_de(archivo)
+    if content_type and content_type not in COMPLEMENTARIA_ALLOWED_CONTENT_TYPES:
+        raise ValidationError("Archivo: tiene que ser PDF, JPG o PNG.")
+
+
 def validar_archivos_complementarios(archivos):
     """Valida el lote completo y devuelve la lista sin los slots vacíos.
 

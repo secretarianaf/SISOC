@@ -26,7 +26,10 @@ from celiaquia.models import (
     SubsanacionObservacion,
 )
 from celiaquia.services.comentarios_service import ComentariosService
-from celiaquia.validators import validar_archivos_complementarios
+from celiaquia.validators import (
+    validar_archivos_complementarios,
+    validar_documento,
+)
 
 logger = logging.getLogger("django")
 
@@ -196,6 +199,8 @@ class SubsanacionService:
         archivos = [a for a in (archivos or []) if a]
         if not archivos:
             raise ValidationError("Debés adjuntar al menos un archivo.")
+        for archivo in archivos:
+            validar_documento(archivo)
 
         subsanacion = SubsanacionService.subsanacion_activa(legajo)
         if subsanacion is None:

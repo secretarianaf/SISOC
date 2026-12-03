@@ -13,12 +13,6 @@ literales del documento "FLUJO APP PNUD" §7.2; los ``name`` y los ``value``
 de las opciones son las claves guardadas en ``datos`` y no cambian. Si la app
 cambia un formulario, se regenera desde ``pwa/`` del repo Gestionar con
 ``node scripts/pnud/formularios-json.mjs <ruta a este JSON>``.
-
-Versionado del Seguimiento SIPH: ``formulario="siph"`` es hoy el IV v2
-(``datos.version_formulario == 2``). Los registros anteriores (v1, sin
-versión) se siguen mostrando con su definición, que quedó congelada en
-``data/pnud_formularios_legado.json`` (clave ``siph_v1``): ese archivo NO lo
-regenera la app. ``clave_definicion`` elige la definición de un registro.
 """
 
 import json
@@ -27,16 +21,7 @@ from datetime import date, datetime
 from functools import lru_cache
 from pathlib import Path
 
-_DATA = Path(__file__).resolve().parent / "data"
-_RUTA = _DATA / "pnud_formularios.json"
-_RUTA_LEGADO = _DATA / "pnud_formularios_legado.json"
-
-FORMULARIO_SIPH = "siph"
-CLAVE_SIPH_V1 = "siph_v1"
-VERSION_SIPH_ACTUAL = 2
-# Claves de ``datos`` que son de la plataforma y no una respuesta: no se listan
-# en "Otros datos".
-CLAVES_RESERVADAS = frozenset({"version_formulario"})
+_RUTA = Path(__file__).resolve().parent / "data" / "pnud_formularios.json"
 
 # Numeración del papel al inicio de una etiqueta o subtítulo: "3.6 ", "7.1.1 ".
 _NUMERO = re.compile(r"^(\d+(?:\.\d+)+)\s")
@@ -44,28 +29,8 @@ _NUMERO = re.compile(r"^(\d+(?:\.\d+)+)\s")
 
 @lru_cache(maxsize=1)
 def definiciones():
-    """Definiciones vigentes (las de la app) más las congeladas de versiones viejas."""
     with _RUTA.open(encoding="utf-8") as archivo:
-        todas = json.load(archivo)
-    with _RUTA_LEGADO.open(encoding="utf-8") as archivo:
-        todas.update(json.load(archivo))
-    return todas
-
-
-def clave_definicion(formulario, datos):
-    """Clave de ``definiciones()`` que corresponde a un registro.
-
-    Solo el SIPH está versionado: con ``version_formulario == 2`` o sin
-    respuestas todavía (asignado desde SISOC y sin cargar) es el IV v2
-    (``siph``); con respuestas y sin versión es el IV original (``siph_v1``).
-    El resto de los formularios usa su propio código.
-    """
-    if formulario != FORMULARIO_SIPH:
-        return formulario
-    datos = datos if isinstance(datos, dict) else {}
-    if datos.get("version_formulario") == VERSION_SIPH_ACTUAL or not datos:
-        return FORMULARIO_SIPH
-    return CLAVE_SIPH_V1
+        return json.load(archivo)
 
 
 def _vacio(valor):
@@ -229,9 +194,7 @@ def respuestas_por_seccion(formulario, datos):
     "Otros datos" para no ocultar información.
     """
     datos = datos or {}
-    definicion = definiciones().get(clave_definicion(formulario, datos)) or {
-        "sections": []
-    }
+    definicion = definiciones().get(formulario) or {"sections": []}
     usadas = set()
     secciones = []
     for seccion in definicion["sections"]:
@@ -245,7 +208,7 @@ def respuestas_por_seccion(formulario, datos):
             "valor": formatear_valor({}, valor),
         }
         for clave, valor in datos.items()
-        if clave not in usadas and clave not in CLAVES_RESERVADAS and not _vacio(valor)
+        if clave not in usadas and not _vacio(valor)
     ]
     if otros:
         secciones.append({"titulo": "Otros datos", "filas": otros})

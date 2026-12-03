@@ -970,7 +970,7 @@ def test_importacion_helpers_orquesta_beneficiario_y_detecta_responsable(mocker)
                 "apellido_responsable": "Gomez",
             }
         )
-        is False
+        is True  # D6: cualquier dato de responsable obliga a completarlos todos.
     )
     assert (
         module._debe_validarse_responsable_importacion(

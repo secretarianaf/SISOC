@@ -395,13 +395,7 @@ function Preinscripcion({ data, done }: { data: PreinscripcionData; done: () => 
       <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/select2/4.1.0-beta.1/css/select2.min.css" />
       <link rel="stylesheet" href="/static/custom/css/select2_theme.css" />
       <link rel="stylesheet" href="/static/custom/css/duplasSelect2.min.css" />
-      <link rel="stylesheet" href="/static/custom/css/cdf.css?v=3024-3" />
-      <div className="cdf-hero">
-        <div className="cdf-hero-block">
-          <h1>Nueva preinscripción</h1>
-          <p className="cdf-hero-sub">Busque al preinscripto por CUIL. Si no está cargado, complete sus datos y los de su responsable.</p>
-        </div>
-      </div>
+      <link rel="stylesheet" href="/static/custom/css/cdf.css?v=3024-6" />
       <ol className="cdf-pre-pasos" aria-label="Pasos de la preinscripción">
         {pasos.map((paso, i) => (
           <li key={paso.titulo} className={paso.estado} aria-current={paso.estado === "is-active" ? "step" : undefined}>
@@ -410,25 +404,29 @@ function Preinscripcion({ data, done }: { data: PreinscripcionData; done: () => 
           </li>
         ))}
       </ol>
-      <section className="cdf-card" aria-labelledby="cdf-pre-buscar-cuil">
-        <div className="cdf-card-head" id="cdf-pre-buscar-cuil"><i className="fas fa-search" aria-hidden="true" />Buscar preinscripto por CUIL</div>
-        <div className="cdf-card-body">
-          <div className="cdf-pre-buscar">
-            <div className="cdf-pre-buscar-campo">
-              <label htmlFor="cuil-input" className="form-label">CUIL del preinscripto</label>
-              <div className="input-group">
-                <input type="text" id="cuil-input" className="form-control" placeholder="__-________-_" maxLength={13} size={13} value={cuil}
-                  inputMode="numeric" aria-describedby="cuil-ayuda"
-                  onChange={(e) => setCuil(maskCuil(e.target.value))} onKeyDown={onEnter(() => void buscarCuil())} />
-                <button type="button" id="buscar-btn" className="cdf-btn cdf-btn--primary" disabled={busy === "cuil" || undefined} onClick={() => void buscarCuil()}>
-                  {busy === "cuil" ? <Spinner label="Buscando..." /> : <><i className="fas fa-search" aria-hidden="true" />Buscar</>}
-                </button>
-              </div>
-              <div id="cuil-ayuda" className="cdf-cm-help">Escriba solo los números: los guiones se agregan solos.</div>
-            </div>
+      <section className="cdf-card cdf-pre-busqueda" aria-labelledby="cdf-pre-buscar-cuil">
+        <div className="cdf-pre-busqueda-texto">
+          <span className="cdf-pre-busqueda-i" aria-hidden="true"><i className="fas fa-search" /></span>
+          <div>
+            <h2 id="cdf-pre-buscar-cuil">Buscar preinscripto por CUIL</h2>
+            <p>Si la persona no está cargada, se habilita el formulario para completar sus datos.</p>
           </div>
-          <SearchAlert id="resultado" alert={cuilAlert} />
         </div>
+        <div className="cdf-pre-busqueda-controles">
+          <div className="cdf-pre-buscar-campo">
+            <label htmlFor="cuil-input" className="form-label">CUIL del preinscripto</label>
+            <div className="input-group">
+              <input type="text" id="cuil-input" className="form-control" placeholder="__-________-_" maxLength={13} size={13} value={cuil}
+                inputMode="numeric" aria-describedby="cuil-ayuda"
+                onChange={(e) => setCuil(maskCuil(e.target.value))} onKeyDown={onEnter(() => void buscarCuil())} />
+              <button type="button" id="buscar-btn" className="cdf-btn cdf-btn--primary" disabled={busy === "cuil" || undefined} onClick={() => void buscarCuil()}>
+                {busy === "cuil" ? <Spinner label="Buscando..." /> : <><i className="fas fa-search" aria-hidden="true" />Buscar</>}
+              </button>
+            </div>
+            <div id="cuil-ayuda" className="cdf-cm-help">Escriba solo los números: los guiones se agregan solos.</div>
+          </div>
+        </div>
+        <SearchAlert id="resultado" alert={cuilAlert} />
       </section>
       <div id="form-container" style={{ display: showForm ? "block" : "none" }}>
         <section className="cdf-card" aria-labelledby="cdf-pre-beneficiario">
@@ -445,34 +443,38 @@ function Preinscripcion({ data, done }: { data: PreinscripcionData; done: () => 
             </form>
           </div>
         </section>
-        <section className="cdf-card" aria-labelledby="cdf-pre-buscar-dni">
-          <div className="cdf-card-head" id="cdf-pre-buscar-dni"><i className="fas fa-user-friends" aria-hidden="true" />Buscar responsable por DNI</div>
-          <div className="cdf-card-body">
-            <div className="cdf-pre-buscar">
-              <div className="cdf-pre-buscar-campo">
-                <label htmlFor="dni-input" className="form-label">DNI del responsable</label>
-                <input type="text" id="dni-input" className="form-control" maxLength={8} pattern="\d{8}" inputMode="numeric" size={10} value={dni}
-                  onChange={(e) => setDni(e.target.value.replace(/\D/g, "").slice(0, 8))} onKeyDown={onEnter(() => void buscarResponsable())} />
-              </div>
-              <fieldset className="cdf-pre-sexo">
-                <legend className="form-label">Sexo</legend>
-                {[["femenino", "Femenino"], ["masculino", "Masculino"]].map(([value, label]) => (
-                  <Fragment key={value}>
-                    <div className="form-check form-check-inline">
-                      <input className="form-check-input" type="radio" name="sexo_resposable" id={value} value={value} checked={sexo === value}
-                        onChange={() => setSexo(value)} />{" "}
-                      <label className="form-check-label" htmlFor={value}>{label}</label>
-                    </div>{" "}
-                  </Fragment>
-                ))}
-              </fieldset>
-              <button type="button" id="buscar-responsable-btn" className="cdf-btn cdf-btn--primary" disabled={busy === "resp" || undefined}
-                onClick={() => void buscarResponsable()}>
-                {busy === "resp" ? <Spinner label="Buscando..." /> : <><i className="fas fa-search" aria-hidden="true" />Buscar</>}
-              </button>
+        <section className="cdf-card cdf-pre-busqueda" aria-labelledby="cdf-pre-buscar-dni">
+          <div className="cdf-pre-busqueda-texto">
+            <span className="cdf-pre-busqueda-i" aria-hidden="true"><i className="fas fa-user-friends" /></span>
+            <div>
+              <h2 id="cdf-pre-buscar-dni">Buscar responsable por DNI</h2>
+              <p>Se consulta RENAPER; si el responsable ya existe, se completan sus datos.</p>
             </div>
-            <SearchAlert id="resultado_responsable" alert={respAlert} />
           </div>
+          <div className="cdf-pre-busqueda-controles">
+            <div className="cdf-pre-buscar-campo cdf-pre-dni">
+              <label htmlFor="dni-input" className="form-label">DNI del responsable</label>
+              <input type="text" id="dni-input" className="form-control" maxLength={8} pattern="\d{8}" inputMode="numeric" size={10} value={dni}
+                onChange={(e) => setDni(e.target.value.replace(/\D/g, "").slice(0, 8))} onKeyDown={onEnter(() => void buscarResponsable())} />
+            </div>
+            <fieldset className="cdf-pre-sexo">
+              <legend className="form-label">Sexo</legend>
+              {[["femenino", "Femenino"], ["masculino", "Masculino"]].map(([value, label]) => (
+                <Fragment key={value}>
+                  <div className="form-check form-check-inline">
+                    <input className="form-check-input" type="radio" name="sexo_resposable" id={value} value={value} checked={sexo === value}
+                      onChange={() => setSexo(value)} />{" "}
+                    <label className="form-check-label" htmlFor={value}>{label}</label>
+                  </div>{" "}
+                </Fragment>
+              ))}
+            </fieldset>
+            <button type="button" id="buscar-responsable-btn" className="cdf-btn cdf-btn--primary" disabled={busy === "resp" || undefined}
+              onClick={() => void buscarResponsable()}>
+              {busy === "resp" ? <Spinner label="Buscando..." /> : <><i className="fas fa-search" aria-hidden="true" />Buscar</>}
+            </button>
+          </div>
+          <SearchAlert id="resultado_responsable" alert={respAlert} />
         </section>
       </div>
       <div id="responsable-form-container" style={{ display: showResp ? "block" : "none" }}>

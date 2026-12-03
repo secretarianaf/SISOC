@@ -16,7 +16,7 @@ import type { RouteDefinition } from "./types";
  */
 const API = "web/cdf/carga-masiva/";
 // Versioned so a browser never keeps a copy of cdf.css without the `.cdf-cm` rules.
-const STYLESHEET = <link rel="stylesheet" href="/static/custom/css/cdf.css?v=3024-2" />;
+const STYLESHEET = <link rel="stylesheet" href="/static/custom/css/cdf.css?v=3024-6" />;
 
 type Estado = "pendiente" | "confirmado" | "deshecho";
 type EstadoFila = "valida" | "advertencia" | "error";
@@ -307,12 +307,6 @@ export function ListContent({ data }: { data: ListData }) {
     <>
       {STYLESHEET}
       <div className="container-fluid cdf-page cdf-cm">
-        <div className="cdf-hero">
-          <div className="cdf-hero-block">
-            <h1>Carga masiva de preinscriptos</h1>
-            <p className="cdf-hero-sub">Cargue muchos preinscriptos de una vez desde la plantilla Excel y revise cada fila antes de confirmar.</p>
-          </div>
-        </div>
         <section className="cdf-card" aria-labelledby="cdf-cm-nueva">
           <div className="cdf-card-head" id="cdf-cm-nueva"><i className="fas fa-file-upload" aria-hidden="true" />Nueva carga</div>
           <div className="cdf-card-body">
@@ -877,8 +871,8 @@ export function EdicionesContent({ data }: { data: EdicionesData }) {
       <div className="container-fluid cdf-page cdf-cm">
         <div className="cdf-hero">
           <div className="cdf-hero-block">
-            <h1>Ediciones del lote</h1>
-            <p className="cdf-hero-sub"><span><i className="fas fa-file-excel" aria-hidden="true" />{data.nombre_archivo}</span></p>
+            <h1>{data.nombre_archivo}</h1>
+            <p className="cdf-hero-sub"><span><i className="fas fa-pen" aria-hidden="true" />Cambios hechos en la vista previa del lote</span></p>
           </div>
           <div className="cdf-hero-side"><a className="cdf-btn" href={data.urls.detalle}><i className="fas fa-arrow-left" aria-hidden="true" />Volver al lote</a></div>
         </div>

@@ -113,7 +113,7 @@ describe("CDF carga masiva routes", () => {
   it("guides the upload in three steps and only enables it with a valid .xlsx", async () => {
     serve("web/cdf/carga-masiva/", lista());
     setup(BASE);
-    await screen.findByRole("heading", { name: "Carga masiva de preinscriptos", level: 1 });
+    await screen.findByRole("heading", { name: "Carga masiva de preinscriptos" });
     expect(screen.getByRole("link", { name: /Descargar plantilla/ }).getAttribute("href")).toBe(`${BASE}plantilla/`);
     const form = document.querySelector(`form[action="${BASE}subir/"]`) as HTMLFormElement;
     expect(form.getAttribute("enctype")).toBe("multipart/form-data");
@@ -269,7 +269,7 @@ describe("CDF carga masiva routes", () => {
       results: [{ fecha: "03/12/2026 11:10:05", usuario: "ana", numero_fila: 2, columna: "Altura", valor_anterior: "ss", valor_nuevo: "120" }],
       urls: { detalle: `${BASE}2/` }, messages: [] });
     setup(`${BASE}2/ediciones/`);
-    await screen.findByRole("heading", { name: "Ediciones del lote", level: 1 });
+    await screen.findByRole("heading", { name: "lote_2.xlsx", level: 1 });
     expect(Array.from(document.querySelectorAll("tbody td")).map((td) => td.textContent)).toEqual(
       ["03/12/2026 11:10:05", "ana", "2", "Altura", "ss", "120"]);
     cleanup();

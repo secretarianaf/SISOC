@@ -57,9 +57,6 @@ _ETIQUETAS_PNUD = {
     SeguimientoPnud.FORMULARIO_II_B: "FORM II B — Presencial · Módulo",
     SeguimientoPnud.FORMULARIO_II_B1: "FORM II B.1 — Virtual · Módulo",
     SeguimientoPnud.FORMULARIO_SIPH: "Seguimiento SIPH (Línea Tradicional y Módulos Secos)",
-    SeguimientoPnud.FORMULARIO_ACTA_SIPH: (
-        "Acta de Seguimiento SIPH (Línea Tradicional y Módulos Secos)"
-    ),
 }
 
 

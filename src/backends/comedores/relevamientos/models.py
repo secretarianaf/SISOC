@@ -2211,10 +2211,7 @@ class SeguimientoPnud(ValidacionCoordinadorMixin, OrigenRegistroMixin, models.Mo
 
     El Seguimiento SIPH (#2651, Servicios Integrales de Promoción Humana) es un
     formulario más, común a las dos líneas: n veces por comedor, con o sin
-    relevamiento inicial, desde SISOC (asignado) o desde la app. El Acta de
-    Seguimiento SIPH (``acta_siph``) es otro formulario del mismo flujo. El
-    SIPH está versionado: ``datos.version_formulario == 2`` es el IV vigente y
-    los registros sin versión son el IV original (ver ``pnud_formularios``).
+    relevamiento inicial, desde SISOC (asignado) o desde la app.
     """
 
     FORMULARIO_SECOS = "secos"
@@ -2223,7 +2220,6 @@ class SeguimientoPnud(ValidacionCoordinadorMixin, OrigenRegistroMixin, models.Mo
     FORMULARIO_II_A = "iia"
     FORMULARIO_II_B = "iib"
     FORMULARIO_SIPH = "siph"
-    FORMULARIO_ACTA_SIPH = "acta_siph"
     FORMULARIO_CHOICES = [
         (
             FORMULARIO_SECOS,
@@ -2240,10 +2236,6 @@ class SeguimientoPnud(ValidacionCoordinadorMixin, OrigenRegistroMixin, models.Mo
             FORMULARIO_SIPH,
             "FORM-SIPH — Seguimiento SIPH (Línea Tradicional y Módulos Secos)",
         ),
-        (
-            FORMULARIO_ACTA_SIPH,
-            "ACTA-SIPH — Acta de Seguimiento SIPH (Línea Tradicional y Módulos Secos)",
-        ),
     ]
 
     comedor = models.ForeignKey(
@@ -2258,7 +2250,7 @@ class SeguimientoPnud(ValidacionCoordinadorMixin, OrigenRegistroMixin, models.Mo
         null=True,
         related_name="seguimientos_pnud",
     )
-    formulario = models.CharField(max_length=16, choices=FORMULARIO_CHOICES)
+    formulario = models.CharField(max_length=8, choices=FORMULARIO_CHOICES)
     fecha_hora = models.DateTimeField(blank=True, null=True)
     datos = models.JSONField(default=dict, blank=True)
     fecha_creacion = models.DateTimeField(auto_now_add=True)

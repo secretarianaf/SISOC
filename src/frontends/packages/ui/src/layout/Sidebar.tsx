@@ -14,6 +14,7 @@ import ExpandMore from "@mui/icons-material/ExpandMore";
 import DashboardIcon from "@mui/icons-material/SpaceDashboard";
 import FolderIcon from "@mui/icons-material/FolderCopy";
 import LogoutIcon from "@mui/icons-material/Logout";
+import { LogoutForm } from "./LogoutForm";
 
 export const SIDEBAR_WIDTH = 272;
 
@@ -160,14 +161,16 @@ export function Sidebar({ sections }: { sections: NavSection[] }) {
 
       <Divider sx={{ borderColor: "nav.divider" }} />
       <Box sx={{ p: 1, flexShrink: 0 }}>
-        <ListItemButton component="a" href="/logout/">
-          <ListItemIcon>
-            <LogoutIcon fontSize="small" />
-          </ListItemIcon>
-          <Typography variant="body2" sx={{ color: "nav.textMuted" }}>
-            Cerrar sesión
-          </Typography>
-        </ListItemButton>
+        <LogoutForm>
+          <ListItemButton component="button" type="submit" sx={{ width: "100%" }}>
+            <ListItemIcon>
+              <LogoutIcon fontSize="small" />
+            </ListItemIcon>
+            <Typography variant="body2" sx={{ color: "nav.textMuted" }}>
+              Cerrar sesión
+            </Typography>
+          </ListItemButton>
+        </LogoutForm>
       </Box>
     </Drawer>
   );

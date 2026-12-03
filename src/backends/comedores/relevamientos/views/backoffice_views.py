@@ -25,9 +25,13 @@ from relevamientos.models import (
     PrimerSeguimiento,
     SeguimientoPnud,
 )
-from relevamientos.pnud_formularios import respuestas_por_seccion, titulos
+from relevamientos.pnud_formularios import (
+    clave_definicion,
+    respuestas_por_seccion,
+    titulos,
+)
 from relevamientos.services.adjuntos import adjuntos_de
-from relevamientos.siph_docx import pdf_siph
+from relevamientos.siph_docx import nombre_archivo_siph, pdf_siph
 from relevamientos.views.alcance_comedor import ComedorAlcanceMixin
 from relevamientos.views.seguimiento_helpers import (
     aplicar_revision_coordinador,
@@ -126,7 +130,9 @@ class SeguimientoPnudDetailView(LoginRequiredMixin, ComedorAlcanceMixin, DetailV
         context["secciones"] = respuestas_por_seccion(
             self.object.formulario, self.object.datos
         )
-        context["encabezado_formulario"] = titulos(self.object.formulario)
+        context["encabezado_formulario"] = titulos(
+            clave_definicion(self.object.formulario, self.object.datos)
+        )
         context["adjuntos"] = adjuntos_de(
             self.object.comedor_id,
             ArchivoAdjunto.TIPO_SEGUIMIENTO_PNUD,
@@ -136,11 +142,11 @@ class SeguimientoPnudDetailView(LoginRequiredMixin, ComedorAlcanceMixin, DetailV
 
 
 class SeguimientoPnudPdfView(LoginRequiredMixin, ComedorAlcanceMixin, View):
-    """Descarga del Seguimiento SIPH en PDF: el formulario del área, sin sus
-    comentarios (#2651; QA del 14/10 pidió PDF en lugar de docx).
+    """Descarga del Seguimiento SIPH y del Acta SIPH en PDF: el formulario del
+    área, sin sus comentarios (#2651; QA del 14/10 pidió PDF en lugar de docx).
 
-    Solo el SIPH tiene plantilla: para los demás formularios PNUD no existe
-    (404), igual que antes.
+    Solo el SIPH y su Acta tienen plantilla: para los demás formularios PNUD no
+    existe (404), igual que antes.
     """
 
     def get(self, request, comedor_pk, pk):
@@ -148,11 +154,14 @@ class SeguimientoPnudPdfView(LoginRequiredMixin, ComedorAlcanceMixin, View):
             SeguimientoPnud.objects.select_related("comedor", "tecnico"),
             comedor_id=comedor_pk,
             pk=pk,
-            formulario=SeguimientoPnud.FORMULARIO_SIPH,
+            formulario__in=(
+                SeguimientoPnud.FORMULARIO_SIPH,
+                SeguimientoPnud.FORMULARIO_ACTA_SIPH,
+            ),
         )
         response = HttpResponse(pdf_siph(seguimiento), content_type="application/pdf")
         response["Content-Disposition"] = (
-            f'attachment; filename="seguimiento-siph-{seguimiento.pk}.pdf"'
+            f'attachment; filename="{nombre_archivo_siph(seguimiento)}.pdf"'
         )
         return response
 

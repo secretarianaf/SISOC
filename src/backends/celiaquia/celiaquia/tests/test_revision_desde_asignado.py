@@ -134,3 +134,37 @@ def test_no_se_comenta_antes_de_asignado(
     assert response.status_code == 400
     assert MENSAJE in _detalle(response)
     assert not legajo.historial_comentarios.exists()
+
+
+@pytest.mark.parametrize("estado", ANTES_DE_ASIGNADO)
+def test_la_ruta_vieja_de_subsanar_respeta_el_estado(
+    client, territorio, estado
+):  # pylint: disable=redefined-outer-name
+    legajo = _legajo(territorio, estado, f"LSUB{estado[:4]}")
+    client.force_login(_coordinador(f"coord_lsub_{estado}"))
+
+    response = client.post(
+        reverse("legajo_subsanar", args=[legajo.expediente_id, legajo.pk]),
+        {"comentario": "Falta el dorso del DNI"},
+    )
+
+    legajo.refresh_from_db()
+    assert response.status_code == 400
+    assert response.json()["message"] == MENSAJE
+    assert legajo.revision_tecnico == RevisionTecnico.PENDIENTE
+
+
+def test_la_ruta_vieja_de_subsanar_funciona_desde_asignado(
+    client, territorio
+):  # pylint: disable=redefined-outer-name
+    legajo = _legajo(territorio, "ASIGNADO", "LSUBASIG")
+    client.force_login(_coordinador("coord_lsub_asig"))
+
+    response = client.post(
+        reverse("legajo_subsanar", args=[legajo.expediente_id, legajo.pk]),
+        {"comentario": "Falta el dorso del DNI"},
+    )
+
+    legajo.refresh_from_db()
+    assert response.status_code == 200
+    assert legajo.revision_tecnico == RevisionTecnico.SUBSANAR

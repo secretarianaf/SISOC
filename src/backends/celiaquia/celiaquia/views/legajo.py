@@ -15,9 +15,12 @@ from celiaquia.services.legajo_service import LegajoService
 from celiaquia.services.cupo_service import CupoService, CupoNoConfigurado
 from celiaquia.services.validacion_edad_service import ValidacionEdadService
 from celiaquia.permissions import (
+    MENSAJE_REVISION_ANTES_DE_ASIGNADO,
     can_edit_legajo_files,
     can_review_legajo,
     documentos_legajo_bloqueados as _documentos_legajo_bloqueados,
+    exigir_expediente_en_revision,
+    expediente_en_revision,
 )
 from core.soft_delete.preview import build_delete_preview
 from core.soft_delete.view_helpers import is_soft_deletable_instance
@@ -196,6 +199,7 @@ class LegajoRechazarView(View):
 
         # Validar permisos usando función centralizada
         can_review_legajo(request.user, legajo.expediente)
+        exigir_expediente_en_revision(legajo.expediente)
         try:
             CupoService.liberar_slot(
                 legajo=legajo,
@@ -391,6 +395,12 @@ class LegajoSubsanarView(View):
                     },
                     status=403,
                 )
+
+        if not expediente_en_revision(legajo.expediente):
+            return JsonResponse(
+                {"success": False, "message": MENSAJE_REVISION_ANTES_DE_ASIGNADO},
+                status=400,
+            )
 
         # Aceptar 'motivo' o 'comentario'
         comentario = (

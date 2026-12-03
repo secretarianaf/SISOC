@@ -238,7 +238,7 @@ def _legajo(documento):
         usuario_provincia=User.objects.create_user(
             username=f"prov-{documento}", password="pass"
         ),
-        estado=EstadoExpediente.objects.create(nombre=f"EXP_{documento}"),
+        estado=EstadoExpediente.objects.get_or_create(nombre="ASIGNADO")[0],
     )
     return ExpedienteCiudadano.objects.create(
         expediente=expediente,

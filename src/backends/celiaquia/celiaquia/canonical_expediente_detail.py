@@ -12,6 +12,7 @@ from django.http import JsonResponse
 from django.urls import reverse
 
 from celiaquia.canonical_shell import canonical_screen
+from celiaquia.permissions import ESTADOS_REVISION_NACION
 from celiaquia.views.expediente import ExpedienteDetailView
 from core.templatetags.custom_filters import edad, es_mayor_65_menor_66, es_menor_18
 
@@ -166,7 +167,7 @@ def _legajo(  # pylint: disable=too-many-locals
     revisable = (
         revision in {"PENDIENTE", "SUBSANADO"}
         and (is_coord or is_tec)
-        and estado in {"EN_ESPERA", "ASIGNADO", "PROCESO_DE_CRUCE"}
+        and estado in ESTADOS_REVISION_NACION
     )
     return {
         "id": legajo_pk,
@@ -479,7 +480,8 @@ def _actions(expediente, ctx, legajos):
             if nacion and estado in cruce_states
             else None
         ),
-        "historial": bool(nacion and estado in cruce_states),
+        # N17: todos los roles con acceso al expediente ven su historial.
+        "historial": True,
         "familias": bool(nacion and estado in cruce_states),
         "subir_cruce": (
             reverse("expediente_cruce_cuit", args=[pk])

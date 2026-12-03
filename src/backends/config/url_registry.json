@@ -695,6 +695,11 @@
   "regex": "^api/users/siis/admin\\-token/\\Z"
  },
  {
+  "name": "api-siis-password-reset-request",
+  "namespace": "",
+  "regex": "^api/users/siis/password\\-reset/request/\\Z"
+ },
+ {
   "name": "api-siis-user-create",
   "namespace": "",
   "regex": "^api/users/siis/\\Z"
@@ -2710,6 +2715,11 @@
   "regex": "^interno/tableros/celiaquia/alcance/\\Z"
  },
  {
+  "name": "dashboard_alcance_tablero",
+  "namespace": "",
+  "regex": "^interno/tableros/(?P<codigo>[-a-zA-Z0-9_]+)/alcance/\\Z"
+ },
+ {
   "name": "dashboard_asignaciones_usuario",
   "namespace": "",
   "regex": "^dashboard/administracion/datos/usuarios/(?P<usuario_id>[0-9]+)/\\Z"
@@ -2808,6 +2818,11 @@
   "name": "datacalle_relevamientos_listar",
   "namespace": "",
   "regex": "^datacalle/relevamientos/\\Z"
+ },
+ {
+  "name": "datacalle_tablero",
+  "namespace": "",
+  "regex": "^datacalle/tablero/\\Z"
  },
  {
   "name": "descargar_archivo_importado",
@@ -4988,6 +5003,11 @@
   "name": "pwa-colaboradores-preview-dni",
   "namespace": "",
   "regex": "^api/pwa/espacios/(?P<comedor_id>[0-9]+)/colaboradores/preview\\-dni/\\Z"
+ },
+ {
+  "name": "pwa-espacios-resumen",
+  "namespace": "",
+  "regex": "^api/pwa/espacios/resumen/\\Z"
  },
  {
   "name": "pwa-formacion-cursos-list",

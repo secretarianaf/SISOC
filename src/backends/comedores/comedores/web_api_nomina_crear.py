@@ -13,6 +13,7 @@ nothing. The view reads ``request.POST`` itself, so only what the native templat
 from html.parser import HTMLParser
 
 from crispy_forms.templatetags.crispy_forms_filters import as_crispy_field
+from django import forms
 from django.contrib import messages
 from django.http import Http404
 from django.template import Context, Template
@@ -55,14 +56,16 @@ class _Controls(HTMLParser):
             self.controls.append({"tag": tag, "attrs": values})
 
 
-def _tipo(controles):
-    if not controles:
+def _tipo(widget, controles):
+    # The widget decides: a list with a single option also renders one checkbox,
+    # so counting the controls would mistake it for a plain checkbox (#2917).
+    if isinstance(widget, forms.CheckboxSelectMultiple) or not controles:
         return "checkboxmultiple"
     primero = controles[0]
     if primero["tag"] in ("select", "textarea"):
         return primero["tag"]
     if primero["attrs"].get("type") == "checkbox":
-        return "checkboxmultiple" if len(controles) > 1 else "checkbox"
+        return "checkbox"
     return "input"
 
 
@@ -70,7 +73,7 @@ def _campo(form, name):
     bound = form[name]
     parser = _Controls(bound.auto_id)
     parser.feed(str(as_crispy_field(bound)))
-    tipo = _tipo(parser.controls)
+    tipo = _tipo(bound.field.widget, parser.controls)
     valor = bound.value()
     campo = {
         "name": bound.html_name,

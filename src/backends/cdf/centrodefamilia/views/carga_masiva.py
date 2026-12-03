@@ -52,6 +52,16 @@ FILTROS_ESTADO = {
     "quitada": "Quitadas",
 }
 LOTE_CONFIRMADO = "El lote ya fue confirmado: no admite cambios."
+# Cómo quedó la fila después de revalidarla, para el mensaje al guardar.
+ESTADO_TRAS_EDITAR = {
+    FilaCargaMasivaPreinscriptos.Estado.VALIDA: "La fila quedó válida.",
+    FilaCargaMasivaPreinscriptos.Estado.ADVERTENCIA: (
+        "La fila quedó válida, con advertencias."
+    ),
+    FilaCargaMasivaPreinscriptos.Estado.ERROR: (
+        "La fila sigue con error: revise los motivos."
+    ),
+}
 
 
 class SubirArchivoForm(forms.Form):
@@ -234,9 +244,17 @@ class CargaMasivaFilaEditarView(LoginRequiredMixin, DetailView):
         except FilaCargaMasivaPreinscriptos.DoesNotExist as exc:
             raise Http404 from exc
         if cantidad:
-            messages.success(
-                request, f"Fila {fila.numero_fila}: se guardaron {cantidad} cambios."
+            fila.refresh_from_db(fields=["estado"])
+            cambios_texto = (
+                "se guardó 1 cambio"
+                if cantidad == 1
+                else f"se guardaron {cantidad} cambios"
             )
+            texto = f"Fila {fila.numero_fila}: {cambios_texto}. {ESTADO_TRAS_EDITAR[fila.estado]}"
+            if fila.estado == FilaCargaMasivaPreinscriptos.Estado.ERROR:
+                messages.warning(request, texto)
+            else:
+                messages.success(request, texto)
         else:
             messages.info(request, f"Fila {fila.numero_fila}: no hubo cambios.")
         return redirect(_url_detalle(pk))

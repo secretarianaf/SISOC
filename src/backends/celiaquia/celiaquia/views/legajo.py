@@ -5,6 +5,7 @@ from django.http import JsonResponse, HttpResponseNotAllowed
 from django.core.exceptions import ValidationError, PermissionDenied
 from django.utils.decorators import method_decorator
 from django.views.decorators.csrf import csrf_protect
+from celiaquia.mensajes import texto_de_error
 from celiaquia.models import (
     EstadoLegajo,
     ExpedienteCiudadano,
@@ -106,7 +107,9 @@ class LegajoArchivoUploadView(View):
                     {"success": True, "message": "Archivo cargado correctamente."}
                 )
             except ValidationError as ve:
-                return JsonResponse({"success": False, "message": str(ve)}, status=400)
+                return JsonResponse(
+                    {"success": False, "message": texto_de_error(ve)}, status=400
+                )
             except Exception as e:
                 logger.error(
                     "Error al subir archivo de legajo %s: %s",
@@ -156,7 +159,9 @@ class LegajoArchivoUploadView(View):
                     {"success": True, "message": "Archivos cargados correctamente."}
                 )
             except ValidationError as ve:
-                return JsonResponse({"success": False, "message": str(ve)}, status=400)
+                return JsonResponse(
+                    {"success": False, "message": texto_de_error(ve)}, status=400
+                )
             except Exception as e:
                 logger.error(
                     "Error al subir archivos de legajo %s: %s",
@@ -216,7 +221,9 @@ class LegajoRechazarView(View):
                 }
             )
         except ValidationError as ve:
-            return JsonResponse({"success": False, "message": str(ve)}, status=400)
+            return JsonResponse(
+                {"success": False, "message": texto_de_error(ve)}, status=400
+            )
         except Exception as e:
             logger.error("Error al rechazar legajo %s: %s", legajo.pk, e, exc_info=True)
             return JsonResponse(
@@ -279,7 +286,9 @@ class LegajoSuspenderView(View):
                 }
             )
         except ValidationError as ve:
-            return JsonResponse({"success": False, "message": str(ve)}, status=400)
+            return JsonResponse(
+                {"success": False, "message": texto_de_error(ve)}, status=400
+            )
         except Exception as e:
             logger.error(
                 "Error al suspender legajo %s: %s", legajo.pk, e, exc_info=True
@@ -343,7 +352,9 @@ class LegajoBajaView(View):
                 }
             )
         except ValidationError as ve:
-            return JsonResponse({"success": False, "message": str(ve)}, status=400)
+            return JsonResponse(
+                {"success": False, "message": texto_de_error(ve)}, status=400
+            )
         except Exception as e:
             logger.error(
                 "Error al dar de baja legajo %s: %s", legajo.pk, e, exc_info=True

@@ -39,7 +39,8 @@ def test_exact_report_uses_static_shell_after_native_permission(
         resolve(PATH, urlconf="celiaquia_runtime.urls").url_name
         == "reporter_provincias"
     )
-    assert client.get(PATH).status_code == 403
+    # Sin sesion se redirige al login (S11/D10).
+    assert client.get(PATH).status_code == 302
     client.force_login(_usuario("canon_sin_permiso", "view_expediente"))
     assert client.get(PATH).status_code == 403
     assert calls == []

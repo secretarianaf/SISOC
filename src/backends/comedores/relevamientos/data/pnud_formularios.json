@@ -4191,16 +4191,40 @@
     "sections": [
       {
         "id": "encabezado",
-        "title": "ABORDAJE COMUNITARIO\nFORMULARIO DE SEGUIMIENTO DE ESPACIOS COMUNITARIOS\nSERVICIOS INTEGRALES DE PROMOCIÓN HUMANA\nLÍNEA TRADICIONAL y MÓDULOS SECOS\n-Referente Organización y/o Referente del Espacio Comunitario-",
+        "title": "FORMULARIO DE SEGUIMIENTO DE ESPACIOS COMUNITARIOS - SERVICIOS INTEGRALES DE PROMOCIÓN HUMANA",
         "fields": [
           {
             "name": "codigo_proyecto",
-            "label": "Código Proyecto:",
+            "label": "Código Proyecto",
             "type": "text"
           },
           {
             "name": "codigo_externo",
-            "label": "Código del Punto de Entrega/Espacio Comunitario (ID Externo):",
+            "label": "Código del Punto de Entrega/Espacio Comunitario (ID Externo)",
+            "type": "text"
+          },
+          {
+            "name": "funcionamiento",
+            "label": "Funcionamiento",
+            "type": "enum",
+            "options": [
+              {
+                "value": "Abierto, con actividad",
+                "label": "Abierto, con actividad"
+              },
+              {
+                "value": "Abierto, sin actividad",
+                "label": "Abierto, sin actividad"
+              },
+              {
+                "value": "Cerrado",
+                "label": "Cerrado"
+              }
+            ]
+          },
+          {
+            "name": "funcionamiento_motivo",
+            "label": "Motivo",
             "type": "text"
           },
           {
@@ -4212,7 +4236,7 @@
       },
       {
         "id": "entrevistado",
-        "title": "1. DATOS DE LA PERSONA ENTREVISTADA",
+        "title": "1. DATOS DEL ENTREVISTADO",
         "fields": [
           {
             "name": "ent_nombre_apellido",
@@ -4223,57 +4247,16 @@
             "name": "ent_dni",
             "label": "DNI del entrevistado",
             "type": "text"
-          },
-          {
-            "name": "ent_cargo",
-            "label": "Cargo o Función",
-            "type": "text"
           }
         ]
       },
       {
-        "id": "actividades",
-        "title": "2. ACTIVIDADES DE SERVICIOS INTEGRALES DE PROMOCIÓN HUMANA",
+        "id": "actividad_lugar",
+        "title": "2. ¿La actividad visitada se realiza en el espacio comunitario?",
         "fields": [
           {
-            "name": "actividad_visitada",
-            "label": "2.1.Nombre de la actividad:",
-            "type": "enum",
-            "options": [
-              {
-                "value": "Otra",
-                "label": "Otra (especificar)"
-              }
-            ]
-          },
-          {
-            "name": "actividad_visitada_otra",
-            "label": "Nombre de la actividad",
-            "type": "text"
-          },
-          {
-            "name": "tipo_actividad",
-            "label": "Tipo de actividad",
-            "type": "text"
-          },
-          {
-            "name": "subtipo_actividad",
-            "label": "Subtipo de actividad",
-            "type": "text"
-          },
-          {
-            "name": "dias_funcionamiento",
-            "label": "Días de funcionamiento de la actividad",
-            "type": "text"
-          },
-          {
-            "name": "horario_funcionamiento",
-            "label": "Horario de funcionamiento de la actividad",
-            "type": "text"
-          },
-          {
             "name": "actividad_en_espacio",
-            "label": "2.2.¿La actividad mencionada se realiza en el espacio comunitario?",
+            "label": "2. ¿La actividad visitada se realiza en el espacio comunitario?",
             "type": "bool",
             "etiquetasSiNo": [
               "SÍ",
@@ -4284,11 +4267,16 @@
             "name": "actividad_en_espacio_motivo",
             "label": "En caso de responder NO, especificar el motivo",
             "type": "text"
-          },
+          }
+        ]
+      },
+      {
+        "id": "domicilio",
+        "title": "3. DATOS DEL DOMICILIO DEL ESPACIO DONDE SE BRINDA LA ACTIVIDAD",
+        "fields": [
           {
             "name": "calle",
             "label": "Calle",
-            "titulo": "2.3.Datos del domicilio del Espacio donde se brinda la actividad:",
             "type": "text"
           },
           {
@@ -4427,30 +4415,84 @@
         ]
       },
       {
+        "id": "actividades",
+        "title": "4. Actividades de Servicios Integrales de Promoción Humana",
+        "fields": [
+          {
+            "name": "actividad_visitada",
+            "label": "Nombre de la actividad",
+            "type": "enum",
+            "options": [
+              {
+                "value": "Otra",
+                "label": "Otra (especificar)"
+              }
+            ]
+          },
+          {
+            "name": "actividad_visitada_otra",
+            "label": "Nombre de la actividad",
+            "type": "text"
+          },
+          {
+            "name": "actividades",
+            "label": "Actividades de Servicios Integrales de Promoción Humana",
+            "type": "child",
+            "itemFields": [
+              {
+                "name": "tipo_actividad",
+                "label": "Tipo de actividad",
+                "type": "text"
+              },
+              {
+                "name": "subtipo_actividad",
+                "label": "Subtipo de actividad",
+                "type": "text"
+              },
+              {
+                "name": "dias_funcionamiento",
+                "label": "Días de funcionamiento de la actividad",
+                "type": "text"
+              },
+              {
+                "name": "horario_funcionamiento",
+                "label": "Horario de funcionamiento de la actividad",
+                "type": "text"
+              },
+              {
+                "name": "personas_observadas",
+                "label": "Cantidad de personas observadas",
+                "type": "number"
+              }
+            ]
+          }
+        ]
+      },
+      {
         "id": "financiamiento",
-        "title": "3. DETALLE DEL FINANCIAMIENTO DE LA ACTIVIDAD",
+        "title": "5. ¿El financiamiento recibido fue utilizado según lo planificado en los últimos tres meses?",
         "fields": [
           {
             "name": "financiamiento_planificado",
-            "label": "3.1.En los últimos tres meses, ¿el financiamiento recibido fue utilizado según lo planificado?:",
+            "label": "5. ¿El financiamiento recibido fue utilizado según lo planificado en los últimos tres meses?",
             "type": "bool"
           },
           {
             "name": "financiamiento_componentes",
-            "label": "3.2.En caso de responder SÍ ¿En qué componente se utilizó dicho financiamiento en los últimos tres meses?",
+            "label": "5.1 En caso de responder SÍ ¿En qué componente se utilizó dicho financiamiento en los últimos tres meses?",
             "type": "enumlist",
             "options": [
               {
                 "value": "Retribución talleristas",
-                "label": "Retribución talleristas. Detallar cuántos:"
+                "label": "Retribución talleristas"
               },
               {
                 "value": "Materiales/insumos/equipamiento",
-                "label": "Materiales/insumos/equipamiento. Detallar cuáles:"
+                "label": "Materiales/insumos/equipamiento"
               },
               {
                 "value": "Adecuación mínima de servicios básicos",
-                "label": "Adecuación mínima de servicios básicos. Detallar cuáles:"
+                "label": "Adecuación mínima de servicios básicos"
               }
             ]
           },
@@ -4471,21 +4513,17 @@
           },
           {
             "name": "financiamiento_justificacion",
-            "label": "3.2.1. En caso de responder NO, justificar",
-            "type": "text"
+            "label": "5.2 En caso de responder NO, justificar",
+            "type": "longtext"
           },
           {
             "name": "otros_recursos",
-            "label": "3.3. Además de lo financiado por Abordaje Comunitario, ¿reciben otros recursos para esta actividad?",
-            "type": "bool",
-            "etiquetasSiNo": [
-              "Si",
-              "No"
-            ]
+            "label": "5.3 Además de lo financiado por Abordaje Comunitario, ¿reciben otros recursos para esta actividad?",
+            "type": "bool"
           },
           {
             "name": "otros_recursos_origen",
-            "label": "3.3.1 ¿Cuál es el origen? (opción múltiple)",
+            "label": "5.3.1 ¿Cuál es el origen? (opción múltiple)",
             "type": "enumlist",
             "options": [
               {
@@ -4512,13 +4550,20 @@
           },
           {
             "name": "otros_recursos_destino",
-            "label": "3.3.2 ¿En qué consisten o a qué se destinan estos recursos?",
+            "label": "5.3.2 ¿En qué consisten o a qué se destinan estos recursos?",
             "type": "longtext"
-          },
+          }
+        ]
+      },
+      {
+        "id": "mejoras",
+        "title": "6. ¿Qué mejoras percibieron a partir de la implementación de los fondos SIPH? (Respuesta múltiple)",
+        "fields": [
           {
             "name": "mejoras",
-            "label": "3.4 ¿Qué mejoras percibieron a partir de la implementación de los fondos SIPH? (Respuesta múltiple)",
+            "label": "6. ¿Qué mejoras percibieron a partir de la implementación de los fondos SIPH? (Respuesta múltiple)",
             "type": "enumlist",
+            "opcionExclusiva": "Ninguna",
             "options": [
               {
                 "value": "Reconocimiento económico a talleristas",
@@ -4556,13 +4601,20 @@
           },
           {
             "name": "mejoras_otras",
-            "label": "Especificar:",
+            "label": "Otras. Especificar:",
             "type": "text"
-          },
+          }
+        ]
+      },
+      {
+        "id": "dificultades",
+        "title": "7. ¿Qué dificultades surgieron desde la recepción de los fondos? (Respuesta múltiple)",
+        "fields": [
           {
             "name": "dificultades",
-            "label": "3.5.¿Qué dificultades surgieron desde la recepción de los fondos? (Respuesta múltiple)",
+            "label": "7. ¿Qué dificultades surgieron desde la recepción de los fondos? (Respuesta múltiple)",
             "type": "enumlist",
+            "opcionExclusiva": "Ninguna",
             "options": [
               {
                 "value": "Problemas con la retribución/facturación de los talleristas",
@@ -4588,12 +4640,18 @@
           },
           {
             "name": "dificultades_otras",
-            "label": "Especificar:",
+            "label": "Otras. Especificar:",
             "type": "text"
-          },
+          }
+        ]
+      },
+      {
+        "id": "demandas",
+        "title": "8. ¿Reciben demandas para realizar otras actividades?",
+        "fields": [
           {
             "name": "demandas_otras_actividades",
-            "label": "3.6. ¿Reciben demandas para realizar otras actividades?",
+            "label": "8. ¿Reciben demandas para realizar otras actividades?",
             "type": "bool"
           },
           {
@@ -4605,200 +4663,56 @@
       },
       {
         "id": "comentarios",
-        "title": "4. COMENTARIOS FINALES",
+        "title": "9. COMENTARIOS FINALES",
         "fields": [
           {
             "name": "comentarios_finales",
-            "label": "4. COMENTARIOS FINALES",
+            "label": "9. COMENTARIOS FINALES",
+            "type": "longtext"
+          }
+        ]
+      },
+      {
+        "id": "excepcion",
+        "title": "Formulario de excepción (espacio cerrado)",
+        "fields": [
+          {
+            "name": "excepcion_motivo",
+            "label": "Motivo",
+            "type": "enum",
+            "options": [
+              {
+                "value": "Espacio cerrado",
+                "label": "Espacio cerrado"
+              },
+              {
+                "value": "Dirección no encontrada",
+                "label": "Dirección no encontrada"
+              },
+              {
+                "value": "Abierto sin entrevista",
+                "label": "Abierto sin entrevista"
+              },
+              {
+                "value": "Otro",
+                "label": "Otro"
+              }
+            ]
+          },
+          {
+            "name": "excepcion_detalle",
+            "label": "Detalle",
             "type": "longtext"
           }
         ]
       },
       {
         "id": "cierre",
-        "title": "5. LA ENTREVISTA SE REALIZÓ DE FORMA:",
+        "title": "10. LA ENTREVISTA SE REALIZÓ DE FORMA:",
         "fields": [
           {
             "name": "modalidad_entrevista",
-            "label": "5. LA ENTREVISTA SE REALIZÓ DE FORMA:",
-            "type": "enum",
-            "options": [
-              {
-                "value": "Presencial",
-                "label": "Presencial"
-              },
-              {
-                "value": "Virtual",
-                "label": "Virtual"
-              }
-            ]
-          },
-          {
-            "name": "firma_entrevistado",
-            "label": "Firma del entrevistado (en caso de ser presencial)",
-            "type": "signature"
-          }
-        ]
-      }
-    ]
-  },
-  "acta_siph": {
-    "corto": "Acta de Seguimiento SIPH",
-    "linea": "ABORDAJE COMUNITARIO - LÍNEA TRADICIONAL y MÓDULOS SECOS",
-    "titulo": "ACTA DE SEGUIMIENTO DE ESPACIOS COMUNITARIOS - SERVICIOS INTEGRALES DE PROMOCIÓN HUMANA",
-    "sections": [
-      {
-        "id": "encabezado",
-        "title": "ABORDAJE COMUNITARIO\nACTA DE SEGUIMIENTO DE ESPACIOS COMUNITARIOS\nSERVICIOS INTEGRALES DE PROMOCIÓN HUMANA\nLÍNEA TRADICIONAL y MÓDULOS SECOS\n-Responsable Actividad SIPH-",
-        "fields": [
-          {
-            "name": "codigo_proyecto",
-            "label": "Código Proyecto:",
-            "type": "text"
-          },
-          {
-            "name": "codigo_externo",
-            "label": "Código del Punto de Entrega/Espacio Comunitario (ID Externo):",
-            "type": "text"
-          },
-          {
-            "name": "actividad_nombre_encabezado",
-            "label": "Nombre de la Actividad:",
-            "type": "text"
-          },
-          {
-            "name": "fecha_hora",
-            "label": "Fecha y horario de la visita (Día/ mes/ año) (hh:mm)",
-            "type": "datetime"
-          }
-        ]
-      },
-      {
-        "id": "funcionamiento",
-        "title": "1. FUNCIONAMIENTO",
-        "fields": [
-          {
-            "name": "funcionamiento",
-            "label": "1. FUNCIONAMIENTO",
-            "type": "enum",
-            "options": [
-              {
-                "value": "Abierto, con actividad",
-                "label": "Abierto, con actividad"
-              },
-              {
-                "value": "Abierto, sin actividad",
-                "label": "Abierto, sin actividad"
-              },
-              {
-                "value": "Cerrado",
-                "label": "Cerrado"
-              }
-            ]
-          },
-          {
-            "name": "funcionamiento_motivo",
-            "label": "Motivo:",
-            "type": "text"
-          }
-        ]
-      },
-      {
-        "id": "entrevistado",
-        "title": "2. DATOS DE LA PERSONA ENTREVISTADA",
-        "fields": [
-          {
-            "name": "ent_nombre_apellido",
-            "label": "Nombre y Apellido",
-            "type": "text"
-          },
-          {
-            "name": "ent_dni",
-            "label": "DNI del entrevistado",
-            "type": "text"
-          },
-          {
-            "name": "ent_cargo",
-            "label": "Cargo o función",
-            "type": "text"
-          }
-        ]
-      },
-      {
-        "id": "actividades",
-        "title": "3. ACTIVIDADES DE SERVICIOS INTEGRALES DE PROMOCIÓN HUMANA",
-        "fields": [
-          {
-            "name": "actividad_visitada",
-            "label": "3.1. Nombre de la actividad:",
-            "type": "enum",
-            "options": [
-              {
-                "value": "Otra",
-                "label": "Otra (especificar)"
-              }
-            ]
-          },
-          {
-            "name": "actividad_visitada_otra",
-            "label": "Nombre de la actividad",
-            "type": "text"
-          },
-          {
-            "name": "tipo_actividad",
-            "label": "Tipo de actividad",
-            "type": "text"
-          },
-          {
-            "name": "subtipo_actividad",
-            "label": "Subtipo de actividad",
-            "type": "text"
-          },
-          {
-            "name": "dias_funcionamiento",
-            "label": "Días de funcionamiento de la actividad",
-            "type": "text"
-          },
-          {
-            "name": "horario_funcionamiento",
-            "label": "Horario de funcionamiento de la actividad",
-            "type": "text"
-          },
-          {
-            "name": "personas_observadas",
-            "label": "Cantidad de personas observadas",
-            "type": "number"
-          },
-          {
-            "name": "mejoras_percibidas",
-            "label": "3.2. ¿Percibieron mejoras en el desarrollo de la actividad desde la implementación de los fondos SIPH? ¿Cuáles?",
-            "type": "longtext"
-          },
-          {
-            "name": "dificultades_surgidas",
-            "label": "3.2. ¿Surgieron dificultades en el desarrollo de la actividad desde la recepción de los fondos SIPH? ¿Cuáles?",
-            "type": "longtext"
-          }
-        ]
-      },
-      {
-        "id": "comentarios",
-        "title": "4. COMENTARIOS FINALES",
-        "fields": [
-          {
-            "name": "comentarios_finales",
-            "label": "4. COMENTARIOS FINALES",
-            "type": "longtext"
-          }
-        ]
-      },
-      {
-        "id": "cierre",
-        "title": "5. LA ENTREVISTA SE REALIZÓ DE FORMA:",
-        "fields": [
-          {
-            "name": "modalidad_entrevista",
-            "label": "5. LA ENTREVISTA SE REALIZÓ DE FORMA:",
+            "label": "10. LA ENTREVISTA SE REALIZÓ DE FORMA:",
             "type": "enum",
             "options": [
               {

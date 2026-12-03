@@ -1,18 +1,10 @@
-"""Exportación del Seguimiento SIPH y del Acta SIPH al docx / PDF del área (#2651).
+"""Exportación del Seguimiento SIPH al docx del área (#2651).
 
-Hay tres plantillas docxtpl en ``templates/relevamientos/docx/``; cuál usa un
-registro la decide ``clave_definicion`` (``pnud_formularios``):
-
-- ``siph_v1``: ``seguimiento_siph.docx``, el formulario que adjuntó el área
-  ("IV-Formulario Seguimiento de SIPH-Línea Tradicional y Módulos secos") con
-  sus blancos reemplazados por tags. Es el de los registros anteriores a la
-  versión 2; su contexto no cambia.
-- ``siph`` (v2): ``seguimiento_siph_v2.docx``, el IV vigente.
-- ``acta_siph``: ``acta_seguimiento_siph.docx``, el Acta de Seguimiento SIPH.
-
-Las dos últimas las genera ``scripts/armar_plantillas_siph_2026.py``. Las
-respuestas salen de ``SeguimientoPnud.datos`` con las claves del formulario de
-la app (``pnud_formularios.json``).
+La plantilla ``templates/relevamientos/docx/seguimiento_siph.docx`` es el
+formulario que adjuntó el área ("IV-Formulario Seguimiento de SIPH-Línea
+Tradicional y Módulos secos"), con sus blancos, casillas y celdas reemplazados
+por tags de docxtpl. Las respuestas salen de ``SeguimientoPnud.datos`` con las
+claves del formulario de la app (``pnud_formularios.json``, ``siph``).
 """
 
 import io
@@ -29,25 +21,9 @@ from docx.shared import Cm
 # El paquete docx_service se reemplaza a si mismo por `impl` al importarse: pylint
 # no ve sus nombres, asi que se importa el modulo real (es el mismo objeto).
 from admisiones.services.docx_service.impl import DocumentTemplateService
-from relevamientos.pnud_formularios import (
-    CLAVE_SIPH_V1,
-    FORMULARIO_SIPH,
-    clave_definicion,
-    definiciones,
-)
+from relevamientos.pnud_formularios import definiciones
 
 PLANTILLA = "seguimiento_siph.docx"
-FORMULARIO_ACTA = "acta_siph"
-PLANTILLAS = {
-    CLAVE_SIPH_V1: PLANTILLA,
-    FORMULARIO_SIPH: "seguimiento_siph_v2.docx",
-    FORMULARIO_ACTA: "acta_seguimiento_siph.docx",
-}
-PREFIJOS_ARCHIVO = {
-    CLAVE_SIPH_V1: "seguimiento-siph",
-    FORMULARIO_SIPH: "seguimiento-siph",
-    FORMULARIO_ACTA: "acta-seguimiento-siph",
-}
 FILAS_ACTIVIDADES = 6
 # "☐" (U+2610) no está en las fuentes del servidor y LibreOffice lo dibuja roto;
 # "□" y "☒" salen de la misma fuente (OpenSymbol).
@@ -68,20 +44,20 @@ def _marca(condicion):
     return MARCADA if condicion else VACIA
 
 
-def _opciones_siph(nombre, clave=CLAVE_SIPH_V1):
+def _opciones_siph(nombre):
     """Valores de las opciones de un campo del SIPH, en el orden del papel."""
-    for seccion in (definiciones().get(clave) or {}).get("sections", []):
+    for seccion in (definiciones().get("siph") or {}).get("sections", []):
         for campo in seccion.get("fields", []):
             if campo.get("name") == nombre:
                 return [opcion["value"] for opcion in campo.get("options", [])]
     return []
 
 
-def _marcas(prefijo, nombre, elegidas, clave=CLAVE_SIPH_V1):
+def _marcas(prefijo, nombre, elegidas):
     """``cb_<prefijo>_1..n``: una casilla por opción del papel, en su orden."""
     return {
         f"cb_{prefijo}_{indice}": _marca(valor in elegidas)
-        for indice, valor in enumerate(_opciones_siph(nombre, clave), start=1)
+        for indice, valor in enumerate(_opciones_siph(nombre), start=1)
     }
 
 
@@ -218,166 +194,6 @@ def contexto_docx_siph(seguimiento):  # pylint: disable=too-many-locals
     return contexto
 
 
-def _linea(valor):
-    """Respuesta de una línea punteada: el texto, o un tabulador (la plantilla lo
-    dibuja como guía de puntos) si está vacía."""
-    texto = _texto(valor)
-    return texto if texto else "\t"
-
-
-def _actividad(datos):
-    actividad = _texto(datos.get("actividad_visitada"))
-    if actividad == "Otra":
-        actividad = _texto(datos.get("actividad_visitada_otra"))
-    return actividad
-
-
-def _contexto_comun_2026(seguimiento, datos):
-    """Identificación, entrevistado, actividad (fila única) y cierre: lo que
-    comparten el IV v2 y el Acta."""
-    comedor = seguimiento.comedor
-    organizacion = getattr(comedor, "organizacion", None)
-    return {
-        "organizacion": _texto(getattr(organizacion, "nombre", "")),
-        "codigo_proyecto": _texto(
-            datos.get("codigo_proyecto") or comedor.codigo_de_proyecto
-        ),
-        "comedor_nombre": _texto(comedor.nombre),
-        "codigo_externo": _texto(datos.get("codigo_externo") or comedor.id_externo),
-        "id_sisoc": _texto(comedor.id),
-        "id_relevamiento": _texto(seguimiento.id),
-        "fecha_hora": _fecha(seguimiento.fecha_hora),
-        "ent_nombre_apellido": _texto(datos.get("ent_nombre_apellido")),
-        "ent_dni": _texto(datos.get("ent_dni")),
-        "ent_cargo": _texto(datos.get("ent_cargo")),
-        "actividad_nombre": _linea(_actividad(datos)),
-        "tipo": _texto(datos.get("tipo_actividad")),
-        "subtipo": _texto(datos.get("subtipo_actividad")),
-        "dias": _texto(datos.get("dias_funcionamiento")),
-        "horario": _texto(datos.get("horario_funcionamiento")),
-        "comentarios_finales": _texto(datos.get("comentarios_finales")),
-        "cb_presencial": _marca(datos.get("modalidad_entrevista") == "Presencial"),
-        "cb_virtual": _marca(datos.get("modalidad_entrevista") == "Virtual"),
-        # La firma va como imagen en su celda (ver _con_firma), no como texto.
-        "firma": "",
-        "tecnico_nombre": _nombre(seguimiento.tecnico),
-    }
-
-
-def contexto_docx_siph_v2(seguimiento):
-    """Contexto de ``seguimiento_siph_v2.docx`` (IV v2)."""
-    datos = seguimiento.datos or {}
-    contexto = _contexto_comun_2026(seguimiento, datos)
-    contexto.update(
-        {
-            "cb_actividad_si": _marca(datos.get("actividad_en_espacio") is True),
-            "cb_actividad_no": _marca(datos.get("actividad_en_espacio") is False),
-            "actividad_en_espacio_motivo": _linea(
-                datos.get("actividad_en_espacio_motivo")
-            ),
-            "cb_fin_si": _marca(datos.get("financiamiento_planificado") is True),
-            "cb_fin_no": _marca(datos.get("financiamiento_planificado") is False),
-            "financiamiento_talleristas_cantidad": _linea(
-                datos.get("financiamiento_talleristas_cantidad")
-            ),
-            "financiamiento_materiales_detalle": _linea(
-                datos.get("financiamiento_materiales_detalle")
-            ),
-            "financiamiento_adecuacion_detalle": _linea(
-                datos.get("financiamiento_adecuacion_detalle")
-            ),
-            "financiamiento_justificacion": _linea(
-                datos.get("financiamiento_justificacion")
-            ),
-            "cb_otros_si": _marca(datos.get("otros_recursos") is True),
-            "cb_otros_no": _marca(datos.get("otros_recursos") is False),
-            "otros_recursos_destino": _texto(datos.get("otros_recursos_destino")),
-            "mejoras_otras": _texto(datos.get("mejoras_otras")),
-            "dificultades_otras": _texto(datos.get("dificultades_otras")),
-            "cb_dem_si": _marca(datos.get("demandas_otras_actividades") is True),
-            "cb_dem_no": _marca(datos.get("demandas_otras_actividades") is False),
-            "demandas_cuales": _linea(datos.get("demandas_cuales")),
-        }
-    )
-    for clave in (
-        "calle",
-        "numero",
-        "manzana",
-        "lote",
-        "barrio",
-        "localidad",
-        "municipio",
-        "provincia",
-    ):
-        contexto[clave] = _texto(datos.get(clave))
-    componentes = _lista(datos.get("financiamiento_componentes"))
-    contexto.update(
-        {
-            "cb_comp_talleristas": _marca("Retribución talleristas" in componentes),
-            "cb_comp_materiales": _marca(
-                "Materiales/insumos/equipamiento" in componentes
-            ),
-            "cb_comp_adecuacion": _marca(
-                "Adecuación mínima de servicios básicos" in componentes
-            ),
-        }
-    )
-    origen = _lista(datos.get("otros_recursos_origen"))
-    contexto.update(
-        {
-            "cb_origen_nacional": _marca("Estado Nacional" in origen),
-            "cb_origen_provincial": _marca("Estado Provincial" in origen),
-            "cb_origen_municipal": _marca("Estado Municipal" in origen),
-            "cb_origen_donaciones": _marca("Donaciones" in origen),
-            "cb_origen_otros": _marca("Otros" in origen),
-        }
-    )
-    contexto.update(
-        _marcas("mejora", "mejoras", _lista(datos.get("mejoras")), FORMULARIO_SIPH)
-    )
-    contexto.update(
-        _marcas(
-            "dif", "dificultades", _lista(datos.get("dificultades")), FORMULARIO_SIPH
-        )
-    )
-    return contexto
-
-
-def contexto_docx_acta_siph(seguimiento):
-    """Contexto de ``acta_seguimiento_siph.docx`` (Acta de Seguimiento SIPH)."""
-    datos = seguimiento.datos or {}
-    funcionamiento = _texto(datos.get("funcionamiento"))
-    contexto = _contexto_comun_2026(seguimiento, datos)
-    contexto.update(
-        {
-            "actividad_nombre_encabezado": _texto(
-                datos.get("actividad_nombre_encabezado")
-            ),
-            "x_abierto_con": "X" if funcionamiento == "Abierto, con actividad" else "",
-            "x_abierto_sin": "X" if funcionamiento == "Abierto, sin actividad" else "",
-            "x_cerrado": "X" if funcionamiento == "Cerrado" else "",
-            "motivo": _linea(datos.get("funcionamiento_motivo")),
-            "personas": _texto(datos.get("personas_observadas")),
-            "mejoras_percibidas": _texto(datos.get("mejoras_percibidas")),
-            "dificultades_surgidas": _texto(datos.get("dificultades_surgidas")),
-        }
-    )
-    return contexto
-
-
-CONTEXTOS = {
-    CLAVE_SIPH_V1: contexto_docx_siph,
-    FORMULARIO_SIPH: contexto_docx_siph_v2,
-    FORMULARIO_ACTA: contexto_docx_acta_siph,
-}
-
-
-def nombre_archivo_siph(seguimiento):
-    """Nombre del archivo descargado, sin extensión."""
-    clave = clave_definicion(seguimiento.formulario, seguimiento.datos)
-    return f"{PREFIJOS_ARCHIVO[clave]}-{seguimiento.pk}"
-
-
 def _firma(seguimiento):
     """Imagen de la firma del entrevistado, o ``None``.
 
@@ -406,9 +222,7 @@ def _con_firma(buffer, firma):
     for tabla in documento.tables:
         for fila in tabla.rows:
             celdas = fila.cells
-            if len(celdas) == 2 and celdas[0].text.strip().startswith(
-                "Firma del entrevistado"
-            ):
+            if len(celdas) == 2 and celdas[0].text.strip() == "Firma del entrevistado":
                 parrafo = celdas[1].paragraphs[0]
                 parrafo.add_run().add_picture(io.BytesIO(firma), height=Cm(1.6))
     salida = io.BytesIO()
@@ -418,10 +232,9 @@ def _con_firma(buffer, firma):
 
 
 def docx_siph(seguimiento):
-    """Docx del SIPH (v1, v2 o Acta) como ``BytesIO`` listo para descargar."""
-    clave = clave_definicion(seguimiento.formulario, seguimiento.datos)
+    """Docx del SIPH como ``BytesIO`` listo para descargar."""
     buffer = DocumentTemplateService.generar_docx(
-        PLANTILLAS[clave], CONTEXTOS[clave](seguimiento), app_name="relevamientos"
+        PLANTILLA, contexto_docx_siph(seguimiento), app_name="relevamientos"
     )
     firma = _firma(seguimiento)
     if firma:
@@ -434,7 +247,7 @@ def docx_siph(seguimiento):
 
 
 def pdf_siph(seguimiento):
-    """PDF del SIPH o del Acta (QA del 14/10): la plantilla completada, convertida con LibreOffice.
+    """PDF del SIPH (QA del 14/10): la plantilla completada, convertida con LibreOffice.
 
     Es el que descargan SISOC y Gestionar: los dos piden este mismo archivo.
     Misma conversión que la certificación de prestaciones y los informes de

@@ -521,12 +521,12 @@ def test_ninguna_no_se_combina_con_otras_opciones_al_corregir():
     assert seguimiento.datos["mejoras"] == ["Ninguna"]
 
 
-def test_el_siph_v1_marca_ninguna_como_exclusiva_en_mejoras_y_dificultades():
+def test_el_formulario_marca_ninguna_como_exclusiva_en_mejoras_y_dificultades():
     from relevamientos.pnud_formularios import (  # pylint: disable=import-outside-toplevel
         opciones_exclusivas,
     )
 
-    assert opciones_exclusivas("siph_v1") == {
+    assert opciones_exclusivas("siph") == {
         "mejoras": "Ninguna",
         "dificultades": "Ninguna",
     }

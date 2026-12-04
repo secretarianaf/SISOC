@@ -13,7 +13,7 @@ from dashboard.views_audiencias import (
     BuscarMiembrosAudienciaView,
 )
 from dashboard.views_selector_cdi import BuscarCDIView, SeleccionarCDIView
-from dashboard.views_alcance_celiaquia import AlcanceCeliaquiaView, AlcanceTableroView
+from dashboard.views_alcance_celiaquia import AlcanceCeliaquiaView
 from dashboard.views_asignaciones import (
     BuscarUsuariosDatosView,
     AsignacionesUsuarioView,
@@ -29,12 +29,6 @@ urlpatterns = [
         "interno/tableros/celiaquia/alcance/",
         AlcanceCeliaquiaView.as_view(),
         name="dashboard_alcance_celiaquia",
-    ),
-    # Después de la de Celiaquía, que conserva su nombre de ruta.
-    path(
-        "interno/tableros/<slug:codigo>/alcance/",
-        AlcanceTableroView.as_view(),
-        name="dashboard_alcance_tablero",
     ),
     path(
         "dashboard/administracion/datos/cdi/<str:tipo>/<int:sujeto_id>/",

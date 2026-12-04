@@ -27,7 +27,6 @@ src/backends/sisoc_core/dashboard/catalogo/tableros.json:grafana-api-key:408
 src/backends/sisoc_core/dashboard/catalogo/tableros.json:grafana-api-key:424
 src/backends/sisoc_core/dashboard/catalogo/tableros.json:grafana-api-key:440
 src/backends/sisoc_core/dashboard/catalogo/tableros.json:grafana-api-key:456
-src/backends/sisoc_core/dashboard/catalogo/tableros.json:grafana-api-key:472
 # #2785: constantes de ruta (API = "web/..."), credenciales sinteticas de tests y el enlace publico de Power BI ya presente en dashboard.html
 src/backends/cdi/centrodeinfancia/web_api_usuario_generar.py:generic-api-key:98
 src/backends/comedores/tests/test_web_user_form_pwa.py:generic-api-key:196

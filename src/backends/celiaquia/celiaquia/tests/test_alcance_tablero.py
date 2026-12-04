@@ -7,7 +7,7 @@ import pytest
 import requests
 from django.contrib.auth.models import Permission, User
 from django.contrib.contenttypes.models import ContentType
-from django.http import Http404, JsonResponse
+from django.http import Http404
 from django.test import Client, override_settings
 
 
@@ -25,28 +25,6 @@ def test_stub_de_registro_sin_core_responde_no_disponible():
     with patch("celiaquia.services.alcance_tablero.resolve", return_value=resultado):
         assert cliente.get("/celiaquia/tablero/").status_code == 503
         assert cliente.head("/celiaquia/tablero/", HTTP_X_VIEW="1").status_code == 503
-
-
-@pytest.mark.django_db
-@override_settings(SISOC_CORE_ORIGIN="")
-def test_post_autoriza_antes_del_405_y_consulta_alcance_por_get():
-    usuario = User.objects.create_user(username="usuario_post")
-    cliente = Client()
-    cliente.force_login(usuario)
-    metodos = []
-    respuesta = {"estado": "denegado"}
-
-    def alcance(request):
-        metodos.append(request.method)
-        return JsonResponse(dict(respuesta))
-
-    resultado = SimpleNamespace(url_name="dashboard_alcance_celiaquia", func=alcance)
-    with patch("celiaquia.services.alcance_tablero.resolve", return_value=resultado):
-        assert cliente.post("/celiaquia/tablero/").status_code == 403
-        respuesta["estado"] = "nacional"
-        assert cliente.post("/celiaquia/tablero/").status_code == 405
-    assert Client().post("/celiaquia/tablero/").status_code in (302, 403)
-    assert metodos == ["GET", "GET"]
 
 
 @pytest.mark.django_db

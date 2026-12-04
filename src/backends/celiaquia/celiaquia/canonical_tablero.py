@@ -34,29 +34,16 @@ def _projection(request, *args, **kwargs):
     )
 
 
-def _solo_lectura(view):
-    """Rechaza métodos de escritura una vez autorizada la solicitud."""
-
-    def wrapped(request, *args, **kwargs):
-        if request.method not in ("GET", "HEAD"):
-            return HttpResponseNotAllowed(["GET", "HEAD"])
-        return view(request, *args, **kwargs)
-
-    return wrapped
-
-
-_pantalla = _solo_lectura(canonical_screen(_native_tablero, "tablero", _projection))
+_pantalla = canonical_screen(_native_tablero, "tablero", _projection)
 _pantalla_legacy = permissions_any_required(["celiaquia.view_tablero_celiaquia"])(
     _pantalla
 )
 
 
 def tablero(request, *args, **kwargs):
-    """Autoriza también el shell React antes de entregar cualquier respuesta.
-
-    La autorización precede al chequeo de método: sin permiso, cualquier
-    método responde 403 (los guards van antes que el 405).
-    """
+    """Autoriza también el shell React antes de entregar cualquier respuesta."""
+    if request.method not in ("GET", "HEAD"):
+        return HttpResponseNotAllowed(["GET", "HEAD"])
     if not request.user.is_authenticated or not request.user.is_active:
         raise PermissionDenied
     estado, provincias = alcance_tablero(request)

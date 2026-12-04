@@ -145,7 +145,9 @@ describe("Organizaciones legajo route", () => {
     serve(legajo({
       blocks: [
         { kind: "avales", can_manage: false, add_url: null, rows: [] },
-        { kind: "proyectos_convenio", title: "Proyectos y Convenio · Línea Secos", color: "secos", can_manage: false, edit_url: null, allows_convenio: true, is_tradicional: false, total: 0, rows: [], legacy_region: null, territorials_sin_proyecto: [] },
+        { kind: "region", can_manage: false, edit_url: null, has_data: true, region: "R", subzona: "S", territorials: [] },
+        { kind: "proyectos", title: "Proyectos", color: "otro", can_manage: false, edit_url: null, total: 0, rows: [] },
+        { kind: "convenios", program: "Línea Secos", color: "secos", is_tradicional: false, can_manage: false, rows: [] },
         { kind: "firmantes", title: "Firmantes · Secos", color: "secos", show_program: false, can_manage: false, add_url: null, rows: [] },
         { kind: "comedores", title: "Comedores Asociados · Secos", color: "secos", show_code: false, show_program: false, total: 0, rows: [] },
         { kind: "documentos", organization_id: 8, category: "Tipo documental", can_validate: false, can_send: false, rows: [] },
@@ -157,7 +159,7 @@ describe("Organizaciones legajo route", () => {
     await screen.findByText("No hay documentación configurada.");
     const titles = Array.from(document.querySelectorAll(".px-4 h5")).map((h) => h.textContent?.replace(/\s+/g, " ").trim());
     expect(titles).toEqual([
-      "Datos de la Organización Común a todos los programas", "Avales", "Proyectos y Convenio · Línea Secos 0 Total", "Firmantes · Secos",
+      "Datos de la Organización Común a todos los programas", "Avales", "Datos de Región", "Proyectos 0 Total", "Datos de Convenio · Línea Secos", "Firmantes · Secos",
       "Comedores Asociados · Secos 0 Total", "Documentación de la Organización", "Sin programa asignado Visible en cualquier programa", "Firmantes",
     ]);
     expect(screen.getByText(/Editalos para asignarles uno\./)).toBeTruthy();

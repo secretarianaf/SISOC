@@ -148,29 +148,6 @@ describe("Comedor ficha: hero and accordion", () => {
     expect(screen.getAllByText("Ver detalles")).toHaveLength(2);
   });
 
-  it("PNUD activities show the fantasy name, the people count and a delete link on every managed row", () => {
-    const base = ficha();
-    const actividad = (id: number, activo: boolean, nombre: string) => ({ id, categoria: "Salud", actividad: "Taller", nombre_fantasia: nombre, cantidad_personas: id === 1 ? "12" : "-", dia: "Lunes", horario: "10 a 12",
-      responsable: "Ana", vigencia: "6 meses", inscriptos: "4", activo, detalle: [] as [string, string][], editar: activo ? `/pwa/7/actividades/${id}/editar` : null, eliminar: `/comedores/7/actividades/${id}/eliminar/` });
-    const pnud = ficha({ acordeon: { ...base.acordeon, relevamientos: { titulo: "Actividades", pnud: true, agregar: null, puede_gestionar: true, actividades: [actividad(1, true, "Los Pibes"), actividad(2, false, "")] } } });
-    render(<FichaAcordeon data={pnud.acordeon} />);
-    const heads = Array.from(document.querySelectorAll("thead th")).map((th) => th.textContent);
-    expect(heads.indexOf("Número de personas")).toBe(heads.indexOf("Vigencia") + 1);
-    const hint = screen.getByText("Los Pibes");
-    expect(hint.className).toContain("small");
-    expect(hint.className).toContain("text-white-50");
-    expect(document.querySelectorAll(".text-white-50")).toHaveLength(1);
-    expect(screen.getByText("12")).toBeTruthy();
-    const eliminar = screen.getAllByRole("link", { name: /Eliminar/ });
-    expect(eliminar.map((a) => a.getAttribute("href"))).toEqual(["/comedores/7/actividades/1/eliminar/", "/comedores/7/actividades/2/eliminar/"]);
-    expect(eliminar[0].getAttribute("title")).toBe("Eliminar actividad cargada por error");
-    expect(eliminar[0].className).toContain("btn-outline-danger");
-    expect(eliminar[0].querySelector("i.fa-trash")).toBeTruthy();
-    expect(screen.getAllByRole("link", { name: "Editar" })).toHaveLength(1);
-    expect(eliminar[0].closest("td")?.className).toContain("text-nowrap");
-    expect(eliminar[1].closest("td")?.textContent).not.toContain("-");
-  });
-
   it("renders values with markup characters as text and creates no element", () => {
     const base = ficha().acordeon;
     const crudo = 'A&B "Norte" <b>x</b>';

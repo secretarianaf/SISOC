@@ -1,5 +1,5 @@
 /* eslint-disable react-refresh/only-export-components -- the screen exports its validator and navigation seam for the unit tests. */
-import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { InsumosToastList } from "../InsumosToast";
 import { accepted, internal, record, renderMain, text, useMainResource, webClient } from "./MainFrame";
 
@@ -17,16 +17,11 @@ export type Field = {
   name: string; label: string; type: string; required: boolean; help: string;
   value: unknown; options: { value: string; label: string }[] | null; errors: string[]; attrs: Record<string, string>;
 };
-type Proyecto = { id: number; codigo: string; linea: number | null; region: number | null; subzona: number | null; convenio: boolean };
-type Catalogo = { id: number; nombre: string };
-type Subzona = Catalogo & { region_id: number | null };
-type RegionSubzona = { region: number | null; subzona: number | null };
+type Proyecto = { id: number; codigo: string; linea: number | null; convenio: boolean };
 export type OrganizacionFormData = {
   organizacion_id: number | null; fields: Field[]; non_field_errors: string[];
-  data: {
-    abordaje: Catalogo[]; territoriales: Catalogo[]; proyectos: Proyecto[]; inactivos: Record<string, number>;
-    regiones: Catalogo[]; subzonas: Subzona[]; inactivos_region: Record<string, RegionSubzona>; region_anterior: RegionSubzona;
-  };
+  data: { abordaje: { id: number; nombre: string }[]; territoriales: { id: number; nombre: string }[]; proyectos: Proyecto[]; inactivos: Record<string, number> };
+  subzonas: { id: number; nombre: string; region_id: number | null }[] | null;
   tipo_entidad_actual: number | null; urls: { cancel: string; subtipos: string; cuil: string };
 };
 export type Message = { message: string; level: "success" | "error" | "warning" | "info" };
@@ -71,7 +66,7 @@ export function formValid(v: unknown): v is Payload {
 
 /** Fields `organizacion_form.html` renders or posts; the rest of `fields = "__all__"` is never sent. */
 const POSTED = ["nombre", "cuit", "tipo_entidad", "subtipo_entidad", "telefono", "email", "provincia", "municipio", "localidad", "partido", "domicilio", "fecha_vencimiento",
-  "sin_vencimiento", "programas", "proyectos_lineas", "asignaciones_territoriales", "quitar_territoriales_sin_proyecto",
+  "sin_vencimiento", "programas", "region_abordaje", "subzona_abordaje", "proyectos_lineas", "asignaciones_territoriales", "quitar_territoriales_sin_proyecto",
   "cuil_duplicado_confirmado", "cuil_duplicado_confirmado_valor"];
 const SECTIONS = ["basic", "contacto", "ubicacion", "vigencia", "programas", "abordaje"] as const;
 type Section = (typeof SECTIONS)[number];
@@ -174,54 +169,6 @@ function SectionCard({ id, icon, title, subtitle, status, open, toggle, children
 type Duplicado = Record<string, string | number>;
 type Asignacion = { proyecto: string; territorial: number };
 
-const idOrNull = (value: string) => (value ? Number(value) : null);
-const sameCode = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
-
-/** `llenarRegiones` / `llenarSubzonas`: a subzona is offered for the chosen región, or with any región when the catalog has none for it (legacy data). */
-function RegionSelect({ regiones, value, label, id, onChange }: { regiones: Catalogo[]; value: number | null; label?: string; id?: string; onChange: (v: number | null) => void }) {
-  return (
-    <select id={id} className={id ? "form-select" : "form-select form-select-sm"} aria-label={label} value={String(value ?? "")} onChange={(e) => onChange(idOrNull(e.target.value))}>
-      <option value="">Sin región</option>
-      {regiones.map((r) => <option key={r.id} value={r.id}>{r.nombre}</option>)}
-    </select>
-  );
-}
-
-function SubzonaSelect({ subzonas, region, value, label, id, onChange }: { subzonas: Subzona[]; region: number | null; value: number | null; label?: string; id?: string; onChange: (v: number | null) => void }) {
-  return (
-    <select id={id} className={id ? "form-select" : "form-select form-select-sm"} aria-label={label} value={String(value ?? "")} disabled={!region} onChange={(e) => onChange(idOrNull(e.target.value))}>
-      <option value="">Sin subzona/aglomerado</option>
-      {subzonas.filter((z) => region && (z.region_id === region || (!z.region_id && z.id === value))).map((z) => <option key={z.id} value={z.id}>{z.nombre}</option>)}
-    </select>
-  );
-}
-
-/** Inline editor for the código of a project that is not saved yet (`botonEditarCodigoNuevo`). */
-function CodigoEditor({ codigo, validate, onApply, onCancel }: { codigo: string; validate: (nuevo: string) => string; onApply: (nuevo: string) => void; onCancel: () => void }) {
-  const [value, setValue] = useState(codigo);
-  const [error, setError] = useState("");
-  const input = useRef<HTMLInputElement>(null);
-  useEffect(() => { input.current?.focus(); input.current?.select(); }, []);
-  function confirm() {
-    const nuevo = value.trim();
-    if (nuevo === codigo) { onCancel(); return; }
-    const message = validate(nuevo);
-    if (message) { setError(message); input.current?.focus(); return; }
-    onApply(nuevo);
-  }
-  return (
-    <>
-      <input ref={input} type="text" className="form-control form-control-sm" maxLength={255} value={value} aria-label={`Código corregido del proyecto ${codigo}`} onChange={(e) => setValue(e.target.value)}
-        onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); confirm(); } else if (e.key === "Escape") { e.preventDefault(); onCancel(); } }} />
-      <div className="d-flex gap-2 mt-1">
-        <button type="button" className="btn btn-primary btn-sm" onClick={confirm}>Aplicar</button>
-        <button type="button" className="btn btn-outline-secondary btn-sm" onClick={onCancel}>Cancelar</button>
-      </div>
-      <div className="text-danger small mt-1" role="alert">{error}</div>
-    </>
-  );
-}
-
 export function OrganizacionFormContent({ initial, messages: initialMessages }: { initial: OrganizacionFormData; messages: Message[] }) {
   const [form, setForm] = useState(initial);
   const fields = useMemo(() => Object.fromEntries(form.fields.map((f) => [f.name, f])), [form]);
@@ -241,12 +188,8 @@ export function OrganizacionFormContent({ initial, messages: initialMessages }: 
     const raw = initial.fields.find((f) => f.name === "asignaciones_territoriales")?.value;
     try { const parsed: unknown = typeof raw === "string" ? JSON.parse(raw) : raw; return Array.isArray(parsed) ? (parsed as Asignacion[]) : []; } catch { return []; }
   });
-  const [regiones, setRegiones] = useState<Record<string, RegionSubzona>>(() => Object.fromEntries(initial.data.proyectos.map((p) => [p.codigo, { region: p.region, subzona: p.subzona }])));
   const [nuevo, setNuevo] = useState("");
   const [nuevoError, setNuevoError] = useState("");
-  const anterior = initial.data.region_anterior;
-  const [nuevaRegion, setNuevaRegion] = useState<RegionSubzona>({ region: anterior.region || null, subzona: anterior.subzona || null });
-  const [editando, setEditando] = useState<string | null>(null);
   const set = (name: string, v: unknown) => {
     if (name === "cuit") setConfirmado(false);
     setValues((cur) => ({ ...cur, [name]: v }));
@@ -309,8 +252,7 @@ export function OrganizacionFormContent({ initial, messages: initialMessages }: 
   // `selectorLinea`: with one chosen Abordaje line it is assigned on its own and shown as a badge.
   const lineaDe = (codigo: string) => (elegidas.length === 1 && (!lineas[codigo] || lineas[codigo] === elegidas[0].id) ? elegidas[0].id : lineas[codigo] ?? null);
   const quitar = fields.quitar_territoriales_sin_proyecto;
-  const regionAnterior = form.data.region_anterior;
-  const conDatos = Boolean(quitar?.options?.length || regionAnterior.region || regionAnterior.subzona || proyectos.length);
+  const conDatos = Boolean(quitar?.options?.length || values.region_abordaje || values.subzona_abordaje || proyectos.length);
   const showAbordaje = conDatos || programas.some((p) => abordajeIds.includes(p));
   const filled = (name: string) => { const v = values[name]; return Array.isArray(v) ? v.length > 0 : typeof v === "boolean" ? v : String(v ?? "").trim() !== "" && String(v) !== "0"; };
   // `updateSectionStatus`: a section counts when any of its visible inputs has a value.
@@ -320,7 +262,7 @@ export function OrganizacionFormContent({ initial, messages: initialMessages }: 
     ubicacion: ["provincia", "municipio", "localidad", "partido", "domicilio"].some(filled),
     vigencia: ["fecha_vencimiento", "sin_vencimiento"].some(filled),
     programas: programas.length > 0,
-    abordaje: filled("quitar_territoriales_sin_proyecto") || nuevo.trim() !== "" || nuevaRegion.region !== null || proyectos.some((c) => regiones[c]?.region),
+    abordaje: ["region_abordaje", "subzona_abordaje", "quitar_territoriales_sin_proyecto"].some(filled) || nuevo.trim() !== "",
   };
   const visible = SECTIONS.filter((s) => s !== "abordaje" || showAbordaje);
   const completed = visible.filter((s) => complete[s]).length;
@@ -329,34 +271,13 @@ export function OrganizacionFormContent({ initial, messages: initialMessages }: 
     const codigo = nuevo.trim();
     if (!codigo) { setNuevoError("Ingresá un código de proyecto."); return; }
     if (codigo.includes(",")) { setNuevoError("El código no puede tener comas."); return; }
-    if (proyectos.some((c) => sameCode(c, codigo))) { setNuevoError("El proyecto ya fue agregado."); return; }
+    if (proyectos.includes(codigo)) { setNuevoError("Ese código de proyecto ya está en la lista."); return; }
     setNuevoError("");
-    setProyectos([...proyectos, codigo]);
+    setProyectos([...proyectos, codigo].sort());
     setLineas((cur) => (codigo in cur ? cur : { ...cur, [codigo]: form.data.inactivos[codigo] ?? null }));
-    // A removed project comes back with its región unless another one was chosen.
-    const guardada = form.data.inactivos_region[codigo];
-    setRegiones((cur) => ({ ...cur, [codigo]: nuevaRegion.region ? { ...nuevaRegion } : guardada ?? { region: null, subzona: null } }));
     setNuevo("");
-    setNuevaRegion({ region: regionAnterior.region || null, subzona: regionAnterior.subzona || null });
   }
-  /** Same rules as the alta: not empty, no commas and not repeating another project (case-insensitive). */
-  function codigoError(codigo: string, excluir: string) {
-    if (!codigo) return "Ingresá un código de proyecto.";
-    if (codigo.includes(",")) return "El código no puede tener comas.";
-    return proyectos.some((c) => c !== excluir && sameCode(c, codigo)) ? "El proyecto ya fue agregado." : "";
-  }
-  /** Renames a project that is not saved yet keeping its línea, región/subzona and territoriales, in the same position. */
-  function renombrar(viejo: string, nuevoCodigo: string) {
-    const move = <T,>(cur: Record<string, T>) => { const { [viejo]: valor, ...rest } = cur; return valor === undefined ? cur : { ...rest, [nuevoCodigo]: valor }; };
-    setLineas(move);
-    setRegiones(move);
-    setAsignaciones((cur) => cur.map((a) => (a.proyecto === viejo ? { ...a, proyecto: nuevoCodigo } : a)));
-    setProyectos((cur) => cur.map((c) => (c === viejo ? nuevoCodigo : c)));
-    setEditando(null);
-  }
-  const regionNombre = (id: number | null) => form.data.regiones.find((r) => r.id === id)?.nombre ?? "-";
-  const subzonaNombre = (id: number | null) => form.data.subzonas.find((z) => z.id === id)?.nombre ?? "-";
-  const territorial = (id: number) => form.data.territoriales.find((t) => t.id === id)?.nombre ?? "Territorial/Supervisor no disponible";
+  const territorial = (id: number) => form.data.territoriales.find((t) => t.id === id)?.nombre ?? String(id);
   const guardados = Object.fromEntries(form.data.proyectos.map((p) => [p.codigo, p]));
 
   async function submit(event: FormEvent) {
@@ -365,7 +286,7 @@ export function OrganizacionFormContent({ initial, messages: initialMessages }: 
     const body = new URLSearchParams();
     for (const f of form.fields.filter((x) => POSTED.includes(x.name))) {
       const v = values[f.name];
-      if (f.name === "proyectos_lineas") body.set(f.name, JSON.stringify(proyectos.map((codigo) => ({ codigo, linea: lineaDe(codigo) || null, region: regiones[codigo]?.region || null, subzona: regiones[codigo]?.subzona || null }))));
+      if (f.name === "proyectos_lineas") body.set(f.name, JSON.stringify(proyectos.map((codigo) => ({ codigo, linea: lineaDe(codigo) || null }))));
       else if (f.name === "asignaciones_territoriales") body.set(f.name, JSON.stringify(asignaciones.filter((a) => proyectos.includes(a.proyecto))));
       else if (f.type === "multiple") (Array.isArray(v) ? v : []).forEach((x) => body.append(f.name, String(x)));
       else if (Array.isArray(v)) v.forEach((x) => body.append(f.name, String(x)));
@@ -406,6 +327,7 @@ export function OrganizacionFormContent({ initial, messages: initialMessages }: 
     f(name) && <div className={`col-md-${md}`}><CrispyField f={withOptions(f(name), options)} values={values} set={set} />{extra}</div>;
   const tip = (t: string) => <span className="field-tooltip"><i className="fas fa-info-circle" /><span className="tooltip-text" style={{ display: "block" }}>{t}</span></span>;
   const toggle = (s: Section) => setOpen((cur) => ({ ...cur, [s]: !cur[s] }));
+  const subzonas = (form.subzonas ?? []).filter((s) => String(s.region_id) === String(values.region_abordaje));
   const muni = (field: Field) => (ubicacion.municipio ? withOptions(field, ubicacion.municipio) : field);
 
   return (
@@ -483,12 +405,11 @@ export function OrganizacionFormContent({ initial, messages: initialMessages }: 
             </SectionCard>
 
             {(
-              <SectionCard id="abordaje" hidden={!showAbordaje} icon="fa-users" title="Datos Abordaje Comunitario" subtitle="Proyectos con su línea, región, subzona/aglomerado y territoriales/supervisores" status={complete.abordaje} open={open.abordaje} toggle={() => toggle("abordaje")}>
-                {(regionAnterior.region || regionAnterior.subzona) && (
-                  <div className="alert alert-secondary py-2" role="note">
-                    <strong>Región anterior de la organización:</strong> {regionNombre(regionAnterior.region)} / {subzonaNombre(regionAnterior.subzona)}. Ahora la región y la subzona/aglomerado se cargan en cada proyecto; este dato se propone al agregar un proyecto nuevo.
-                  </div>
-                )}
+              <SectionCard id="abordaje" hidden={!showAbordaje} icon="fa-users" title="Datos Abordaje Comunitario" subtitle="Región, subzona y proyectos con su línea y territoriales" status={complete.abordaje} open={open.abordaje} toggle={() => toggle("abordaje")}>
+                <div className="form-group row">
+                  {cell("region_abordaje", "6")}
+                  {cell("subzona_abordaje", "6", null, [{ value: "", label: "---------" }, ...subzonas.map((s) => ({ value: String(s.id), label: s.nombre }))])}
+                </div>
                 {["proyectos_lineas", "asignaciones_territoriales"].map((n) => f(n)?.errors.map((e) => <div key={n + e} className="alert alert-danger" role="alert">{e}</div>))}
                 <select id="territoriales-opciones" className="d-none" aria-hidden="true" tabIndex={-1} defaultValue="">
                   {form.data.territoriales.map((t) => <option key={t.id} value={t.id}>{t.nombre}</option>)}
@@ -496,45 +417,20 @@ export function OrganizacionFormContent({ initial, messages: initialMessages }: 
                 <label className="form-label fw-bold mb-2">Proyectos</label>
                 <div className="table-responsive">
                   <table className="table align-middle mb-2">
-                    <thead><tr><th scope="col">Código de Proyecto</th><th scope="col">Línea</th><th scope="col">Región</th><th scope="col">Subzona/Aglomerado</th><th scope="col">Territoriales/Supervisores</th><th scope="col">Convenio</th><th scope="col"><span className="visually-hidden">Quitar</span></th></tr></thead>
+                    <thead><tr><th scope="col">Código de Proyecto</th><th scope="col">Línea</th><th scope="col">Territoriales</th><th scope="col">Convenio</th><th scope="col"><span className="visually-hidden">Quitar</span></th></tr></thead>
                     <tbody id="proyectos-listado" aria-live="polite">
                       {proyectos.map((codigo) => {
                         const asignados = asignaciones.filter((a) => a.proyecto === codigo);
                         const guardado = guardados[codigo];
                         return (
                           <tr key={codigo}>
-                            <td>
-                              {editando === codigo ? (
-                                <CodigoEditor codigo={codigo} validate={(n) => codigoError(n, codigo)} onApply={(n) => renombrar(codigo, n)} onCancel={() => setEditando(null)} />
-                              ) : (
-                                <>
-                                  <span className="badge rounded-pill text-bg-primary text-break">{codigo}</span>
-                                  {guardado ? (
-                                    <a className="btn btn-link btn-sm p-0 ms-2 align-baseline" href={`/organizaciones/proyectos/${guardado.id}/codigo/`} aria-label={`Editar código del proyecto ${codigo}`}>Editar código</a>
-                                  ) : (
-                                    <button type="button" className="btn btn-link btn-sm p-0 ms-2 align-baseline" aria-label={`Editar código del proyecto ${codigo}`} onClick={() => setEditando(codigo)}>Editar código</button>
-                                  )}
-                                </>
-                              )}
-                            </td>
+                            <td><span className="badge rounded-pill text-bg-primary text-break">{codigo}</span></td>
                             <td>
                               {elegidas.length === 1 && lineaDe(codigo) === elegidas[0].id ? <span className="badge text-bg-info">{elegidas[0].nombre}</span> : (
                               <select className="form-select form-select-sm" aria-label={`Línea del proyecto ${codigo}`} value={String(lineas[codigo] ?? "")} onChange={(e) => setLineas((cur) => ({ ...cur, [codigo]: e.target.value ? Number(e.target.value) : null }))}>
                                 <option value="">Sin línea</option>
                                 {elegidas.map((a) => <option key={a.id} value={a.id}>{a.nombre}</option>)}
                               </select>)}
-                            </td>
-                            <td>
-                              <RegionSelect regiones={form.data.regiones} value={regiones[codigo]?.region ?? null} label={`Región del proyecto ${codigo}`}
-                                onChange={(region) => setRegiones((cur) => {
-                                  const actual = cur[codigo]?.subzona ?? null;
-                                  const keep = form.data.subzonas.some((z) => z.id === actual && z.region_id === region);
-                                  return { ...cur, [codigo]: { region, subzona: keep ? actual : null } };
-                                })} />
-                            </td>
-                            <td>
-                              <SubzonaSelect subzonas={form.data.subzonas} region={regiones[codigo]?.region ?? null} value={regiones[codigo]?.subzona ?? null} label={`Subzona/Aglomerado del proyecto ${codigo}`}
-                                onChange={(subzona) => setRegiones((cur) => ({ ...cur, [codigo]: { region: cur[codigo]?.region ?? null, subzona } }))} />
                             </td>
                             <td>
                               {asignados.map((a) => (
@@ -544,15 +440,15 @@ export function OrganizacionFormContent({ initial, messages: initialMessages }: 
                                     onClick={() => setAsignaciones((cur) => cur.filter((o) => !(o.proyecto === codigo && o.territorial === a.territorial)))} />
                                 </span>
                               ))}
-                              <select className="form-select form-select-sm d-inline-block w-auto" aria-label={`Agregar territorial/supervisor al proyecto ${codigo}`} value=""
+                              <select className="form-select form-select-sm d-inline-block w-auto" aria-label={`Agregar territorial al proyecto ${codigo}`} value=""
                                 onChange={(e) => e.target.value && setAsignaciones((cur) => [...cur, { proyecto: codigo, territorial: Number(e.target.value) }])}>
-                                <option value="">+ Territorial/Supervisor</option>
+                                <option value="">+ Territorial</option>
                                 {form.data.territoriales.filter((t) => !asignados.some((a) => a.territorial === t.id)).map((t) => <option key={t.id} value={t.id}>{t.nombre}</option>)}
                               </select>
                             </td>
                             <td>
                               {guardado?.linea && guardado.linea === lineaDe(codigo)
-                                ? <a className="btn btn-outline-primary btn-sm" href={`/organizaciones/proyectos/${guardado.id}/convenio/`}>{guardado.convenio ? "Editar convenio" : "Cargar convenio"}</a>
+                                ? <a className="btn btn-outline-primary btn-sm" href={`/organizaciones/proyecto/${guardado.id}/convenio`}>{guardado.convenio ? "Editar convenio" : "Cargar convenio"}</a>
                                 : <span className="text-muted small">Disponible al guardar con su línea</span>}
                             </td>
                             <td className="text-end">
@@ -567,27 +463,19 @@ export function OrganizacionFormContent({ initial, messages: initialMessages }: 
                 </div>
                 {proyectos.length === 0 && <p id="proyectos-vacio" className="text-muted py-2">No hay proyectos agregados.</p>}
                 <div className="row g-2 align-items-end">
-                  <div className="col-md-4">
+                  <div className="col-md-6">
                     <label htmlFor="nuevo-codigo-proyecto" className="form-label">Nuevo código de proyecto</label>
                     <input type="text" id="nuevo-codigo-proyecto" className="form-control" maxLength={255} autoComplete="off" value={nuevo} onChange={(e) => setNuevo(e.target.value)}
                       onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addProyecto(); } }} />
                   </div>
-                  <div className="col-md-3">
-                    <label htmlFor="nuevo-region-proyecto" className="form-label">Región</label>
-                    <RegionSelect id="nuevo-region-proyecto" regiones={form.data.regiones} value={nuevaRegion.region} onChange={(region) => setNuevaRegion({ region, subzona: null })} />
-                  </div>
-                  <div className="col-md-3">
-                    <label htmlFor="nuevo-subzona-proyecto" className="form-label">Subzona/Aglomerado</label>
-                    <SubzonaSelect id="nuevo-subzona-proyecto" subzonas={form.data.subzonas} region={nuevaRegion.region} value={nuevaRegion.subzona} onChange={(subzona) => setNuevaRegion((cur) => ({ ...cur, subzona }))} />
-                  </div>
-                  <div className="col-md-2"><button type="button" className="btn btn-primary" id="agregarProyectoBtn" onClick={addProyecto}><i className="fas fa-plus me-1" /> Agregar proyecto</button></div>
+                  <div className="col-md-3"><button type="button" className="btn btn-primary" id="agregarProyectoBtn" onClick={addProyecto}><i className="fas fa-plus me-1" /> Agregar proyecto</button></div>
                 </div>
                 <div id="nuevo-codigo-proyecto-error" className={`text-danger small mt-2${nuevoError ? "" : " d-none"}`} role="alert">{nuevoError}</div>
-                <p className="text-muted small mt-2 mb-0">Cada proyecto pertenece a una línea de Abordaje Comunitario y tiene su región y subzona/aglomerado. Quitar un proyecto lo desactiva: su línea, región y convenio se conservan; sus territoriales/supervisores se quitan. Para corregir un código ya guardado, usá "Editar código" (guardá antes los demás cambios de la organización, como al cargar el convenio).</p>
+                <p className="text-muted small mt-2 mb-0">Cada proyecto pertenece a una línea de Abordaje Comunitario. Quitar un proyecto lo desactiva: su línea y su convenio se conservan; sus territoriales se quitan.</p>
                 {quitar?.options?.length ? (
                   <div className="mt-3">
-                    <p className="fw-bold mb-1">Territoriales/Supervisores anteriores sin proyecto</p>
-                    <p className="text-muted mb-1">Asignados a la organización antes de que los territoriales/supervisores fueran por proyecto. Se conservan hasta que los agregues a un proyecto o marques quitarlos.</p>
+                    <p className="fw-bold mb-1">Territoriales anteriores sin proyecto</p>
+                    <p className="text-muted mb-1">Asignados a la organización antes de que los territoriales fueran por proyecto. Se conservan hasta que los agregues a un proyecto o marques su baja.</p>
                     <CrispyField f={quitar} values={values} set={set} />
                   </div>
                 ) : null}

@@ -39,7 +39,6 @@ from rendicioncuentasmensual.service_helpers import (
     construir_documentacion_para_detalle,
     generar_pdf_desde_imagen,
     generar_pdf_placeholder,
-    generar_pdf_portada_previsualizacion,
     leer_pdf_documento,
 )
 
@@ -105,8 +104,6 @@ class RendicionCuentaMensualService:  # pylint: disable=too-many-public-methods
     CONVENIOS_VALIDOS = ("P01", "P02", "P03")
     NUMERO_RENDICION_MIN = 1
     NUMERO_RENDICION_MAX = 6
-    PDF_MODO_PREVISUALIZACION = "previsualizacion"
-    PDF_MODO_FINAL = "final"
     MOBILE_MESSAGE_ACTION_PREFIX = "[SISOC_ACCION]"
     MOBILE_MESSAGE_ACTION_SUFFIX = "[/SISOC_ACCION]"
     CATEGORIAS_CON_HISTORIAL_SUBSANACION = {
@@ -929,60 +926,12 @@ class RendicionCuentaMensualService:  # pylint: disable=too-many-public-methods
         )
 
     @staticmethod
-    def _revision_en_curso(rendicion):
-        return (
-            rendicion.subestado_proceso == RendicionCuentaMensual.SUBESTADO_EN_CURSO
-            and rendicion.etapa_proceso
-            in (
-                RendicionCuentaMensual.ETAPA_REVISION_DOCUMENTACION,
-                RendicionCuentaMensual.ETAPA_REVISION_AUDITORIA,
-            )
-        )
-
-    @staticmethod
-    def _revision_en_curso_con_todo_validado(rendicion):
-        """Documentos vigentes todos validados, contando la selección sin confirmar."""
-        documentos = list(
-            RendicionCuentaMensualService._documentos_vigentes_queryset(rendicion)
-        )
-        return bool(documentos) and all(
-            (
-                documento.revision_estado
-                if documento.revision_etapa == rendicion.etapa_proceso
-                and documento.revision_estado
-                else documento.estado
-            )
-            == DocumentacionAdjunta.ESTADO_VALIDADO
-            for documento in documentos
-        )
-
-    @staticmethod
-    def modo_descarga_pdf(rendicion):
-        """Versión del PDF consolidado disponible, o ``None`` si no hay ninguna.
-
-        Durante una revisión territorial o para carga en curso solo existe la
-        previsualización: la versión final se obtiene al finalizar la etapa
-        (issue #2728).
-        """
-        if RendicionCuentaMensualService._revision_en_curso(rendicion):
-            if RendicionCuentaMensualService._revision_en_curso_con_todo_validado(
-                rendicion
-            ):
-                return RendicionCuentaMensualService.PDF_MODO_PREVISUALIZACION
-            return None
-        if RendicionCuentaMensualService.rendicion_esta_completamente_validada(
-            rendicion
-        ):
-            return RendicionCuentaMensualService.PDF_MODO_FINAL
-        return None
-
-    @staticmethod
-    def obtener_documentos_para_descarga_pdf(rendicion, *, incluir_borradores=False):
+    def obtener_documentos_para_descarga_pdf(rendicion):
         documentos = []
         for (
             categoria
         ) in RendicionCuentaMensualService.obtener_documentacion_para_detalle(
-            rendicion, incluir_borradores=incluir_borradores
+            rendicion
         ):
             for archivo in categoria["archivos"]:
                 if archivo.estado == DocumentacionAdjunta.ESTADO_VALIDADO:
@@ -1027,8 +976,9 @@ class RendicionCuentaMensualService:  # pylint: disable=too-many-public-methods
 
     @staticmethod
     def generar_pdf_descarga_rendicion(rendicion):
-        modo = RendicionCuentaMensualService.modo_descarga_pdf(rendicion)
-        if modo is None:
+        if not RendicionCuentaMensualService.rendicion_esta_completamente_validada(
+            rendicion
+        ):
             raise ValidationError(
                 {
                     "detail": (
@@ -1036,25 +986,15 @@ class RendicionCuentaMensualService:  # pylint: disable=too-many-public-methods
                     )
                 }
             )
-        es_previsualizacion = (
-            modo == RendicionCuentaMensualService.PDF_MODO_PREVISUALIZACION
-        )
 
         writer = PdfWriter()
         documentos = RendicionCuentaMensualService.obtener_documentos_para_descarga_pdf(
-            rendicion, incluir_borradores=es_previsualizacion
+            rendicion
         )
         if not documentos:
             raise ValidationError(
                 {"detail": "La rendición no tiene documentación para descargar."}
             )
-
-        if es_previsualizacion:
-            portada = generar_pdf_portada_previsualizacion(
-                f"Rendición {rendicion.numero_rendicion or rendicion.id}"
-            )
-            for page in PdfReader(BytesIO(portada)).pages:
-                writer.add_page(page)
 
         for documento in documentos:
             RendicionCuentaMensualService._anexar_documento_pdf(

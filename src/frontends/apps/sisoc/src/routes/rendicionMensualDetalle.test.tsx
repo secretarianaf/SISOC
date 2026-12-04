@@ -22,7 +22,7 @@ const archivo = (id: number, over: Record<string, unknown> = {}) => ({
 const capabilities = (over: Record<string, boolean> = {}) => ({
   puede_revisar_documentos: false, puede_solicitar_faltantes: false, puede_revision_territorial: false, puede_revision_auditoria: false, puede_auditoria: false,
   puede_regularizacion: false, puede_editar_datos: false, puede_gestionar_auditoria: false, mostrar_acciones_proceso: false, mostrar_documentacion_auditoria: false,
-  puede_descargar_pdf: false, pdf_es_previsualizacion: false, ...over,
+  puede_descargar_pdf: false, ...over,
 });
 const detalle = (over: Partial<RendicionDetalleData> = {}, rendicion: Record<string, unknown> = {}): RendicionDetalleData => ({
   rendicion: {
@@ -292,7 +292,7 @@ describe("Rendición mensual detail route", () => {
     vi.stubGlobal("fetch", fetchMock);
     serve(detalle({ capabilities: capabilities({ puede_descargar_pdf: true }) }));
     setup();
-    fireEvent.click(await screen.findByRole("button", { name: /Generar Descarga de Documento/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /Generar descarga/ }));
     await waitFor(() => expect(screen.getByRole("status").textContent).toBe("Generando el PDF. Puede tardar unos minutos."));
     expect(screen.getByRole("button", { name: /Generando PDF/ }).hasAttribute("disabled")).toBe(true);
     await vi.advanceTimersByTimeAsync(3000);
@@ -304,22 +304,14 @@ describe("Rendición mensual detail route", () => {
     vi.useRealTimers();
   });
 
-  it("labels the PDF as a preview while the stage review is still open (#2728)", async () => {
-    serve(detalle({ capabilities: capabilities({ puede_descargar_pdf: true, pdf_es_previsualizacion: true }) }));
-    setup();
-    expect(await screen.findByRole("button", { name: /Generar Previsualización de Documento/ })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /Generar Descarga de Documento/ })).toBeNull();
-    expect(document.querySelector("#rendicion-download-action")?.textContent).toContain("versión no definitiva");
-  });
-
   it("shows the PDF error message and re-enables the button", async () => {
     vi.stubGlobal("fetch", vi.fn(() => json({ mensaje: "Hay una descarga en curso." }, 409)));
     serve(detalle({ capabilities: capabilities({ puede_descargar_pdf: true }) }));
     setup();
-    fireEvent.click(await screen.findByRole("button", { name: /Generar Descarga de Documento/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /Generar descarga/ }));
     await waitFor(() => expect(screen.getByRole("status").textContent).toBe("Hay una descarga en curso."));
     expect(screen.getByRole("status").className).toContain("text-danger");
-    expect(screen.getByRole("button", { name: /Generar Descarga de Documento/ }).hasAttribute("disabled")).toBe(false);
+    expect(screen.getByRole("button", { name: /Generar descarga/ }).hasAttribute("disabled")).toBe(false);
   });
 
   it("reloads on returning from the document viewer unless a review is being edited", async () => {

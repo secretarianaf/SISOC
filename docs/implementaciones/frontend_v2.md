@@ -1449,8 +1449,8 @@ encolados (el alta pasa por `InscripcionService.crear_inscripcion_oferta`). Ruta
 `vatInscripcionOfertaForm.tsx`. Registro: `../registro/cambios/2026-T4/2026-11-13-2785-react-vat-inscripcion-oferta.md`.
 
 Las inscripciones de comisión y el buscador por ciudadano (V03.02) usan `GET .../vat/inscripciones-persona/` y `.../<pk>/`, `GET` y
-`POST .../nueva/`, `.../<pk>/editar/` y `.../<pk>/eliminar/`, las acciones `POST .../<pk>/cambiar-estado/`, `/api/web/vat/inscripciones-persona/cursos/<pk>/cambiar-estado/`,
-`/api/web/vat/inscripciones-persona/cursos/comisiones/<pk>/cambiar-estado-lote/`, `rapida-comision/` y `/api/web/vat/inscripciones-persona/cursos/rapida-comision/` (`web_api_inscripcion_persona.py` y
+`POST .../nueva/`, `.../<pk>/editar/` y `.../<pk>/eliminar/`, las acciones `POST .../<pk>/cambiar-estado/`, `cursos/<pk>/cambiar-estado/`,
+`cursos/comisiones/<pk>/cambiar-estado-lote/`, `rapida-comision/` y `cursos/rapida-comision/` (`web_api_inscripcion_persona.py` y
 `web_api_inscripcion_acciones.py`) y `GET` y `POST .../vat/buscador-ciudadano/` (`web_api_buscador_ciudadano.py`): ejecutan las vistas
 nativas de `views/persona.py`, `oferta_institucional.py`, `curso.py` y `buscador_ciudadano.py` con el permiso y el alcance de cada ruta. Los
 POST de escritura devuelven `{"ok": true, "redirect": ...}` (el mensaje nativo queda encolado) o 400 con el formulario ligado; las

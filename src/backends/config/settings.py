@@ -213,7 +213,6 @@ CORE_APPS = [
     "dashboard.apps.DashboardConfig",
     "insumos",
     "encuestas",
-    "cursos",
 ]
 INSTALLED_APPS = SHARED_APPS + KERNEL_APPS + CORE_APPS
 

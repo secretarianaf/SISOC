@@ -268,34 +268,13 @@
                                         </a>
                                         <ul class="nav nav-treeview">
                                             {% for hijo in item.hijos %}
-                                                {% if hijo.tipo == 'grupo' %}
-                                                    {# Subgrupo (subgrupo_menu): tercer nivel, como "Admisión - Comedores" #}
-                                                    <li class="nav-item ms-4 {% if hijo.activo %}menu-open{% endif %}">
-                                                        <a href="#" class="nav-link {% if hijo.activo %}active{% endif %}">
-                                                            <i class="nav-icon bi bi-arrow-return-right"></i>
-                                                            <p>{{ hijo.nombre }}</p>
-                                                            <i class="nav-arrow bi bi-chevron-right"></i>
-                                                        </a>
-                                                        <ul class="nav nav-treeview">
-                                                            {% for nieto in hijo.hijos %}
-                                                                <li class="nav-item">
-                                                                    <a href="{{ nieto.url }}"
-                                                                       class="nav-link nav-dot ms-4 {% if nieto.activo %}active{% endif %}">
-                                                                        <p>{{ nieto.nombre }}</p>
-                                                                    </a>
-                                                                </li>
-                                                            {% endfor %}
-                                                        </ul>
-                                                    </li>
-                                                {% else %}
-                                                    <li class="nav-item">
-                                                        <a href="{{ hijo.url }}"
-                                                           class="nav-link ms-4 {% if hijo.activo %}active{% endif %}">
-                                                            <i class="nav-icon bi bi-arrow-return-right"></i>
-                                                            <p>{{ hijo.nombre }}</p>
-                                                        </a>
-                                                    </li>
-                                                {% endif %}
+                                                <li class="nav-item">
+                                                    <a href="{{ hijo.url }}"
+                                                       class="nav-link ms-4 {% if hijo.activo %}active{% endif %}">
+                                                        <i class="nav-icon bi bi-arrow-return-right"></i>
+                                                        <p>{{ hijo.nombre }}</p>
+                                                    </a>
+                                                </li>
                                             {% endfor %}
                                         </ul>
                                     </li>

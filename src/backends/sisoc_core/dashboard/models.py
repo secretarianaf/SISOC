@@ -76,16 +76,6 @@ class Tablero(models.Model):
             "No confundir con los grupos de permisos."
         ),
     )
-    subgrupo_menu = models.CharField(
-        max_length=255,
-        blank=True,
-        default="",
-        help_text=(
-            "Submenú dentro del grupo (por ejemplo, una convocatoria o una "
-            "etapa del programa). Vacío = cuelga directo del grupo. Requiere "
-            "grupo de menú."
-        ),
-    )
     url = models.URLField(
         blank=True,
         help_text="URL embebida del tablero (Power BI u otra herramienta).",

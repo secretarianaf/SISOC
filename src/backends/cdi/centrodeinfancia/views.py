@@ -58,7 +58,10 @@ from centrodeinfancia.access import (
     get_provincias_completas_egp_ids,
     get_object_scoped_cdi_or_404,
     puede_administrar_usuarios_cdi,
+    ids_centros_trabajadores_visibles,
+    puede_cambiar_estado_cdi,
     puede_generar_usuario_cdi,
+    puede_ver_trabajadores_cdi,
     puede_gestionar_referentes_cdi,
     puede_ver_credenciales_cdi,
     puede_ver_usuarios_cdi,
@@ -95,6 +98,7 @@ from centrodeinfancia.services import (
     AsistenciaNominaCentroInfanciaService,
     CentroDeInfanciaService,
     bloquear_ciudadano_para_nomina_cdi,
+    pasar_nomina_a_pendiente_por_edad,
     puede_reactivar_nomina_cdi_bajo_bloqueo,
     tiene_nomina_cdi_vigente_en_otro_centro,
 )
@@ -233,7 +237,13 @@ def _nomina_cdi_queryset_scoped(user):
 
 def _trabajadores_cdi_queryset_scoped(user):
     queryset = Trabajador.objects.select_related("centro")
-    return _aplicar_scope_provincia_centro_relacion(queryset, user)
+    queryset = _aplicar_scope_provincia_centro_relacion(queryset, user)
+    # Fuerza de Trabajo (#2943): además del alcance, la regla por CDI. Ficha,
+    # edición y baja fuera de ella responden 404, como un CDI fuera de alcance.
+    centros_visibles = ids_centros_trabajadores_visibles(user)
+    if centros_visibles is not None:
+        queryset = queryset.filter(centro_id__in=centros_visibles)
+    return queryset
 
 
 def _build_initial_with_centro_provincia(
@@ -274,14 +284,20 @@ def _parse_fecha_renaper(fecha_raw):
 
 
 def _build_trabajadores_context(request, centro):
+    # Sin la regla de la Fuerza de Trabajo (#2943) no se muestran el contador, la
+    # tarjeta ni sus botones.
+    puede_ver = puede_ver_trabajadores_cdi(request.user, centro)
     return {
-        "trabajadores": centro.trabajadores.order_by("apellido", "nombre"),
-        "puede_editar_trabajadores": request.user.has_perm(
-            "centrodeinfancia.change_trabajador"
+        "puede_ver_trabajadores": puede_ver,
+        "trabajadores": (
+            centro.trabajadores.order_by("apellido", "nombre")
+            if puede_ver
+            else Trabajador.objects.none()
         ),
-        "puede_eliminar_trabajadores": request.user.has_perm(
-            "centrodeinfancia.delete_trabajador"
-        ),
+        "puede_editar_trabajadores": puede_ver
+        and request.user.has_perm("centrodeinfancia.change_trabajador"),
+        "puede_eliminar_trabajadores": puede_ver
+        and request.user.has_perm("centrodeinfancia.delete_trabajador"),
     }
 
 
@@ -515,6 +531,7 @@ class CentroDeInfanciaDetailView(LoginRequiredMixin, DetailView):
         )
         context["cdi_formularios_visible"] = settings.CDI_FORMULARIOS_VISIBLE
         context["cdi_intervenciones_visible"] = settings.CDI_INTERVENCIONES_VISIBLE
+        pasar_nomina_a_pendiente_por_edad(centro_id=self.object.pk)
         nomina_qs = self.object.nominas.select_related(
             "ciudadano",
             "ciudadano__sexo",
@@ -845,6 +862,10 @@ class CentroDeInfanciaDetailView(LoginRequiredMixin, DetailView):
         context["puede_generar_usuario_cdi"] = puede_generar_usuario_cdi(
             self.request.user, self.object
         )
+        context["puede_cambiar_estado_cdi"] = puede_cambiar_estado_cdi(
+            self.request.user
+        )
+        context["estados_cdi"] = CentroDeInfancia.Estado.choices
         context["puede_gestionar_referentes_cdi"] = puede_gestionar_referentes_cdi(
             self.request.user, self.object
         )
@@ -954,6 +975,8 @@ class TrabajadorCentroInfanciaCreateView(
 
     def dispatch(self, request, *args, **kwargs):
         self.centro = _get_centro_cdi_scoped_or_404(request.user, pk=kwargs["pk"])
+        if not puede_ver_trabajadores_cdi(request.user, self.centro):
+            raise Http404
         return super().dispatch(request, *args, **kwargs)
 
     def _get_form_initial(self, initial=None):
@@ -1437,6 +1460,7 @@ class NominaCentroInfanciaDetailView(LoginRequiredMixin, ListView):
 
     def get_queryset(self):
         centro = self._get_centro()
+        pasar_nomina_a_pendiente_por_edad(centro_id=centro.pk)
         return (
             NominaCentroInfancia.objects.select_related(
                 "ciudadano",
@@ -2279,7 +2303,9 @@ class IntervencionCentroInfanciaDetailView(LoginRequiredMixin, DetailView):
         return context
 
 
-class ObservacionCentroInfanciaCreateView(LoginRequiredMixin, CreateView):
+class ObservacionCentroInfanciaCreateView(
+    _AuditoriaSoloLecturaMixin, LoginRequiredMixin, CreateView
+):
     model = ObservacionCentroInfancia
     form_class = ObservacionCentroInfanciaForm
     template_name = "centrodeinfancia/observacion_form.html"
@@ -2318,7 +2344,9 @@ class ObservacionCentroInfanciaDetailView(LoginRequiredMixin, DetailView):
         return _observaciones_cdi_queryset_scoped(self.request.user)
 
 
-class ObservacionCentroInfanciaUpdateView(LoginRequiredMixin, UpdateView):
+class ObservacionCentroInfanciaUpdateView(
+    _AuditoriaSoloLecturaMixin, LoginRequiredMixin, UpdateView
+):
     model = ObservacionCentroInfancia
     form_class = ObservacionCentroInfanciaForm
     template_name = "centrodeinfancia/observacion_form.html"
@@ -2344,6 +2372,7 @@ class ObservacionCentroInfanciaUpdateView(LoginRequiredMixin, UpdateView):
 
 
 class ObservacionCentroInfanciaDeleteView(
+    _AuditoriaSoloLecturaMixin,
     SoftDeleteDeleteViewMixin,
     LoginRequiredMixin,
     DeleteView,
@@ -2457,6 +2486,7 @@ class AsistenciaNominaCentroView(LoginRequiredMixin, TemplateView):
         context = super().get_context_data(**kwargs)
         centro = self._get_centro()
         fecha = self._parse_fecha(self.request.GET.get("fecha"))
+        pasar_nomina_a_pendiente_por_edad(centro_id=centro.pk)
         nominas = AsistenciaNominaCentroInfanciaService.nominas_editables(
             centro,
             fecha,

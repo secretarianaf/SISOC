@@ -1,24 +1,56 @@
 import { Navigate, Route, Routes } from "react-router-dom";
 import { AppShell } from "@sisoc/ui";
-import { secciones } from "./navegacion";
+import { DsAppShell } from "@sisoc/ui/ds";
+import { CANONICAL_REPORT_PATH, navegacion, seccionesReporteCanonico } from "./navegacion";
+import { useSesion } from "./dominio/sesion";
+import { etiquetaRol } from "./dominio/permisos";
 import { ExpedienteListPage } from "./pages/ExpedienteListPage";
 import { ExpedienteFormPage } from "./pages/ExpedienteFormPage";
 import { ExpedienteDetailPage } from "./pages/ExpedienteDetailPage";
+import { LegajoPage } from "./pages/LegajoPage";
 import { CupoDashboardPage } from "./pages/CupoDashboardPage";
 import { CupoProvinciaPage } from "./pages/CupoProvinciaPage";
 import { PagoListPage } from "./pages/PagoListPage";
 import { PagoDetailPage } from "./pages/PagoDetailPage";
 import { ReportePage } from "./pages/ReportePage";
+import { ReporteCanonicoPage } from "./pages/ReporteCanonicoPage";
 import { SinPermisoPage } from "./pages/SinPermisoPage";
+import { CanonicalExpedientesList } from "./canonicalExpedientes";
+import type { matchCanonicalScreen } from "./canonical/screens";
 
-export function App() {
+type AppProps = {
+  canonicalReport?: boolean;
+  canonicalExpedientes?: boolean;
+  canonicalScreen?: ReturnType<typeof matchCanonicalScreen>;
+};
+
+export function App({ canonicalReport = false, canonicalExpedientes = false, canonicalScreen = null }: AppProps = {}) {
+  if (canonicalScreen) return <canonicalScreen.Component params={canonicalScreen.params} />;
+  if (canonicalExpedientes) return <CanonicalExpedientesList />;
+  if (canonicalReport) {
+    return (
+      <AppShell modulo="Celiaquía" secciones={seccionesReporteCanonico}>
+        <Routes>
+          <Route path={CANONICAL_REPORT_PATH} element={<ReporteCanonicoPage />} />
+        </Routes>
+      </AppShell>
+    );
+  }
+  return <AppV2 />;
+}
+
+/** The /v2/celiaquia/ app on the Nuevo DS SISOC shell. */
+function AppV2() {
+  const { data: sesion } = useSesion();
+  const user = sesion ? { name: sesion.nombre, roleLabel: etiquetaRol(sesion.rol) } : undefined;
   return (
-    <AppShell modulo="Celiaquía" secciones={secciones}>
+    <DsAppShell moduleName="Celiaquía" navigation={navegacion(sesion?.accesos)} user={user}>
       <Routes>
         <Route path="/" element={<Navigate to="/expedientes" replace />} />
         <Route path="expedientes" element={<ExpedienteListPage />} />
         <Route path="expedientes/nuevo" element={<ExpedienteFormPage />} />
         <Route path="expedientes/:id" element={<ExpedienteDetailPage />} />
+        <Route path="expedientes/:id/legajos/:legajoId" element={<LegajoPage />} />
         <Route path="cupos" element={<CupoDashboardPage />} />
         <Route path="cupos/:provinciaId" element={<CupoProvinciaPage />} />
         <Route path="pagos/:provinciaId" element={<PagoListPage />} />
@@ -27,6 +59,6 @@ export function App() {
         <Route path="sin-permiso" element={<SinPermisoPage />} />
         <Route path="*" element={<Navigate to="/expedientes" replace />} />
       </Routes>
-    </AppShell>
+    </DsAppShell>
   );
 }

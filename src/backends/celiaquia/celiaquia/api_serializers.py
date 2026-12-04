@@ -95,6 +95,9 @@ class ExpedienteSerializer(serializers.ModelSerializer):
     provincia = serializers.SerializerMethodField()
     usuario_provincia = UsuarioResumenSerializer(read_only=True)
     legajos_total = serializers.SerializerMethodField()
+    legajos_a_subsanar = serializers.SerializerMethodField()
+    legajos_subsanados = serializers.SerializerMethodField()
+    equipo_tecnico = serializers.SerializerMethodField()
 
     class Meta:
         model = Expediente
@@ -106,10 +109,37 @@ class ExpedienteSerializer(serializers.ModelSerializer):
             "usuario_provincia",
             "observaciones",
             "legajos_total",
+            "legajos_a_subsanar",
+            "legajos_subsanados",
+            "equipo_tecnico",
             "fecha_creacion",
             "fecha_modificacion",
             "fecha_cierre",
         ]
+
+    def get_legajos_a_subsanar(self, obj) -> int:
+        """Legajos con subsanacion pedida; lo anota el listado, el detalle cuenta."""
+
+        anotado = getattr(obj, "legajos_a_subsanar_count", None)
+        if anotado is not None:
+            return anotado
+        return obj.expediente_ciudadanos.filter(revision_tecnico="SUBSANAR").count()
+
+    def get_legajos_subsanados(self, obj) -> int:
+        anotado = getattr(obj, "legajos_subsanados_count", None)
+        if anotado is not None:
+            return anotado
+        return obj.expediente_ciudadanos.filter(revision_tecnico="SUBSANADO").count()
+
+    def get_equipo_tecnico(self, obj) -> list[str]:
+        """Nombres del equipo tecnico con asignacion activa."""
+
+        asignaciones = getattr(obj, "asignaciones_activas", None)
+        if asignaciones is None:
+            asignaciones = obj.asignaciones_tecnicos.filter(activa=True).select_related(
+                "tecnico"
+            )
+        return [a.tecnico.get_full_name() or a.tecnico.username for a in asignaciones]
 
     def get_provincia(self, obj) -> str:
         """Provincia derivada del perfil de quien creo el expediente.
@@ -166,6 +196,9 @@ class ReporteCasoSerializer(serializers.Serializer):
     estado_cupo = serializers.CharField(allow_blank=True)
     archivos_ok = serializers.BooleanField()
     clasificacion = serializers.CharField(allow_blank=True)
+    clasificacion_label = serializers.CharField(required=False)
+    clasificacion_tone = serializers.CharField(required=False)
+    integra_dupla = serializers.BooleanField(required=False)
     creado_en = serializers.DateTimeField(allow_null=True)
 
     def create(self, validated_data):

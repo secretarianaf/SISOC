@@ -67,6 +67,14 @@ nómina, no como `Ciudadano`. Mientras no exista una decisión para crearlos o
 vincularlos, sus columnas informan "No" en la mayoría de las filas. No es un
 error de cálculo: es la ausencia del dato con el que se valida.
 
+### Estado del CDI (#2945)
+
+Las tres hojas, en las dos variantes, suman al final el estado del CDI
+(`activo`, `pendiente` o `baja`): `estado` en la hoja `CDI` y `estado_cdi` en
+`Trabajadores` y `Nomina`, porque `Nomina` ya tiene `estado`, que es el del
+niño/a. Los CDI en Pendiente o Baja **no** se excluyen del Excel: el filtrado
+lo hace BI con esta columna. El `Diccionario` documenta los tres valores.
+
 Diferencias de formato respecto del archivo del issue, que se generó con una
 consulta SQL directa:
 
@@ -108,6 +116,19 @@ EGP, más Admin para que los perfiles administrativos no pierdan el acceso
 Los roles CDI locales —Referente centro y Trabajador— **no** lo reciben: el
 módulo se pensó para el equipo nacional y provincial. Dárselo es una decisión
 aparte; alcanza con agregar el permiso a esos grupos.
+
+### Hoja Trabajadores y Fuerza de Trabajo (#2943)
+
+Sobre ese alcance se aplica la regla de la Fuerza de Trabajo
+(`ids_centros_trabajadores_visibles` en
+`src/backends/cdi/centrodeinfancia/access.py`): ven trabajadores el
+superusuario y SIMEPI Administrador, Equipo Nacional, Auditoría y EGP. Quien
+descarga sin cumplirla —hoy, SIMEPI Analista de datos— recibe la hoja
+`Trabajadores` **solo con encabezados** y el `Resumen` sin las filas
+"Trabajadores" y "CDI sin trabajadores". La hoja se conserva vacía para que la
+estructura del archivo no cambie según el perfil. Las variantes completa y
+reducida no cambian. La Fuerza de Trabajo (Director/a o coordinador/a y
+Administrativo/a) no descarga el reporte: sigue sin `auth.role_reportes_cdi`.
 
 ## Vista previa
 

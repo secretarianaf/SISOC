@@ -1,7 +1,7 @@
 import { MemoryRouter } from "react-router-dom";
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { ThemeProvider } from "@sisoc/ui";
+import { DsThemeProvider } from "@sisoc/ui/ds";
 import type { ExclusionImportacion } from "@sisoc/api";
 import { ExclusionesImportacion } from "../componentes/ExclusionesImportacion";
 
@@ -34,9 +34,9 @@ const exclusiones: ExclusionImportacion[] = [
 const montar = (datos: ExclusionImportacion[]) =>
   render(
     <MemoryRouter>
-      <ThemeProvider>
+      <DsThemeProvider>
         <ExclusionesImportacion exclusiones={datos} />
-      </ThemeProvider>
+      </DsThemeProvider>
     </MemoryRouter>,
   );
 
@@ -63,6 +63,23 @@ describe("ExclusionesImportacion", () => {
     montar([exclusiones[1]]);
 
     expect(screen.queryByRole("link")).toBeNull();
+  });
+
+  it("una sola persona se explica en el aviso, con el CUIL y el expediente de origen", () => {
+    montar([{ ...exclusiones[0], estado_expediente_origen: "SUBSANADO" }]);
+
+    expect(screen.getByText("No se creó 1 legajo")).toBeInTheDocument();
+    expect(
+      screen.getByText("La persona con CUIL 20-11111111-2 ya tiene un legajo en el expediente 7, en estado SUBSANADO."),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("table")).toBeNull();
+  });
+
+  it("varias personas muestran el aviso con el total y la tabla", () => {
+    montar(exclusiones);
+
+    expect(screen.getByText("2 personas no se cargaron")).toBeInTheDocument();
+    expect(screen.getByRole("table", { name: "Personas no incorporadas" })).toBeInTheDocument();
   });
 
   it("no ocupa lugar si no hubo exclusiones", () => {

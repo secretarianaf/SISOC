@@ -88,6 +88,9 @@ function DatosCard({ datos }: { datos: Datos }) {
       {datos.edit_url && <a href={datos.edit_url} className="btn-edit-card" aria-label="Editar datos de la organización"><i className="fas fa-pen" /></a>}
       <h5>Datos de la Organización <span className="chip-legajo ms-2">Común a todos los programas</span></h5>
       <div className="datos-card-content">
+        <div style={{ display: "flex", justifyContent: "center", alignItems: "center" }}>
+          <div className="icon-placeholder"><i className="fas fa-building" /></div>
+        </div>
         <div className="info-column">
           <Row label="Nombre:">{datos.name}</Row>
           <Row label="CUIT:">{datos.cuit}</Row>

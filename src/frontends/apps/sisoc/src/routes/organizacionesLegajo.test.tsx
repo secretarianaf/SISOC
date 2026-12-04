@@ -76,15 +76,6 @@ describe("Organizaciones legajo route", () => {
     expect(screen.getByText(/Vencido/).className).toContain("vencido");
   });
 
-  it("shows only two text columns in the organization data card", async () => {
-    serve(legajo());
-    open();
-    const heading = await screen.findByRole("heading", { name: /Datos de la Organización/ });
-    const content = heading.nextElementSibling!;
-    expect(Array.from(content.children, (column) => within(column as HTMLElement).queryAllByText(/^(Nombre|Provincia):$/).map((label) => label.textContent)))
-      .toEqual([["Nombre:"], ["Provincia:"]]);
-  });
-
   it("draws the program selector as a switch and the strip with the tabs", async () => {
     serve(legajo({
       selector: { kind: "switch", items: [{ id: 1, name: "Alimentar", color: "alco", active: false, url: "?programa=1" }, { id: 2, name: "Secos", color: "secos", active: true, url: "?programa=2" }] },

@@ -6,6 +6,7 @@ from django.db import models
 from comedores.models import Comedor
 from core.soft_delete import SoftDeleteModelMixin
 
+
 # Margen para el sufijo "_XXXXXXX" que agrega Storage cuando el nombre ya existe.
 _MARGEN_SUFIJO_STORAGE = 8
 
@@ -113,7 +114,7 @@ class DocumentacionAdjunta(SoftDeleteModelMixin, models.Model):
         {
             "codigo": CATEGORIA_FORMULARIO_I,
             "label": "Formulario I - Certificación de Cuenta Bancaria",
-            "description": "Presentar solo si cambió la cuenta o los firmantes",
+            "description": "Adjuntar sólo si hubo cambios en los datos bancarios",
             "required": False,
             "multiple": True,
             "order": 13,

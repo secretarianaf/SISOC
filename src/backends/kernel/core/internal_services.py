@@ -31,10 +31,22 @@ def registrar_servicio_interno(path, handler):
     _local_handlers[path] = handler
 
 
-def pedir_json_interno(  # pylint: disable=too-many-arguments
-    request, app_label, path, *, method="GET", data=None, params=None
+def pedir_json_interno(  # pylint: disable=too-many-arguments,too-many-locals
+    request,
+    app_label,
+    path,
+    *,
+    method="GET",
+    data=None,
+    params=None,
+    csrf_token=None,
+    timeout=4,
 ):
-    """Una llamada acotada, sin reintentar mutaciones ni aceptar URLs del cliente."""
+    """Una llamada acotada, sin reintentar mutaciones ni aceptar URLs del cliente.
+
+    ``csrf_token``: para un POST que el core ya validó desde un formulario HTML,
+    cuyo token viaja en el cuerpo y no en ``X-CSRFToken``; el dueño lo valida igual.
+    """
     if params is not None and method != "GET":
         raise ValueError("Los parámetros de consulta solo se admiten para GET.")
     backend = backend_de_app(app_label)
@@ -46,6 +58,8 @@ def pedir_json_interno(  # pylint: disable=too-many-arguments
         return handler(request, params if params is not None else data)
     headers = outbound_headers(request)
     headers["content-type"] = "application/json"
+    if csrf_token:
+        headers["x-csrftoken"] = csrf_token
     inicio = time.monotonic()
     try:
         opciones = {"params": params} if params is not None else {}
@@ -54,7 +68,7 @@ def pedir_json_interno(  # pylint: disable=too-many-arguments
             backend["origin"].rstrip("/") + path,
             headers=headers,
             json=data if method != "GET" else None,
-            timeout=4,
+            timeout=timeout,
             allow_redirects=False,
             **opciones,
         ) as response:

@@ -22,6 +22,9 @@ def urlpatterns_de_backend(backend_urlpatterns):
         # Endpoints del kernel (filtros favoritos, etc.): el core reenvía acá
         # los de secciones de este backend (``favorite_sections``).
         path("", include("core.urls")),
+        # Borrados de este backend para la Papelera del core, sin prefijo en el
+        # proxy público (core.papelera_interna).
+        path("interno/papelera/", include("core.papelera_interna")),
         # Secciones de Ciudadano 360 que aporta este backend: las pide el core
         # (ciudadanos.detail_contributions).
         path(

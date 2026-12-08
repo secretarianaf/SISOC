@@ -23,7 +23,7 @@ BACKENDS = load_backends_registry()
 # Rutas que, sin el núcleo alcanzable (este proceso aislado), responden 503 por
 # diseño: fallan cerradas en lugar de servir datos sin conocer el alcance
 # (ver celiaquia/tests/test_alcance_tablero.py). Se exige exactamente ese 503.
-NO_DISPONIBLE_SIN_CORE = {"/celiaquia/tablero/"}
+NO_DISPONIBLE_SIN_CORE = {"/celiaquia/tablero/", "/datacalle/tablero/"}
 
 
 def _correr(settings_module, script):

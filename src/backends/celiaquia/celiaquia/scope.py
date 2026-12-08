@@ -104,6 +104,56 @@ def scope_expedientes(queryset: QuerySet, user) -> QuerySet:
     return queryset.filter(usuario_provincia=user)
 
 
+ROL_PROVINCIA = "provincia"
+ROL_COORDINACION = "coordinacion"
+ROL_TECNICO = "tecnico"
+
+#: Unica definicion de los roles de la sesion: la usan el serializer y
+#: `ENUM_NAME_OVERRIDES` (por ruta de import) para el esquema OpenAPI.
+ROL_SESION_CHOICES = [
+    (ROL_PROVINCIA, "Provincia"),
+    (ROL_COORDINACION, "Coordinación"),
+    (ROL_TECNICO, "Equipo técnico"),
+]
+
+
+def rol_celiaquia(user) -> str | None:
+    """Rol con el que el usuario ve el modulo, con la precedencia de `scope_expedientes`.
+
+    El front v2 lo usa para dibujar solo lo que el servidor acepta; si las dos
+    precedencias divergieran, la pantalla ofreceria acciones de otro rol. El
+    superusuario ve todo, como Coordinacion.
+    """
+
+    if is_admin(user):
+        return ROL_COORDINACION
+    if is_provincial(user):
+        return ROL_PROVINCIA
+    if is_coordinador(user):
+        return ROL_COORDINACION
+    if is_tecnico(user):
+        return ROL_TECNICO
+    return None
+
+
+def provincia_de_sesion(user) -> dict | None:
+    """Provincia del usuario provincial, solo cuando su alcance es una unica provincia.
+
+    Con varias provincias o sin alcance no hay una provincia que mostrar.
+    """
+
+    if rol_celiaquia(user) != ROL_PROVINCIA:
+        return None
+    provincia_ids = {scope.provincia_id for scope in get_effective_scopes(user)}
+    if len(provincia_ids) != 1:
+        return None
+    from core.models import Provincia
+
+    return (
+        Provincia.objects.filter(pk=provincia_ids.pop()).values("id", "nombre").first()
+    )
+
+
 __all__ = [
     "ROLE_COORDINADOR_CELIAQUIA_PERMISSION",
     "ROLE_TECNICO_CELIAQUIA_PERMISSION",
@@ -113,6 +163,8 @@ __all__ = [
     "is_coordinador",
     "is_provincial",
     "is_tecnico",
+    "provincia_de_sesion",
+    "rol_celiaquia",
     "scope_expedientes",
     "user_has_permission",
 ]

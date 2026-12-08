@@ -44,6 +44,27 @@ class TieneAccesoCupos(_PermisoDeModulo):
     permiso = "celiaquia.view_cupo_dashboard"
 
 
+def accesos_celiaquia(user) -> dict[str, bool]:
+    """Que partes del modulo puede abrir el usuario, con la regla de cada clase.
+
+    Lo consume la sesion del front v2 para no dibujar enlaces que el servidor
+    rechazaria; cada endpoint sigue validando con su propia clase.
+    """
+
+    def puede(permiso: str) -> bool:
+        return bool(
+            user
+            and user.is_authenticated
+            and (user.is_superuser or user_has_permission_code(user, permiso))
+        )
+
+    return {
+        "expedientes": puede(TieneAccesoExpedientes.permiso),
+        "cupos": puede(TieneAccesoCupos.permiso),
+        "reporte": puede(TieneAccesoReporte.permiso),
+    }
+
+
 class TieneAccesoReporte(_PermisoDeModulo):
     """Reporte por provincias: lo que exige `reporter_provincias`."""
 

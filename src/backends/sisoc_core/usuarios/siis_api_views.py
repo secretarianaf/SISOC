@@ -28,13 +28,16 @@ from usuarios.auth_audit import (
 )
 from usuarios.services_siis import (
     DUPLICATE_MESSAGE,
+    PASSWORD_RESET_DETAIL,
     TOKEN_MAX_AGE,
     SIISCreateSerializer,
+    SIISPasswordResetRequestSerializer,
     SIISUserResponseSerializer,
     account_exists,
     admin_from_token,
     create_account,
     issue_admin_token,
+    request_password_reset,
     require_access,
     user_payload,
 )
@@ -208,3 +211,53 @@ class SIISUserCreateView(APIView):
                 )
             raise
         return Response(user_payload(user), status=201)
+
+
+class SIISPasswordResetRequestView(APIView):
+    """Cambio y olvido de contraseña SIIS: envía un enlace al correo registrado."""
+
+    authentication_classes = []
+    permission_classes = [HasAPIKey]
+    ACCOUNT_LIMIT = 5
+    ORIGIN_LIMIT = 60
+    WINDOW_SECONDS = 900
+
+    @extend_schema(
+        tags=["SIIS"],
+        parameters=[API_KEY_HEADER],
+        request=SIISPasswordResetRequestSerializer,
+        responses={
+            200: inline_serializer(
+                name="SIISPasswordResetAccepted",
+                fields={"detail": serializers.CharField()},
+            ),
+            400: OpenApiResponse(
+                description="Body inválido, username vacío o campos adicionales."
+            ),
+            403: OpenApiResponse(description="API key ausente o inválida."),
+            429: OpenApiResponse(
+                description="Demasiadas solicitudes para la cuenta o el origen."
+            ),
+        },
+    )
+    def post(self, request):
+        ip = request.META.get("REMOTE_ADDR", "anon")
+        if hit_rate_limit(
+            scope="siis_password_reset_origin",
+            identity=ip,
+            limit=self.ORIGIN_LIMIT,
+            window_seconds=self.WINDOW_SECONDS,
+        ):
+            return _limited_response()
+        serializer = SIISPasswordResetRequestSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        username = serializer.validated_data["username"]
+        if hit_rate_limit(
+            scope="siis_password_reset",
+            identity=f"{ip}:{username.lower()}",
+            limit=self.ACCOUNT_LIMIT,
+            window_seconds=self.WINDOW_SECONDS,
+        ):
+            return _limited_response()
+        request_password_reset(username)
+        return Response({"detail": PASSWORD_RESET_DETAIL})

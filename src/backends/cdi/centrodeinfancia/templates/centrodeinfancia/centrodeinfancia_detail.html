@@ -32,6 +32,14 @@
                 <a href="{% url 'audittrail:log_instance' 'centrodeinfancia' 'centrodeinfancia' centro.pk %}"
                    class="btn btn-md btn-outline-light"><i class="bi bi-journal-text me-1"></i>Historial</a>
             {% endif %}
+            {% if puede_cambiar_estado_cdi %}
+                <button type="button"
+                        class="btn btn-md btn-outline-light"
+                        data-bs-toggle="modal"
+                        data-bs-target="#modalEstadoCentro">
+                    <i class="bi bi-toggles me-1"></i>Estado
+                </button>
+            {% endif %}
             <div class="btn-group">
                 <button class="btn btn-md dropdown-toggle"
                         type="button"
@@ -76,16 +84,19 @@
             </div>
             <div class="cdf-hero-side">
                 {% if centro.codigo_cdi %}<span class="cdf-pill cdf-pill--gold">N° {{ centro.codigo_cdi }}</span>{% endif %}
-                <span class="cdf-pill cdf-pill--success">Activo</span>
+                <span class="cdf-pill {% if centro.estado == 'activo' %}cdf-pill--success{% elif centro.estado == 'pendiente' %}cdf-pill--gold{% else %}cdf-pill--muted{% endif %}"
+                      id="cdiEstadoPill">{{ centro.get_estado_display }}</span>
             </div>
             <div class="cdi-hero-stats">
                 <div class="cdi-hero-stat">
                     <b>{{ nomina_total }}</b><span>Nómina</span>
                 </div>
-                <div class="cdi-hero-stat-sep"></div>
-                <div class="cdi-hero-stat">
-                    <b>{{ trabajadores|length }}</b><span>Trabajadores</span>
-                </div>
+                {% if puede_ver_trabajadores %}
+                    <div class="cdi-hero-stat-sep"></div>
+                    <div class="cdi-hero-stat">
+                        <b>{{ trabajadores|length }}</b><span>Trabajadores</span>
+                    </div>
+                {% endif %}
                 {% if cdi_formularios_visible and request.user|has_perm_code:'centrodeinfancia.view_formulariocdi' %}
                     <div class="cdi-hero-stat-sep"></div>
                     <div class="cdi-hero-stat">
@@ -518,78 +529,80 @@
             </div>
         </div>
 
-        <!-- 4) TRABAJADORES -->
-        <div class="cdf-card">
-            <div class="cdf-card-head">
-                <i class="bi bi-person-badge"></i>
-                <span>Trabajadores</span>
-                <div class="cdf-head-tools">
-                    <input id="trabajadorSearch"
-                           type="search"
-                           class="cdf-search"
-                           placeholder="Buscar trabajador…" />
-                    {% if puede_editar_trabajadores %}
-                        <a href="{% url 'centrodeinfancia_trabajador_crear' centro.id %}"
-                           class="cdf-btn cdf-btn--gold">Agregar trabajador</a>
-                    {% endif %}
+        <!-- 4) TRABAJADORES: solo con la regla de la Fuerza de Trabajo (#2943) -->
+        {% if puede_ver_trabajadores %}
+            <div class="cdf-card">
+                <div class="cdf-card-head">
+                    <i class="bi bi-person-badge"></i>
+                    <span>Trabajadores</span>
+                    <div class="cdf-head-tools">
+                        <input id="trabajadorSearch"
+                               type="search"
+                               class="cdf-search"
+                               placeholder="Buscar trabajador…" />
+                        {% if puede_editar_trabajadores %}
+                            <a href="{% url 'centrodeinfancia_trabajador_crear' centro.id %}"
+                               class="cdf-btn cdf-btn--gold">Agregar trabajador</a>
+                        {% endif %}
+                    </div>
+                </div>
+                <div class="cdf-tbl-scroll">
+                    <table class="cdf-table" id="tablaTrabajadores">
+                        <thead>
+                            <tr>
+                                <th>Apellido y nombre</th>
+                                <th>Subcomponente</th>
+                                <th>Función</th>
+                                <th>Fecha de carga</th>
+                                <th>Acciones</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for trabajador in trabajadores %}
+                                <tr>
+                                    <td>{{ trabajador.apellido }}, {{ trabajador.nombre }}</td>
+                                    <td>{{ trabajador.get_subcomponente_display|default:"-" }}</td>
+                                    <td>
+                                        {% if trabajador.funcion_cdi %}
+                                            {{ trabajador.get_funcion_cdi_display }}
+                                        {% elif trabajador.funcion_egp %}
+                                            {{ trabajador.get_funcion_egp_display }}
+                                        {% else %}
+                                            -
+                                        {% endif %}
+                                    </td>
+                                    <td>{{ trabajador.fecha_carga|default:"-" }}</td>
+                                    <td>
+                                        <div class="cdf-actions">
+                                            <a href="{% url 'centrodeinfancia_trabajador_ver' centro.id trabajador.id %}"
+                                               class="cdf-btn cdf-btn--primary">Ver</a>
+                                            {% if puede_editar_trabajadores %}
+                                                <a href="{% url 'centrodeinfancia_trabajador_editar' centro.id trabajador.id %}"
+                                                   class="cdf-btn cdf-btn--gold">Editar</a>
+                                            {% endif %}
+                                            {% if puede_eliminar_trabajadores %}
+                                                <button type="button"
+                                                        class="cdf-btn cdf-btn--danger trabajador-eliminar-btn"
+                                                        data-bs-toggle="modal"
+                                                        data-bs-target="#modalEliminarTrabajador"
+                                                        data-delete-url="{% url 'centrodeinfancia_trabajador_eliminar' centro.id trabajador.id %}"
+                                                        data-full-name="{{ trabajador.apellido }}, {{ trabajador.nombre }}">
+                                                    Eliminar
+                                                </button>
+                                            {% endif %}
+                                        </div>
+                                    </td>
+                                </tr>
+                            {% empty %}
+                                <tr>
+                                    <td colspan="5" class="text-center cdf-td-muted py-3">No hay trabajadores asociados a este centro.</td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
                 </div>
             </div>
-            <div class="cdf-tbl-scroll">
-                <table class="cdf-table" id="tablaTrabajadores">
-                    <thead>
-                        <tr>
-                            <th>Apellido y nombre</th>
-                            <th>Subcomponente</th>
-                            <th>Función</th>
-                            <th>Fecha de carga</th>
-                            <th>Acciones</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {% for trabajador in trabajadores %}
-                            <tr>
-                                <td>{{ trabajador.apellido }}, {{ trabajador.nombre }}</td>
-                                <td>{{ trabajador.get_subcomponente_display|default:"-" }}</td>
-                                <td>
-                                    {% if trabajador.funcion_cdi %}
-                                        {{ trabajador.get_funcion_cdi_display }}
-                                    {% elif trabajador.funcion_egp %}
-                                        {{ trabajador.get_funcion_egp_display }}
-                                    {% else %}
-                                        -
-                                    {% endif %}
-                                </td>
-                                <td>{{ trabajador.fecha_carga|default:"-" }}</td>
-                                <td>
-                                    <div class="cdf-actions">
-                                        <a href="{% url 'centrodeinfancia_trabajador_ver' centro.id trabajador.id %}"
-                                           class="cdf-btn cdf-btn--primary">Ver</a>
-                                        {% if puede_editar_trabajadores %}
-                                            <a href="{% url 'centrodeinfancia_trabajador_editar' centro.id trabajador.id %}"
-                                               class="cdf-btn cdf-btn--gold">Editar</a>
-                                        {% endif %}
-                                        {% if puede_eliminar_trabajadores %}
-                                            <button type="button"
-                                                    class="cdf-btn cdf-btn--danger trabajador-eliminar-btn"
-                                                    data-bs-toggle="modal"
-                                                    data-bs-target="#modalEliminarTrabajador"
-                                                    data-delete-url="{% url 'centrodeinfancia_trabajador_eliminar' centro.id trabajador.id %}"
-                                                    data-full-name="{{ trabajador.apellido }}, {{ trabajador.nombre }}">
-                                                Eliminar
-                                            </button>
-                                        {% endif %}
-                                    </div>
-                                </td>
-                            </tr>
-                        {% empty %}
-                            <tr>
-                                <td colspan="5" class="text-center cdf-td-muted py-3">No hay trabajadores asociados a este centro.</td>
-                            </tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
-            </div>
-        </div>
+        {% endif %}
 
         <!-- 5) FORMULARIOS -->
         {% if cdi_formularios_visible and request.user|has_perm_code:'centrodeinfancia.view_formulariocdi' %}
@@ -875,6 +888,61 @@
                             <div class="modal-footer">
                                 <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
                                 <button type="submit" class="btn btn-primary">Guardar intervención</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        {% endif %}
+
+        {% if puede_cambiar_estado_cdi %}
+            <div class="modal fade"
+                 id="modalEstadoCentro"
+                 tabindex="-1"
+                 aria-labelledby="modalEstadoCentroLabel"
+                 aria-hidden="true">
+                <div class="modal-dialog modal-dialog-centered cdi-estado-modal">
+                    <div class="modal-content">
+                        <form method="post"
+                              action="{% url 'centrodeinfancia_estado' centro.id %}"
+                              id="centroEstadoForm">
+                            {% csrf_token %}
+                            <div class="modal-header">
+                                <h5 class="modal-title" id="modalEstadoCentroLabel">Estado del CDI</h5>
+                                <button type="button"
+                                        class="btn-close btn-close-white"
+                                        data-bs-dismiss="modal"
+                                        aria-label="Cerrar"></button>
+                            </div>
+                            <div class="modal-body">
+                                <fieldset>
+                                    <legend class="cdi-estado-legend">
+                                        Elegí el estado de <strong>«{{ centro.nombre }}»</strong>
+                                    </legend>
+                                    <div class="cdi-estado-opciones">
+                                        {% for valor, etiqueta in estados_cdi %}
+                                            <label class="cdi-estado-opcion" for="centroEstado-{{ valor }}">
+                                                <input class="form-check-input"
+                                                       type="radio"
+                                                       name="estado"
+                                                       id="centroEstado-{{ valor }}"
+                                                       value="{{ valor }}"
+                                                       {% if centro.estado == valor %}checked{% endif %}
+                                                       required />
+                                                <span class="cdi-estado-opcion__nombre">{{ etiqueta }}</span>
+                                                <span class="cdi-estado-dot cdi-estado-dot--{{ valor }}" aria-hidden="true"></span>
+                                            </label>
+                                        {% endfor %}
+                                    </div>
+                                </fieldset>
+                                <p class="cdi-estado-nota mb-0">
+                                    <i class="bi bi-info-circle" aria-hidden="true"></i>
+                                    <span>Un CDI en Pendiente o Baja no figura en los PDF descargables, ni él ni sus trabajadores ni su nómina. El cambio queda registrado en el historial.</span>
+                                </p>
+                            </div>
+                            <div class="modal-footer">
+                                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                                <button type="submit" class="btn btn-primary" id="centroEstadoConfirmar">Confirmar</button>
                             </div>
                         </form>
                     </div>

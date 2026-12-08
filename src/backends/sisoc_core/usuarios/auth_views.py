@@ -1,7 +1,6 @@
 """Vistas de identidad; no importan el ABM ni los modelos de Espacios."""
 
 from django.contrib import messages
-from django.contrib.auth import update_session_auth_hash
 from django.contrib.auth.forms import SetPasswordForm
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.contrib.auth.views import (
@@ -25,6 +24,11 @@ from usuarios.auth_forms import (
     MiCuentaForm,
     UsernameEmailPasswordResetForm,
 )
+from usuarios.required_password_change import complete_required_password_change
+from usuarios.services_siis import password_reset_destination, siis_login_url
+
+# Marca de un solo uso para la pantalla final; nunca sale de la URL.
+PASSWORD_RESET_DESTINATION_SESSION_KEY = "_password_reset_destino"
 
 
 class UsuariosLoginView(LoginView):
@@ -50,25 +54,7 @@ class FirstLoginPasswordChangeView(LoginRequiredMixin, FormView):
         return kwargs
 
     def form_valid(self, form):
-        user = form.save()
-        profile = getattr(user, "profile", None)
-        if profile:
-            profile.must_change_password = False
-            profile.password_changed_at = timezone.now()
-            profile.initial_password_expires_at = None
-            profile.password_reset_requested_at = None
-            profile.temporary_password_plaintext = None
-            profile.save(
-                update_fields=[
-                    "must_change_password",
-                    "password_changed_at",
-                    "initial_password_expires_at",
-                    "password_reset_requested_at",
-                    "temporary_password_plaintext",
-                ]
-            )
-        update_session_auth_hash(self.request, user)
-        messages.success(self.request, "Contraseña actualizada correctamente.")
+        complete_required_password_change(self.request, form)
         return super().form_valid(form)
 
 
@@ -133,11 +119,22 @@ class PasswordResetConfirmCustomView(PasswordResetConfirmView):
 
         return super().dispatch(*args, **kwargs)
 
+    password_reset_destination = None
+
+    def remember_password_reset_destination(self):
+        """La pantalla final de Django lee la marca una sola vez."""
+        if self.password_reset_destination:
+            self.request.session[PASSWORD_RESET_DESTINATION_SESSION_KEY] = (
+                self.password_reset_destination["app"]
+            )
+
     @transaction.atomic
     def form_valid(self, form):
         user = form.user
         response = super().form_valid(form)
         Token.objects.filter(user=user).delete()
+        self.password_reset_destination = password_reset_destination(user)
+        self.remember_password_reset_destination()
 
         profile = getattr(user, "profile", None)
         if profile:
@@ -173,3 +170,10 @@ class SisocPasswordResetDoneView(PasswordResetDoneView):
 
 class SisocPasswordResetCompleteView(PasswordResetCompleteView):
     template_name = "user/password_reset_complete.html"
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        app = self.request.session.pop(PASSWORD_RESET_DESTINATION_SESSION_KEY, None)
+        if app == "siis":
+            context["siis_destino"] = {"login_url": siis_login_url()}
+        return context

@@ -2580,6 +2580,16 @@
   "regex": "^celiaquia/cupos/provincia/(?P<provincia_id>[0-9]+)/\\Z"
  },
  {
+  "name": "cursos_api_catalogo",
+  "namespace": "",
+  "regex": "^api/cursos/\\Z"
+ },
+ {
+  "name": "cursos_api_detalle",
+  "namespace": "",
+  "regex": "^api/cursos/(?P<pk>[0-9]+)/\\Z"
+ },
+ {
   "name": "cursos_app_mobile_crear",
   "namespace": "",
   "regex": "^comedores/configuracion/cursos\\-app\\-mobile/crear/\\Z"
@@ -2618,6 +2628,46 @@
   "name": "cursos_app_mobile_web_listado",
   "namespace": "",
   "regex": "^api/web/comedores/cursos\\-app\\-mobile/\\Z"
+ },
+ {
+  "name": "cursos_crear",
+  "namespace": "",
+  "regex": "^cursos/programa/(?P<programa>[-a-zA-Z0-9_]+)/crear/\\Z"
+ },
+ {
+  "name": "cursos_descargar_pdf",
+  "namespace": "",
+  "regex": "^cursos/(?P<pk>[0-9]+)/materiales/(?P<material_id>[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/pdf/\\Z"
+ },
+ {
+  "name": "cursos_editar",
+  "namespace": "",
+  "regex": "^cursos/(?P<pk>[0-9]+)/editar/\\Z"
+ },
+ {
+  "name": "cursos_estado",
+  "namespace": "",
+  "regex": "^cursos/(?P<pk>[0-9]+)/estado/\\Z"
+ },
+ {
+  "name": "cursos_listar",
+  "namespace": "",
+  "regex": "^cursos/programa/(?P<programa>[-a-zA-Z0-9_]+)/\\Z"
+ },
+ {
+  "name": "cursos_previsualizar",
+  "namespace": "",
+  "regex": "^cursos/(?P<pk>[0-9]+)/previsualizar/\\Z"
+ },
+ {
+  "name": "cursos_programas",
+  "namespace": "",
+  "regex": "^cursos/\\Z"
+ },
+ {
+  "name": "cursos_publicar",
+  "namespace": "",
+  "regex": "^cursos/(?P<pk>[0-9]+)/publicar/\\Z"
  },
  {
   "name": "dashboard",

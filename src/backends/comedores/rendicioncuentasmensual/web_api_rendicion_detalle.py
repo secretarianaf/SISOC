@@ -60,7 +60,6 @@ CAPABILITIES = (
     "mostrar_acciones_proceso",
     "mostrar_documentacion_auditoria",
     "puede_descargar_pdf",
-    "pdf_es_previsualizacion",
 )
 
 

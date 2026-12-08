@@ -377,11 +377,8 @@ parecerse a la pantalla nativa. Ahora viven en dos módulos; usarlos en lugar de
   `cdfSelect2.tsx`, `duplasSelect2.tsx`, `pasSelect2.tsx` y `datacalleSelect2.tsx` son
   envolturas finas que fijan las opciones de su pantalla. `singleFocus="selection"` es la
   regla de foco del select simple nativo (la caja conserva el foco; Enter, Espacio y
-  Alt+Abajo abren; Escape, Tab y Alt+Arriba cierran). `remote` cambia las opciones locales
-  por la búsqueda que Select2 arma con `data-ajax--url`, `data-ajax--delay` y
-  `data-minimum-input-length` (`{results: [{id, text}]}`); `Control` de `vatFormShared.tsx`
-  la activa cuando el widget nativo trae esos atributos (#2889). `InspSelect2.tsx` sigue
-  aparte: su fuente remota tiene otra forma (opción de dos líneas, mensajes propios).
+  Alt+Abajo abren; Escape, Tab y Alt+Arriba cierran). `InspSelect2.tsx` sigue aparte: su
+  fuente es remota (búsqueda asíncrona, demora de 250 ms, opción de dos líneas).
 - `nativeParity.tsx`: `NativeToasts` (toasts al final de `<body>`, como toastr),
   `useModalTabTrap` y `NativeModal` (modal Bootstrap en su lugar del DOM, con trampa de
   Tab, Escape y foco devuelto) y `resetAfterRejectedPost` (arriba del documento y teclado
@@ -1272,20 +1269,6 @@ distinto de éxito o error de validación se vuelve por GET a la URL canónica.
 Registro:
 `../registro/cambios/2026-T4/2026-11-06-2806-react-ddjj-publica.md`.
 
-### PAS back office independiente
-
-La aplicación `apps/pas-backoffice` se sirve en `/v2/pas/` mediante
-`front_pas`, con el mismo patrón Vite, nginx y proxy autenticado que INET
-y VPSL. Usa el layout institucional, el contexto de sesión web y las APIs
-`/api/web/pas/`. La app pública de DDJJ mantiene su entrada propia.
-Las pantallas siguen el Figma de PAS. Las composiciones `Sisoc/*` del módulo
-están en `src/frontends/apps/pas-backoffice/src/componentes.tsx`, y
-`/v2/pas/buscador` (`src/frontends/apps/pas-backoffice/src/Buscador.tsx`) es la
-versión v2 del Buscador PAS sobre `/api/web/pas/personas/`.
-
-Para el arranque y el alcance, ver el
-[registro de PAS independiente](../registro/cambios/2026-T4/2026-11-20-pas-react-independiente.md).
-
 ### PAS back office sobre G1: buscador, panel y áreas
 
 Las pantallas autenticadas de PAS van en `apps/sisoc` (marco oscuro con
@@ -1463,8 +1446,8 @@ encolados (el alta pasa por `InscripcionService.crear_inscripcion_oferta`). Ruta
 `vatInscripcionOfertaForm.tsx`. Registro: `../registro/cambios/2026-T4/2026-11-13-2785-react-vat-inscripcion-oferta.md`.
 
 Las inscripciones de comisión y el buscador por ciudadano (V03.02) usan `GET .../vat/inscripciones-persona/` y `.../<pk>/`, `GET` y
-`POST .../nueva/`, `.../<pk>/editar/` y `.../<pk>/eliminar/`, las acciones `POST .../<pk>/cambiar-estado/`, `/api/web/vat/inscripciones-persona/cursos/<pk>/cambiar-estado/`,
-`/api/web/vat/inscripciones-persona/cursos/comisiones/<pk>/cambiar-estado-lote/`, `rapida-comision/` y `/api/web/vat/inscripciones-persona/cursos/rapida-comision/` (`web_api_inscripcion_persona.py` y
+`POST .../nueva/`, `.../<pk>/editar/` y `.../<pk>/eliminar/`, las acciones `POST .../<pk>/cambiar-estado/`, `cursos/<pk>/cambiar-estado/`,
+`cursos/comisiones/<pk>/cambiar-estado-lote/`, `rapida-comision/` y `cursos/rapida-comision/` (`web_api_inscripcion_persona.py` y
 `web_api_inscripcion_acciones.py`) y `GET` y `POST .../vat/buscador-ciudadano/` (`web_api_buscador_ciudadano.py`): ejecutan las vistas
 nativas de `views/persona.py`, `oferta_institucional.py`, `curso.py` y `buscador_ciudadano.py` con el permiso y el alcance de cada ruta. Los
 POST de escritura devuelven `{"ok": true, "redirect": ...}` (el mensaje nativo queda encolado) o 400 con el formulario ligado; las

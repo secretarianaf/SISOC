@@ -21,12 +21,7 @@ from gestion_organizaciones.models import (
     LineaProyecto,
     ProgramaOrganizacion,
 )
-from organizaciones.models import (
-    Organizacion,
-    ProyectoOrganizacion,
-    RegionAbordajeComunitario,
-    SubzonaAbordajeComunitario,
-)
+from organizaciones.models import Organizacion, ProyectoOrganizacion
 
 VIEW = "organizaciones.view_organizacion"
 API = "/api/web/comedores/organizaciones/proyectos/%d/convenio/"
@@ -116,16 +111,13 @@ def test_new_convenio_projects_the_header_data_and_the_real_form(web):
 
     data = web.get(API % proyecto.pk).json()
 
-    assert data["project"] == {
-        "id": proyecto.pk,
-        "code": "P-1",
-        "region": "Sin información",
-        "subzone": "Sin información",
-    }
+    assert data["project"] == {"id": proyecto.pk, "code": "P-1"}
     assert data["organization"] == {
         "id": proyecto.organizacion_id,
         "name": "Org Convenio",
         "cuit": "20111111112",
+        "region": "Sin información",
+        "subzone": "Sin información",
     }
     assert data["line"] == "Abordaje comunitario - Línea Secos"
     assert data["exists"] is False
@@ -286,25 +278,7 @@ def test_access_is_today_s_anonymous_401_no_permission_403_and_csrf_403():
     assert not ConvenioProyecto.objects.exists()
 
 
-def test_convenio_takes_region_and_subzona_from_the_project(web):
-    region = RegionAbordajeComunitario.objects.create(nombre="NOA")
-    subzona = SubzonaAbordajeComunitario.objects.create(
-        nombre="Salta capital", region=region
-    )
-    proyecto = _proyecto(region_abordaje=region, subzona_abordaje=subzona)
-    otra = RegionAbordajeComunitario.objects.create(nombre="Región de la organización")
-    Organizacion.objects.filter(pk=proyecto.organizacion_id).update(
-        region_abordaje=otra
-    )
-
-    data = web.get(API % proyecto.pk).json()
-
-    assert data["project"]["region"] == "NOA"
-    assert data["project"]["subzone"] == "Salta capital"
-    assert "region" not in data["organization"]
-
-
-def test_legajo_delivers_the_proyectos_y_convenio_card_as_a_section(web):
+def test_legajo_delivers_the_convenios_summary_as_a_section(web):
     proyecto = _proyecto()
     web.post(API % proyecto.pk, _datos(componente_siph="150.00"))
     url = (
@@ -317,13 +291,11 @@ def test_legajo_delivers_the_proyectos_y_convenio_card_as_a_section(web):
 
     data = web.get(url).json()
 
-    secciones = _secciones_de(data, "proyectos_convenio")
+    secciones = _secciones_de(data, "convenios")
     assert len(secciones) == 1
     seccion = secciones[0]
-    assert (
-        seccion["title"] == "Proyectos y Convenio · Abordaje comunitario - Línea Secos"
-    )
-    assert seccion["can_manage"] is True and seccion["allows_convenio"] is True
+    assert seccion["program"] == "Abordaje comunitario - Línea Secos"
+    assert seccion["can_manage"] is True
     fila = seccion["rows"][0]
     assert fila["project"]["code"] == "P-1"
     assert fila["convenio"]["number"] == "CV-1"

@@ -84,11 +84,9 @@ def test_historial_certificaciones_no_precarga_el_legajo_completo(
     assert response.status_code == 200
     # 8 propias de esta vista + 1 query global de encuestas.EncuestaObligatoriaMiddleware
     # / context processor ronda_pendiente (comparten un único cache por
-    # request) + 3 globales del sidebar de tableros (#2994: configuración de
-    # Progresar, configuración de Celiaquía y rol de administración de Datos).
-    # Esos chequeos corren en cualquier página autenticada del sistema, no son
-    # una regresión de este view en particular.
-    assert len(queries) <= 12
+    # request): ese chequeo corre en cualquier página autenticada del
+    # sistema, no es una regresión de este view en particular.
+    assert len(queries) <= 9
 
 
 @pytest.mark.django_db

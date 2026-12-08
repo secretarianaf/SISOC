@@ -18,7 +18,6 @@ from core.templatetags.custom_filters import (
     is_vat_sidebar_only,
     puede_gestionar_inspecciones,
 )
-from iam.roles_datos import puede_administrar_tableros
 
 _ADMINISTRATION_PERMISSIONS = (
     "auth.view_user",
@@ -99,13 +98,7 @@ def _administration(user, vat_sidebar_only):
     # Preserve Django template's `and`-before-`or` precedence here. The audit
     # permission and superuser branches bypass the VAT-only branch.
     if not (
-        (
-            not vat_sidebar_only
-            and (
-                has_any_perm(user, _ADMINISTRATION_PERMISSIONS)
-                or _direct_permission(user, "cursos.view_curso")
-            )
-        )
+        (not vat_sidebar_only and has_any_perm(user, _ADMINISTRATION_PERMISSIONS))
         or _direct_permission(user, "auditlog.view_logentry")
         or user.is_superuser
     ):
@@ -119,8 +112,6 @@ def _administration(user, vat_sidebar_only):
         children.append(_link("audittrail:log_list", "Auditoría"))
     if has_any_perm(user, ("encuestas.view_encuesta", "encuestas.ver_resultados")):
         children.append(_link("encuestas_listar", "Encuestas"))
-    if not vat_sidebar_only and _direct_permission(user, "cursos.view_curso"):
-        children.append(_link("cursos_programas", "Cursos"))
     if user.is_superuser:
         children.append(_link("papelera_list", "Papelera"))
     children.append(_link("vat_voucher_parametria_list", "Parametrías de Voucher"))
@@ -370,23 +361,12 @@ def _legajos(user, vat_sidebar_only):
 
 
 def _dashboard_items(request, user, vat_sidebar_only):
-    administrar = puede_administrar_tableros(user)
-    if vat_sidebar_only and not administrar:
+    if vat_sidebar_only:
         return None
-    dashboard_context = (
-        [] if vat_sidebar_only else obtener_tableros({"request": request})
-    )
-    if not (
-        has_perm_code(user, "dashboard.view_dashboard")
-        or dashboard_context
-        or administrar
-    ):
+    dashboard_context = obtener_tableros({"request": request})
+    if not (has_perm_code(user, "dashboard.view_dashboard") or dashboard_context):
         return None
     children = [_dashboard_item(item) for item in dashboard_context]
-    if administrar:
-        children.insert(
-            0, _link("dashboard_administracion_datos", "Administración de tableros")
-        )
     return _group("tableros", "Tableros", children)
 
 

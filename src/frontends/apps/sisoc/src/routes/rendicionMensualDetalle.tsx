@@ -33,7 +33,7 @@ type Resumen = { id: number; actual: boolean; titulo: string; documentos: { cate
 const CAPABILITIES = [
   "puede_revisar_documentos", "puede_solicitar_faltantes", "puede_revision_territorial", "puede_revision_auditoria", "puede_auditoria",
   "puede_regularizacion", "puede_editar_datos", "puede_gestionar_auditoria", "mostrar_acciones_proceso", "mostrar_documentacion_auditoria",
-  "puede_descargar_pdf", "pdf_es_previsualizacion",
+  "puede_descargar_pdf",
 ] as const;
 type Capabilities = Record<(typeof CAPABILITIES)[number], boolean>;
 export type RendicionDetalleData = {
@@ -208,7 +208,7 @@ function AuditCard({ data }: { data: RendicionDetalleData }) {
 const PDF_INTERVAL_MS = 3000;
 const PDF_MAX_POLLS = (15 * 60 * 1000) / PDF_INTERVAL_MS;
 
-function PdfAction({ urls, preview }: { urls: RendicionDetalleData["urls"]; preview: boolean }) {
+function PdfAction({ urls }: { urls: RendicionDetalleData["urls"] }) {
   const [generating, setGenerating] = useState(false);
   const [message, setMessage] = useState<{ text: string; error: boolean } | null>(null);
   const polls = useRef(0);
@@ -259,14 +259,13 @@ function PdfAction({ urls, preview }: { urls: RendicionDetalleData["urls"]; prev
   return (
     <form className="d-inline js-pdf-descarga-form" method="post" action={urls.pdf_solicitar} data-estado-url={urls.pdf_estado} onSubmit={submit}>
       {csrf()}
-      <button type="submit" className={`btn btn-sm ${preview ? "btn-outline-success" : "btn-success"}`} disabled={generating}>
-        <span className={`js-submit-idle${generating ? " d-none" : ""}`}><i className="fas fa-file-pdf" /> {preview ? "Generar Previsualización de Documento" : "Generar Descarga de Documento"}</span>
+      <button type="submit" className="btn btn-sm btn-success" disabled={generating}>
+        <span className={`js-submit-idle${generating ? " d-none" : ""}`}><i className="fas fa-file-pdf" /> Generar descarga</span>
         <span className={`js-submit-spinner${generating ? "" : " d-none"}`}>
           <span className="spinner-border spinner-border-sm" aria-hidden="true" />{" "}
           Generando PDF…
         </span>
       </button>
-      {preview && <div className="small text-muted mt-1">Previsualización: versión no definitiva. El documento final se obtiene al finalizar la revisión.</div>}
       <div className={`small mt-1 js-pdf-descarga-mensaje${message ? (message.error ? " text-danger" : " text-muted") : ""}`} role="status" aria-live="polite">{message?.text ?? ""}</div>
     </form>
   );
@@ -558,7 +557,7 @@ export function RendicionDetalleContent({ data }: { data: RendicionDetalleData }
               </div>
               <div className="d-flex align-items-center gap-2 flex-wrap">
                 {c.puede_editar_datos && <a href={urls.update} className="btn btn-sm btn-warning">Editar Datos de Rendición</a>}
-                <div id="rendicion-download-action">{c.puede_descargar_pdf && <PdfAction urls={urls} preview={c.pdf_es_previsualizacion} />}</div>
+                <div id="rendicion-download-action">{c.puede_descargar_pdf && <PdfAction urls={urls} />}</div>
               </div>
             </div>
             <div className="row mt-4 gy-3">

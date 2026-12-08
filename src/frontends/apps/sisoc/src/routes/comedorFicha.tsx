@@ -33,8 +33,6 @@ type Foto = { url: string; webp: string | null; default: boolean };
 type Actividad = {
   id: number; categoria: string; actividad: string; dia: string; horario: string; responsable: string; vigencia: string; inscriptos: string; activo: boolean;
   detalle: [string, string][]; editar: string | null;
-  // Optional: not deeply validated, an older payload simply omits them.
-  nombre_fantasia?: string; cantidad_personas?: string; eliminar?: string | null;
 };
 type Marca = { label: string; marcado: boolean };
 export type Acordeon = {
@@ -333,22 +331,17 @@ function PanelRelevamientos({ r }: { r: Acordeon["relevamientos"] }) {
           <div className="table-responsive">
             <table className="table table-sm table-bordered align-middle text-white mb-0">
               <thead><tr>
-                {["Categoría", "Actividad", "Día", "Horario", "Responsable", "Vigencia", "Número de personas", "Inscriptos", "Estado", "Detalle"].map((h) => <th key={h}>{h}</th>)}
+                {["Categoría", "Actividad", "Día", "Horario", "Responsable", "Vigencia", "Inscriptos", "Estado", "Detalle"].map((h) => <th key={h}>{h}</th>)}
                 {r.puede_gestionar && <th>Acciones</th>}
               </tr></thead>
               <tbody>
                 {filas.map((a) => (
                   <tr key={a.id}>
-                    <td>{a.categoria}</td>
-                    <td>{a.actividad}{a.nombre_fantasia ? <div className="small text-white-50">{a.nombre_fantasia}</div> : null}</td>
-                    <td>{a.dia}</td><td>{a.horario}</td><td>{a.responsable}</td><td>{a.vigencia}</td><td>{a.cantidad_personas ?? "-"}</td><td>{a.inscriptos}</td>
+                    <td>{a.categoria}</td><td>{a.actividad}</td><td>{a.dia}</td><td>{a.horario}</td><td>{a.responsable}</td><td>{a.vigencia}</td><td>{a.inscriptos}</td>
                     <td>{a.activo ? <span className="badge bg-success">Activa</span> : <span className="badge bg-secondary">Inactiva</span>}</td>
                     <td><details><summary className="btn btn-sm btn-outline-light py-0">Ver detalles</summary>
                       <div className="mt-2 small">{a.detalle.map(([k, v]) => <div key={k}>{k}: <strong>{v}</strong></div>)}</div></details></td>
-                    {r.puede_gestionar && <td className="text-nowrap">
-                      {a.editar && <a href={a.editar} className="btn btn-sm btn-primary">Editar</a>}{" "}
-                      {a.eliminar && <a href={a.eliminar} className="btn btn-sm btn-outline-danger" title="Eliminar actividad cargada por error"><i className="fas fa-trash" aria-hidden="true" /> Eliminar</a>}
-                    </td>}
+                    {r.puede_gestionar && <td>{a.editar ? <a href={a.editar} className="btn btn-sm btn-primary">Editar</a> : "-"}</td>}
                   </tr>
                 ))}
               </tbody>

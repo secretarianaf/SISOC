@@ -60,11 +60,7 @@ recibe el tráfico y atiende a los backends por proxy.
 | --- | --- | --- |
 | Configuración | `src/backends/config/` | settings, URLconfs, middlewares, registro de backends y de URLs |
 | Kernel | `src/backends/kernel/` | código común: `core`, `users`, `iam`, `ciudadanos`, `organizaciones`, `audittrail`, `catalogo_intervenciones`, `healthcheck`, `sentry` |
-| Core | `src/backends/sisoc_core/` | `usuarios` (gestión de usuarios y login PWA), `dashboard`, `encuestas`, `insumos`, `cursos` |
-
-El constructor de cursos vive en `src/backends/sisoc_core/cursos/`. Se abre desde
-Administración del sistema → Cursos (`/cursos/`) y expone el catálogo publicado
-en `/api/cursos/`.
+| Core | `src/backends/sisoc_core/` | `usuarios` (gestión de usuarios y login PWA), `dashboard`, `encuestas`, `insumos` |
 
 ### Verticales
 
@@ -93,15 +89,10 @@ Reglas entre servicios y checklist de cambios: `src/backends/AGENTS.md` y
 | `src/frontends/apps/vpsl/` | Ver Para Ser Libres (`/v2/vpsl/`) |
 | `src/frontends/apps/inet/` | INET (`/v2/inet/`) |
 | `src/frontends/apps/celiaquia/` | Celiaquía (`/v2/celiaquia/`) |
-| `src/frontends/apps/pas/` | formulario público de DDJJ de PAS |
-| `src/frontends/apps/pas-backoffice/` | backoffice PAS v2 (`/v2/pas/`) |
+| `src/frontends/apps/pas/` | formulario público de DDJJ de PAS (`/v2/pas/`) |
 | `src/frontends/packages/ui/` | componentes y tema compartidos (`@sisoc/ui`) |
 | `src/frontends/packages/api/` | cliente HTTP compartido (`@sisoc/api`) |
 | `src/frontends/e2e/` | pruebas end-to-end con Playwright |
-
-La API web del backoffice PAS vive en `src/backends/pas/pas/web_api_urls.py`
-(`/api/web/pas/`). La lógica de cruces SINTyS, formación y liquidación vive
-en `src/backends/pas/pas/services/`. Guía: `docs/implementaciones/pas.md`.
 
 Guía del front v2: `docs/implementaciones/frontend_v2.md`.
 

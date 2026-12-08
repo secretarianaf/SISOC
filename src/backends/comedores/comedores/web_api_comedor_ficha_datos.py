@@ -238,8 +238,6 @@ def _actividad_pnud(a):
         "dia": v('{{ a.dia_actividad|default:"-" }}'),
         "horario": v('{{ a.horario_actividad|default:"-" }}'),
         "responsable": v('{{ a.responsable_actividad|default:"-" }}'),
-        "nombre_fantasia": a.nombre_fantasia or "",
-        "cantidad_personas": v('{{ a.cantidad_personas|default_if_none:"-" }}'),
         "vigencia": v(
             "{% if a.vigencia_actividad_meses %}{{ a.vigencia_actividad_meses }}"
             " meses{% else %}-{% endif %}"
@@ -368,14 +366,6 @@ def acordeon(context, comedor):
                                 "actividad_espacio_pwa_editar", args=[comedor.pk, a.pk]
                             )
                             if gestiona and a.activo
-                            else None
-                        ),
-                        "eliminar": (
-                            reverse(
-                                "actividad_espacio_pwa_eliminar",
-                                args=[comedor.pk, a.pk],
-                            )
-                            if gestiona
                             else None
                         ),
                     }

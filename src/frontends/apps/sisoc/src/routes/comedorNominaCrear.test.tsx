@@ -126,40 +126,6 @@ describe("Comedor nómina crear", () => {
     expect(document.getElementById("card-creacion-ciudadano")?.classList.contains("d-none")).toBe(false);
   });
 
-  it("lists the activities to choose from, a single one included, and posts the chosen ids (#2917)", async () => {
-    const actividades = (choices: { value: string; label: string; checked: boolean }[]) =>
-      field("actividad_ids", { kind: "checkboxmultiple", attrs: {}, label: "Actividades asociadas", value: [], choices });
-    const extra = (choices: { value: string; label: string; checked: boolean }[]) => ({
-      form_extra: { fields: [select("estado", [["activo", "Activo"]], { required: true, label: "Estado" }), actividades(choices)], non_field_errors: [] },
-    });
-    serve(payload(extra([{ value: "41", label: "Fútbol - Lunes 10 a 12", checked: false }])));
-    const assign = vi.spyOn(nominaCrearNavigation, "assign").mockImplementation(() => undefined);
-    webPost.mockResolvedValue({ data: { ok: true, redirect: "/comedores/3/nomina/" }, status: 200 });
-    setup();
-    await screen.findByRole("heading", { name: "Agregar a Nómina" });
-    const conDni = document.getElementById("formulario-con-dni") as HTMLElement;
-    const opciones = conDni.querySelectorAll<HTMLInputElement>("input[name=actividad_ids]");
-    expect(opciones).toHaveLength(1);
-    expect(opciones[0].value).toBe("41");
-    expect(conDni.querySelector(`label[for="${opciones[0].id}"]`)?.textContent).toBe("Fútbol - Lunes 10 a 12");
-    expect(conDni.textContent).not.toContain("No hay actividades activas para asociar.");
-    fireEvent.click(opciones[0]);
-    fireEvent.submit(conDni.querySelector("form") as HTMLFormElement);
-    await waitFor(() => expect(assign).toHaveBeenCalledWith("/comedores/3/nomina/"));
-    expect((webPost.mock.calls[0][1] as URLSearchParams).getAll("actividad_ids")).toEqual(["41"]);
-  });
-
-  it("warns when the space has no activities to choose from (#2917)", async () => {
-    serve(payload({
-      form_extra: { fields: [field("actividad_ids", { kind: "checkboxmultiple", attrs: {}, label: "Actividades asociadas", value: [], choices: [] })], non_field_errors: [] },
-    }));
-    setup();
-    await screen.findByRole("heading", { name: "Agregar a Nómina" });
-    const conDni = document.getElementById("formulario-con-dni") as HTMLElement;
-    expect(conDni.querySelectorAll("input[name=actividad_ids]")).toHaveLength(0);
-    expect(conDni.querySelector("#div_id_actividad_ids")?.textContent).toContain("No hay actividades activas para asociar.");
-  });
-
   it("reports an uncertain result without retrying", async () => {
     serve(payload());
     const assign = vi.spyOn(nominaCrearNavigation, "assign").mockImplementation(() => undefined);

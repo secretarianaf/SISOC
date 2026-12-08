@@ -22,7 +22,9 @@ from gestion_organizaciones.web_api_secciones import AVALES, construir
 
 PLANTILLA = "organizacion_detail.html"
 PARCIALES = "organizaciones/partials/legajo/"
-PROYECTOS_CONVENIO = PARCIALES + "proyectos_convenio.html"
+REGION = PARCIALES + "region.html"
+PROYECTOS = PARCIALES + "proyectos.html"
+CONVENIOS = PARCIALES + "convenios.html"
 FIRMANTES = PARCIALES + "firmantes.html"
 COMEDORES = PARCIALES + "comedores.html"
 DOCUMENTACION = PARCIALES + "documentacion.html"
@@ -252,15 +254,9 @@ def _info_del_programa(contexto):
     bloques = []
     if abordaje:
         bloques += _aviso_sin_linea(contexto)
-        bloques.append(
-            construir(
-                PROYECTOS_CONVENIO,
-                contexto,
-                titulo="Proyectos y Convenio · " + nombre,
-                filas=contexto["convenios"],
-                permite_convenio=True,
-            )
-        )
+        bloques.append(construir(REGION, contexto))
+        bloques.append(construir(PROYECTOS, contexto, titulo="Proyectos · " + nombre))
+        bloques.append(construir(CONVENIOS, contexto))
     bloques.append(construir(FIRMANTES, contexto, titulo="Firmantes · " + nombre))
     if abordaje:
         bloques.append(
@@ -340,13 +336,18 @@ def _bloques(contexto):
         bloques.append({"kind": "aviso_abordaje"})
         bloques.append(
             construir(
-                PROYECTOS_CONVENIO,
+                REGION,
                 contexto,
-                filas=sin_abordaje["filas"],
                 territoriales_sin_proyecto=sin_abordaje["territoriales_sin_proyecto"],
+            )
+        )
+        bloques.append(
+            construir(
+                PROYECTOS,
+                contexto,
+                proyectos=sin_abordaje["proyectos"],
                 titulo="Proyectos",
                 color="otro",
-                permite_convenio=False,
             )
         )
     if not contexto["tiene_abordaje"]:

@@ -130,7 +130,6 @@ ZONAS = [
             "dashboard",
             "comunicados",
             "encuestas",
-            "cursos",
             "ocr",
             "insumos",
             "usuarios",

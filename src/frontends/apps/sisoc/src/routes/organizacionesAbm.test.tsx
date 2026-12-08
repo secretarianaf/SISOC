@@ -33,6 +33,7 @@ function form(over: Record<string, unknown> = {}, fieldOver: Record<string, Reco
     field("fecha_vencimiento", "Fecha de vencimiento", { type: "date" }),
     field("sin_vencimiento", "Sin vencimiento", { type: "checkbox", value: false }),
     field("programas", "Programas", { type: "multiple", value: [], options: [{ value: "1", label: "Alimentar Comunidad" }, { value: "2", label: "Abordaje Comunitario - Línea Secos" }] }),
+    sel("region_abordaje", "Región", []), sel("subzona_abordaje", "Subzona", []),
     field("proyectos_lineas", "Proyectos", { type: "hidden", value: "[]" }),
     field("asignaciones_territoriales", "Asignaciones", { type: "hidden", value: "null" }),
     field("deleted_at", "Deleted at"), field("territoriales_abordaje_comunitario", "Territoriales", { type: "multiple", value: null, options: [] }),
@@ -40,11 +41,8 @@ function form(over: Record<string, unknown> = {}, fieldOver: Record<string, Reco
   ].map((f) => ({ ...f, ...(fieldOver[f.name] ?? {}) }));
   return {
     organizacion_id: null, fields: base, non_field_errors: [],
-    data: { abordaje: [{ id: 2, nombre: "Abordaje Comunitario - Línea Secos" }], territoriales: [{ id: 5, nombre: "Tere Territorial" }], proyectos: [], inactivos: {},
-      regiones: [{ id: 1, nombre: "NOA" }, { id: 2, nombre: "NEA" }],
-      subzonas: [{ id: 10, nombre: "Salta capital", region_id: 1 }, { id: 11, nombre: "Corrientes", region_id: 2 }, { id: 12, nombre: "Suelta", region_id: null }],
-      inactivos_region: {}, region_anterior: { region: null, subzona: null } },
-    tipo_entidad_actual: null,
+    data: { abordaje: [{ id: 2, nombre: "Abordaje Comunitario - Línea Secos" }], territoriales: [{ id: 5, nombre: "Tere Territorial" }], proyectos: [], inactivos: {} },
+    subzonas: [], tipo_entidad_actual: null,
     urls: { cancel: "/organizaciones/listar", subtipos: "/api/web/comedores/organizaciones/subtipos/", cuil: "/api/web/comedores/organizaciones/cuil/" },
     ...over,
   };
@@ -95,7 +93,7 @@ describe("Organizaciones ABM routes", () => {
     fireEvent.change(screen.getByLabelText("Nuevo código de proyecto"), { target: { value: "PRY-1" } });
     fireEvent.click(screen.getByRole("button", { name: /Agregar proyecto/ }));
 
-    fireEvent.change(screen.getByLabelText("Agregar territorial/supervisor al proyecto PRY-1"), { target: { value: "5" } });
+    fireEvent.change(screen.getByLabelText("Agregar territorial al proyecto PRY-1"), { target: { value: "5" } });
     fireEvent.click(screen.getByRole("button", { name: "Guardar organización" }));
     await waitFor(() => expect(assign).toHaveBeenCalledWith("/organizaciones/detalle/9"));
     const [url, body] = webPost.mock.calls[0] as [string, URLSearchParams];
@@ -104,7 +102,7 @@ describe("Organizaciones ABM routes", () => {
     expect([...body.keys()]).not.toContain("deleted_at");
     expect([...body.keys()]).not.toContain("territoriales_abordaje_comunitario");
     expect([body.get("provincia"), body.get("sin_vencimiento"), body.getAll("programas")]).toEqual(["7", "on", ["2"]]);
-    expect(JSON.parse(body.get("proyectos_lineas")!)).toEqual([{ codigo: "PRY-1", linea: 2, region: null, subzona: null }]);
+    expect(JSON.parse(body.get("proyectos_lineas")!)).toEqual([{ codigo: "PRY-1", linea: 2 }]);
     expect(JSON.parse(body.get("asignaciones_territoriales")!)).toEqual([{ proyecto: "PRY-1", territorial: 5 }]);
     expect(JSON.parse(window.sessionStorage.getItem(FLASH_KEY)!)).toEqual([{ message: "Listo", level: "success" }]);
   });
@@ -170,107 +168,6 @@ describe("Organizaciones ABM routes", () => {
     expect(formValid(payload(form({ urls: { cancel: "https://evil.example/", subtipos: "/a/", cuil: "/b/" } })))).toBe(false);
     expect(bajaValid({ id: 1, nombre: "N", cascade_preview: null, motivo: null, urls: { cancel: "/a", list: "/b" }, messages: [] })).toBe(true);
     expect(bajaValid({ id: "1" })).toBe(false);
-  });
-});
-
-describe("Organizaciones form: proyectos con región y subzona/aglomerado", () => {
-  const saved = [{ id: 31, codigo: "PRY-A", linea: 2, region: 1, subzona: 10, convenio: true }, { id: 32, codigo: "PRY-B", linea: 2, region: null, subzona: null, convenio: false }];
-  const editable = (data: Record<string, unknown> = {}) => {
-    const base = form({ organizacion_id: 8 }, { programas: { value: ["2"] }, nombre: { value: "Org" } });
-    base.data = { ...base.data, ...data } as never;
-    return payload(base);
-  };
-  const open = async (data = editable()) => {
-    serve(data);
-    setup("/organizaciones/editar/8");
-    await screen.findByLabelText("Nuevo código de proyecto");
-  };
-  const options = (select: HTMLElement) => [...(select as HTMLSelectElement).options].map((o) => o.textContent);
-  const nuevoRegion = () => document.getElementById("nuevo-region-proyecto") as HTMLSelectElement;
-  const nuevoSubzona = () => document.getElementById("nuevo-subzona-proyecto") as HTMLSelectElement;
-
-  it("lists the native columns and no longer has a region at organization level", async () => {
-    await open();
-    expect(within(document.getElementById("proyectos-listado")!.closest("table")!).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["Código de Proyecto", "Línea", "Región", "Subzona/Aglomerado", "Territoriales/Supervisores", "Convenio", "Quitar"]);
-    expect(screen.getByText("Proyectos con su línea, región, subzona/aglomerado y territoriales/supervisores")).toBeTruthy();
-    expect(document.querySelector("label[for=nuevo-region-proyecto]")!.textContent).toBe("Región");
-    expect(document.querySelector("label[for=nuevo-subzona-proyecto]")!.textContent).toBe("Subzona/Aglomerado");
-    expect(document.getElementById("id_region_abordaje")).toBeNull();
-    expect(screen.getByText(/Cada proyecto pertenece a una línea de Abordaje Comunitario y tiene su región y subzona\/aglomerado\./).textContent).toContain('usá "Editar código" (guardá antes los demás cambios de la organización, como al cargar el convenio).');
-  });
-
-  it("filters each row subzona by its región, resets it when the región changes and posts both", async () => {
-    vi.spyOn(organizacionesNavigation, "assign").mockImplementation(() => undefined);
-    webPost.mockResolvedValue({ status: 200, data: { redirect: "/organizaciones/detalle/8", messages: [] } });
-    await open(editable({ proyectos: saved }));
-    const region = screen.getByLabelText("Región del proyecto PRY-A") as HTMLSelectElement;
-    const subzona = screen.getByLabelText("Subzona/Aglomerado del proyecto PRY-A") as HTMLSelectElement;
-    expect(options(region)).toEqual(["Sin región", "NOA", "NEA"]);
-    expect([region.value, subzona.value]).toEqual(["1", "10"]);
-    expect(options(subzona)).toEqual(["Sin subzona/aglomerado", "Salta capital"]);
-    expect((screen.getByLabelText("Subzona/Aglomerado del proyecto PRY-B") as HTMLSelectElement).disabled).toBe(true);
-    fireEvent.change(region, { target: { value: "2" } });
-    expect(options(screen.getByLabelText("Subzona/Aglomerado del proyecto PRY-A"))).toEqual(["Sin subzona/aglomerado", "Corrientes"]);
-    expect((screen.getByLabelText("Subzona/Aglomerado del proyecto PRY-A") as HTMLSelectElement).value).toBe("");
-    fireEvent.change(screen.getByLabelText("Subzona/Aglomerado del proyecto PRY-A"), { target: { value: "11" } });
-    fireEvent.click(screen.getByRole("button", { name: "Guardar organización" }));
-    await waitFor(() => expect(webPost).toHaveBeenCalled());
-    const body = webPost.mock.calls[0][1] as URLSearchParams;
-    expect(JSON.parse(body.get("proyectos_lineas")!)).toEqual([{ codigo: "PRY-A", linea: 2, region: 2, subzona: 11 }, { codigo: "PRY-B", linea: 2, region: null, subzona: null }]);
-    expect([...body.keys()]).not.toContain("region_abordaje");
-    expect([...body.keys()]).not.toContain("subzona_abordaje");
-  });
-
-  it("shows the previous organization region, proposes it for a new project and resets it after adding", async () => {
-    await open(editable({ region_anterior: { region: 1, subzona: 10 } }));
-    expect(screen.getByRole("note").textContent).toBe("Región anterior de la organización: NOA / Salta capital. Ahora la región y la subzona/aglomerado se cargan en cada proyecto; este dato se propone al agregar un proyecto nuevo.");
-    expect([nuevoRegion().value, nuevoSubzona().value]).toEqual(["1", "10"]);
-    fireEvent.change(nuevoRegion(), { target: { value: "2" } });
-    expect(nuevoSubzona().value).toBe("");
-    fireEvent.change(screen.getByLabelText("Nuevo código de proyecto"), { target: { value: "PRY-N" } });
-    fireEvent.click(screen.getByRole("button", { name: /Agregar proyecto/ }));
-    expect((screen.getByLabelText("Región del proyecto PRY-N") as HTMLSelectElement).value).toBe("2");
-    expect([nuevoRegion().value, nuevoSubzona().value]).toEqual(["1", "10"]);
-  });
-
-  it("brings a removed project back with its saved región and rejects duplicates ignoring case", async () => {
-    await open(editable({ proyectos: saved, inactivos_region: { "PRY-Z": { region: 2, subzona: 11 } } }));
-    fireEvent.change(screen.getByLabelText("Nuevo código de proyecto"), { target: { value: "pry-a" } });
-    fireEvent.click(screen.getByRole("button", { name: /Agregar proyecto/ }));
-    expect(document.getElementById("nuevo-codigo-proyecto-error")!.textContent).toBe("El proyecto ya fue agregado.");
-    fireEvent.change(screen.getByLabelText("Nuevo código de proyecto"), { target: { value: "PRY-Z" } });
-    fireEvent.click(screen.getByRole("button", { name: /Agregar proyecto/ }));
-    expect((screen.getByLabelText("Región del proyecto PRY-Z") as HTMLSelectElement).value).toBe("2");
-    expect((screen.getByLabelText("Subzona/Aglomerado del proyecto PRY-Z") as HTMLSelectElement).value).toBe("11");
-  });
-
-  it("links saved projects to their native código and convenio screens", async () => {
-    await open(editable({ proyectos: saved }));
-    expect(screen.getByRole("link", { name: "Editar código del proyecto PRY-A" }).getAttribute("href")).toBe("/organizaciones/proyectos/31/codigo/");
-    expect(screen.getByRole("link", { name: "Editar convenio" }).getAttribute("href")).toBe("/organizaciones/proyectos/31/convenio/");
-  });
-
-  it("renames an unsaved project inline keeping its región and validating the new code", async () => {
-    await open(editable({ proyectos: saved }));
-    fireEvent.change(screen.getByLabelText("Nuevo código de proyecto"), { target: { value: "PRY-N" } });
-    fireEvent.click(screen.getByRole("button", { name: /Agregar proyecto/ }));
-    fireEvent.change(screen.getByLabelText("Región del proyecto PRY-N"), { target: { value: "1" } });
-    fireEvent.click(screen.getByRole("button", { name: "Editar código del proyecto PRY-N" }));
-    const input = screen.getByLabelText("Código corregido del proyecto PRY-N") as HTMLInputElement;
-    expect(input.value).toBe("PRY-N");
-    for (const [value, message] of [["  ", "Ingresá un código de proyecto."], ["A,B", "El código no puede tener comas."], ["pry-a", "El proyecto ya fue agregado."]]) {
-      fireEvent.change(input, { target: { value } });
-      fireEvent.click(screen.getByRole("button", { name: "Aplicar" }));
-      expect(within(input.closest("td")!).getByRole("alert").textContent).toBe(message);
-    }
-    fireEvent.change(input, { target: { value: " PRY-M " } });
-    fireEvent.keyDown(input, { key: "Enter" });
-    expect(screen.queryByLabelText("Región del proyecto PRY-N")).toBeNull();
-    expect((screen.getByLabelText("Región del proyecto PRY-M") as HTMLSelectElement).value).toBe("1");
-    fireEvent.click(screen.getByRole("button", { name: "Editar código del proyecto PRY-M" }));
-    fireEvent.keyDown(screen.getByLabelText("Código corregido del proyecto PRY-M"), { key: "Escape" });
-    expect(screen.queryByLabelText("Código corregido del proyecto PRY-M")).toBeNull();
-    expect(screen.getByRole("button", { name: "Editar código del proyecto PRY-M" })).toBeTruthy();
   });
 });
 

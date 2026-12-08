@@ -102,6 +102,7 @@ def _formulario(form, organizacion_pk):
         "fields": [_campo(form[name]) for name in form.fields],
         "non_field_errors": [str(e) for e in form.non_field_errors()],
         "data": form.datos_formulario(),
+        "subzonas": getattr(form, "subzonas_abordaje", None),
         "tipo_entidad_actual": form.instance.tipo_entidad_id,
         "urls": {
             "cancel": cancelar,

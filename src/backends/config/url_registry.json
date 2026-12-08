@@ -130,11 +130,6 @@
   "regex": "^comedores/(?P<pk>[0-9]+)/actividades/(?P<pk2>[0-9]+)/editar/\\Z"
  },
  {
-  "name": "actividad_espacio_pwa_eliminar",
-  "namespace": "",
-  "regex": "^comedores/(?P<pk>[0-9]+)/actividades/(?P<pk2>[0-9]+)/eliminar/\\Z"
- },
- {
   "name": "actividadcentro_asistencia",
   "namespace": "",
   "regex": "^centrodefamilia/centros/actividades/(?P<pk>[0-9]+)/asistencia/\\Z"
@@ -1073,11 +1068,6 @@
   "name": "cdf_web_ciudadano_aporte",
   "namespace": "",
   "regex": "^api/web/cdf/ciudadanos/(?P<pk>[0-9]+)/aportes/(?P<aporte>[^/]+)/\\Z"
- },
- {
-  "name": "cdi_selector_tableros",
-  "namespace": "",
-  "regex": "^centrodeinfancia/interno/tableros/centros/\\Z"
  },
  {
   "name": "celiaquia-cupo-baja-legajo",
@@ -2600,16 +2590,6 @@
   "regex": "^celiaquia/cupos/provincia/(?P<provincia_id>[0-9]+)/\\Z"
  },
  {
-  "name": "cursos_api_catalogo",
-  "namespace": "",
-  "regex": "^api/cursos/\\Z"
- },
- {
-  "name": "cursos_api_detalle",
-  "namespace": "",
-  "regex": "^api/cursos/(?P<pk>[0-9]+)/\\Z"
- },
- {
   "name": "cursos_app_mobile_crear",
   "namespace": "",
   "regex": "^comedores/configuracion/cursos\\-app\\-mobile/crear/\\Z"
@@ -2650,109 +2630,14 @@
   "regex": "^api/web/comedores/cursos\\-app\\-mobile/\\Z"
  },
  {
-  "name": "cursos_crear",
-  "namespace": "",
-  "regex": "^cursos/programa/(?P<programa>[-a-zA-Z0-9_]+)/crear/\\Z"
- },
- {
-  "name": "cursos_descargar_pdf",
-  "namespace": "",
-  "regex": "^cursos/(?P<pk>[0-9]+)/materiales/(?P<material_id>[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/pdf/\\Z"
- },
- {
-  "name": "cursos_editar",
-  "namespace": "",
-  "regex": "^cursos/(?P<pk>[0-9]+)/editar/\\Z"
- },
- {
-  "name": "cursos_estado",
-  "namespace": "",
-  "regex": "^cursos/(?P<pk>[0-9]+)/estado/\\Z"
- },
- {
-  "name": "cursos_listar",
-  "namespace": "",
-  "regex": "^cursos/programa/(?P<programa>[-a-zA-Z0-9_]+)/\\Z"
- },
- {
-  "name": "cursos_previsualizar",
-  "namespace": "",
-  "regex": "^cursos/(?P<pk>[0-9]+)/previsualizar/\\Z"
- },
- {
-  "name": "cursos_programas",
-  "namespace": "",
-  "regex": "^cursos/\\Z"
- },
- {
-  "name": "cursos_publicar",
-  "namespace": "",
-  "regex": "^cursos/(?P<pk>[0-9]+)/publicar/\\Z"
- },
- {
   "name": "dashboard",
   "namespace": "",
   "regex": "^dashboard/centro\\-de\\-familia\\Z"
  },
  {
-  "name": "dashboard_administracion_datos",
-  "namespace": "",
-  "regex": "^dashboard/administracion/datos/\\Z"
- },
- {
-  "name": "dashboard_alcance_celiaquia",
-  "namespace": "",
-  "regex": "^interno/tableros/celiaquia/alcance/\\Z"
- },
- {
-  "name": "dashboard_alcance_tablero",
-  "namespace": "",
-  "regex": "^interno/tableros/(?P<codigo>[-a-zA-Z0-9_]+)/alcance/\\Z"
- },
- {
-  "name": "dashboard_asignaciones_usuario",
-  "namespace": "",
-  "regex": "^dashboard/administracion/datos/usuarios/(?P<usuario_id>[0-9]+)/\\Z"
- },
- {
-  "name": "dashboard_audiencia_detalle",
-  "namespace": "",
-  "regex": "^dashboard/administracion/datos/audiencias/(?P<audiencia_id>[0-9]+)/\\Z"
- },
- {
-  "name": "dashboard_audiencias_datos",
-  "namespace": "",
-  "regex": "^dashboard/administracion/datos/audiencias/\\Z"
- },
- {
-  "name": "dashboard_buscar_cdis",
-  "namespace": "",
-  "regex": "^dashboard/administracion/datos/cdi/buscar/\\Z"
- },
- {
-  "name": "dashboard_buscar_miembros_audiencia",
-  "namespace": "",
-  "regex": "^dashboard/administracion/datos/audiencias/(?P<audiencia_id>[0-9]+)/miembros/buscar/\\Z"
- },
- {
-  "name": "dashboard_buscar_usuarios_datos",
-  "namespace": "",
-  "regex": "^dashboard/administracion/datos/usuarios/\\Z"
- },
- {
-  "name": "dashboard_seleccionar_cdis",
-  "namespace": "",
-  "regex": "^dashboard/administracion/datos/cdi/(?P<tipo>[^/]+)/(?P<sujeto_id>[0-9]+)/\\Z"
- },
- {
   "name": "dashboard_tablero",
   "namespace": "",
   "regex": "^dashboard/(?P<slug>[-a-zA-Z0-9_]+)/\\Z"
- },
- {
-  "name": "dashboard_tablero_progresar_curso",
-  "namespace": "",
-  "regex": "^dashboard/progresar\\-curso\\-obligatorio/\\Z"
  },
  {
   "name": "dashboard_web_centro_de_familia",
@@ -2808,11 +2693,6 @@
   "name": "datacalle_relevamientos_listar",
   "namespace": "",
   "regex": "^datacalle/relevamientos/\\Z"
- },
- {
-  "name": "datacalle_tablero",
-  "namespace": "",
-  "regex": "^datacalle/tablero/\\Z"
  },
  {
   "name": "descargar_archivo_importado",
@@ -2998,11 +2878,6 @@
   "name": "eliminar_archivo_admision",
   "namespace": "",
   "regex": "^admision/(?P<admision_id>[0-9]+)/documentacion/(?P<documentacion_id>[0-9]+)/eliminar/\\Z"
- },
- {
-  "name": "eliminar_archivo_importado",
-  "namespace": "",
-  "regex": "^importarexpedientes/(?P<id_archivo>[0-9]+)/eliminar/\\Z"
  },
  {
   "name": "eliminar_archivo_intervencion",
@@ -4355,11 +4230,6 @@
   "regex": "^organizaciones/exportar\\Z"
  },
  {
-  "name": "organizacion_proyecto_codigo",
-  "namespace": "",
-  "regex": "^organizaciones/proyectos/(?P<proyecto_id>[0-9]+)/codigo/\\Z"
- },
- {
   "name": "organizacion_proyecto_convenio",
   "namespace": "",
   "regex": "^organizaciones/proyectos/(?P<proyecto_id>[0-9]+)/convenio/\\Z"
@@ -4675,16 +4545,6 @@
   "regex": "^pas/liquidacion\\Z"
  },
  {
-  "name": "pas_liquidacion_descargar_nomina",
-  "namespace": "",
-  "regex": "^pas/liquidacion/descargar\\-nomina\\Z"
- },
- {
-  "name": "pas_liquidacion_preliquidacion_csv",
-  "namespace": "",
-  "regex": "^pas/liquidacion/preliquidacion\\.csv\\Z"
- },
- {
   "name": "pas_mesa_ayuda",
   "namespace": "",
   "regex": "^pas/mesa\\-ayuda\\Z"
@@ -4780,16 +4640,6 @@
   "regex": "^api/web/pas/formacion/personas/\\Z"
  },
  {
-  "name": "pas_web_incompatibilidad_confirmar",
-  "namespace": "",
-  "regex": "^api/web/pas/cruces/incompatibilidades/(?P<pk>[0-9]+)/confirmar/\\Z"
- },
- {
-  "name": "pas_web_incompatibilidad_modificar",
-  "namespace": "",
-  "regex": "^api/web/pas/cruces/incompatibilidades/(?P<pk>[0-9]+)/modificar/\\Z"
- },
- {
   "name": "pas_web_informe",
   "namespace": "",
   "regex": "^api/web/pas/informes/(?P<pk>[0-9]+)/\\Z"
@@ -4813,16 +4663,6 @@
   "name": "pas_web_informes_previsualizar",
   "namespace": "",
   "regex": "^api/web/pas/informes/previsualizar/\\Z"
- },
- {
-  "name": "pas_web_liquidacion_descargar_nomina",
-  "namespace": "",
-  "regex": "^api/web/pas/liquidacion/descargar\\-nomina/\\Z"
- },
- {
-  "name": "pas_web_liquidacion_preliquidacion_csv",
-  "namespace": "",
-  "regex": "^api/web/pas/liquidacion/preliquidacion\\-csv/\\Z"
  },
  {
   "name": "pas_web_panel",
@@ -5948,16 +5788,6 @@
   "name": "vat-web-titulo-list",
   "namespace": "",
   "regex": "^api/vat/web/titulos/$"
- },
- {
-  "name": "vat_ajax_buscar_ciudadanos",
-  "namespace": "",
-  "regex": "^vat/ajax/ciudadanos\\-buscar/\\Z"
- },
- {
-  "name": "vat_ajax_buscar_inscripciones",
-  "namespace": "",
-  "regex": "^vat/ajax/inscripciones\\-buscar/\\Z"
  },
  {
   "name": "vat_ajax_localidades_por_centro",
@@ -9952,7 +9782,7 @@
  {
   "name": "app_list",
   "namespace": "admin",
-  "regex": "^admin/(?P<app_label>authtoken|auth|users|rest_framework_api_key|core|organizaciones|catalogo_intervenciones|ciudadanos|auditlog|audittrail|dashboard|insumos|encuestas|dispositivos|datacalle|ver_para_ser_libre|pas|VAT|celiaquia|centrodeinfancia|centrodefamilia|inspecciones|comedores|gestion_organizaciones|duplas|admisiones|intervenciones|historial|acompanamientos|expedientespagos|relevamientos|rendicioncuentasfinal|rendicioncuentasmensual|importarexpediente|comunicados|pwa|ocr)/$"
+  "regex": "^admin/(?P<app_label>authtoken|rest_framework_api_key|auth|users|core|organizaciones|catalogo_intervenciones|ciudadanos|auditlog|audittrail|dashboard|insumos|encuestas|dispositivos|datacalle|ver_para_ser_libre|pas|VAT|celiaquia|centrodeinfancia|centrodefamilia|inspecciones|comedores|gestion_organizaciones|duplas|admisiones|intervenciones|historial|acompanamientos|expedientespagos|relevamientos|rendicioncuentasfinal|rendicioncuentasmensual|importarexpediente|comunicados|pwa|ocr)/$"
  },
  {
   "name": "auditlog_logentry_add",
@@ -12848,11 +12678,6 @@
   "name": "encuestas_segmentacionencuesta_history",
   "namespace": "admin",
   "regex": "^admin/encuestas/segmentacionencuesta/(?P<object_id>.+)/history/\\Z"
- },
- {
-  "name": "estadisticas",
-  "namespace": "admin",
-  "regex": "^admin/estadisticas/\\Z"
  },
  {
   "name": "expedientespagos_expedientepago_add",

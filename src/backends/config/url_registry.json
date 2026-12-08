@@ -1175,11 +1175,6 @@
   "regex": "^api/celiaquia/expedientes/(?P<pk>[^/.]+)/confirmar-envio/$"
  },
  {
-  "name": "celiaquia-expediente-conteos",
-  "namespace": "",
-  "regex": "^api/celiaquia/expedientes/conteos/$"
- },
- {
   "name": "celiaquia-expediente-crear-legajos",
   "namespace": "",
   "regex": "^api/celiaquia/expedientes/(?P<pk>[^/.]+)/crear-legajos/$"
@@ -1213,11 +1208,6 @@
   "name": "celiaquia-expediente-excel-masivo",
   "namespace": "",
   "regex": "^api/celiaquia/expedientes/(?P<pk>[^/.]+)/excel-masivo/$"
- },
- {
-  "name": "celiaquia-expediente-exportar",
-  "namespace": "",
-  "regex": "^api/celiaquia/expedientes/exportar/$"
  },
  {
   "name": "celiaquia-expediente-fuera-de-cupo",
@@ -1405,19 +1395,9 @@
   "regex": "^api/celiaquia/pagos/(?P<pk>[^/.]+)/procesar-respuesta/$"
  },
  {
-  "name": "celiaquia-reporte-exportar",
-  "namespace": "",
-  "regex": "^api/celiaquia/reporte/exportar/$"
- },
- {
   "name": "celiaquia-reporte-list",
   "namespace": "",
   "regex": "^api/celiaquia/reporte/$"
- },
- {
-  "name": "celiaquia-sesion",
-  "namespace": "",
-  "regex": "^api/celiaquia/sesion/\\Z"
  },
  {
   "name": "celiaquia-tipo-cruce-detail",

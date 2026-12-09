@@ -513,6 +513,12 @@ class CargaMasivaFilaWebView(CargaMasivaWebView):
                 "estado": fila.estado,
                 "preinscripto": _nombre(fila.datos),
                 "cuil": fila.datos.get("cuil", ""),
+                # Other rows with error: «Guardar y seguir» only makes sense if any.
+                "otras_con_error": fila.carga.filas.filter(
+                    quitada=False, estado=FilaCargaMasivaPreinscriptos.Estado.ERROR
+                )
+                .exclude(pk=fila.pk)
+                .count(),
                 "carga": {
                     "id": fila.carga_id,
                     "nombre_archivo": fila.carga.nombre_archivo,

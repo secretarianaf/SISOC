@@ -374,3 +374,46 @@ def test_entradas_react_conservan_las_guardas_nativas(tmp_path, usuario, lote):
             nativa.status_code,
             nativa.get("Location"),
         ), (url, params)
+
+
+def _guardar(client, carga, fila, **extra):
+    with patch(
+        "centrodefamilia.services.carga_masiva.validacion.buscar_en_padron",
+        return_value={},
+    ):
+        return client.post(
+            f"{BASE}{carga.pk}/filas/{fila.pk}/editar/", {"barrio": "Centro", **extra}
+        )
+
+
+def test_guardar_y_seguir_va_a_la_proxima_fila_con_error(usuario):
+    carga = _carga(usuario)
+    # Sin padrón ni datos completos, todas las filas quedan con error al revalidar.
+    filas = [_fila(carga, numero, Estado.ERROR) for numero in (2, 3, 4)]
+    _fila(carga, 5, Estado.ERROR, quitada=True)
+    client = _client(usuario)
+    assert (
+        client.get(f"{API}{carga.pk}/filas/{filas[0].pk}/").json()["otras_con_error"]
+        == 2
+    )
+
+    respuesta = _guardar(client, carga, filas[0], siguiente="1")
+    assert respuesta["Location"] == f"{BASE}{carga.pk}/filas/{filas[1].pk}/editar/"
+    # Desde la última vuelve a la primera; nunca a una quitada ni a la misma.
+    respuesta = _guardar(client, carga, filas[2], siguiente="1")
+    assert respuesta["Location"] == f"{BASE}{carga.pk}/filas/{filas[0].pk}/editar/"
+    # Sin «siguiente», el guardado sigue volviendo al lote.
+    assert _guardar(client, carga, filas[0])["Location"] == f"{BASE}{carga.pk}/"
+
+
+def test_guardar_y_seguir_sin_otras_filas_con_error_vuelve_al_lote(usuario):
+    carga = _carga(usuario)
+    fila = _fila(carga, 2, Estado.ERROR)
+    client = _client(usuario)
+    assert (
+        client.get(f"{API}{carga.pk}/filas/{fila.pk}/").json()["otras_con_error"] == 0
+    )
+    respuesta = _guardar(client, carga, fila, siguiente="1")
+    assert respuesta["Location"] == f"{BASE}{carga.pk}/"
+    textos = [str(m) for m in get_messages(respuesta.wsgi_request)]
+    assert "No quedan otras filas con error en el lote." in textos

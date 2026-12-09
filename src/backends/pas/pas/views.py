@@ -78,7 +78,7 @@ from pas.services.persona_service import (
 from pas.services.supervivencia_jobs import request_run, run_summary
 from pas.services.titulares_import_service import (
     generar_excel_tokens_vigentes,
-    importar_titulares_csv,
+    importar_titulares,
 )
 from pas.services.supervivencia_service import resumen_supervivencia
 
@@ -242,7 +242,7 @@ class PasTitularesImportView(LoginRequiredMixin, FormView):
 
     def form_valid(self, form):
         try:
-            resultado = importar_titulares_csv(
+            resultado = importar_titulares(
                 form.cleaned_data["archivo"], usuario=self.request.user
             )
         except ValidationError as exc:

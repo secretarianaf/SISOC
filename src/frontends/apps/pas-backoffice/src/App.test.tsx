@@ -3,10 +3,10 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, expect, it, vi } from "vitest";
 import App from "./App";
-import { descargarNomina, exportarPreliquidacionCsv, exportarSintys, exportarTokens, pasGet, pasPost, webGet } from "./api";
+import { descargarNomina, descargarPlantillaTitulares, exportarPreliquidacionCsv, exportarSintys, exportarTokens, pasGet, pasPost, webGet } from "./api";
 
 vi.mock("./api", () => ({ pasGet: vi.fn(), pasPost: vi.fn(), webGet: vi.fn(), exportarSintys: vi.fn(), exportarTokens: vi.fn(), importarSintys: vi.fn(),
-  descargarNomina: vi.fn(), exportarPreliquidacionCsv: vi.fn(), statusPas: () => 403 }));
+  descargarNomina: vi.fn(), descargarPlantillaTitulares: vi.fn(), exportarPreliquidacionCsv: vi.fn(), statusPas: () => 403 }));
 afterEach(() => { cleanup(); vi.resetAllMocks(); });
 
 function mount(route = "/") {
@@ -193,7 +193,11 @@ it("envía la vista previa de informes sin generar un CSV", async () => {
 
 it("importa titulares dentro del Buscador, envía el CSV y muestra sus errores de fila", async () => {
   vi.mocked(webGet).mockResolvedValue(ready);
-  vi.mocked(pasGet).mockResolvedValue({});
+  vi.mocked(pasGet).mockResolvedValue({
+    archivo: { label: "Archivo CSV o Excel", accept: ".csv,.xlsx" },
+    columnas_obligatorias: ["Apellidos", "Nombres", "DNI", "CUIT", "Provincia", "Municipio"],
+    columnas_opcionales: ["Fecha de nacimiento", "Género", "Calle", "Altura", "Email", "UltimoEstadoPas", "AvisoLiquidacion"],
+  });
   vi.mocked(pasPost).mockResolvedValue({ resultado: { total: 2, creados: 1, duplicados: 0, errores: ["Fila 2 inválida"] } });
   mount("/buscador/importar");
   expect(await screen.findByRole("heading", { name: "Importar titulares" })).toBeTruthy();
@@ -202,14 +206,19 @@ it("importa titulares dentro del Buscador, envía el CSV y muestra sus errores d
   const menu = screen.getByRole("navigation", { name: "Menú de PAS" });
   expect(within(menu).getByRole("link", { name: "Buscador PAS" }).getAttribute("aria-current")).toBe("page");
   expect(screen.getByText("Columnas obligatorias")).toBeTruthy();
+  expect(screen.getByText("Fecha de nacimiento")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Descargar plantilla" }));
+  await waitFor(() => expect(descargarPlantillaTitulares).toHaveBeenCalledTimes(1));
   fireEvent.click(screen.getByRole("button", { name: "Ver reglas de importación" }));
   expect(screen.getByText(/el registro se omite y el padrón no cambia/)).toBeTruthy();
-  const input = screen.getByLabelText("Archivo CSV");
-  expect(input.getAttribute("accept")).toBe(".csv");
+  expect(screen.getByText(/dd-mm-aaaa o dd\/mm\/aaaa/)).toBeTruthy();
+  expect(screen.getByText(/La fecha de nacimiento es opcional/)).toBeTruthy();
+  const input = screen.getByLabelText("Archivo CSV o Excel");
+  expect(input.getAttribute("accept")).toBe(".csv,.xlsx");
   const archivo = new File(["a,b"], "titulares.csv", { type: "text/csv" });
   fireEvent.change(input, { target: { files: [archivo] } });
   expect(screen.getByText("titulares.csv")).toBeTruthy();
-  fireEvent.click(screen.getByRole("button", { name: "Importar CSV" }));
+  fireEvent.click(screen.getByRole("button", { name: "Importar titulares" }));
   await screen.findByText("Fila 2 inválida");
   const [path, body] = vi.mocked(pasPost).mock.calls[0];
   expect(path).toBe("titulares/importar/");

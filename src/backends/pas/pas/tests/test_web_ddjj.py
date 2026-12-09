@@ -204,6 +204,7 @@ def test_datos_y_envio_conservan_404_y_410_sin_datos_personales(persona):
 
 
 @pytest.mark.django_db
+@pytest.mark.usefixtures("catalogo_incumplimiento_ddjj")
 def test_envio_valido_con_csrf_persiste_por_presentar_ddjj(persona, tmp_path):
     nueva = Provincia.objects.create(nombre="Provincia nueva")
     municipio = Municipio.objects.create(nombre="Municipio nuevo", provincia=nueva)
@@ -234,6 +235,8 @@ def test_envio_valido_con_csrf_persiste_por_presentar_ddjj(persona, tmp_path):
     assert "no-store" in respuesta["Cache-Control"]
     invitacion.refresh_from_db()
     persona.refresh_from_db()
+    assert persona.estado.nombre == "Suspendido"
+    assert persona.avisos.get().descripcion == "No cumplió DDJJ"
     assert invitacion.utilizada is not None
     assert declaracion.invitacion_id == invitacion.pk
     assert declaracion.version == 1

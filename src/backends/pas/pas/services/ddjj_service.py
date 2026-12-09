@@ -18,7 +18,10 @@ from reportlab.platypus import (
     TableStyle,
 )
 
-from pas.models import PasDeclaracionJurada, PasInvitacionDDJJ, PasPersona
+from pas.models import PasAviso, PasDeclaracionJurada, PasInvitacionDDJJ, PasPersona
+from pas.services.estado_service import aplicar_cambio_estado
+
+CODIGO_AVISO_DDJJ_INCUMPLIDA = 57
 
 TEXTO_LEGAL_DDJJ = """
 El suscripto declara conocer que la falsedad u omisión de la información consignada
@@ -302,6 +305,23 @@ def _generar_pdf(declaracion):
     return buffer.getvalue()
 
 
+def _incumple_ddjj(declaracion):
+    return (
+        declaracion.gastos_bajo_limite_smvm is False
+        or declaracion.no_accedio_mercado_cambios is False
+        or (
+            declaracion.embarazada and declaracion.controles_embarazo_cumplidos is False
+        )
+        or (
+            declaracion.hijos_menores_a_cargo
+            and (
+                declaracion.vacunacion_cumplida is False
+                or declaracion.regularidad_escolar_acreditada is False
+            )
+        )
+    )
+
+
 @transaction.atomic
 def presentar_ddjj(invitacion, form):
     # Mismo orden de bloqueo que al asegurar o regenerar una invitación.
@@ -347,6 +367,11 @@ def presentar_ddjj(invitacion, form):
         texto_legal=" ".join(TEXTO_LEGAL_DDJJ.split()),
         archivo_pdf="pendiente",
     )
+    if _incumple_ddjj(declaracion):
+        aviso = PasAviso.objects.get(codigo=CODIGO_AVISO_DDJJ_INCUMPLIDA)
+        estado_suspendido = aviso.estados.get(nombre="Suspendido")
+        aplicar_cambio_estado(persona, estado_suspendido, [aviso])
+
     contenido = _generar_pdf(declaracion)
     declaracion.archivo_pdf.save(
         f"ddjj_pas_{persona.dni}_v{version}.pdf",

@@ -67,13 +67,19 @@ def build_password_reset_link(*, user, request=None, front="sisoc") -> str:
     return f"{scheme}://{domain}{path}"
 
 
-def send_password_reset_link(*, user, reset_link: str) -> None:
+def send_password_reset_link(
+    *,
+    user,
+    reset_link: str,
+    subject: str = "SISOC - Restablecer contrasena",
+    template_name: str = "user/password_reset_email.txt",
+) -> None:
+    """Envía el enlace al correo registrado; una integración puede usar su texto."""
     context = {
         "user": user,
         "reset_link": reset_link,
     }
-    subject = "SISOC - Restablecer contrasena"
-    message = render_to_string("user/password_reset_email.txt", context)
+    message = render_to_string(template_name, context)
 
     send_mail(
         subject=subject,

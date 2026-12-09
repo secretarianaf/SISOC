@@ -104,6 +104,8 @@ function NominaField({ field, disabled }: { field: Field; disabled: boolean }) {
                 <label htmlFor={`${id}_${i + 1}`} className="form-check-label">{c.label}</label>
               </div>
             ))}
+            {/* Crispy draws nothing for an empty list; the native modal warns with this same text. */}
+            {!field.choices?.length && <div className="text-muted small" role="status">No hay actividades activas para asociar.</div>}
           </div>
           <Errors id={id} errors={field.errors} />
         </fieldset>

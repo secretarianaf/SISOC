@@ -1,7 +1,10 @@
 """Identidad y altas SIIS; los roles operativos pertenecen a SIIS."""
 
+import logging
 import re
+from urllib.parse import urlsplit
 
+from django.conf import settings
 from django.contrib.auth import get_user_model, password_validation
 from django.core import signing
 from django.core.exceptions import ValidationError
@@ -13,11 +16,20 @@ from rest_framework.exceptions import APIException, PermissionDenied
 
 from users.profile_utils import get_profile_or_none
 from users.models import Profile
+from users.services_auth import build_password_reset_link, send_password_reset_link
+
+logger = logging.getLogger("django")
 
 TOKEN_SALT = "usuarios.siis.admin-create.v1"
 TOKEN_MAX_AGE = 3600
 DUPLICATE_MESSAGE = (
     "La cuenta ya existe. Solicitá al soporte de SISOC su habilitación para SIIS."
+)
+# ASCII como el asunto compartido, para evitar problemas de codificación.
+PASSWORD_RESET_SUBJECT = "SIIS - Restablecer contrasena"
+PASSWORD_RESET_DETAIL = (
+    "Si la cuenta está habilitada para SIIS, se enviará un enlace "
+    "al correo registrado."
 )
 
 
@@ -179,3 +191,72 @@ def create_account(data):
     profile.source = "siis"
     profile.save(update_fields=["dni", "acceso_siis", "acceso_web", "source"])
     return user
+
+
+def siis_login_url():
+    """URL de login SIIS configurada; None si falta o no es http(s) absoluta."""
+    value = str(getattr(settings, "SIIS_LOGIN_URL", "") or "").strip()
+    parts = urlsplit(value)
+    return value if parts.scheme in ("http", "https") and parts.netloc else None
+
+
+def password_reset_destination(user):
+    """Destino final del recupero: solo para cuentas SIIS sin acceso web."""
+    profile = get_profile_or_none(user)
+    if not getattr(profile, "acceso_siis", False) or getattr(
+        profile, "acceso_web", False
+    ):
+        return None
+    return {"app": "siis", "login_url": siis_login_url()}
+
+
+class SIISPasswordResetRequestSerializer(serializers.Serializer):
+    username = serializers.CharField(max_length=150)
+
+    def create(self, validated_data):
+        raise NotImplementedError("Serializer de solo lectura.")
+
+    def update(self, instance, validated_data):
+        raise NotImplementedError("Serializer de solo lectura.")
+
+    def to_internal_value(self, data):
+        if isinstance(data, dict) and set(data) - set(self.fields):
+            # Sin destino alternativo: el enlace solo va al correo registrado.
+            raise serializers.ValidationError(
+                {"detail": "Solo se admite el campo username."}
+            )
+        return super().to_internal_value(data)
+
+
+def request_password_reset(username):
+    """Envía el enlace central solo a cuentas SIIS elegibles; nunca informa el resultado."""
+    # Igual que el login SIIS (authenticate): el username identifica la cuenta.
+    user = (
+        get_user_model()
+        .objects.filter(**{get_user_model().USERNAME_FIELD: username})
+        .first()
+    )
+    if user is None or not (user.email or "").strip():
+        return
+    try:
+        require_access(user)
+    except PermissionDenied:
+        return
+    try:
+        # Sin request: el enlace usa DOMINIO, no el Host de la llamada server-to-server.
+        reset_link = build_password_reset_link(user=user, request=None, front="sisoc")
+        send_password_reset_link(
+            user=user,
+            reset_link=reset_link,
+            subject=PASSWORD_RESET_SUBJECT,
+            template_name="user/password_reset_email_siis.txt",
+        )
+    except Exception as exc:  # pylint: disable=broad-exception-caught
+        # Sin traceback: sus variables locales contienen el enlace.
+        logger.error(
+            "Fallo enviando password reset SIIS user_id=%s error=%s",
+            user.pk,
+            type(exc).__name__,
+        )
+        return
+    logger.info("Password reset SIIS solicitado user_id=%s", user.pk)

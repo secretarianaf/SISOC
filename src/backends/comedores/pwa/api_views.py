@@ -36,6 +36,7 @@ from pwa.api_serializers import (
     PushSubscriptionPWAConfigSerializer,
     PushSubscriptionPWASerializer,
     RegistroAsistenciaNominaPWAListSerializer,
+    ResumenEspacioPWASerializer,
     SexoSerializer,
 )
 from pwa.curso_app_mobile_serializers import CursoAppMobilePWASerializer
@@ -51,6 +52,7 @@ from pwa.services.actividades_service import (
     soft_delete_actividad_espacio,
     update_actividad_espacio,
 )
+from pwa.services.resumen_espacios_service import build_resumen_espacios
 from pwa.services.mensajes_service import (
     get_mensaje_for_espacio,
     list_mensajes_for_espacio,
@@ -259,6 +261,18 @@ class MensajeEspacioPWAViewSet(viewsets.ViewSet):
             },
         )
         return Response(serializer.data, status=status.HTTP_200_OK)
+
+
+@extend_schema(tags=["PWA Mensajes"])
+class ResumenEspaciosPWAViewSet(viewsets.ViewSet):
+    """Estado de todos los espacios del usuario en un request (#2998)."""
+
+    authentication_classes = [TokenAuthentication]
+    permission_classes = [IsAuthenticated, IsPWAAuthenticatedToken]
+
+    @extend_schema(responses=ResumenEspacioPWASerializer(many=True))
+    def list(self, request):
+        return Response(build_resumen_espacios(request.user), status=status.HTTP_200_OK)
 
 
 @extend_schema(tags=["PWA Formacion"])

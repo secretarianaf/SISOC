@@ -215,9 +215,7 @@ def test_program_selector_and_program_flow(web_secos):
     assert _tipos(info) == [
         "franja",
         "tabs",
-        "region",
-        "proyectos",
-        "convenios",
+        "proyectos_convenio",
         "firmantes",
         "comedores",
     ]
@@ -280,15 +278,15 @@ def test_abordaje_data_without_a_line_shows_the_notice_and_the_sections():
 
     data = web.get(_api(organizacion)).json()
 
-    assert _tipos(data)[:5] == [
+    assert _tipos(data)[:4] == [
         "sin_programas",
         "aviso_abordaje",
-        "region",
-        "proyectos",
+        "proyectos_convenio",
         "rendiciones_generales",
     ]
-    assert data["blocks"][3]["title"] == "Proyectos"
-    assert data["blocks"][3]["color"] == "otro"
+    assert data["blocks"][2]["title"] == "Proyectos"
+    assert data["blocks"][2]["color"] == "otro"
+    assert data["blocks"][2]["allows_convenio"] is False
 
 
 def test_sin_programa_block_groups_what_is_outside_the_loaded_programs(web_secos):

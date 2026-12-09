@@ -47,14 +47,33 @@ class UserContextSerializer(serializers.Serializer):
             return []
         return list(obj.groups.values_list("name", flat=True))
 
+    def _cache(self, obj):
+        """Valores ya calculados para `obj` (por usuario, también con many=True)."""
+        caches = self.__dict__.setdefault("_cache_por_usuario", {})
+        return caches.setdefault(id(obj), {})
+
+    def _profile(self, obj):
+        """Perfil resuelto una sola vez por usuario."""
+        cache = self._cache(obj)
+        if "perfil" not in cache:
+            cache["perfil"] = get_profile_or_none(obj)
+        return cache["perfil"]
+
+    def _scopes(self, obj):
+        """Alcances territoriales serializados una sola vez por usuario."""
+        cache = self._cache(obj)
+        if "scopes" not in cache:
+            cache["scopes"] = serialize_profile_scopes(self._profile(obj))
+        return cache["scopes"]
+
     def get_profile(self, obj):
-        profile = get_profile_or_none(obj)
+        profile = self._profile(obj)
         if not profile:
             return None
         return {
             "rol": profile.rol,
             "provincia_id": profile.provincia_id,
-            "territorial_scopes": serialize_profile_scopes(profile),
+            "territorial_scopes": self._scopes(obj),
             "es_usuario_provincial": profile.es_usuario_provincial,
             "es_coordinador": profile.es_coordinador,
             "es_territorial_comedor": profile.es_territorial_comedor,
@@ -73,15 +92,13 @@ class UserContextSerializer(serializers.Serializer):
         if not getattr(obj, "is_authenticated", False):
             return {}
         espacios = self.context.get("espacios", {})
-        profile = get_profile_or_none(obj)
+        profile = self._profile(obj)
         return {
-            "is_coordinador": bool(
-                getattr(get_profile_or_none(obj), "es_coordinador", False)
-            ),
+            "is_coordinador": bool(getattr(profile, "es_coordinador", False)),
             "duplas_ids": espacios.get("duplas_ids", []),
             "es_usuario_provincial": getattr(profile, "es_usuario_provincial", False),
             "provincia_id": getattr(profile, "provincia_id", None),
-            "territorial_scopes": serialize_profile_scopes(profile),
+            "territorial_scopes": self._scopes(obj),
         }
 
     def get_pwa(self, obj):
@@ -96,7 +113,7 @@ class UserContextSerializer(serializers.Serializer):
                 "organizaciones_ids": [],
                 "read_only": True,
                 "must_change_password": bool(
-                    getattr(get_profile_or_none(obj), "must_change_password", False)
+                    getattr(self._profile(obj), "must_change_password", False)
                 ),
             },
         )

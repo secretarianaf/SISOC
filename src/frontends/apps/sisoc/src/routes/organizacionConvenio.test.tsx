@@ -20,8 +20,8 @@ const monto = (name: string, label: string, value = "") => field(name, label, { 
 function convenio(over: Record<string, unknown> = {}, tradicional = false) {
   const components = ["componente_alimentario", "componente_gastos_generales", "componente_siph", "componente_gasto_bancario", ...(tradicional ? ["imprevistos"] : [])];
   return {
-    project: { id: 5, code: "P-1" },
-    organization: { id: 8, name: "Org <Sur>", cuit: "20111111112", region: "Sin información", subzone: "Sin información" },
+    project: { id: 5, code: "P-1", region: "NOA", subzone: "Salta capital" },
+    organization: { id: 8, name: "Org <Sur>", cuit: "20111111112" },
     line: tradicional ? "Abordaje comunitario - Línea Tradicional" : "Abordaje comunitario - Línea Secos",
     is_tradicional: tradicional, exists: false, summary: null, urls: { cancel: "/organizaciones/detalle/8?programa=3" }, messages: [],
     form: {
@@ -63,7 +63,9 @@ describe("Organization convenio route", () => {
     await waitFor(() => expect(document.title).toBe("SISOC - Datos del Convenio"));
     expect(screen.getByText("Abordaje Comunitario")).toBeTruthy();
     expect(screen.getByText("Org <Sur>")).toBeTruthy();
-    expect(screen.getAllByText("Sin información")).toHaveLength(2);
+    expect(screen.getByText("Región:").nextElementSibling?.textContent).toBe("NOA");
+    expect(screen.getByText("Subzona/Aglomerado:").nextElementSibling?.textContent).toBe("Salta capital");
+    expect(screen.queryByText("Subzona:")).toBeNull();
     expect(screen.getByText("Imprevistos no aplica: es solo para Línea Tradicional.")).toBeTruthy();
     expect(screen.queryByLabelText(/imprevistos/)).toBeNull();
     expect(document.getElementById("convenio-suma")?.textContent).toBe("$0");

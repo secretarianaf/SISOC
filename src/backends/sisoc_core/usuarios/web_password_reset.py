@@ -5,6 +5,8 @@ source views. The confirmation endpoint never receives a reset token: it only
 reads the session token stored by the source ``/reset/<uidb64>/<token>/`` GET.
 """
 
+import json
+
 from django.http import JsonResponse
 from django.utils.cache import patch_cache_control, patch_vary_headers
 from django.utils.decorators import method_decorator
@@ -96,7 +98,17 @@ class WebPasswordResetConfirmView(_PublicJSONMixin, PasswordResetConfirmCustomVi
     def dispatch(self, request, *args, **kwargs):
         # Only the session token written by the source GET can authorize a reset.
         kwargs["token"] = self.reset_url_token
-        return super().dispatch(request, *args, **kwargs)
+        response = super().dispatch(request, *args, **kwargs)
+        if self.password_reset_destination and isinstance(response, JsonResponse):
+            data = json.loads(response.content)
+            if data.get("ok") is True:
+                # Aditivo: la ruta de redirección sigue siendo /reset/done/.
+                data["destino"] = self.password_reset_destination
+                response.content = json.dumps(data)
+        return response
+
+    def remember_password_reset_destination(self):
+        """React recibe el destino en el JSON; no queda marca en la sesión."""
 
     def render_to_response(self, context, **response_kwargs):
         if not context.get("validlink"):

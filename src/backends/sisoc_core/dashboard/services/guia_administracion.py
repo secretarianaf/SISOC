@@ -130,6 +130,30 @@ PASOS = {
             "la audiencia para gestionarla.",
         },
     ),
+    "tablero": (
+        {
+            "sel": ".adm-sobre",
+            "titulo": "Sobre este tablero",
+            "texto": "Dónde está en el menú, cómo usa los accesos y cuánta gente lo ve.",
+        },
+        {
+            "sel": '[aria-controls="b-per-panel"]',
+            "titulo": "Dar acceso a personas",
+            "texto": "Elegí personas (o pegá una lista) y qué parte de los datos. Lo que "
+            "ya tenían queda igual.",
+        },
+        {
+            "sel": '[aria-labelledby="b-per"] .table-responsive',
+            "titulo": "Quién lo ve por su cuenta",
+            "texto": "Una fila por persona. El lápiz cambia lo que ve y el tacho se lo saca.",
+        },
+        {
+            "sel": '[aria-labelledby="b-aud"]',
+            "titulo": "Audiencias",
+            "texto": "Las audiencias que dan este tablero. Lo que cambies acá afecta a "
+            "todas sus personas.",
+        },
+    ),
     "audiencia": (
         {
             "sel": ".adm-renombrar",

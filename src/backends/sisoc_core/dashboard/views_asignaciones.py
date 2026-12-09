@@ -11,6 +11,7 @@ from django.views.generic import TemplateView
 
 from core.models import Provincia
 from dashboard.forms_asignaciones import (
+    AsignacionMasivaForm,
     AsignacionIndividualForm,
     AsignacionLoteForm,
     EditarAccesoForm,
@@ -66,6 +67,26 @@ def mensaje_edicion(altas, bajas, nombre_tablero):
     return f"Se actualizó el acceso a {nombre_tablero}: " + " y ".join(partes) + "."
 
 
+def mensaje_lote(creadas, existentes, personas=None):
+    para = ""
+    if personas:
+        para = " para 1 persona" if personas == 1 else f" para {personas} personas"
+    if not creadas:
+        return "No se agregó nada: " + (
+            "la asignación ya estaba."
+            if existentes == 1
+            else f"las {existentes} asignaciones ya estaban."
+        )
+    texto = f"Listo: {creadas} {'asignación nueva' if creadas == 1 else 'asignaciones nuevas'}{para}."
+    if existentes:
+        texto += (
+            " 1 ya estaba y se dejó como estaba."
+            if existentes == 1
+            else f" {existentes} ya estaban y se dejaron como estaban."
+        )
+    return texto
+
+
 @method_decorator(never_cache, name="dispatch")
 class BuscarUsuariosDatosView(EquipoDatosMixin, TemplateView):
     """C · Personas: búsqueda por usuario, nombre, apellido o email; una fila por persona."""
@@ -90,6 +111,8 @@ class BuscarUsuariosDatosView(EquipoDatosMixin, TemplateView):
             situacion=situacion,
             tableros=Tablero.objects.order_by("nombre", "pk").only("pk", "nombre"),
             pagina=pagina,
+            formulario_masivo=kwargs.get("formulario_masivo") or AsignacionMasivaForm(),
+            catalogo_acepta=catalogo_acepta(),
             guia_pasos=pasos_guia("personas"),
         )
         return context
@@ -107,15 +130,21 @@ class AsignacionesUsuarioView(EquipoDatosMixin, TemplateView):
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         usuario = self.usuario()
+        resumen = resumen_acceso_usuario(usuario)
+        formulario = kwargs.get("formulario") or AsignacionLoteForm()
+        formulario.ya_tiene = {
+            fila.tablero.pk: (fila.propias.alcance if fila.propias else "por audiencia")
+            for fila in resumen
+        }
         context.update(
             usuario_objetivo=usuario,
             nombre_objetivo=nombre_persona(usuario),
-            formulario=kwargs.get("formulario") or AsignacionLoteForm(),
+            formulario=formulario,
             error_operacion=kwargs.get("error_operacion", ""),
             errores_legacy=kwargs.get("errores_legacy"),
             filas=paginar(
                 self.request,
-                resumen_acceso_usuario(usuario),
+                resumen,
                 param="tableros",
                 singular="tablero",
                 plural="tableros",
@@ -158,8 +187,9 @@ class AsignacionesUsuarioView(EquipoDatosMixin, TemplateView):
         datos = formulario.cleaned_data
         try:
             if accion == "agregar_lote":
-                formulario.guardar(request, usuario=usuario)
-                messages.success(request, "Se agregaron los accesos.")
+                messages.success(
+                    request, mensaje_lote(*formulario.guardar(request, usuario=usuario))
+                )
             elif accion == "agregar":
                 agregar_concesiones(
                     usuario,

@@ -153,6 +153,9 @@
 .adm-tab .card-header.adm-con-accion { display: flex; align-items: center; gap: 12px; }
 .adm-tab .card-header.adm-con-accion::after { display: none; }
 .adm-tab .card-header.adm-con-accion > :last-child { margin-left: auto; }
+/* Dos acciones en el encabezado (ficha del tablero): las dos a la derecha */
+.adm-tab .card-header.adm-con-accion > .card-title { margin-right: auto; }
+.adm-tab .card-header.adm-con-accion > .adm-sumar-btn + .adm-sumar-btn { margin-left: 0; }
 /* Acción principal en el encabezado (p. ej. "Crear audiencia"): dorada como los demás botones principales */
 .adm-tab .card-header.adm-con-accion .btn-primary { background: #e7ba61; border-color: #e7ba61; color: #1e2a3a; font-weight: 600; }
 .adm-tab .card-header.adm-con-accion .btn-primary:hover { background: #e67e22; border-color: #e67e22; }

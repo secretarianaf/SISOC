@@ -12,19 +12,42 @@ from dashboard.models import AudienciaTableros, ConcesionTablero
 from dashboard.services.selector_cdi import validar_centros
 
 
-def agregar_lote_concesiones(request, datos, *, usuario=None, audiencia=None):
-    """Agrega todas las combinaciones del formulario, sin reemplazar concesiones."""
+def territorios_del_lote(request, datos):
+    """Provincias o CDI del formulario (los CDI se validan en el servicio dueño)."""
     tipo = datos["tipo"]
     if tipo == ConcesionTablero.Tipo.CDI:
-        territorios = [
+        return [
             {"cdi_id": pk} for pk in sorted(validar_centros(request, datos["cdis"]))
         ]
-    elif tipo == ConcesionTablero.Tipo.PROVINCIA:
-        territorios = [
-            {"provincia_id": provincia.pk} for provincia in datos["provincias"]
-        ]
-    else:
-        territorios = [{}]
+    if tipo == ConcesionTablero.Tipo.PROVINCIA:
+        return [{"provincia_id": provincia.pk} for provincia in datos["provincias"]]
+    return [{}]
+
+
+def asignar_a_varias_personas(request, datos):
+    """H2 · Mismo lote para varias personas, todo o nada. Devuelve (creadas, existentes)."""
+    territorios = territorios_del_lote(request, datos)
+    creadas = existentes = 0
+    with transaction.atomic():
+        for usuario in datos["usuarios"]:
+            nuevas, ya = agregar_lote_concesiones(
+                request, datos, usuario=usuario, territorios=territorios
+            )
+            creadas += nuevas
+            existentes += ya
+    return creadas, existentes
+
+
+def agregar_lote_concesiones(
+    request, datos, *, usuario=None, audiencia=None, territorios=None
+):
+    """Agrega las combinaciones del formulario que faltan, sin reemplazar concesiones.
+
+    Las que ya existen se saltean (no hacen fallar el lote). Devuelve (creadas, existentes).
+    """
+    tipo = datos["tipo"]
+    if territorios is None:
+        territorios = territorios_del_lote(request, datos)
     tableros = list(datos["tableros"])
     if len(tableros) * len(territorios) > 100:
         raise ValidationError("No se pueden agregar más de 100 asignaciones por lote.")
@@ -33,15 +56,22 @@ def agregar_lote_concesiones(request, datos, *, usuario=None, audiencia=None):
             get_user_model().objects.select_for_update().get(pk=usuario.pk)
         else:
             AudienciaTableros.objects.select_for_update().get(pk=audiencia.pk)
+        creadas = existentes = 0
         for tablero in tableros:
             for territorio in territorios:
-                ConcesionTablero.objects.create(
-                    tablero=tablero,
-                    tipo=tipo,
-                    usuario=usuario,
-                    audiencia=audiencia,
+                filtro = {
+                    "tablero": tablero,
+                    "tipo": tipo,
+                    "usuario": usuario,
+                    "audiencia": audiencia,
                     **territorio,
-                )
+                }
+                if ConcesionTablero.objects.filter(**filtro).exists():
+                    existentes += 1
+                    continue
+                ConcesionTablero.objects.create(**filtro)
+                creadas += 1
+    return creadas, existentes
 
 
 def agregar_cdis_usuario(request, usuario, tablero, ids):

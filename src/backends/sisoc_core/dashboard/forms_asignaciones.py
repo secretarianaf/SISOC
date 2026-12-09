@@ -1,9 +1,10 @@
 """Validación de asignaciones individuales disponibles."""
 
 from django import forms
+from django.contrib.auth import get_user_model
 
 from core.models import Provincia
-from dashboard.models import ConcesionTablero, Tablero
+from dashboard.models import AudienciaTableros, ConcesionTablero, Tablero
 from dashboard.services.gestion_concesiones import agregar_lote_concesiones
 
 MAX_CDIS = 100
@@ -111,16 +112,30 @@ class EditarAccesoForm(forms.Form):
         }
 
 
+SIN_GRUPO = "Enlaces directos del menú"
+
+
 class AsignacionLoteForm(forms.Form):
+    """Lote: tableros × alcance. La plantilla lo muestra por pasos, con casillas (D2).
+
+    ``ya_tiene`` ({tablero_id: alcance}) marca en las casillas lo que el sujeto ya ve.
+    """
+
     tableros = forms.ModelMultipleChoiceField(
         queryset=Tablero.objects.order_by("nombre", "pk"),
-        widget=forms.SelectMultiple(attrs={"class": "select2"}),
+        widget=forms.CheckboxSelectMultiple,
+        error_messages={"required": "Elegí al menos un tablero."},
     )
-    tipo = forms.ChoiceField(choices=ConcesionTablero.Tipo.choices, label="Alcance")
+    tipo = forms.ChoiceField(
+        choices=ConcesionTablero.Tipo.choices,
+        label="Qué parte de los datos",
+        initial=ConcesionTablero.Tipo.NACIONAL,
+        widget=forms.RadioSelect,
+    )
     provincias = forms.ModelMultipleChoiceField(
         queryset=Provincia.objects.order_by("nombre", "pk"),
         required=False,
-        widget=forms.SelectMultiple(attrs={"class": "select2"}),
+        widget=forms.CheckboxSelectMultiple,
     )
     cdis = forms.TypedMultipleChoiceField(
         label="CDI",
@@ -163,5 +178,126 @@ class AsignacionLoteForm(forms.Form):
                 self.add_error(campo, "Este alcance no admite esta selección.")
         return datos
 
+    ya_tiene = None
+
+    def _marcados(self, campo):
+        valor = self[campo].value() or []
+        return {str(v.pk if hasattr(v, "pk") else v) for v in valor}
+
+    def tipo_elegido(self):
+        return str(self["tipo"].value() or ConcesionTablero.Tipo.NACIONAL)
+
+    def grupos_tableros(self):
+        """Tableros agrupados como el menú: [{nombre, n, subgrupos: [{nombre, tableros}]}]."""
+        marcados, ya = self._marcados("tableros"), self.ya_tiene or {}
+        grupos = {}
+        for tablero in Tablero.objects.order_by(
+            "grupo_menu", "subgrupo_menu", "orden", "nombre", "pk"
+        ):
+            grupo = tablero.grupo_menu or SIN_GRUPO
+            prefijo = f"{tablero.grupo_menu} - "
+            corto = (
+                tablero.nombre[len(prefijo) :]
+                if tablero.grupo_menu and tablero.nombre.startswith(prefijo)
+                else tablero.nombre
+            )
+            grupos.setdefault(grupo, {}).setdefault(
+                tablero.subgrupo_menu or "", []
+            ).append(
+                {
+                    "tablero": tablero,
+                    "corto": corto,
+                    "marcado": str(tablero.pk) in marcados,
+                    "ya": ya.get(tablero.pk, ""),
+                }
+            )
+        orden = sorted(grupos, key=lambda g: (g != SIN_GRUPO, g.lower()))
+        return [
+            {
+                "nombre": grupo,
+                "n": sum(len(l) for l in grupos[grupo].values()),
+                "subgrupos": [
+                    {"nombre": sub, "tableros": grupos[grupo][sub]}
+                    for sub in sorted(grupos[grupo], key=lambda s: (s != "", s.lower()))
+                ],
+            }
+            for grupo in orden
+        ]
+
+    def opciones_provincias(self):
+        marcadas = self._marcados("provincias")
+        return [
+            (provincia, str(provincia.pk) in marcadas)
+            for provincia in self.fields["provincias"].queryset
+        ]
+
     def guardar(self, request, **sujeto):
-        agregar_lote_concesiones(request, self.cleaned_data, **sujeto)
+        """Devuelve (creadas, existentes)."""
+        return agregar_lote_concesiones(request, self.cleaned_data, **sujeto)
+
+
+MAX_PERSONAS = 100
+MAX_ASIGNACIONES = 1000
+
+
+class AsignacionMasivaForm(AsignacionLoteForm):
+    """H2 · El mismo acceso para varias personas a la vez."""
+
+    usuarios = forms.Field(
+        label="Personas",
+        help_text="Buscalas por nombre, apellido, usuario o email, o pegá una lista.",
+        widget=forms.SelectMultiple(attrs={"class": "select2"}),
+    )
+
+    def clean_usuarios(self):
+        valores = (
+            self.fields["usuarios"].widget.value_from_datadict(
+                self.data, self.files, self.add_prefix("usuarios")
+            )
+            or []
+        )
+        if len(valores) > MAX_PERSONAS:
+            raise forms.ValidationError(f"Elegí hasta {MAX_PERSONAS} personas por vez.")
+        if not valores or any(
+            not v.isascii() or not v.isdecimal() or len(v) > 18 or int(v) <= 0
+            for v in valores
+        ):
+            raise forms.ValidationError("Elegí personas válidas.")
+        ids = list(dict.fromkeys(int(v) for v in valores))
+        usuarios = get_user_model().objects.in_bulk(ids)
+        self.fields["usuarios"].widget.choices = [
+            (str(pk), usuarios[pk].get_full_name().strip() or usuarios[pk].username)
+            for pk in ids
+            if pk in usuarios
+        ]
+        if len(usuarios) != len(ids):
+            raise forms.ValidationError("Elegí personas válidas.")
+        return [usuarios[pk] for pk in ids]
+
+    def clean(self):
+        datos = super().clean()
+        if self.errors:
+            return datos
+        territorios = {
+            ConcesionTablero.Tipo.PROVINCIA: len(datos.get("provincias") or ()),
+            ConcesionTablero.Tipo.CDI: len(datos.get("cdis") or ()),
+        }.get(datos["tipo"], 1)
+        total = len(datos["usuarios"]) * len(datos["tableros"]) * territorios
+        if total > MAX_ASIGNACIONES:
+            raise forms.ValidationError(
+                f"El máximo por vez es {MAX_ASIGNACIONES} asignaciones "
+                f"(esto daría {total}: personas × tableros × provincias o CDI)."
+            )
+        return datos
+
+
+class DarAudienciaForm(AsignacionLoteForm):
+    """B3 · Dar el tablero a una audiencia (todas sus personas lo reciben)."""
+
+    audiencia = forms.ModelChoiceField(
+        queryset=AudienciaTableros.objects.order_by("nombre", "pk"),
+        label="Audiencia",
+        empty_label=None,
+        widget=forms.RadioSelect,
+        error_messages={"required": "Elegí una audiencia."},
+    )

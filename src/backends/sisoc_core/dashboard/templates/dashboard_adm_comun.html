@@ -37,3 +37,4 @@ datos para la ayuda guiada (M) y el JS. Se incluye al final del bloque content.
     </div>
 </div>
 {{ guia_pasos|json_script:"adm-guia-pasos" }}
+{% if catalogo_acepta %}{{ catalogo_acepta|json_script:"adm-catalogo" }}{% endif %}

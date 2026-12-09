@@ -421,3 +421,72 @@ def detalle_audiencia(audiencia):
         )
     )
     return audiencia.tableros_que_da, miembros
+
+
+# ---------------------------------------------------------------- B · ficha de un tablero
+
+
+@dataclass
+class AccesoDeSujeto:
+    """Lo que una persona (propio) o una audiencia tiene en un tablero."""
+
+    sujeto: object
+    concesiones: list
+    estado: object = None
+    n_personas: int = 0
+
+    @property
+    def alcance(self):
+        return texto_alcance(self.concesiones, con_prefijo=False)
+
+    @property
+    def edicion(self):
+        return datos_edicion(self.concesiones)
+
+
+def accesos_tablero(tablero):
+    """B · Quién ve el tablero: personas con acceso propio y audiencias, por separado."""
+    calculador = CalculadorUso(configuracion_progresar())
+    por_usuario, por_audiencia = defaultdict(list), defaultdict(list)
+    for concesion in ConcesionTablero.objects.filter(tablero=tablero).select_related(
+        "usuario", "audiencia", "provincia"
+    ):
+        if concesion.usuario_id:
+            por_usuario[concesion.usuario].append(concesion)
+        else:
+            por_audiencia[concesion.audiencia].append(concesion)
+
+    def armar(sujeto, lista, **extra):
+        estados = [calculador.estado(c.tipo, tablero) for c in lista]
+        estado = next((e for e in estados if not e.sin_efecto), estados[0])
+        return AccesoDeSujeto(sujeto, lista, estado, **extra)
+
+    personas = [
+        armar(u, lista)
+        for u, lista in sorted(
+            por_usuario.items(),
+            key=lambda i: (nombre_persona(i[0]).lower(), i[0].pk),
+        )
+    ]
+    miembros = dict(
+        AudienciaTableros.objects.filter(pk__in=[a.pk for a in por_audiencia])
+        .annotate(n=Count("membresias", distinct=True))
+        .values_list("pk", "n")
+    )
+    audiencias = [
+        armar(a, lista, n_personas=miembros.get(a.pk, 0))
+        for a, lista in sorted(
+            por_audiencia.items(), key=lambda i: (i[0].nombre.lower(), i[0].pk)
+        )
+    ]
+    por_audiencias = set(
+        AudienciaTableros.objects.filter(pk__in=[a.pk for a in por_audiencia])
+        .exclude(membresias__usuario__isnull=True)
+        .values_list("membresias__usuario_id", flat=True)
+    )
+    return {
+        "uso": calculador.uso(tablero),
+        "personas": personas,
+        "audiencias": audiencias,
+        "n_por_audiencias": len(por_audiencias),
+    }

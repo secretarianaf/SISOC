@@ -86,7 +86,7 @@ def test_editar_abre_el_modal_individual_del_tablero():
         assert f'data-bs-target="#{modal_id}"' in html
         assert f'id="{modal_id}"' in html
         assert f'aria-labelledby="{modal_id}-titulo"' in html
-    assert 'data-reabrir-modal="' not in html
+    assert "data-adm-reabrir" not in html
 
 
 def test_edicion_invalida_reabre_solo_el_modal_enviado_con_los_errores():
@@ -105,8 +105,9 @@ def test_edicion_invalida_reabre_solo_el_modal_enviado_con_los_errores():
 
     assert response.status_code == 400
     html = response.content.decode()
-    assert f'data-reabrir-modal="editar-tablero-{segundo.pk}"' in html
-    assert f'data-reabrir-modal="editar-tablero-{primero.pk}"' not in html
+    assert html.count("data-adm-reabrir") == 1
+    boton = html.split(f'data-bs-target="#editar-tablero-{segundo.pk}"', 1)[1]
+    assert "data-adm-reabrir" in boton.split(">", 1)[0]
     assert f'id="error_1_id_{segundo.pk}_nombre"' in html
     assert f'id="error_1_id_{primero.pk}_nombre"' not in html
     segundo.refresh_from_db()

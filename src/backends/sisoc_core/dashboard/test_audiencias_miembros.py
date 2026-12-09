@@ -49,19 +49,22 @@ def test_detalle_muestra_selector_multiple_al_final(datos, audiencia):
     respuesta = cliente.get(_detalle(audiencia))
     assert respuesta.status_code == 200
     html = respuesta.content.decode()
-    assert html.index('id="asignaciones-titulo"') < html.index('id="miembros-titulo"')
+    assert html.index('id="f-tab"') < html.index('id="f-miem"')
     selector = html.split('name="usuarios"', 1)[1].split(">", 1)[0]
     assert "multiple" in selector and "select2" in selector
     assert _busqueda(audiencia) in html
 
 
-def test_busqueda_limitada_a_nombre_de_usuario_y_sin_miembros_propios(datos, audiencia):
+def test_busqueda_por_nombre_usuario_o_email_y_sin_miembros_propios(datos, audiencia):
     cliente, _ = datos
     existente = User.objects.create_user(username="encontrar-miembro")
     receptor = User.objects.create_user(
         username="encontrar-receptor", email="privado@example.test", is_active=False
     )
-    User.objects.create_user(username="otro", email="encontrar@example.test")
+    otro = User.objects.create_user(username="otro", email="encontrar@example.test")
+    nombrada = User.objects.create_user(
+        username="nombrada", first_name="Encontrar", last_name="Ejemplo"
+    )
     audiencia.agregar_miembro(existente)
     otra = AudienciaTableros.objects.create(nombre="Equipo B")
     otra.agregar_miembro(receptor)
@@ -69,7 +72,14 @@ def test_busqueda_limitada_a_nombre_de_usuario_y_sin_miembros_propios(datos, aud
     assert cliente.get(_busqueda(audiencia)).json() == {"results": []}
     respuesta = cliente.get(_busqueda(audiencia), {"q": " ENCONTRAR "})
     assert respuesta.json() == {
-        "results": [{"id": str(receptor.pk), "text": receptor.username}]
+        "results": [
+            {"id": str(receptor.pk), "text": receptor.username},
+            {"id": str(otro.pk), "text": otro.username},
+            {"id": str(nombrada.pk), "text": "Encontrar Ejemplo (nombrada)"},
+        ]
+    }
+    assert cliente.get(_busqueda(audiencia), {"q": "ejemplo encontrar"}).json() == {
+        "results": [{"id": str(nombrada.pk), "text": "Encontrar Ejemplo (nombrada)"}]
     }
     assert "no-store" in respuesta.headers["Cache-Control"]
     assert cliente.head(_busqueda(audiencia), HTTP_X_VIEW="1").status_code == 200

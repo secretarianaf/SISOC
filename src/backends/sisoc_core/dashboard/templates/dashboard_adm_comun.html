@@ -1,0 +1,39 @@
+{% load static %}
+{% comment %}
+Piezas comunes de Administración de tableros: estilos, confirmación antes de quitar (G2),
+datos para la ayuda guiada (M) y el JS. Se incluye al final del bloque content.
+{% endcomment %}
+<link rel="stylesheet"
+      href="{% static 'custom/css/administracion_tableros.css' %}" />
+<div class="modal fade"
+     id="confirmar-quitar"
+     tabindex="-1"
+     aria-labelledby="confirmar-quitar-titulo"
+     aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 class="modal-title fs-5" id="confirmar-quitar-titulo">¿Quitar este acceso?</h2>
+                <button type="button"
+                        class="btn-close"
+                        data-bs-dismiss="modal"
+                        aria-label="Cerrar"></button>
+            </div>
+            <div class="modal-body">
+                <p>
+                    Se quita <strong data-adm-quitar-texto></strong>.
+                </p>
+                <p class="text-body-secondary mb-0"
+                   data-adm-quitar-nota
+                   data-por-defecto="Solo se quita esta asignación. Si la persona tiene el mismo tablero por otra vía (propia o por audiencia), lo sigue viendo.">
+                    Solo se quita esta asignación. Si la persona tiene el mismo tablero por otra vía (propia o por audiencia), lo sigue viendo.
+                </p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                <button type="button" class="btn btn-danger" data-adm-quitar-confirmar>Quitar</button>
+            </div>
+        </div>
+    </div>
+</div>
+{{ guia_pasos|json_script:"adm-guia-pasos" }}

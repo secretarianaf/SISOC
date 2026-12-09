@@ -1,5 +1,6 @@
 """Pantallas de audiencias exclusivamente para tableros."""
 
+from django.contrib import messages
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.db import transaction
@@ -8,9 +9,11 @@ from django.shortcuts import get_object_or_404, redirect
 from django.utils.decorators import method_decorator
 from django.views.decorators.cache import never_cache
 from django.views.generic import TemplateView, View
+from core.models import Provincia
 from dashboard.forms_asignaciones import (
     AsignacionIndividualForm,
     AsignacionLoteForm,
+    EditarAccesoForm,
     RevocarIndividualForm,
 )
 from dashboard.forms_audiencias import (
@@ -20,14 +23,36 @@ from dashboard.forms_audiencias import (
     MiembrosLoteForm,
     usuarios_elegibles_para_audiencia,
 )
-from dashboard.models import AudienciaTableros
+from dashboard.models import AudienciaTableros, Tablero
+from dashboard.paginado import paginar
+from dashboard.services.administracion import (
+    buscar_personas,
+    catalogo_acepta,
+    detalle_audiencia,
+    nombre_persona,
+    resumen_audiencias,
+)
 from dashboard.services.gestion_concesiones import (
     agregar_concesiones_audiencia,
+    editar_alcance,
+    quitar_tablero,
     revocar_concesion_audiencia,
 )
-from dashboard.services.estado_asignaciones import marcar_estado_concesiones
-from dashboard.services.politicas import configuracion_progresar
-from dashboard.views_asignaciones import EquipoDatosMixin
+from dashboard.services.guia_administracion import pasos_guia
+from dashboard.views_asignaciones import (
+    EquipoDatosMixin,
+    entero_de_get,
+    mensaje_edicion,
+)
+
+MENSAJES_AUDIENCIA = {
+    "renombrar": "Se cambió el nombre de la audiencia.",
+    "agregar_miembro": "Se sumó la persona a la audiencia.",
+    "agregar_miembros": "Se sumaron las personas a la audiencia.",
+    "quitar_miembro": "Se sacó a la persona de la audiencia.",
+    "agregar_concesion": "Se sumó el tablero a la audiencia.",
+    "revocar_concesion": "Se quitó el acceso de la audiencia.",
+}
 
 
 @method_decorator(never_cache, name="dispatch")
@@ -36,18 +61,33 @@ class AudienciasDatosView(EquipoDatosMixin, TemplateView):
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        context["formulario"] = kwargs.get("formulario") or AudienciaForm()
-        context["audiencias"] = AudienciaTableros.objects.order_by("nombre", "pk")
+        context.update(
+            formulario=kwargs.get("formulario") or AudienciaForm(),
+            audiencias=paginar(
+                self.request,
+                resumen_audiencias(),
+                param="page",
+                singular="audiencia",
+                plural="audiencias",
+            ),
+            guia_pasos=pasos_guia("audiencias"),
+        )
         return context
 
     def post(self, request, *args, **kwargs):
         formulario = AudienciaForm(request.POST)
         if formulario.is_valid():
             audiencia = formulario.save()
+            messages.success(request, f"Se creó la audiencia {audiencia.nombre}.")
             return redirect("dashboard_audiencia_detalle", audiencia_id=audiencia.pk)
         return self.render_to_response(
             self.get_context_data(formulario=formulario), status=400
         )
+
+
+def texto_persona(usuario):
+    nombre = nombre_persona(usuario)
+    return nombre if nombre == usuario.username else f"{nombre} ({usuario.username})"
 
 
 @method_decorator(never_cache, name="dispatch")
@@ -58,14 +98,13 @@ class BuscarMiembrosAudienciaView(EquipoDatosMixin, View):
         if not 1 <= len(termino) <= 150:
             return JsonResponse({"results": []})
         usuarios = (
-            usuarios_elegibles_para_audiencia()
-            .filter(username__icontains=termino)
+            buscar_personas(termino)
+            .filter(pk__in=usuarios_elegibles_para_audiencia().values("pk"))
             .exclude(pk__in=audiencia.membresias.values("usuario_id"))
-            .order_by("username", "pk")
-            .values_list("pk", "username")[:25]
+            .only("pk", "username", "first_name", "last_name")[:25]
         )
         return JsonResponse(
-            {"results": [{"id": str(pk), "text": nombre} for pk, nombre in usuarios]}
+            {"results": [{"id": str(u.pk), "text": texto_persona(u)} for u in usuarios]}
         )
 
 
@@ -79,21 +118,33 @@ class AudienciaDetalleView(EquipoDatosMixin, TemplateView):
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         audiencia = self.audiencia()
+        tableros, miembros = detalle_audiencia(audiencia)
         context.update(
             audiencia=audiencia,
-            formulario_nombre=AudienciaForm(instance=audiencia),
+            formulario_nombre=kwargs.get("formulario_nombre")
+            or AudienciaForm(instance=audiencia),
             formulario_miembro=kwargs.get("formulario_miembro") or MiembrosLoteForm(),
             formulario_concesion=kwargs.get("formulario_concesion")
             or AsignacionLoteForm(),
-            miembros=audiencia.membresias.select_related("usuario").order_by(
-                "usuario__username"
+            n_personas=len(miembros),
+            n_tableros=len(tableros),
+            tableros_que_da=paginar(
+                self.request,
+                tableros,
+                param="tableros",
+                singular="tablero",
+                plural="tableros",
             ),
-            concesiones=marcar_estado_concesiones(
-                audiencia.concesiones.select_related("tablero", "provincia").order_by(
-                    "tablero__nombre", "tipo", "pk"
-                ),
-                configuracion_progresar(),
+            miembros=paginar(
+                self.request,
+                miembros,
+                param="personas",
+                singular="persona",
+                plural="personas",
             ),
+            provincias=Provincia.objects.order_by("nombre", "pk"),
+            catalogo_acepta=catalogo_acepta(),
+            guia_pasos=pasos_guia("audiencia"),
             error_operacion=kwargs.get("error_operacion", ""),
         )
         return context
@@ -101,8 +152,15 @@ class AudienciaDetalleView(EquipoDatosMixin, TemplateView):
     def post(self, request, *args, **kwargs):
         audiencia = self.audiencia()
         accion = request.POST.get("accion")
-        if accion == "agregar_lote":
-            return self.agregar_lote(request, audiencia)
+        por_tablero = {
+            "agregar_lote": lambda: self.agregar_lote(request, audiencia),
+            "editar": lambda: self.cambiar_tablero(request, audiencia, "editar"),
+            "quitar_tablero": lambda: self.cambiar_tablero(
+                request, audiencia, "quitar_tablero"
+            ),
+        }
+        if accion in por_tablero:
+            return por_tablero[accion]()
         formas = {
             "renombrar": lambda: AudienciaForm(request.POST, instance=audiencia),
             "agregar_miembro": lambda: MiembroNombreForm(request.POST),
@@ -121,6 +179,7 @@ class AudienciaDetalleView(EquipoDatosMixin, TemplateView):
                 self.get_context_data(
                     error_operacion="Revise los datos de la operación.",
                     formulario_miembro=form if accion == "agregar_miembros" else None,
+                    formulario_nombre=form if accion == "renombrar" else None,
                 ),
                 status=400,
             )
@@ -167,6 +226,34 @@ class AudienciaDetalleView(EquipoDatosMixin, TemplateView):
                 ),
                 status=400,
             )
+        messages.success(request, MENSAJES_AUDIENCIA[accion])
+        return redirect("dashboard_audiencia_detalle", audiencia_id=audiencia.pk)
+
+    def cambiar_tablero(self, request, audiencia, accion):
+        """Editar o quitar lo que la audiencia da en un tablero (afecta a todas sus personas)."""
+        tablero = get_object_or_404(
+            Tablero, pk=entero_de_get(request.POST.get("tablero", "")) or 0
+        )
+        try:
+            if accion == "quitar_tablero":
+                quitar_tablero(tablero, audiencia=audiencia)
+                messages.success(request, f"Se quitó {tablero.nombre} de la audiencia.")
+            else:
+                formulario = EditarAccesoForm(request.POST)
+                if not formulario.is_valid():
+                    raise ValidationError("Revise los datos de la operación.")
+                altas, bajas = editar_alcance(
+                    request,
+                    tablero,
+                    formulario.alcance(),
+                    audiencia=audiencia,
+                )
+                messages.success(request, mensaje_edicion(altas, bajas, tablero.nombre))
+        except ValidationError as exc:
+            return self.render_to_response(
+                self.get_context_data(error_operacion=" ".join(exc.messages)),
+                status=400,
+            )
         return redirect("dashboard_audiencia_detalle", audiencia_id=audiencia.pk)
 
     def agregar_lote(self, request, audiencia):
@@ -178,6 +265,7 @@ class AudienciaDetalleView(EquipoDatosMixin, TemplateView):
             except ValidationError as exc:
                 error = " ".join(exc.messages)
             else:
+                messages.success(request, "Se sumaron los tableros a la audiencia.")
                 return redirect(
                     "dashboard_audiencia_detalle", audiencia_id=audiencia.pk
                 )

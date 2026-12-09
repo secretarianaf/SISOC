@@ -36,6 +36,67 @@ class RevocarIndividualForm(forms.Form):
     concesion = forms.IntegerField(min_value=1)
 
 
+class EditarAccesoForm(forms.Form):
+    """Todo lo que un sujeto tiene en un tablero (ventana Editar).
+
+    ``tipos`` dice qué partes están marcadas (pueden ser varias); de cada una llegan sus
+    valores. Lo que no se cambió llega igual que antes y el servicio no lo toca.
+    Todo vacío es válido: significa "quitar el acceso a este tablero".
+    """
+
+    tipos = forms.MultipleChoiceField(
+        choices=ConcesionTablero.Tipo.choices, required=False
+    )
+    provincias = forms.ModelMultipleChoiceField(
+        queryset=Provincia.objects.all(), required=False
+    )
+    cdis = forms.TypedMultipleChoiceField(coerce=int, required=False, choices=())
+    # La ventana lo pone solo cuando se desmarcó todo y se avisó "se quita el acceso":
+    # un pedido incompleto (página vieja, error de red) nunca borra todo.
+    quitar_todo = forms.BooleanField(required=False)
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if self.is_bound:
+            valores = self.data.getlist("cdis") if hasattr(self.data, "getlist") else []
+            self.fields["cdis"].choices = [
+                (valor, valor)
+                for valor in dict.fromkeys(valores[:100])
+                if valor.isascii() and valor.isdecimal() and len(valor) <= 19
+            ]
+
+    def clean(self):
+        datos = super().clean()
+        tipos = set(datos.get("tipos") or ())
+        if not tipos and not datos.get("quitar_todo"):
+            raise forms.ValidationError(
+                "No llegó qué dejar marcado: no se cambió nada. Recargue la página."
+            )
+        if ConcesionTablero.Tipo.PROVINCIA not in tipos and datos.get("provincias"):
+            self.add_error("provincias", "Marque Algunas provincias para elegirlas.")
+        if ConcesionTablero.Tipo.CDI not in tipos and datos.get("cdis"):
+            self.add_error("cdis", "Marque Algunos CDI para elegirlos.")
+        return datos
+
+    def alcance(self):
+        """Lo pedido para ``editar_alcance``."""
+        datos = self.cleaned_data
+        tipos = set(datos["tipos"])
+        return {
+            "nacional": ConcesionTablero.Tipo.NACIONAL in tipos,
+            "provincias": (
+                [provincia.pk for provincia in datos["provincias"]]
+                if ConcesionTablero.Tipo.PROVINCIA in tipos
+                else []
+            ),
+            "cdis": (
+                list(dict.fromkeys(datos["cdis"]))
+                if ConcesionTablero.Tipo.CDI in tipos
+                else []
+            ),
+        }
+
+
 class AsignacionLoteForm(forms.Form):
     tableros = forms.ModelMultipleChoiceField(
         queryset=Tablero.objects.order_by("nombre", "pk"),

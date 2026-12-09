@@ -50,7 +50,7 @@ const campo = (clave: string, encabezado: string, over: Record<string, unknown> 
   control: "texto", opciones: [], seleccionadas: [], no_reconocidas: [], sugerencias: [], ...over,
 });
 const edicionFila = (over: Record<string, unknown> = {}) => ({
-  id: 1, numero_fila: 2, estado: "error", preinscripto: "Perez, Ana", cuil: "20417583506", carga: { id: 2, nombre_archivo: "lote_2.xlsx" },
+  id: 1, numero_fila: 2, estado: "error", preinscripto: "Perez, Ana", cuil: "20417583506", otras_con_error: 2, carga: { id: 2, nombre_archivo: "lote_2.xlsx" },
   observaciones: [
     { nivel: "error", columna: "CUIL preinscripto", clave: "cuil", mensaje: "El CUIL no está en el padrón de beneficiarios." },
     { nivel: "advertencia", columna: "Altura", clave: "altura", mensaje: "Debe ser un número entero. Se cargará sin este dato." },
@@ -222,39 +222,66 @@ describe("CDF carga masiva routes", () => {
     expect(screen.getByRole("link", { name: "Creado" }).getAttribute("href")).toBe("/centrodefamilia/beneficiarios/beneficiarios/9/");
   });
 
-  it("edits a row with lists for fixed values and the problems summarized first", async () => {
+  it("edits a row with the fields to fix first, the rest folded and lists for fixed values", async () => {
     serve("web/cdf/carga-masiva/2/filas/1/", edicionFila());
     setup(`${BASE}2/filas/1/editar/`);
     await screen.findByRole("heading", { name: "Fila 2 · Perez, Ana" });
-    const [errores, advertencias] = screen.getAllByRole("note");
-    expect(errores.textContent).toContain("Errores: impiden cargar la fila");
-    expect(errores.textContent).toContain("El CUIL no está en el padrón de beneficiarios.");
-    expect(advertencias.textContent).toContain("Advertencias: la fila se carga sin ese dato");
-    const scroll = vi.fn();
-    Element.prototype.scrollIntoView = scroll;
-    fireEvent.click(within(errores).getByRole("button", { name: "CUIL preinscripto" }));
-    expect(scroll).toHaveBeenCalledWith({ behavior: "smooth", block: "center" });
-    expect(document.activeElement?.id).toBe("campo-cuil");
     const form = document.querySelector(`form[action="${BASE}2/filas/1/editar/"]`) as HTMLFormElement;
     expect(hidden(form, "csrfmiddlewaretoken")).toBe("synthetic-csrf-token");
-    const sexo = screen.getByLabelText(/Sexo preinscripto/) as HTMLSelectElement;
-    expect(sexo.tagName).toBe("SELECT");
-    expect(sexo.value).toBe("m");
+    // Fields with problems come first (errors before warnings), each exactly once in the form.
+    const corregir = screen.getByRole("region", { name: /Campos a corregir/ });
+    expect(Array.from(corregir.querySelectorAll(".cdf-cm-campo label")).map((l) => l.textContent?.replace(" (obligatorio)", "")))
+      .toEqual(["CUIL preinscripto *", "Altura"]);
+    expect(within(corregir).getByText("1 error")).toBeTruthy();
+    expect(within(corregir).getByText("1 advertencia")).toBeTruthy();
+    expect(form.querySelectorAll('[name="cuil"]')).toHaveLength(1);
     const cuil = screen.getByLabelText(/CUIL preinscripto/) as HTMLInputElement;
     expect(cuil.getAttribute("aria-invalid")).toBe("true");
     expect(cuil.className).toContain("is-invalid");
     const altura = screen.getByLabelText(/Altura/) as HTMLInputElement;
     expect(altura.className).toContain("cdf-cm-warn");
     expect(altura.className).not.toContain("is-invalid");
+    // The other sections start folded and still submit their fields.
+    const [personales] = screen.getAllByRole("button", { name: /Datos personales/ });
+    expect(personales.getAttribute("aria-expanded")).toBe("false");
+    expect(document.getElementById(personales.getAttribute("aria-controls") as string)?.hidden).toBe(true);
+    expect(personales.textContent).toContain("2 de 2 con dato");
+    fireEvent.click(personales);
+    expect(personales.getAttribute("aria-expanded")).toBe("true");
+    const sexo = screen.getByLabelText(/Sexo preinscripto/) as HTMLSelectElement;
+    expect(sexo.tagName).toBe("SELECT");
+    expect(sexo.value).toBe("m");
     expect((screen.getByLabelText(/Fecha de nacimiento/) as HTMLInputElement).placeholder).toBe("dd/mm/aaaa");
     // Untouched, the multi-option cell keeps the stored text; after a change, the chosen options.
     expect(hidden(form, "actividad_preferida")).toBe("deporte; Coro");
     expect(form.textContent).toContain("No reconocido en el archivo: Coro");
+    // Unsaved changes are counted and show the value of the file.
+    expect(screen.getByRole("status").textContent).toBe("Sin cambios");
+    fireEvent.change(cuil, { target: { value: "20111111112" } });
+    await waitFor(() => expect(screen.getByRole("status").textContent).toBe("1 cambio sin guardar"));
+    expect(corregir.querySelector(".cdf-cm-original")?.textContent).toBe("Modificado. En el archivo: 20417583506");
+    fireEvent.click(screen.getByRole("button", { name: /Educación y actividades/ }));
     fireEvent.click(screen.getByRole("checkbox", { name: "Arte" }));
     expect(hidden(form, "actividad_preferida")).toBe("Deporte;Arte");
+    await waitFor(() => expect(screen.getByRole("status").textContent).toBe("2 cambios sin guardar"));
+    const salir = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(salir);
+    expect(salir.defaultPrevented).toBe(true);
     expect(screen.getByRole("link", { name: "Cancelar" }).getAttribute("href")).toBe(`${BASE}2/`);
+    // «Guardar y seguir» is a second submit of the same native form.
+    const seguir = screen.getByRole("button", { name: /Guardar y seguir con la próxima/ }) as HTMLButtonElement;
+    expect([seguir.type, seguir.name, seguir.value, seguir.form]).toEqual(["submit", "siguiente", "1", form]);
+    expect(seguir.title).toBe("Quedan 2 otras filas con error");
     fireEvent.click(screen.getByRole("button", { name: /Quitar fila/ }));
     expect((await screen.findByRole("dialog")).querySelector("form")?.getAttribute("action")).toBe(`${BASE}2/filas/1/quitar/`);
+  });
+
+  it("offers «Guardar y seguir» only when another row has errors", async () => {
+    serve("web/cdf/carga-masiva/2/filas/1/", edicionFila({ otras_con_error: 0 }));
+    setup(`${BASE}2/filas/1/editar/`);
+    await screen.findByRole("heading", { name: "Fila 2 · Perez, Ana" });
+    expect(screen.queryByRole("button", { name: /Guardar y seguir/ })).toBeNull();
+    expect(screen.getByRole("button", { name: /Guardar y revalidar/ }).className).toContain("cdf-btn--primary");
   });
 
   it("goes back to the batch when the row can no longer be edited", async () => {

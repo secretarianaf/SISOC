@@ -16,7 +16,7 @@ import type { RouteDefinition } from "./types";
  */
 const API = "web/cdf/carga-masiva/";
 // Versioned so a browser never keeps a copy of cdf.css without the `.cdf-cm` rules.
-const STYLESHEET = <link rel="stylesheet" href="/static/custom/css/cdf.css?v=3024-6" />;
+const STYLESHEET = <link rel="stylesheet" href="/static/custom/css/cdf.css?v=3024-7" />;
 
 type Estado = "pendiente" | "confirmado" | "deshecho";
 type EstadoFila = "valida" | "advertencia" | "error";
@@ -57,7 +57,8 @@ type Campo = {
   opciones: Opcion[]; seleccionadas: string[]; no_reconocidas: string[]; sugerencias: string[];
 };
 export type FilaData = {
-  id: number; numero_fila: number; estado: EstadoFila; preinscripto: string; cuil: string; carga: { id: number; nombre_archivo: string };
+  id: number; numero_fila: number; estado: EstadoFila; preinscripto: string; cuil: string; otras_con_error: number;
+  carga: { id: number; nombre_archivo: string };
   observaciones: { nivel: "error" | "advertencia"; columna: string; clave: string | null; mensaje: string }[];
   secciones: { grupo: "preinscripto" | "titular"; titulo: string; campos: Campo[] }[];
   urls: { guardar: string; quitar: string; detalle: string }; messages: CdfMessage[];
@@ -129,7 +130,7 @@ export function filaPageValid(v: unknown): v is FilaData | FilaRedirect {
   if (!record(v)) return false;
   if ("redirect" in v) return internal(v.redirect);
   if (!record(v.carga) || !record(v.urls)) return false;
-  return integer(v.id) && integer(v.numero_fila) && text(v.estado) && text(v.preinscripto) && text(v.cuil) &&
+  return integer(v.id) && integer(v.numero_fila) && text(v.estado) && text(v.preinscripto) && text(v.cuil) && integer(v.otras_con_error) &&
     integer(v.carga.id) && text(v.carga.nombre_archivo) &&
     Array.isArray(v.observaciones) && v.observaciones.every((o) => record(o) && ["error", "advertencia"].includes(o.nivel as string) &&
       text(o.columna) && nullableText(o.clave) && text(o.mensaje)) &&
@@ -729,13 +730,13 @@ function Control({ campo, describedBy }: { campo: Campo; describedBy: string | u
   );
 }
 
-function CampoFila({ campo }: { campo: Campo }) {
+function CampoFila({ campo, modificado = false }: { campo: Campo; modificado?: boolean }) {
   const id = `campo-${campo.clave}`;
   const ayuda = campo.control === "fecha" ? "Formato dd/mm/aaaa." : campo.descripcion;
   const describe = [campo.errores.length && `${id}-errores`, campo.advertencias.length && `${id}-advertencias`, ayuda && `${id}-ayuda`].filter(Boolean).join(" ") || undefined;
   const ancho = campo.control === "multiple" || campo.clave.endsWith("domicilio") ? "col-12" : "col-md-6 col-xl-4";
   return (
-    <div className={`${ancho} cdf-cm-campo`}>
+    <div className={`${ancho} cdf-cm-campo${modificado ? " is-modificado" : ""}`}>
       <label htmlFor={id} id={`${id}-label`} className="form-label">
         {campo.encabezado}{campo.obligatoria && <span className="text-danger" aria-hidden="true"> *</span>}
         {campo.obligatoria && <span className="visually-hidden"> (obligatorio)</span>}
@@ -748,6 +749,9 @@ function CampoFila({ campo }: { campo: Campo }) {
         <div id={`${id}-advertencias`} className="cdf-cm-field-warn">{campo.advertencias.map((m, i) => <span key={i}><i className="fas fa-exclamation-triangle" aria-hidden="true" />{m}</span>)}</div>
       )}
       {ayuda && <div id={`${id}-ayuda`} className="cdf-cm-help">{ayuda}</div>}
+      {modificado && (
+        <div className="cdf-cm-original"><i className="fas fa-pen" aria-hidden="true" />Modificado. En el archivo: {campo.valor ? <q>{campo.valor}</q> : "(vacío)"}</div>
+      )}
     </div>
   );
 }
@@ -771,15 +775,66 @@ function irACampo(clave: string | null) {
   (campo?.matches("fieldset") ? campo.querySelector<HTMLElement>("input[type=checkbox]") : campo)?.focus({ preventScroll: true });
 }
 
+/** A section of the row that opens and closes; closed sections still submit their fields. */
+function SeccionPlegable({ id, titulo, campos, abierta, modificados }: {
+  id: string; titulo: string; campos: Campo[]; abierta: boolean; modificados: Set<string>;
+}) {
+  const [open, setOpen] = useState(abierta);
+  const cambios = campos.filter((c) => modificados.has(c.clave)).length;
+  const completos = campos.filter((c) => c.valor.trim()).length;
+  return (
+    <section className="cdf-card cdf-cm-seccion">
+      <h3 className="cdf-cm-seccion-t">
+        <button type="button" className="cdf-cm-seccion-btn" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>
+          <i className={`fas fa-chevron-${open ? "down" : "right"}`} aria-hidden="true" />
+          <span className="cdf-cm-seccion-nombre">{titulo}</span>
+          <span className="cdf-cm-seccion-meta">
+            {cambios > 0 && <span className="cdf-pill cdf-pill--gold">{plural(cambios, "cambio", "cambios")}</span>}
+            <span className="cdf-td-muted">{completos} de {campos.length} con dato</span>
+          </span>
+        </button>
+      </h3>
+      <div id={id} className="cdf-card-body" hidden={!open}>
+        <div className="row g-4">{campos.map((campo) => <CampoFila key={campo.clave} campo={campo} modificado={modificados.has(campo.clave)} />)}</div>
+      </div>
+    </section>
+  );
+}
+
 export function FilaContent({ data }: { data: FilaData }) {
   const [enviando, setEnviando] = useState(false);
   const [pedido, setPedido] = useState<Confirmacion | null>(null);
-  const errores = data.observaciones.filter((o) => o.nivel === "error");
-  const advertencias = data.observaciones.filter((o) => o.nivel === "advertencia");
+  const [modificados, setModificados] = useState<Set<string>>(new Set());
+  const form = useRef<HTMLFormElement>(null);
+  const campos = data.secciones.flatMap((s) => s.campos);
+  const originales = new Map(campos.map((c) => [c.clave, c.valor]));
+  // Problem fields go first; every other field stays in its (closed) section, never twice.
+  const aCorregir = campos.filter((c) => c.errores.length || c.advertencias.length)
+    .sort((a, b) => Number(b.errores.length > 0) - Number(a.errores.length > 0));
+  const claves = new Set(aCorregir.map((c) => c.clave));
+  const sinCampo = data.observaciones.filter((o) => !o.clave || !claves.has(o.clave));
+  const conErrores = aCorregir.filter((c) => c.errores.length).length;
   const grupos: { grupo: FilaData["secciones"][number]["grupo"]; titulo: string; icono: string }[] = [
     { grupo: "preinscripto", titulo: "Preinscripto", icono: "fa-child" },
     { grupo: "titular", titulo: "Titular", icono: "fa-user-friends" },
   ];
+
+  /** Compares what the form would send with the stored row (after React applied the change). */
+  function revisarCambios() {
+    window.setTimeout(() => {
+      if (!form.current) return;
+      const enviados = new FormData(form.current);
+      setModificados(new Set([...originales.keys()].filter((clave) => (enviados.get(clave) ?? "").toString().trim() !== (originales.get(clave) ?? "").trim())));
+    }, 0);
+  }
+  const pendientes = modificados.size > 0 && !enviando;
+  useEffect(() => {
+    if (!pendientes) return;
+    const avisar = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ""; };
+    window.addEventListener("beforeunload", avisar);
+    return () => window.removeEventListener("beforeunload", avisar);
+  }, [pendientes]);
+
   return (
     <>
       {STYLESHEET}
@@ -797,48 +852,68 @@ export function FilaContent({ data }: { data: FilaData }) {
             </p>
           </div>
         </div>
-        {data.observaciones.length > 0 && (
+        {sinCampo.length > 0 && (
           <div className="cdf-cm-avisos">
-            {errores.length > 0 && (
-              <Aviso tono="error" icono="fa-times-circle" titulo="Errores: impiden cargar la fila">
-                <Observaciones items={errores} />
-              </Aviso>
-            )}
-            {advertencias.length > 0 && (
-              <Aviso tono="warn" icono="fa-exclamation-triangle" titulo="Advertencias: la fila se carga sin ese dato">
-                <Observaciones items={advertencias} />
-              </Aviso>
-            )}
+            <Aviso tono={sinCampo.some((o) => o.nivel === "error") ? "error" : "warn"} icono="fa-exclamation-triangle" titulo="Observaciones de la fila">
+              <Observaciones items={sinCampo} />
+            </Aviso>
           </div>
         )}
-        <form method="post" action={data.urls.guardar} onSubmit={() => setEnviando(true)}>
+        <form ref={form} method="post" action={data.urls.guardar} onSubmit={() => setEnviando(true)} onChange={revisarCambios} onInput={revisarCambios}>
           <CsrfInput />
-          {grupos.map(({ grupo, titulo, icono }) => (
-            <div key={grupo} className="cdf-cm-grupo">
-              <h2 className="cdf-cm-grupo-t"><i className={`fas ${icono}`} aria-hidden="true" />{titulo}</h2>
-              {data.secciones.filter((s) => s.grupo === grupo).map((seccion) => {
-                const marcas = seccion.campos.filter((c) => c.errores.length).length;
-                return (
-                  <section key={seccion.titulo} className="cdf-card" aria-label={`${titulo}: ${seccion.titulo}`}>
-                    <div className="cdf-card-head">
-                      {seccion.titulo}
-                      {marcas > 0 && <span className="cdf-head-tools"><span className="cdf-pill cdf-pill--danger">{plural(marcas, "error", "errores")}</span></span>}
-                    </div>
-                    <div className="cdf-card-body"><div className="row g-4">{seccion.campos.map((campo) => <CampoFila key={campo.clave} campo={campo} />)}</div></div>
-                  </section>
-                );
-              })}
-            </div>
-          ))}
+          {aCorregir.length > 0 && (
+            <section className="cdf-card cdf-cm-corregir" aria-labelledby="cdf-cm-corregir-t">
+              <div className="cdf-card-head" id="cdf-cm-corregir-t">
+                <i className="fas fa-wrench" aria-hidden="true" />Campos a corregir
+                <span className="cdf-head-tools">
+                  {conErrores > 0 && <span className="cdf-pill cdf-pill--danger">{plural(conErrores, "error", "errores")}</span>}
+                  {aCorregir.length - conErrores > 0 && <span className="cdf-pill cdf-pill--gold">{plural(aCorregir.length - conErrores, "advertencia", "advertencias")}</span>}
+                </span>
+              </div>
+              <div className="cdf-card-body">
+                <p className="cdf-cm-leyenda">
+                  <span className="is-error"><i className="fas fa-times-circle" aria-hidden="true" />Error: impide cargar la fila.</span>
+                  <span className="is-warn"><i className="fas fa-exclamation-triangle" aria-hidden="true" />Advertencia: la fila se carga sin ese dato.</span>
+                </p>
+                <div className="row g-4">{aCorregir.map((campo) => <CampoFila key={campo.clave} campo={campo} modificado={modificados.has(campo.clave)} />)}</div>
+              </div>
+            </section>
+          )}
+          <div className="cdf-cm-resto">
+            <h2 className="cdf-cm-resto-t">{aCorregir.length ? "Resto de los datos de la fila" : "Datos de la fila"}</h2>
+            {aCorregir.length > 0 && <p className="cdf-cm-help mb-3">No tienen observaciones. Ábralos solo si necesita cambiar algo.</p>}
+            {grupos.map(({ grupo, titulo, icono }) => (
+              <div key={grupo} className="cdf-cm-grupo">
+                <h3 className="cdf-cm-grupo-t"><i className={`fas ${icono}`} aria-hidden="true" />{titulo}</h3>
+                {data.secciones.filter((s) => s.grupo === grupo).map((seccion) => {
+                  const resto = seccion.campos.filter((c) => !claves.has(c.clave));
+                  if (!resto.length) return null;
+                  return (
+                    <SeccionPlegable key={seccion.titulo} id={`cdf-cm-sec-${grupo}-${seccion.titulo.replace(/\W+/g, "-").toLowerCase()}`}
+                      titulo={seccion.titulo} campos={resto} abierta={aCorregir.length === 0} modificados={modificados} />
+                  );
+                })}
+              </div>
+            ))}
+          </div>
           <div className="cdf-cm-barra">
-            <a className="cdf-btn" href={data.urls.detalle}>Cancelar</a>
             <button type="button" className="cdf-btn cdf-btn--danger" disabled={enviando} onClick={() => setPedido({
               titulo: `Quitar la fila ${data.numero_fila}`, url: data.urls.quitar, boton: "Quitar fila", peligro: true,
               texto: <p className="mb-0">¿Quitar la fila {data.numero_fila} del lote? No se cargará y se descartan los cambios sin guardar.</p>,
             })}><i className="fas fa-minus-circle" aria-hidden="true" />Quitar fila</button>
-            <button type="submit" className="cdf-btn cdf-btn--primary" disabled={enviando}>
+            <span className="cdf-cm-pendientes" role="status">
+              {modificados.size > 0 ? <><i className="fas fa-circle" aria-hidden="true" />{plural(modificados.size, "cambio sin guardar", "cambios sin guardar")}</> : "Sin cambios"}
+            </span>
+            <a className="cdf-btn" href={data.urls.detalle}>Cancelar</a>
+            <button type="submit" className={`cdf-btn${data.otras_con_error ? "" : " cdf-btn--primary"}`} disabled={enviando}>
               <i className={`fas ${enviando ? "fa-spinner fa-spin" : "fa-save"}`} aria-hidden="true" />{enviando ? "Guardando…" : "Guardar y revalidar"}
             </button>
+            {data.otras_con_error > 0 && (
+              <button type="submit" name="siguiente" value="1" className="cdf-btn cdf-btn--primary" disabled={enviando}
+                title={`Quedan ${plural(data.otras_con_error, "otra fila", "otras filas")} con error`}>
+                Guardar y seguir con la próxima<i className="fas fa-arrow-right" aria-hidden="true" />
+              </button>
+            )}
           </div>
         </form>
         {pedido && <ConfirmarPost pedido={pedido} cerrar={() => setPedido(null)} />}

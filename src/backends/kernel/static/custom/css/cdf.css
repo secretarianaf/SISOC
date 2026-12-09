@@ -1039,6 +1039,44 @@ p.cdf-cm-field-error { display: block; }
 }
 .cdf-cm-barra .cdf-btn--danger { margin-right: auto; }
 
+/* Edición de fila: campos a corregir primero, resto plegado */
+.cdf-cm-corregir { border: 2px solid rgba(239, 83, 80, 0.55); }
+.cdf-cm-corregir .cdf-card-head { background: #3a2f4f; border-bottom-color: rgba(239, 83, 80, 0.55); }
+.cdf-cm-leyenda { display: flex; flex-wrap: wrap; gap: 0.5rem 1.5rem; margin: 0 0 1.25rem; font-size: 13px; }
+.cdf-cm-leyenda span { display: inline-flex; align-items: center; gap: 0.4rem; }
+.cdf-cm-leyenda .is-error i { color: #ff8a80; }
+.cdf-cm-leyenda .is-warn i { color: var(--cdf-gold); }
+.cdf-cm-resto { margin-top: 8px; }
+.cdf-cm-resto-t { font-size: 20px; font-weight: 700; color: #ffffff; margin: 0 0 0.35rem; }
+.cdf-cm-seccion { margin-bottom: 14px !important; }
+.cdf-cm-seccion-t { margin: 0; }
+.cdf-cm-seccion-btn {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    width: 100%;
+    padding: 1rem 1.5rem;
+    border: 0;
+    background: transparent;
+    color: #ffffff;
+    font-size: 15.5px;
+    font-weight: 700;
+    text-align: left;
+    cursor: pointer;
+}
+.cdf-cm-seccion-btn:hover { background: rgba(255, 255, 255, 0.05); }
+.cdf-cm-seccion-btn:focus-visible { outline: 2px solid var(--cdf-gold); outline-offset: -2px; }
+.cdf-cm-seccion-btn > i { width: 14px; color: var(--cdf-teal-light); }
+.cdf-cm-seccion-meta { margin-left: auto; display: inline-flex; align-items: center; gap: 0.75rem; font-size: 13px; font-weight: 500; }
+.cdf-cm-seccion .cdf-card-body { border-top: 1px solid var(--cdf-line); }
+.cdf-cm-campo.is-modificado .form-control,
+.cdf-cm-campo.is-modificado .form-select,
+.cdf-cm-campo.is-modificado .cdf-cm-checks { box-shadow: 0 0 0 2px rgba(143, 214, 208, 0.55); }
+.cdf-cm-original { margin-top: 0.3rem; font-size: 12.5px; color: var(--cdf-teal-light); }
+.cdf-cm-original i { margin-right: 0.35rem; }
+.cdf-cm-pendientes { display: inline-flex; align-items: center; gap: 0.45rem; margin-right: 0.5rem; font-size: 13.5px; color: var(--cdf-muted); }
+.cdf-cm-pendientes i { font-size: 8px; color: var(--cdf-gold); }
+
 /* Resumen de confirmación */
 .cdf-cm-resumen { margin: 0 0 1rem; display: grid; gap: 0.3rem; }
 .cdf-cm-resumen > div { display: flex; justify-content: space-between; gap: 1rem; padding: 0.35rem 0; border-bottom: 1px solid var(--cdf-line); }

@@ -395,7 +395,7 @@ function Preinscripcion({ data, done }: { data: PreinscripcionData; done: () => 
       <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/select2/4.1.0-beta.1/css/select2.min.css" />
       <link rel="stylesheet" href="/static/custom/css/select2_theme.css" />
       <link rel="stylesheet" href="/static/custom/css/duplasSelect2.min.css" />
-      <link rel="stylesheet" href="/static/custom/css/cdf.css?v=3024-6" />
+      <link rel="stylesheet" href="/static/custom/css/cdf.css?v=3024-7" />
       <ol className="cdf-pre-pasos" aria-label="Pasos de la preinscripción">
         {pasos.map((paso, i) => (
           <li key={paso.titulo} className={paso.estado} aria-current={paso.estado === "is-active" ? "step" : undefined}>

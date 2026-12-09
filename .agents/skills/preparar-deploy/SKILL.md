@@ -132,6 +132,8 @@ No declarar listo el conjunto con un componente pendiente o desconocido.
 
 Si ya hay un PR abierto para el mismo par, actualizar su body en lugar de duplicarlo.
 Verificar: `gh pr view <n> --json isDraft,autoMergeRequest` da draft y sin auto-merge.
+Después, `gh pr checks <n>` del PR a `main`: `release_quality` y los checks que exige
+el orquestador tienen que estar en verde (ver `plantillas.md` para corregirlos).
 
 ## Salida
 

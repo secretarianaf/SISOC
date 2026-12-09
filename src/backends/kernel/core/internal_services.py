@@ -31,7 +31,7 @@ def registrar_servicio_interno(path, handler):
     _local_handlers[path] = handler
 
 
-def pedir_json_interno(  # pylint: disable=too-many-arguments
+def pedir_json_interno(  # pylint: disable=too-many-arguments,too-many-locals
     request,
     app_label,
     path,

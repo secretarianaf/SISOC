@@ -59,7 +59,9 @@ Se hizo como las pantallas React de Informe Cabal
   formato. Cada campo modificado se marca y muestra el valor del archivo; la
   barra fija cuenta los cambios sin guardar y el navegador avisa antes de salir
   con cambios. Si hay otras filas con error, «Guardar y seguir con la próxima»
-  guarda y abre la siguiente.
+  guarda y abre la siguiente. El valor `siguiente` viaja en un campo oculto que
+  se habilita al enviar con ese botón: los botones se deshabilitan mientras se
+  guarda y el navegador no envía el nombre de un botón deshabilitado.
 - **Datos intactos al guardar sin cambios:** si el texto guardado coincide con
   una opción (sin importar mayúsculas ni tildes), la lista conserva ese texto
   como valor. Un valor que no coincide con ninguna opción se muestra marcado

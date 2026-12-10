@@ -270,10 +270,25 @@ describe("CDF carga masiva routes", () => {
     expect(screen.getByRole("link", { name: "Cancelar" }).getAttribute("href")).toBe(`${BASE}2/`);
     // «Guardar y seguir» is a second submit of the same native form.
     const seguir = screen.getByRole("button", { name: /Guardar y seguir con la próxima/ }) as HTMLButtonElement;
-    expect([seguir.type, seguir.name, seguir.value, seguir.form]).toEqual(["submit", "siguiente", "1", form]);
+    expect([seguir.type, seguir.form]).toEqual(["submit", form]);
     expect(seguir.title).toBe("Quedan 2 otras filas con error");
     fireEvent.click(screen.getByRole("button", { name: /Quitar fila/ }));
     expect((await screen.findByRole("dialog")).querySelector("form")?.getAttribute("action")).toBe(`${BASE}2/filas/1/quitar/`);
+  });
+
+  it.each([
+    [/Guardar y seguir con la próxima/, "1"],
+    [/Guardar y revalidar/, null],
+  ])("sends «siguiente» only from «Guardar y seguir» (%s)", async (boton, esperado) => {
+    serve("web/cdf/carga-masiva/2/filas/1/", edicionFila());
+    setup(`${BASE}2/filas/1/editar/`);
+    await screen.findByRole("heading", { name: "Fila 2 · Perez, Ana" });
+    const form = document.querySelector<HTMLFormElement>(`form[action="${BASE}2/filas/1/editar/"]`)!;
+    form.addEventListener("submit", (e) => e.preventDefault());
+    fireEvent.click(screen.getByRole("button", { name: boton }));
+    // The clicked button is disabled while saving, so the browser would drop its own name/value.
+    await waitFor(() => expect(screen.getByRole("button", { name: /Guardando/ })).toHaveProperty("disabled", true));
+    expect(new FormData(form).get("siguiente")).toBe(esperado);
   });
 
   it("offers «Guardar y seguir» only when another row has errors", async () => {

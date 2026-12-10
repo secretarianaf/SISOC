@@ -1,5 +1,5 @@
 /* eslint-disable react-refresh/only-export-components -- the unit surface is this route module; its screens and validators live here with the route. */
-import { useEffect, useRef, useState, type DragEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type DragEvent, type FormEvent, type ReactNode } from "react";
 import { csrfToken, integer, internal, messagesValid, navigation, nullableText, record, renderCdf, text, useCdfPage, type CdfMessage, type CdfState } from "./cdfFrame";
 import { NativeModal } from "./nativeParity";
 import type { RouteDefinition } from "./types";
@@ -806,6 +806,7 @@ export function FilaContent({ data }: { data: FilaData }) {
   const [pedido, setPedido] = useState<Confirmacion | null>(null);
   const [modificados, setModificados] = useState<Set<string>>(new Set());
   const form = useRef<HTMLFormElement>(null);
+  const siguiente = useRef<HTMLInputElement>(null);
   const campos = data.secciones.flatMap((s) => s.campos);
   const originales = new Map(campos.map((c) => [c.clave, c.valor]));
   // Problem fields go first; every other field stays in its (closed) section, never twice.
@@ -826,6 +827,12 @@ export function FilaContent({ data }: { data: FilaData }) {
       const enviados = new FormData(form.current);
       setModificados(new Set([...originales.keys()].filter((clave) => (enviados.get(clave) ?? "").toString().trim() !== (originales.get(clave) ?? "").trim())));
     }, 0);
+  }
+  /** The buttons are disabled while saving, so the browser drops the clicked button's own name/value. */
+  function enviar(event: FormEvent<HTMLFormElement>) {
+    const boton = (event.nativeEvent as SubmitEvent).submitter;
+    if (siguiente.current) siguiente.current.disabled = !boton?.hasAttribute("data-siguiente");
+    setEnviando(true);
   }
   const pendientes = modificados.size > 0 && !enviando;
   useEffect(() => {
@@ -859,8 +866,9 @@ export function FilaContent({ data }: { data: FilaData }) {
             </Aviso>
           </div>
         )}
-        <form ref={form} method="post" action={data.urls.guardar} onSubmit={() => setEnviando(true)} onChange={revisarCambios} onInput={revisarCambios}>
+        <form ref={form} method="post" action={data.urls.guardar} onSubmit={enviar} onChange={revisarCambios} onInput={revisarCambios}>
           <CsrfInput />
+          <input ref={siguiente} type="hidden" name="siguiente" value="1" disabled />
           {aCorregir.length > 0 && (
             <section className="cdf-card cdf-cm-corregir" aria-labelledby="cdf-cm-corregir-t">
               <div className="cdf-card-head" id="cdf-cm-corregir-t">
@@ -909,7 +917,7 @@ export function FilaContent({ data }: { data: FilaData }) {
               <i className={`fas ${enviando ? "fa-spinner fa-spin" : "fa-save"}`} aria-hidden="true" />{enviando ? "Guardando…" : "Guardar y revalidar"}
             </button>
             {data.otras_con_error > 0 && (
-              <button type="submit" name="siguiente" value="1" className="cdf-btn cdf-btn--primary" disabled={enviando}
+              <button type="submit" data-siguiente="1" className="cdf-btn cdf-btn--primary" disabled={enviando}
                 title={`Quedan ${plural(data.otras_con_error, "otra fila", "otras filas")} con error`}>
                 Guardar y seguir con la próxima<i className="fas fa-arrow-right" aria-hidden="true" />
               </button>

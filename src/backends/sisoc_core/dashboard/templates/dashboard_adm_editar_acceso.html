@@ -17,6 +17,7 @@ Recibe: accion (valor del campo "accion" del POST) y provincias.
             <input type="hidden" name="accion" value="{{ accion }}" />
             <input type="hidden" name="tablero" value="" />
             <input type="hidden" name="quitar_todo" value="" />
+            <input type="hidden" name="sujeto" value="" />
             <div class="modal-header">
                 <h2 class="modal-title fs-5" id="editar-acceso-titulo">Editar acceso</h2>
                 <button type="button"
@@ -73,6 +74,7 @@ Recibe: accion (valor del campo "accion" del POST) y provincias.
                                     multiple
                                     class="select2"
                                     data-url-cdi="{% url 'dashboard_buscar_cdis' %}"></select>
+                            {% include "dashboard_pegar_cdis.html" with id_pegar="editar-pegar-cdi" %}
                         </div>
                     </div>
                 </div>
@@ -90,4 +92,3 @@ Recibe: accion (valor del campo "accion" del POST) y provincias.
         </form>
     </div>
 </div>
-{{ catalogo_acepta|json_script:"adm-catalogo" }}

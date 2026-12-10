@@ -135,7 +135,7 @@
                                             </td>
                                             <td>
                                                 {% if fila.personas or fila.audiencias %}
-                                                    <a href="{% url 'dashboard_buscar_usuarios_datos' %}?tablero={{ tablero.pk }}">{{ fila.personas }} {{ fila.personas|pluralize:"persona,personas" }}</a>
+                                                    <a href="{% url 'dashboard_accesos_tablero' tablero.pk %}">{{ fila.personas }} {{ fila.personas|pluralize:"persona,personas" }}</a>
                                                     {% if fila.audiencias %}
                                                         <span class="adm-sub">{{ fila.audiencias }} {{ fila.audiencias|pluralize:"audiencia,audiencias" }}</span>
                                                     {% endif %}

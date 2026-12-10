@@ -15,7 +15,7 @@ pytestmark = pytest.mark.django_db
 
 
 @pytest.mark.parametrize("audiencia", [False, True])
-def test_lote_provincial_auditado_y_atomico(audiencia):
+def test_lote_provincial_auditado_atomico_y_sin_fallar_por_repetidos(audiencia):
     actor = User.objects.create_superuser(username="datos", password=None)
     cliente = Client()
     cliente.force_login(actor)
@@ -43,12 +43,25 @@ def test_lote_provincial_auditado_y_atomico(audiencia):
     auditoria = LogEntry.objects.filter(
         content_type=ContentType.objects.get_for_model(ConcesionTablero), actor=actor
     )
+    # Una provincia inexistente rechaza todo sin escribir
+    datos["provincias"] = [salta.pk, 999999]
     assert cliente.post(url, datos).status_code == 400
     assert list(ConcesionTablero.objects.values_list("pk", flat=True)) == [existente.pk]
     assert not auditoria.exists()
-    datos["provincias"] = [salta.pk, 999999]
-    assert cliente.post(url, datos).status_code == 400
-    assert ConcesionTablero.objects.count() == 1
+    # La que ya existía se saltea: no hace fallar el lote ni se vuelve a crear
+    datos["provincias"] = [salta.pk, jujuy.pk]
+    respuesta = cliente.post(url, datos, follow=True)
+    assert [str(m) for m in respuesta.context["messages"]] == [
+        "Listo: 3 asignaciones nuevas. 1 ya estaba y se dejó como estaba."
+    ]
+    assert ConcesionTablero.objects.count() == 4
+    assert auditoria.filter(action=LogEntry.Action.CREATE).count() == 3
+    # Todo repetido: no falla y avisa
+    respuesta = cliente.post(url, datos, follow=True)
+    assert [str(m) for m in respuesta.context["messages"]] == [
+        "No se agregó nada: las 4 asignaciones ya estaban."
+    ]
+    assert ConcesionTablero.objects.count() == 4
     tucuman = Provincia.objects.create(nombre="Tucumán")
     datos["provincias"] = [salta.pk, tucuman.pk]
     assert cliente.post(url, datos).status_code == 302
@@ -61,7 +74,7 @@ def test_lote_provincial_auditado_y_atomico(audiencia):
         for tablero in (uno, dos)
         for provincia in (salta, tucuman)
     }
-    assert auditoria.filter(action=LogEntry.Action.CREATE).count() == 4
+    assert auditoria.filter(action=LogEntry.Action.CREATE).count() == 5
     assert ConcesionTablero.objects.filter(pk=existente.pk).exists()
 
 

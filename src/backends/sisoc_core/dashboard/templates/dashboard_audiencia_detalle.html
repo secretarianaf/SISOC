@@ -45,7 +45,7 @@
                     <p class="adm-sub mb-3">
                         Para tableros que todavía no da. Los que ya da se cambian con el lápiz. Afecta a todas las personas de la audiencia.
                     </p>
-                    {% include "dashboard_formulario_lote.html" with formulario_lote=formulario_concesion %}
+                    {% include "dashboard_formulario_lote.html" with formulario_lote=formulario_concesion titulo_tableros="Los que ya da se cambian con el lápiz." boton="Sumar tablero" %}
                 </div>
                 {% if tableros_que_da.paginator.count %}
                     <div class="table-responsive">
@@ -133,7 +133,10 @@
                         <input type="hidden" name="accion" value="agregar_miembros" />
                         {{ formulario_miembro.non_field_errors }}
                         <div class="row">
-                            <div class="col-12 col-lg-6">{{ formulario_miembro.usuarios|as_crispy_field }}</div>
+                            <div class="col-12 col-lg-6">
+                                {{ formulario_miembro.usuarios|as_crispy_field }}
+                                {% include "dashboard_pegar_usuarios.html" with id_pegar="f-pegar-lista" %}
+                            </div>
                         </div>
                         <div class="search-actions">
                             <button type="submit" class="btn btn-primary">Sumar a la audiencia</button>

@@ -16,6 +16,28 @@
     <link rel="stylesheet"
           href="{% static 'custom/css/comedorFormModerno.css' %}" />
     <div class="comedor-list-container adm-tab">
+        {% if error_operacion %}<div class="alert alert-danger" role="alert">{{ error_operacion }}</div>{% endif %}
+        <section class="card mb-4" aria-labelledby="c-dar">
+            <div class="card-header adm-con-accion">
+                <h2 class="card-title" id="c-dar">Dar acceso a varias personas</h2>
+                <button type="button"
+                        class="adm-sumar-btn"
+                        data-adm-sumar
+                        aria-expanded="false"
+                        aria-controls="c-dar-panel"
+                        {% if formulario_masivo.errors %}data-adm-reabrir{% endif %}>Dar acceso</button>
+            </div>
+            <div class="card-body">
+                <div class="adm-sumar-panel p-4" id="c-dar-panel" hidden>
+                    <p class="adm-sub mb-3">
+                        El mismo acceso para todas las personas elegidas. Lo que ya tenían se deja como está.
+                        Hasta 100 personas y 1000 asignaciones por vez.
+                    </p>
+                    {% url 'dashboard_asignar_usuarios_datos' as url_masiva %}
+                    {% include "dashboard_formulario_lote.html" with formulario_lote=formulario_masivo accion_url=url_masiva %}
+                </div>
+            </div>
+        </section>
         <section class="card mb-4" aria-labelledby="c-buscar">
             <div class="card-header">
                 <h2 class="card-title" id="c-buscar">Buscar persona</h2>

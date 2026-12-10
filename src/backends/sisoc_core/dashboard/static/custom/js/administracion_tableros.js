@@ -140,6 +140,8 @@
       form.reset();
       const campoTablero = form.querySelector('[name="tablero"]');
       if (campoTablero) campoTablero.value = b.dataset.tableroId || "";
+      const campoSujeto = form.querySelector('[name="sujeto"]');
+      if (campoSujeto) campoSujeto.value = b.dataset.sujeto || "";
       const provincias = (b.dataset.provincias || "").split("|").filter(Boolean);
       const cdis = (b.dataset.cdis || "").split("|").filter(Boolean);
       const marcar = { nacional: b.dataset.nacional === "1", provincia: provincias.length > 0, cdi: cdis.length > 0 };
@@ -214,6 +216,130 @@
       salir = true;
       window.bootstrap.Modal.getOrCreateInstance(modal).hide();
     });
+  }
+
+  /* D2 · Casillas: "Marcar los N" por grupo, contador, filtro y resumen de lo elegido */
+  function iniciarChecks(cont) {
+    const filtro = cont.querySelector("[data-adm-filtro-checks]");
+    const resumen = cont.querySelector("[data-adm-elegidos]");
+    function refrescar() {
+      cont.querySelectorAll("details.adm-grupo-check").forEach(function (g) {
+        const casillas = [...g.querySelectorAll("input[type=checkbox]")];
+        const n = casillas.filter(function (c) { return c.checked; }).length;
+        const cant = g.querySelector("[data-adm-cant]");
+        cant.textContent = n ? "· " + n + " de " + casillas.length + " elegidos" : "· " + casillas.length;
+        cant.classList.toggle("con", n > 0);
+        if (n) g.open = true;
+      });
+      if (resumen) {
+        const nombres = [...cont.querySelectorAll("input[type=checkbox]:checked")].map(function (c) { return c.dataset.nombre || c.value; });
+        resumen.replaceChildren();
+        if (nombres.length) {
+          const fuerte = document.createElement("strong");
+          fuerte.textContent = nombres.length > 4 ? nombres.slice(0, 4).join(", ") + " y " + (nombres.length - 4) + " más" : nombres.join(", ");
+          resumen.append("Elegidos: ", fuerte);
+        } else resumen.textContent = "Ninguno elegido todavía.";
+      }
+    }
+    cont.addEventListener("change", refrescar);
+    cont.addEventListener("click", function (e) {
+      const b = e.target.closest("[data-adm-marcar]");
+      if (!b) return;
+      const ambito = b.closest("details.adm-grupo-check") || cont;   // en tableros, solo ese grupo
+      ambito.querySelectorAll("input[type=checkbox]:not(:disabled)").forEach(function (c) {
+        if (!c.closest("label[hidden]")) c.checked = b.dataset.admMarcar === "todas";
+      });
+      cont.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    if (filtro) filtro.addEventListener("input", function () {
+      const q = normalizar(filtro.value.trim());
+      cont.querySelectorAll("details.adm-grupo-check").forEach(function (g) {
+        let hay = false;
+        g.querySelectorAll(".adm-lista label").forEach(function (l) {
+          const ok = !q || normalizar(l.title + " " + g.dataset.grupo).includes(q);
+          l.hidden = !ok;
+          hay = hay || ok;
+        });
+        g.querySelectorAll(".adm-subtitulo").forEach(function (t) {
+          const lista = t.nextElementSibling;
+          t.hidden = !!lista && ![...lista.querySelectorAll("label")].some(function (l) { return !l.hidden; });
+        });
+        g.hidden = !hay;
+        g.open = !!q && hay;
+      });
+    });
+    refrescar();
+  }
+
+  /* D2/B/F · Lote por pasos: un paso se enciende cuando los anteriores están completos y el botón cuando
+     están todos. Avisos de alcance que el tablero no aplica o que ya tiene, y vista previa. */
+  function iniciarLote(form, catalogo) {
+    const porId = new Map(catalogo.map(function (t) { return [String(t.id), t]; }));
+    const avisos = form.querySelector("[data-adm-avisos]");
+    const previa = form.querySelector("[data-adm-previa]");
+    const selPersonas = form.querySelector('select[name="usuarios"]');
+    const hayAudiencia = !!form.querySelector('input[name="audiencia"]');
+    const fijos = (form.dataset.tablerosFijos || "").split(",").filter(Boolean);
+    const boton = form.querySelector('.adm-pie [type="submit"]');
+    form.querySelectorAll(".adm-paso .adm-num").forEach(function (n, i) { n.textContent = String(i + 1); });
+    function elegidos(cont) {
+      if (!cont) return [];
+      const sel = cont.matches("select") ? cont : cont.querySelector("select");
+      if (sel) return [...sel.selectedOptions].map(function (o) { return o.value; });
+      return [...cont.querySelectorAll("input[type=checkbox]:checked")].map(function (i) { return i.value; });
+    }
+    function parrafo(texto) { const p = document.createElement("p"); p.textContent = texto; avisos.appendChild(p); }
+    function actualizar() {
+      const tipo = (form.querySelector('input[name="tipo"]:checked') || {}).value || "nacional";
+      form.querySelectorAll("[data-alcance]").forEach(function (c) {
+        const visible = c.dataset.alcance === tipo;
+        c.hidden = !visible;
+        c.querySelectorAll("select, input").forEach(function (el) { el.disabled = !visible; });
+      });
+      const tableros = (fijos.length ? fijos : elegidos(form.querySelector("[data-adm-tableros]")))
+        .map(function (id) { return porId.get(id); }).filter(Boolean);
+      const territorios = tipo === "nacional" ? 1 : elegidos(form.querySelector('[data-alcance="' + tipo + '"]')).length;
+      const personas = selPersonas ? elegidos(selPersonas).length
+        : hayAudiencia ? (form.querySelector('input[name="audiencia"]:checked') ? 1 : 0) : 1;
+      avisos.replaceChildren();
+      tableros.forEach(function (t) {
+        const casilla = form.querySelector('input[name="tableros"][value="' + t.id + '"]');
+        const ya = casilla && casilla.type === "checkbox" ? casilla.dataset.ya : "";
+        if (ya) parrafo("“" + t.nombre + "” ya está (" + ya + "): esto se suma a lo que hay. Para cambiarlo, usá el lápiz de la tabla.");
+        if (t.acepta.includes(tipo)) return;
+        if (!t.acepta.length) parrafo("“" + t.nombre + "” todavía usa el permiso anterior: la asignación se guarda pero no cambia lo que la persona ve.");
+        else parrafo("“" + t.nombre + "” no aplica el alcance " + ETIQUETA_ALCANCE[tipo] + " (solo " + t.acepta.map(function (a) { return ETIQUETA_ALCANCE[a]; }).join(" o ") + "). Con esta opción no va a entrar.");
+      });
+      let completo = true;
+      form.querySelectorAll(".adm-paso").forEach(function (paso) {
+        paso.classList.toggle("adm-paso-apagado", !completo);
+        paso.inert = !completo;
+        let listo = true;
+        if (paso.querySelector('select[name="usuarios"], input[name="audiencia"]')) listo = personas > 0;
+        else if (paso.querySelector("[data-adm-tableros]")) listo = tableros.length > 0;
+        else if (paso.querySelector('input[name="tipo"]')) listo = territorios > 0;
+        completo = completo && listo;
+      });
+      const total = tableros.length * territorios * personas;
+      if (boton) boton.disabled = !completo || total > 1000;
+      previa.replaceChildren();
+      if (!tableros.length || !territorios || !personas) {
+        if (tipo !== "nacional" && !territorios && tableros.length) previa.textContent = "Elegí al menos " + (tipo === "cdi" ? "un CDI." : "una provincia.");
+        return;
+      }
+      const partes = [tableros.length + (tableros.length === 1 ? " tablero" : " tableros")];
+      if (tipo !== "nacional") partes.push(territorios + (tipo === "cdi" ? " CDI" : territorios === 1 ? " provincia" : " provincias"));
+      if (selPersonas) partes.push(personas + (personas === 1 ? " persona" : " personas"));
+      else if (hayAudiencia) partes.push("1 audiencia");
+      const fuerte = document.createElement("strong");
+      fuerte.textContent = total + (total === 1 ? " asignación" : " asignaciones");
+      const nombres = tableros.slice(0, 4).map(function (t) { return t.nombre; }).join(", ") + (tableros.length > 4 ? " y " + (tableros.length - 4) + " más" : "");
+      previa.append("Se van a dar hasta ", fuerte, " (" + partes.join(" × ") + "): " + nombres + ". Las que ya existan se dejan como están." +
+        (total > 1000 ? " El máximo por vez es 1000 asignaciones." : ""));
+    }
+    form.addEventListener("change", actualizar);
+    if (window.jQuery) window.jQuery(form).find("select").on("select2:select select2:unselect", actualizar);
+    actualizar();
   }
 
   /* G2 · Confirmación antes de quitar */
@@ -382,6 +508,95 @@
     const nodo = document.getElementById(id);
     return nodo ? JSON.parse(nodo.textContent) : null;
   }
+  /* H1 · "Pegar una lista de usuarios": separa lo pegado, lo busca en SISOC (exacto, sin mayúsculas)
+     y carga los encontrados en el selector de personas del mismo formulario (no guarda nada).
+     Lo que no se resolvió queda en el cuadro para corregirlo. */
+  const MAX_PEGADO = 500;
+  function separarLista(texto, conEspacios) {
+    const vistos = new Set();
+    const valores = [];
+    let repetidos = 0;
+    (texto || "").split(conEspacios ? /[\n\r,;]+/ : /[\s,;]+/).forEach(function (v) {
+      const limpio = v.trim().replace(/^["'<(]+|[">)']+$/g, "");
+      if (!limpio) return;
+      const clave = limpio.toLowerCase();
+      if (vistos.has(clave)) { repetidos++; return; }
+      vistos.add(clave);
+      valores.push(limpio);
+    });
+    return { valores: valores, repetidos: repetidos };
+  }
+  function resolverPorServidor(url) {
+    return async function (valores) {
+      const token = document.querySelector("[name=csrfmiddlewaretoken]")?.value || "";
+      const resp = await fetch(url, { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", "X-CSRFToken": token }, body: JSON.stringify({ valores: valores }) });
+      if (!resp.ok) throw new Error(String(resp.status));
+      return resp.json();
+    };
+  }
+  const PEGADO = {
+    usuarios: {
+      maximo: MAX_PEGADO, conEspacios: false, una: " persona encontrada", varias: " personas encontradas",
+      texto: function (u) { return u.nombre && u.nombre !== u.username ? u.nombre + " (" + u.username + ")" : u.username; },
+      ambiguo: "! Email de más de un usuario: buscalos uno por uno arriba:"
+    },
+    cdis: {
+      maximo: 100, conEspacios: true, una: " CDI encontrado", varias: " CDI encontrados",
+      texto: function (c) { return c.nombre; },
+      ambiguo: "! Nombre de más de un CDI: buscalos uno por uno arriba:"
+    }
+  };
+  function iniciarPegado(caja, select, resolver, tipo) {
+    const cfg = PEGADO[tipo || "usuarios"];
+    const area = caja.querySelector("textarea");
+    const boton = caja.querySelector("[data-adm-resolver]");
+    const contador = caja.querySelector("[data-adm-contador]");
+    const salida = caja.querySelector("[data-adm-resultado]");
+    function contar() {
+      const n = separarLista(area.value, cfg.conEspacios).valores.length;
+      contador.textContent = n ? n + (n === 1 ? " valor" : " valores") + (n > cfg.maximo ? " · máximo " + cfg.maximo + " por vez" : "") : "";
+      boton.disabled = !n || n > cfg.maximo;
+    }
+    function linea(clase, texto, lista) {
+      const p = document.createElement("p");
+      p.className = clase;
+      p.append(texto);
+      (lista || []).forEach(function (v, i) { const c = document.createElement("code"); c.textContent = v; p.append(i ? ", " : " ", c); });
+      salida.appendChild(p);
+    }
+    area.addEventListener("input", contar);
+    boton.addEventListener("click", async function () {
+      const lista = separarLista(area.value, cfg.conEspacios);
+      boton.disabled = true;
+      salida.replaceChildren();
+      try {
+        const r = await resolver(lista.valores);
+        let yaElegidas = 0;
+        r.encontrados.forEach(function (u) {
+          const id = String(u.id);
+          let opcion = [...select.options].find(function (o) { return o.value === id; });
+          if (!opcion) { opcion = new Option(cfg.texto(u), id); select.appendChild(opcion); }
+          if (opcion.selected) yaElegidas++;
+          opcion.selected = true;
+        });
+        select.dispatchEvent(new Event("change", { bubbles: true }));
+        if (window.jQuery) window.jQuery(select).trigger("change");
+        const n = r.encontrados.length;
+        const inactivos = r.encontrados.filter(function (u) { return u.activo === false; }).map(function (u) { return u.username; });
+        linea("ok", "✓ " + n + (n === 1 ? cfg.una : cfg.varias) + (yaElegidas ? " (" + yaElegidas + " ya estaba" + (yaElegidas === 1 ? "" : "n") + " elegida" + (yaElegidas === 1 ? "" : "s") + ")" : "") + ". Quedaron cargadas arriba; falta guardar.");
+        if (r.no_encontrados.length) linea("mal", "✗ No existen en SISOC (" + r.no_encontrados.length + "):", r.no_encontrados);
+        if (r.ambiguos.length) linea("ojo", cfg.ambiguo, r.ambiguos);
+        if (inactivos.length) linea("ojo", "! Usuario inactivo: se agrega, pero no va a ver nada hasta que lo activen:", inactivos);
+        if (lista.repetidos) linea("", lista.repetidos === 1 ? "Se ignoró 1 valor repetido." : "Se ignoraron " + lista.repetidos + " valores repetidos.");
+        area.value = r.no_encontrados.concat(r.ambiguos).join("\n");
+      } catch (e) {
+        linea("mal", "No se pudo consultar. Probá de nuevo.");
+      }
+      contar();
+    });
+    contar();
+  }
+
   function iniciarPantalla() {
     iniciarSumar();
     iniciarVerMas();
@@ -404,14 +619,32 @@
       }
     }
     // F · buscador de personas para sumar a la audiencia (nombre, apellido, usuario o email)
-    const altaMiembros = document.getElementById("alta-miembros-audiencia");
-    if (altaMiembros && window.refreshSelect2Element) {
-      window.refreshSelect2Element(altaMiembros.elements.usuarios, {
+    // D2 · Formulario de lote por pasos, con casillas agrupadas
+    document.querySelectorAll("[data-adm-checks-cont]").forEach(iniciarChecks);
+    document.querySelectorAll("form[data-adm-lote]").forEach(function (form) {
+      const selCdi = form.querySelector('[data-alcance="cdi"] select');
+      if (selCdi && window.jQuery && window.refreshSelect2Element) {
+        window.refreshSelect2Element(selCdi, {
+          placeholder: "Buscar CDI",
+          ajax: { url: form.dataset.urlCdi, delay: 250, data: function (p) { return { q: p.term || "", page: p.page || 1 }; } }
+        });
+      }
+      iniciarLote(form, leerJson("adm-catalogo") || []);
+    });
+    document.querySelectorAll("form[data-url-busqueda]").forEach(function (form) {
+      const select = form.querySelector('select[name="usuarios"]');
+      if (!select || !window.refreshSelect2Element) return;
+      window.refreshSelect2Element(select, {
         placeholder: "Buscar personas",
         minimumInputLength: 1,
-        ajax: { url: altaMiembros.dataset.urlBusqueda, delay: 250, data: function (p) { return { q: p.term || "" }; } }
+        ajax: { url: form.dataset.urlBusqueda, delay: 250, data: function (p) { return { q: p.term || "" }; } }
       });
-    }
+    });
+    document.querySelectorAll("[data-adm-pegar]").forEach(function (caja) {
+      const tipo = caja.dataset.admPegar === "cdis" ? "cdis" : "usuarios";
+      const select = caja.closest("form").querySelector('select[name="' + tipo + '"]');
+      if (select) iniciarPegado(caja, select, resolverPorServidor(caja.dataset.urlResolver), tipo);
+    });
     document.querySelectorAll("form[data-adm-sin-guardar]").forEach(iniciarAvisoSinGuardar);
     document.querySelectorAll(".modal[data-adm-sin-guardar-modal]").forEach(iniciarModalSinGuardar);
     // G13: "Filas por página" se aplica al elegir (sin JS queda el botón Aplicar)
@@ -425,5 +658,7 @@
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", iniciarPantalla);
   else iniciarPantalla();
 
-  window.AdministracionTableros = { iniciarGuia: iniciarGuia, iniciarVerMas: iniciarVerMas, iniciarSumar: iniciarSumar, iniciarEditarAlcance: iniciarEditarAlcance, hayCambiosSinGuardar: hayCambiosSinGuardar, iniciarAvisoSinGuardar: iniciarAvisoSinGuardar, iniciarModalSinGuardar: iniciarModalSinGuardar, iniciarCatalogo: iniciarCatalogo, iniciarQuitar: iniciarQuitar,  ETIQUETA_USO: ETIQUETA_USO };
+  window.AdministracionTableros = { iniciarGuia: iniciarGuia, iniciarVerMas: iniciarVerMas, iniciarSumar: iniciarSumar, iniciarEditarAlcance: iniciarEditarAlcance,
+    iniciarChecks: iniciarChecks,
+    iniciarLote: iniciarLote, hayCambiosSinGuardar: hayCambiosSinGuardar, iniciarAvisoSinGuardar: iniciarAvisoSinGuardar, iniciarModalSinGuardar: iniciarModalSinGuardar, iniciarCatalogo: iniciarCatalogo, iniciarQuitar: iniciarQuitar, iniciarPegado: iniciarPegado, separarLista: separarLista, resolverPorServidor: resolverPorServidor, ETIQUETA_USO: ETIQUETA_USO };
 })();

@@ -43,6 +43,7 @@ from dashboard.views_asignaciones import (
     EquipoDatosMixin,
     entero_de_get,
     mensaje_edicion,
+    mensaje_lote,
 )
 
 MENSAJES_AUDIENCIA = {
@@ -85,6 +86,27 @@ class AudienciasDatosView(EquipoDatosMixin, TemplateView):
         )
 
 
+def sumar_miembros(audiencia, usuarios):
+    """Suma las personas que faltan y devuelve el mensaje (las que ya estaban no cambian)."""
+    ya = set(audiencia.membresias.values_list("usuario_id", flat=True))
+    for usuario in usuarios:
+        audiencia.agregar_miembro(usuario)
+    nuevas = sum(1 for u in usuarios if u.pk not in ya)
+    estaban = len(usuarios) - nuevas
+    if not nuevas:
+        return "No se sumó a nadie: " + (
+            "ya era de la audiencia." if estaban == 1 else "ya eran de la audiencia."
+        )
+    texto = (
+        "Se sumó 1 persona a la audiencia."
+        if nuevas == 1
+        else f"Se sumaron {nuevas} personas a la audiencia."
+    )
+    if estaban:
+        texto += " 1 ya estaba." if estaban == 1 else f" {estaban} ya estaban."
+    return texto
+
+
 def texto_persona(usuario):
     nombre = nombre_persona(usuario)
     return nombre if nombre == usuario.username else f"{nombre} ({usuario.username})"
@@ -119,13 +141,14 @@ class AudienciaDetalleView(EquipoDatosMixin, TemplateView):
         context = super().get_context_data(**kwargs)
         audiencia = self.audiencia()
         tableros, miembros = detalle_audiencia(audiencia)
+        formulario = kwargs.get("formulario_concesion") or AsignacionLoteForm()
+        formulario.ya_tiene = {item.tablero.pk: item.alcance for item in tableros}
         context.update(
             audiencia=audiencia,
             formulario_nombre=kwargs.get("formulario_nombre")
             or AudienciaForm(instance=audiencia),
             formulario_miembro=kwargs.get("formulario_miembro") or MiembrosLoteForm(),
-            formulario_concesion=kwargs.get("formulario_concesion")
-            or AsignacionLoteForm(),
+            formulario_concesion=formulario,
             n_personas=len(miembros),
             n_tableros=len(tableros),
             tableros_que_da=paginar(
@@ -184,6 +207,7 @@ class AudienciaDetalleView(EquipoDatosMixin, TemplateView):
                 status=400,
             )
         datos = form.cleaned_data
+        mensaje = MENSAJES_AUDIENCIA[accion]
         try:
             with transaction.atomic():
                 audiencia = AudienciaTableros.objects.select_for_update().get(
@@ -202,8 +226,7 @@ class AudienciaDetalleView(EquipoDatosMixin, TemplateView):
                         raise ValidationError("El usuario no existe.")
                     audiencia.agregar_miembro(usuario)
                 elif accion == "agregar_miembros":
-                    for usuario in datos["usuarios"]:
-                        audiencia.agregar_miembro(usuario)
+                    mensaje = sumar_miembros(audiencia, datos["usuarios"])
                 elif accion == "quitar_miembro":
                     usuario = get_object_or_404(get_user_model(), pk=datos["usuario"])
                     audiencia.quitar_miembro(usuario)
@@ -226,7 +249,7 @@ class AudienciaDetalleView(EquipoDatosMixin, TemplateView):
                 ),
                 status=400,
             )
-        messages.success(request, MENSAJES_AUDIENCIA[accion])
+        messages.success(request, mensaje)
         return redirect("dashboard_audiencia_detalle", audiencia_id=audiencia.pk)
 
     def cambiar_tablero(self, request, audiencia, accion):
@@ -261,11 +284,11 @@ class AudienciaDetalleView(EquipoDatosMixin, TemplateView):
         error = "Revise los datos de la operación."
         if formulario.is_valid():
             try:
-                formulario.guardar(request, audiencia=audiencia)
+                conteo = formulario.guardar(request, audiencia=audiencia)
             except ValidationError as exc:
                 error = " ".join(exc.messages)
             else:
-                messages.success(request, "Se sumaron los tableros a la audiencia.")
+                messages.success(request, mensaje_lote(*conteo))
                 return redirect(
                     "dashboard_audiencia_detalle", audiencia_id=audiencia.pk
                 )

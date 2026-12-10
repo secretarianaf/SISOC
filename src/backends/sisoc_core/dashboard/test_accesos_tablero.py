@@ -178,3 +178,21 @@ def test_crear_audiencia_desde_la_ficha_vuelve_con_ella_elegida(escena):
         cliente.post(url, {"accion": "crear_audiencia", "nombre": ""}).status_code
         == 400
     )
+
+
+def test_editar_desde_la_ficha_explica_el_motivo_del_rechazo(escena):
+    cliente, url, _, _, salta, _, ana, _, _ = escena
+    respuesta = cliente.post(
+        url,
+        {
+            "accion": "editar",
+            "sujeto": f"u:{ana.pk}",
+            "tipos": ["nacional"],
+            "provincias": [salta.pk],
+        },
+    )
+    assert respuesta.status_code == 400
+    assert (
+        respuesta.context["error_operacion"]
+        == "Marque Algunas provincias para elegirlas."
+    )

@@ -1,0 +1,93 @@
+{% comment %}
+D3 · Ventana "Editar acceso" a un tablero (persona o audiencia). La abre un botón con
+data-bs-target="#editar-acceso" y data-tablero-id, data-tablero, data-titulo, data-nacional
+("1" si tiene todo el país), data-provincias (nombres separados por "|"), data-cdis (ids) y
+data-por-audiencia (nota). Muestra todo junto: lo que no se cambia llega igual y no se toca.
+Recibe: accion (valor del campo "accion" del POST) y provincias.
+{% endcomment %}
+<div class="modal fade"
+     id="editar-acceso"
+     tabindex="-1"
+     aria-labelledby="editar-acceso-titulo"
+     aria-hidden="true"
+     data-adm-sin-guardar-modal>
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+        <form class="modal-content" method="post">
+            {% csrf_token %}
+            <input type="hidden" name="accion" value="{{ accion }}" />
+            <input type="hidden" name="tablero" value="" />
+            <input type="hidden" name="quitar_todo" value="" />
+            <div class="modal-header">
+                <h2 class="modal-title fs-5" id="editar-acceso-titulo">Editar acceso</h2>
+                <button type="button"
+                        class="btn-close"
+                        data-bs-dismiss="modal"
+                        aria-label="Cerrar"></button>
+            </div>
+            <div class="modal-body adm-tab adm-modal-alcance">
+                <div class="adm-paso">
+                    <div class="adm-paso-titulo" id="editar-alcance-t">
+                        Qué parte de los datos<span class="adm-sub">Podés marcar más de una. Lo que no cambies queda como está.</span>
+                    </div>
+                    <div>
+                        <div class="adm-opciones" role="group" aria-labelledby="editar-alcance-t">
+                            <label>
+                                <input type="checkbox" name="tipos" value="nacional" />
+                                <span>Todo el país<span class="adm-sub">Nacional</span></span>
+                            </label>
+                            <label>
+                                <input type="checkbox" name="tipos" value="provincia" />
+                                <span>Algunas provincias<span class="adm-sub">Solo en tableros que filtran por provincia</span></span>
+                            </label>
+                            <label>
+                                <input type="checkbox" name="tipos" value="cdi" />
+                                <span>Algunos CDI<span class="adm-sub">Hoy ningún tablero lo aplica</span></span>
+                            </label>
+                        </div>
+                        <div class="adm-bloque"
+                             data-alcance="provincia"
+                             role="group"
+                             aria-labelledby="editar-prov-t"
+                             hidden>
+                            <div class="adm-bloque-titulo">
+                                <span id="editar-prov-t">Provincias</span>
+                                <button type="button" class="btn btn-link" data-adm-marcar="todas">Marcar todas</button>
+                                <button type="button" class="btn btn-link" data-adm-marcar="ninguna">Desmarcar todas</button>
+                            </div>
+                            <div class="adm-checks">
+                                {% for provincia in provincias %}
+                                    <label title="{{ provincia.nombre }}">
+                                        <input type="checkbox"
+                                               name="provincias"
+                                               value="{{ provincia.pk }}"
+                                               data-nombre="{{ provincia.nombre }}" />
+                                        {{ provincia.nombre }}
+                                    </label>
+                                {% endfor %}
+                            </div>
+                        </div>
+                        <div class="adm-bloque" data-alcance="cdi" hidden>
+                            <label class="adm-bloque-titulo" for="editar-cdi">CDI</label>
+                            <select id="editar-cdi"
+                                    name="cdis"
+                                    multiple
+                                    class="select2"
+                                    data-url-cdi="{% url 'dashboard_buscar_cdis' %}"></select>
+                        </div>
+                    </div>
+                </div>
+                <p class="adm-sub mt-3" data-adm-por-audiencia hidden></p>
+                <div class="adm-avisos" data-adm-avisos aria-live="polite"></div>
+                <p class="adm-previa" data-adm-diferencia aria-live="polite"></p>
+            </div>
+            <div class="modal-footer">
+                <button type="button"
+                        class="btn btn-secondary"
+                        data-bs-dismiss="modal"
+                        data-adm-cancelar>Cancelar</button>
+                <button type="submit" class="btn btn-primary">Guardar</button>
+            </div>
+        </form>
+    </div>
+</div>
+{{ catalogo_acepta|json_script:"adm-catalogo" }}

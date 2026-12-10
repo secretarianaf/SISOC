@@ -1,30 +1,40 @@
 """Administración de asignaciones individuales para el equipo de Datos."""
 
-from collections import defaultdict
-
+from django.contrib import messages
 from django.contrib.auth import get_user_model
 from django.contrib.auth.mixins import LoginRequiredMixin, UserPassesTestMixin
 from django.core.exceptions import ValidationError
-from django.core.paginator import Paginator
-from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect
 from django.utils.decorators import method_decorator
 from django.views.decorators.cache import never_cache
 from django.views.generic import TemplateView
 
+from core.models import Provincia
 from dashboard.forms_asignaciones import (
     AsignacionIndividualForm,
     AsignacionLoteForm,
+    EditarAccesoForm,
     RevocarIndividualForm,
 )
-from dashboard.models import ConcesionTablero, MiembroAudienciaTableros
+from dashboard.models import Tablero
+from dashboard.paginado import paginar
+from dashboard.services.administracion import (
+    MAX_BUSQUEDA,
+    audiencias_de_usuario,
+    buscar_personas,
+    catalogo_acepta,
+    nombre_persona,
+    resumen_acceso_usuario,
+    resumir_personas,
+)
 from dashboard.services.equipo_datos import puede_administrar_tableros
-from dashboard.services.estado_asignaciones import marcar_estado_concesiones
-from dashboard.services.politicas import configuracion_progresar
 from dashboard.services.gestion_concesiones import (
     agregar_concesiones,
+    editar_alcance,
+    quitar_tablero,
     revocar_concesion,
 )
+from dashboard.services.guia_administracion import pasos_guia
 
 
 class EquipoDatosMixin(LoginRequiredMixin, UserPassesTestMixin):
@@ -34,63 +44,61 @@ class EquipoDatosMixin(LoginRequiredMixin, UserPassesTestMixin):
         return puede_administrar_tableros(self.request.user)
 
 
+def entero_de_get(valor):
+    """Id positivo de un parámetro GET, o None si no es un número razonable."""
+    return (
+        int(valor)
+        if valor.isascii() and valor.isdecimal() and len(valor) <= 18
+        else None
+    )
+
+
+def mensaje_edicion(altas, bajas, nombre_tablero):
+    if not altas and not bajas:
+        return f"Sin cambios en {nombre_tablero}."
+    partes = []
+    if altas:
+        partes.append(
+            f"{altas} {'asignación nueva' if altas == 1 else 'asignaciones nuevas'}"
+        )
+    if bajas:
+        partes.append(f"{bajas} {'quitada' if bajas == 1 else 'quitadas'}")
+    return f"Se actualizó el acceso a {nombre_tablero}: " + " y ".join(partes) + "."
+
+
 @method_decorator(never_cache, name="dispatch")
 class BuscarUsuariosDatosView(EquipoDatosMixin, TemplateView):
+    """C · Personas: búsqueda por usuario, nombre, apellido o email; una fila por persona."""
+
     template_name = "dashboard_buscar_usuarios_datos.html"
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        busqueda = self.request.GET.get("q", "").strip()[:100]
-        usuarios = get_user_model().objects.order_by("-date_joined", "-pk")
-        if busqueda:
-            usuarios = (
-                get_user_model()
-                .objects.filter(username__icontains=busqueda)
-                .order_by("username", "pk")
-            )
-        pagina = Paginator(usuarios, 25).get_page(self.request.GET.get("page"))
-        pagina.object_list = list(pagina.object_list)
-        self._cargar_asignaciones(pagina.object_list)
-        context.update(busqueda=busqueda, pagina=pagina)
-        return context
-
-    @staticmethod
-    def _cargar_asignaciones(usuarios):
-        if not usuarios:
-            return
-
-        usuarios_por_id = {usuario.pk: usuario for usuario in usuarios}
-        miembros_por_audiencia = defaultdict(list)
-        for audiencia_id, usuario_id in MiembroAudienciaTableros.objects.filter(
-            usuario_id__in=usuarios_por_id
-        ).values_list("audiencia_id", "usuario_id"):
-            miembros_por_audiencia[audiencia_id].append(usuarios_por_id[usuario_id])
-
-        for usuario in usuarios:
-            usuario.asignaciones_tableros = []
-
-        concesiones = (
-            ConcesionTablero.objects.filter(
-                Q(usuario_id__in=usuarios_por_id)
-                | Q(audiencia_id__in=miembros_por_audiencia)
-            )
-            .select_related("tablero", "provincia", "audiencia")
-            .order_by("tablero__nombre", "tipo", "pk")
+        busqueda = self.request.GET.get("q", "").strip()[:MAX_BUSQUEDA]
+        tablero_id = entero_de_get(self.request.GET.get("tablero", ""))
+        situacion = self.request.GET.get("situacion", "")
+        if situacion not in ("con", "sin"):
+            situacion = ""
+        usuarios = buscar_personas(busqueda, tablero_id, situacion)
+        pagina = paginar(
+            self.request, usuarios, param="page", singular="persona", plural="personas"
         )
-        for concesion in marcar_estado_concesiones(
-            concesiones, configuracion_progresar()
-        ):
-            if concesion.usuario_id:
-                usuarios_por_id[concesion.usuario_id].asignaciones_tableros.append(
-                    concesion
-                )
-            else:
-                for miembro in miembros_por_audiencia[concesion.audiencia_id]:
-                    miembro.asignaciones_tableros.append(concesion)
+        pagina.object_list = resumir_personas(pagina.object_list)
+        context.update(
+            busqueda=busqueda,
+            tablero_id=tablero_id,
+            situacion=situacion,
+            tableros=Tablero.objects.order_by("nombre", "pk").only("pk", "nombre"),
+            pagina=pagina,
+            guia_pasos=pasos_guia("personas"),
+        )
+        return context
 
 
 @method_decorator(never_cache, name="dispatch")
 class AsignacionesUsuarioView(EquipoDatosMixin, TemplateView):
+    """D · Accesos de una persona: qué ve hoy, editar, quitar y sumar tableros."""
+
     template_name = "dashboard_asignaciones_usuario.html"
 
     def usuario(self):
@@ -99,27 +107,37 @@ class AsignacionesUsuarioView(EquipoDatosMixin, TemplateView):
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         usuario = self.usuario()
-        context["usuario_objetivo"] = usuario
-        context["formulario"] = kwargs.get("formulario") or AsignacionLoteForm()
-        context["error_operacion"] = kwargs.get("error_operacion", "")
-        configuracion = configuracion_progresar()
-        context["individuales"] = marcar_estado_concesiones(
-            ConcesionTablero.objects.filter(usuario=usuario)
-            .select_related("tablero", "provincia")
-            .order_by("tablero__nombre", "tipo", "pk"),
-            configuracion,
-        )
-        context["audiencias"] = marcar_estado_concesiones(
-            ConcesionTablero.objects.filter(audiencia__membresias__usuario=usuario)
-            .select_related("tablero", "audiencia", "provincia")
-            .order_by("tablero__nombre", "tipo", "pk"),
-            configuracion,
+        context.update(
+            usuario_objetivo=usuario,
+            nombre_objetivo=nombre_persona(usuario),
+            formulario=kwargs.get("formulario") or AsignacionLoteForm(),
+            error_operacion=kwargs.get("error_operacion", ""),
+            errores_legacy=kwargs.get("errores_legacy"),
+            filas=paginar(
+                self.request,
+                resumen_acceso_usuario(usuario),
+                param="tableros",
+                singular="tablero",
+                plural="tableros",
+            ),
+            audiencias=paginar(
+                self.request,
+                audiencias_de_usuario(usuario),
+                param="audiencias",
+                singular="audiencia",
+                plural="audiencias",
+            ),
+            provincias=Provincia.objects.order_by("nombre", "pk"),
+            catalogo_acepta=catalogo_acepta(),
+            guia_pasos=pasos_guia("persona"),
         )
         return context
 
     def post(self, request, *args, **kwargs):
         usuario = self.usuario()
         accion = request.POST.get("accion")
+        if accion in ("editar", "quitar_tablero"):
+            return self.cambiar_tablero(request, usuario, accion)
         formularios = {
             "agregar": AsignacionIndividualForm,
             "agregar_lote": AsignacionLoteForm,
@@ -141,6 +159,7 @@ class AsignacionesUsuarioView(EquipoDatosMixin, TemplateView):
         try:
             if accion == "agregar_lote":
                 formulario.guardar(request, usuario=usuario)
+                messages.success(request, "Se agregaron los accesos.")
             elif accion == "agregar":
                 agregar_concesiones(
                     usuario,
@@ -148,13 +167,41 @@ class AsignacionesUsuarioView(EquipoDatosMixin, TemplateView):
                     datos["tipo"],
                     [p.pk for p in datos["provincias"]],
                 )
+                messages.success(request, "Se agregaron los accesos.")
             else:
                 revocar_concesion(usuario, datos["tablero"], datos["concesion"])
+                messages.success(request, f"Se quitó el acceso a {datos['tablero']}.")
         except ValidationError as exc:
             return self.render_to_response(
                 self.get_context_data(
                     formulario=lote, error_operacion=" ".join(exc.messages)
                 ),
+                status=400,
+            )
+        return redirect("dashboard_asignaciones_usuario", usuario_id=usuario.pk)
+
+    def cambiar_tablero(self, request, usuario, accion):
+        """Editar (D3) o quitar todo lo propio en un tablero (D1)."""
+        tablero_id = request.POST.get("tablero", "")
+        tablero = get_object_or_404(Tablero, pk=entero_de_get(tablero_id) or 0)
+        try:
+            if accion == "quitar_tablero":
+                quitar_tablero(tablero, usuario=usuario)
+                messages.success(request, f"Se quitó el acceso a {tablero.nombre}.")
+            else:
+                formulario = EditarAccesoForm(request.POST)
+                if not formulario.is_valid():
+                    raise ValidationError(formulario.mensaje_error())
+                altas, bajas = editar_alcance(
+                    request,
+                    tablero,
+                    formulario.alcance(),
+                    usuario=usuario,
+                )
+                messages.success(request, mensaje_edicion(altas, bajas, tablero.nombre))
+        except ValidationError as exc:
+            return self.render_to_response(
+                self.get_context_data(error_operacion=" ".join(exc.messages)),
                 status=400,
             )
         return redirect("dashboard_asignaciones_usuario", usuario_id=usuario.pk)

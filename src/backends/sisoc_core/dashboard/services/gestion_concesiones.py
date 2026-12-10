@@ -130,6 +130,95 @@ def revocar_concesion_audiencia(audiencia, tablero, concesion_id):
     _revocar({"audiencia": audiencia, "usuario__isnull": True}, tablero, concesion_id)
 
 
+def _concesiones_deseadas(request, alcance, cdis_actuales):
+    """Claves ``alcance_key`` pedidas con los campos de cada una, ya validadas.
+
+    Solo se validan los CDI nuevos: los que ya tenía quedan como estaban.
+    """
+    deseadas = {}
+    if alcance["nacional"]:
+        deseadas["nacional"] = {"tipo": ConcesionTablero.Tipo.NACIONAL}
+    provincias = set(alcance["provincias"])
+    if len(provincias) > 100:
+        raise ValidationError("Seleccione hasta 100 provincias.")
+    validas = set(
+        Provincia.objects.filter(pk__in=provincias).values_list("pk", flat=True)
+    )
+    if provincias != validas:
+        raise ValidationError("Una o más provincias no existen.")
+    for pk in provincias:
+        deseadas[f"provincia:{pk}"] = {
+            "tipo": ConcesionTablero.Tipo.PROVINCIA,
+            "provincia_id": pk,
+        }
+    cdis = set(alcance["cdis"])
+    nuevos = sorted(cdis - cdis_actuales)
+    if nuevos:
+        validar_centros(request, nuevos)
+    for pk in cdis:
+        deseadas[f"cdi:{pk}"] = {"tipo": ConcesionTablero.Tipo.CDI, "cdi_id": pk}
+    return deseadas
+
+
+def editar_alcance(request, tablero, alcance, *, usuario=None, audiencia=None):
+    """Deja en ``tablero`` lo que muestra la ventana Editar, cambiando solo lo distinto.
+
+    ``alcance`` es ``{"nacional": bool, "provincias": [ids], "cdis": [ids]}`` con todo
+    lo que el sujeto tiene que tener en ese tablero. Se compara con sus concesiones
+    propias (nunca las de una audiencia al editar una persona, ni al revés): lo que
+    no cambió no se toca. Altas y bajas van en una transacción, de a una (``create`` /
+    ``delete`` por objeto) para que queden en la auditoría. Todo vacío = se quita el
+    acceso a ese tablero. Devuelve ``(altas, bajas)``.
+    """
+    if (usuario is None) == (audiencia is None):
+        raise ValueError("Indique una persona o una audiencia.")
+    with transaction.atomic():
+        if usuario is not None:
+            get_user_model().objects.select_for_update().get(pk=usuario.pk)
+            sujeto = {"usuario": usuario, "audiencia__isnull": True}
+        else:
+            AudienciaTableros.objects.select_for_update().get(pk=audiencia.pk)
+            sujeto = {"audiencia": audiencia, "usuario__isnull": True}
+        actuales = {
+            concesion.alcance_key: concesion
+            for concesion in ConcesionTablero.objects.filter(tablero=tablero, **sujeto)
+        }
+        cdis_actuales = {c.cdi_id for c in actuales.values() if c.cdi_id is not None}
+        deseadas = _concesiones_deseadas(request, alcance, cdis_actuales)
+        bajas = [actuales[k] for k in sorted(set(actuales) - set(deseadas))]
+        for concesion in bajas:
+            concesion.delete()
+        altas = 0
+        for clave in sorted(set(deseadas) - set(actuales)):
+            ConcesionTablero.objects.create(
+                tablero=tablero,
+                usuario=usuario,
+                audiencia=audiencia,
+                **deseadas[clave],
+            )
+            altas += 1
+    return altas, len(bajas)
+
+
+def quitar_tablero(tablero, *, usuario=None, audiencia=None):
+    """Quita todo lo propio del sujeto en ``tablero``, de a una. Devuelve cuántas."""
+    if (usuario is None) == (audiencia is None):
+        raise ValueError("Indique una persona o una audiencia.")
+    with transaction.atomic():
+        if usuario is not None:
+            get_user_model().objects.select_for_update().get(pk=usuario.pk)
+            sujeto = {"usuario": usuario, "audiencia__isnull": True}
+        else:
+            AudienciaTableros.objects.select_for_update().get(pk=audiencia.pk)
+            sujeto = {"audiencia": audiencia, "usuario__isnull": True}
+        concesiones = list(ConcesionTablero.objects.filter(tablero=tablero, **sujeto))
+        if not concesiones:
+            raise ValidationError("La asignación no existe.")
+        for concesion in concesiones:
+            concesion.delete()
+    return len(concesiones)
+
+
 def _revocar(sujeto, tablero, concesion_id):
     concesion = ConcesionTablero.objects.filter(
         pk=concesion_id, tablero=tablero, **sujeto

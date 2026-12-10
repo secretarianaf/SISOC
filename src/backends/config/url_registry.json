@@ -4870,6 +4870,11 @@
   "regex": "^api/web/pas/titulares/importar/\\Z"
  },
  {
+  "name": "pas_web_titulares_plantilla",
+  "namespace": "",
+  "regex": "^api/web/pas/titulares/importar/plantilla/\\Z"
+ },
+ {
   "name": "password_change",
   "namespace": "",
   "regex": "^password_change/\\Z"

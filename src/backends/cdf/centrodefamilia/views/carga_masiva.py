@@ -43,6 +43,7 @@ from centrodefamilia.services.carga_masiva.lotes import (
     purgar_lotes_pendientes_vencidos,
     quitar_fila,
     resumen_confirmacion,
+    siguiente_fila_con_error,
     verificar_renaper,
 )
 
@@ -52,6 +53,16 @@ FILTROS_ESTADO = {
     "quitada": "Quitadas",
 }
 LOTE_CONFIRMADO = "El lote ya fue confirmado: no admite cambios."
+# Cómo quedó la fila después de revalidarla, para el mensaje al guardar.
+ESTADO_TRAS_EDITAR = {
+    FilaCargaMasivaPreinscriptos.Estado.VALIDA: "La fila quedó válida.",
+    FilaCargaMasivaPreinscriptos.Estado.ADVERTENCIA: (
+        "La fila quedó válida, con advertencias."
+    ),
+    FilaCargaMasivaPreinscriptos.Estado.ERROR: (
+        "La fila sigue con error: revise los motivos."
+    ),
+}
 
 
 class SubirArchivoForm(forms.Form):
@@ -234,12 +245,31 @@ class CargaMasivaFilaEditarView(LoginRequiredMixin, DetailView):
         except FilaCargaMasivaPreinscriptos.DoesNotExist as exc:
             raise Http404 from exc
         if cantidad:
-            messages.success(
-                request, f"Fila {fila.numero_fila}: se guardaron {cantidad} cambios."
+            fila.refresh_from_db(fields=["estado"])
+            cambios_texto = (
+                "se guardó 1 cambio"
+                if cantidad == 1
+                else f"se guardaron {cantidad} cambios"
             )
+            texto = f"Fila {fila.numero_fila}: {cambios_texto}. {ESTADO_TRAS_EDITAR[fila.estado]}"
+            if fila.estado == FilaCargaMasivaPreinscriptos.Estado.ERROR:
+                messages.warning(request, texto)
+            else:
+                messages.success(request, texto)
         else:
             messages.info(request, f"Fila {fila.numero_fila}: no hubo cambios.")
+        if request.POST.get("siguiente"):
+            return redirect(_url_siguiente_con_error(request, pk, fila))
         return redirect(_url_detalle(pk))
+
+
+def _url_siguiente_con_error(request, carga_id, fila):
+    """«Guardar y seguir»: la próxima fila con error, o el lote si no queda otra."""
+    siguiente = siguiente_fila_con_error(carga_id, fila)
+    if siguiente is None:
+        messages.info(request, "No quedan otras filas con error en el lote.")
+        return _url_detalle(carga_id)
+    return reverse("carga_masiva_fila_editar", args=[carga_id, siguiente.pk])
 
 
 class CargaMasivaFilaQuitarView(LoginRequiredMixin, View):

@@ -6905,6 +6905,26 @@
   "regex": "^api/web/cdf/beneficiarios/buscar\\-responsable/\\Z"
  },
  {
+  "name": "web_cdf_carga_masiva_detail",
+  "namespace": "",
+  "regex": "^api/web/cdf/carga\\-masiva/(?P<pk>[0-9]+)/\\Z"
+ },
+ {
+  "name": "web_cdf_carga_masiva_ediciones",
+  "namespace": "",
+  "regex": "^api/web/cdf/carga\\-masiva/(?P<pk>[0-9]+)/ediciones/\\Z"
+ },
+ {
+  "name": "web_cdf_carga_masiva_fila",
+  "namespace": "",
+  "regex": "^api/web/cdf/carga\\-masiva/(?P<pk>[0-9]+)/filas/(?P<fila_id>[0-9]+)/\\Z"
+ },
+ {
+  "name": "web_cdf_carga_masiva_list",
+  "namespace": "",
+  "regex": "^api/web/cdf/carga\\-masiva/\\Z"
+ },
+ {
   "name": "web_cdf_centros_crear",
   "namespace": "",
   "regex": "^api/web/cdf/centros/crear/\\Z"

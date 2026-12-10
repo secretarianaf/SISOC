@@ -241,7 +241,7 @@ class AudienciaDetalleView(EquipoDatosMixin, TemplateView):
             else:
                 formulario = EditarAccesoForm(request.POST)
                 if not formulario.is_valid():
-                    raise ValidationError("Revise los datos de la operación.")
+                    raise ValidationError(formulario.mensaje_error())
                 altas, bajas = editar_alcance(
                     request,
                     tablero,

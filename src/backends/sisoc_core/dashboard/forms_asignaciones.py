@@ -6,6 +6,8 @@ from core.models import Provincia
 from dashboard.models import ConcesionTablero, Tablero
 from dashboard.services.gestion_concesiones import agregar_lote_concesiones
 
+MAX_CDIS = 100
+
 
 class AsignacionIndividualForm(forms.Form):
     tablero = forms.ModelChoiceField(queryset=Tablero.objects.all())
@@ -59,14 +61,26 @@ class EditarAccesoForm(forms.Form):
         super().__init__(*args, **kwargs)
         if self.is_bound:
             valores = self.data.getlist("cdis") if hasattr(self.data, "getlist") else []
+            unicos = list(dict.fromkeys(valores))
+            self._demasiados_cdis = len(unicos) > MAX_CDIS
             self.fields["cdis"].choices = [
                 (valor, valor)
-                for valor in dict.fromkeys(valores[:100])
+                for valor in unicos[:MAX_CDIS]
                 if valor.isascii() and valor.isdecimal() and len(valor) <= 19
             ]
 
+    def mensaje_error(self):
+        """Los errores del pedido en una línea, para mostrarlos arriba de la pantalla."""
+        return " ".join(
+            mensaje for errores in self.errors.values() for mensaje in errores
+        )
+
     def clean(self):
         datos = super().clean()
+        if getattr(self, "_demasiados_cdis", False):
+            # Los que pasan del tope no están entre las opciones: se explica el tope.
+            self.errors.pop("cdis", None)
+            self.add_error("cdis", f"Seleccione hasta {MAX_CDIS} CDI.")
         tipos = set(datos.get("tipos") or ())
         if not tipos and not datos.get("quitar_todo"):
             raise forms.ValidationError(

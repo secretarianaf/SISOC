@@ -310,7 +310,11 @@ def test_editar_sin_datos_no_borra_nada_salvo_que_se_confirme(cliente_datos, pro
     ConcesionTablero.objects.create(usuario=persona, tablero=progresar, tipo="nacional")
     url = reverse("dashboard_asignaciones_usuario", args=[persona.pk])
     datos = {"accion": "editar", "tablero": progresar.pk, "tipo": "provincia"}
-    assert cliente.post(url, datos).status_code == 400
+    rechazo = cliente.post(url, datos)
+    assert rechazo.status_code == 400
+    assert rechazo.context["error_operacion"] == (
+        "No llegó qué dejar marcado: no se cambió nada. Recargue la página."
+    )
     assert ConcesionTablero.objects.filter(usuario=persona).count() == 1
     respuesta = cliente.post(url, {**datos, "quitar_todo": "1"}, follow=True)
     assert [str(m) for m in respuesta.context["messages"]] == [
@@ -335,10 +339,34 @@ def test_editar_rechaza_mezclas_y_no_cambia_nada(cliente_datos, progresar):
         },
     )
     assert respuesta.status_code == 400
+    assert respuesta.context["error_operacion"] == (
+        "Marque Algunas provincias para elegirlas."
+    )
     assert list(
         ConcesionTablero.objects.filter(usuario=persona).values_list("tipo", flat=True)
     ) == ["nacional"]
     assert cliente.post(url, {"accion": "editar", "tablero": 99999}).status_code == 404
+
+
+def test_editar_con_mas_de_100_cdi_explica_el_limite(cliente_datos, progresar):
+    cliente, _ = cliente_datos
+    persona = User.objects.create_user(username="destino")
+    ConcesionTablero.objects.create(usuario=persona, tablero=progresar, tipo="nacional")
+    url = reverse("dashboard_asignaciones_usuario", args=[persona.pk])
+    respuesta = cliente.post(
+        url,
+        {
+            "accion": "editar",
+            "tablero": progresar.pk,
+            "tipos": ["cdi"],
+            "cdis": [str(pk) for pk in range(1, 102)],
+        },
+    )
+    assert respuesta.status_code == 400
+    assert respuesta.context["error_operacion"] == "Seleccione hasta 100 CDI."
+    assert list(
+        ConcesionTablero.objects.filter(usuario=persona).values_list("tipo", flat=True)
+    ) == ["nacional"]
 
 
 def test_quitar_tablero_saca_solo_lo_propio(cliente_datos, progresar):

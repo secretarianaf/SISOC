@@ -107,9 +107,7 @@
                         </span>
                     {% endwith %}
                     {% if dias_apertura.pendientes %}
-                        <span class="cdf-pill cdf-pill--gold"
-                              id="cdiDiasAperturaPendiente"
-                              title="Meses abiertos sin cargar: {% for mes in dias_apertura.pendientes %}{{ mes.nombre }}{% if not forloop.last %}, {% endif %}{% endfor %}">
+                        <span class="cdf-pill cdf-pill--gold" id="cdiDiasAperturaPendiente" title="Meses abiertos sin cargar: {% for mes in dias_apertura.pendientes %}{{ mes.nombre }}{% if not forloop.last %}, {% endif %}{% endfor %}">
                             Días de apertura: Pendiente
                         </span>
                     {% endif %}

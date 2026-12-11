@@ -13,6 +13,7 @@ from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from celiaquia.forms import validate_file_size
+from celiaquia.validators import validar_documento
 from celiaquia.services.cupo_service import (  # pylint: disable=no-name-in-module
     TOTAL_ASIGNADO_MAXIMO,
 )
@@ -826,10 +827,16 @@ class MotivoPreviewSerializer(serializers.Serializer):
         raise serializers.ValidationError("Serializer de solo lectura.")
 
 
+class DocumentoFileField(serializers.FileField):
+    """FileField que exige PDF, JPG o PNG de hasta 10 MB (D5, #3004)."""
+
+    default_validators = [validar_documento]
+
+
 class ResponderSubsanacionSerializer(_EntradaSerializer):
     """Respuesta de la provincia: uno o varios archivos como evidencia nueva."""
 
-    archivos = serializers.ListField(child=serializers.FileField(), allow_empty=False)
+    archivos = serializers.ListField(child=DocumentoFileField(), allow_empty=False)
     descripcion = serializers.CharField(required=False, allow_blank=True)
     observacion_id = serializers.IntegerField(required=False, allow_null=True)
 
@@ -907,7 +914,7 @@ class RevisarLegajoSerializer(_EntradaSerializer):
 class SubirArchivoLegajoSerializer(_EntradaSerializer):
     """Documentacion de un legajo. El slot es el campo archivo1/2/3."""
 
-    archivo = serializers.FileField()
+    archivo = DocumentoFileField()
     slot = serializers.IntegerField(required=False, min_value=1, max_value=3)
 
 

@@ -95,8 +95,12 @@ def test_provincia_responde_subsanacion_con_multiples_archivos(client):
         reverse("subsanacion_responder", args=[expediente.pk, legajo.pk]),
         data={
             "archivos": [
-                SimpleUploadedFile("dni_frente.pdf", b"nuevo1"),
-                SimpleUploadedFile("biopsia.pdf", b"nuevo2"),
+                SimpleUploadedFile(
+                    "dni_frente.pdf", b"nuevo1", content_type="application/pdf"
+                ),
+                SimpleUploadedFile(
+                    "biopsia.pdf", b"nuevo2", content_type="application/pdf"
+                ),
             ],
             "descripcion": "DNI y biopsia corregidos",
         },

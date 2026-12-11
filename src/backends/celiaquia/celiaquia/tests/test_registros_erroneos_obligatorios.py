@@ -672,7 +672,7 @@ def test_actualizar_registro_erroneo_informa_invalid_fields_para_validation_erro
 
 
 @pytest.mark.django_db
-def test_actualizar_registro_erroneo_permite_mayor_con_responsable_incompleto(client):
+def test_actualizar_registro_erroneo_rechaza_mayor_con_responsable_incompleto(client):
     user, provincia = _crear_usuario_provincial("prov_update_adulto")
     user.is_superuser = True
     user.save(update_fields=["is_superuser"])
@@ -710,8 +710,8 @@ def test_actualizar_registro_erroneo_permite_mayor_con_responsable_incompleto(cl
         content_type="application/json",
     )
 
-    assert response.status_code == 200
-    assert response.json()["success"] is True
+    assert response.status_code == 400
+    assert "nombre_responsable" in response.json()["error"].lower()
 
     registro.refresh_from_db()
     assert registro.datos_raw["apellido_responsable"] == "Gomez"
@@ -1079,7 +1079,7 @@ def test_importacion_menor_sin_responsable_genera_error():
 
 
 @pytest.mark.django_db
-def test_importacion_mayor_con_datos_parciales_de_responsable_no_bloquea_importacion():
+def test_importacion_mayor_con_datos_parciales_de_responsable_genera_error():
     user, provincia = _crear_usuario_provincial("prov_mayor_resp_parcial")
     expediente = _crear_contexto_expediente(user)
     EstadoLegajo.objects.create(nombre="DOCUMENTO_PENDIENTE")
@@ -1146,10 +1146,12 @@ def test_importacion_mayor_con_datos_parciales_de_responsable_no_bloquea_importa
         usuario=user,
     )
 
-    assert resultado["validos"] == 1
-    assert resultado["errores"] == 0
-    assert ExpedienteCiudadano.objects.count() == 1
-    assert not RegistroErroneo.objects.filter(expediente=expediente).exists()
+    assert resultado["validos"] == 0
+    assert resultado["errores"] == 1
+    assert ExpedienteCiudadano.objects.count() == 0
+    registro = RegistroErroneo.objects.get(expediente=expediente)
+    assert "Faltan campos obligatorios" in registro.mensaje_error
+    assert "apellido_responsable" in registro.mensaje_error
 
 
 @pytest.mark.django_db

@@ -109,7 +109,12 @@ def test_se_puede_cargar_documento_inicial_en_espera(client):
     client.force_login(user)
     response = client.post(
         reverse("legajo_archivo_upload", args=[expediente.pk, legajo.pk]),
-        data={"slot": "2", "archivo": SimpleUploadedFile("inicial.pdf", b"data")},
+        data={
+            "slot": "2",
+            "archivo": SimpleUploadedFile(
+                "inicial.pdf", b"data", content_type="application/pdf"
+            ),
+        },
     )
 
     assert response.status_code == 200

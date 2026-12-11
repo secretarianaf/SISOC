@@ -125,11 +125,24 @@ describe("DsAppShell en desktop", () => {
     mockViewport(true);
     renderShell();
     const scroll = screen.getByTestId("ds-nav-scroll");
-    const logout = screen.getByRole("link", { name: "Cerrar sesión" });
+    const logout = screen.getByRole("button", { name: "Cerrar sesión" });
     expect(scroll.contains(logout)).toBe(false);
-    expect(logout.getAttribute("href")).toBe("/logout/");
     expect(getComputedStyle(scroll).overflowY).toBe("auto");
     expect(screen.getByTestId("ds-nav-foot").contains(logout)).toBe(true);
+  });
+
+  it("Cerrar sesión envía un POST a /logout con el token CSRF", () => {
+    mockViewport(true);
+    document.cookie = "csrftoken=tok123";
+    renderShell();
+    const logout = screen.getByRole("button", { name: "Cerrar sesión" });
+    expect(logout.getAttribute("type")).toBe("submit");
+    const form = logout.closest("form");
+    expect(form?.getAttribute("method")).toBe("post");
+    expect(form?.getAttribute("action")).toBe("/logout");
+    const token = form?.querySelector<HTMLInputElement>('input[name="csrfmiddlewaretoken"]');
+    expect(token?.value).toBe("tok123");
+    document.cookie = "csrftoken=; expires=Thu, 01 Jan 1970 00:00:00 GMT";
   });
 
   it("usa onLogout como boton cuando se pasa", () => {
@@ -182,9 +195,9 @@ describe("DsAppShell en pantallas chicas", () => {
   it("abre el drawer con el botón de menú y lo cierra al navegar", () => {
     mockViewport(false);
     renderShell();
-    expect(screen.queryByRole("link", { name: "Cerrar sesión" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Cerrar sesión" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Abrir menú" }));
-    expect(screen.getByRole("link", { name: "Cerrar sesión" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Cerrar sesión" })).toBeTruthy();
     fireEvent.click(screen.getByRole("link", { name: "Cupos" }));
     expect(screen.getByRole("link", { name: "Cupos" }).getAttribute("aria-current")).toBe("page");
   });

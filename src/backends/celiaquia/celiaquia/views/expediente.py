@@ -26,6 +26,7 @@ from django.db.models.functions import Coalesce
 from django.core.paginator import Paginator
 from iam.services import user_has_permission_code
 
+from celiaquia.mensajes import texto_de_error
 from celiaquia.forms import ExpedienteForm, ConfirmarEnvioForm
 from celiaquia.models import (
     AsignacionTecnico,
@@ -610,27 +611,25 @@ class ProcesarExpedienteView(View):
 
                 extra = ""
                 if len(det) > 10:
-                    extra = f"<br>… y {len(det) - 10} más."
+                    extra = f" … y {len(det) - 10} más."
 
-                # Escapar contenido para prevenir XSS
-                preview_escaped = [escape(p) for p in preview]
-                extra_escaped = escape(extra) if extra else ""
                 encabezado = (
                     "Se excluyó 1 registro porque pertenece a otro expediente:"
                     if excluidos_count == 1
                     else f"Se excluyeron {excluidos_count} registros porque pertenecen a otro expediente:"
                 )
-                html = f"{encabezado}<br>{'<br>'.join(preview_escaped)}{extra_escaped}"
-                messages.warning(request, html)
+                # Texto plano: la pantalla y toastr muestran el mensaje como texto
+                # (escapado), asi que un <br> aparecia literal (D7).
+                messages.warning(request, f"{encabezado} {' '.join(preview)}{extra}")
 
             return redirect("expediente_detail", pk=pk)
 
         except ValidationError as ve:
             if _is_ajax(request):
                 return JsonResponse(
-                    {"success": False, "error": escape(str(ve))}, status=400
+                    {"success": False, "error": texto_de_error(ve)}, status=400
                 )
-            messages.error(request, f"Error de validación: {escape(str(ve))}")
+            messages.error(request, texto_de_error(ve))
             return redirect("expediente_detail", pk=pk)
         except Exception as e:
             tb = traceback.format_exc()
@@ -1383,12 +1382,10 @@ class ExpedienteConfirmView(View):
                 f"Expediente enviado a Subsecretaría. Legajos: {result['validos']} (sin errores).",
             )
         except ValidationError as ve:
-            error_msg = str(ve.message) if hasattr(ve, "message") else str(ve)
+            error_msg = texto_de_error(ve)
             if _is_ajax(request):
-                return JsonResponse(
-                    {"success": False, "error": escape(error_msg)}, status=400
-                )
-            messages.error(request, f"Error al confirmar: {escape(error_msg)}")
+                return JsonResponse({"success": False, "error": error_msg}, status=400)
+            messages.error(request, f"No se pudo confirmar el envío. {error_msg}")
         except Exception as e:
             logger.error("Error inesperado al confirmar envío: %s", e, exc_info=True)
             if _is_ajax(request):
@@ -1636,7 +1633,7 @@ class SubirCruceExcelView(View):
             )
         except ValidationError as ve:
             return JsonResponse(
-                {"success": False, "error": escape(str(ve))}, status=400
+                {"success": False, "error": texto_de_error(ve)}, status=400
             )
         except Exception as e:
             logger.error("Error en cruce por CUIT: %s", e, exc_info=True)
@@ -2046,7 +2043,7 @@ class ActualizarRegistroErroneoView(View):
                 {
                     "success": False,
                     "saved_partial": True,
-                    "error": str(exc),
+                    "error": texto_de_error(exc),
                     "invalid_fields": registros_erroneos_service.campos_invalidos(exc),
                 },
                 status=400,

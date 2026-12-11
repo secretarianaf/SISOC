@@ -62,7 +62,7 @@ def fixture_coordinador():
 @pytest.fixture(name="legajo")
 def fixture_legajo(coordinador):
     provincia = Provincia.objects.create(nombre="Prov DC")
-    estado_exp = EstadoExpediente.objects.create(nombre="ASIGNADO_DC")
+    estado_exp = EstadoExpediente.objects.get_or_create(nombre="ASIGNADO")[0]
     estado_legajo = EstadoLegajo.objects.create(nombre="DOCUMENTO_PENDIENTE_DC")
     expediente = Expediente.objects.create(
         usuario_provincia=coordinador, estado=estado_exp

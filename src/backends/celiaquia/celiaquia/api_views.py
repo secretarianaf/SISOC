@@ -127,6 +127,7 @@ from celiaquia.permissions import (
     can_review_legajo,
     documentos_legajo_bloqueados,
     exigir_acceso_nacion_a_comentarios,
+    exigir_expediente_en_revision,
 )
 
 # Varios paquetes de `celiaquia/services/` se reemplazan por su `impl.py` en
@@ -1273,6 +1274,7 @@ class LegajoViewSet(viewsets.ReadOnlyModelViewSet):
         entrada = SolicitarSubsanacionSerializer(data=request.data)
         entrada.is_valid(raise_exception=True)
         try:
+            exigir_expediente_en_revision(legajo.expediente)
             LegajoService.solicitar_subsanacion(
                 legajo, entrada.validated_data["motivo"], request.user
             )

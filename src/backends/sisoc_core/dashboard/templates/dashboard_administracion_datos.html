@@ -1,7 +1,10 @@
 {% extends "includes/main.html" %}
 {% load static crispy_forms_tags %}
 {% block title %}Administración de tableros{% endblock %}
-{% block titulo-pagina %}Administración de tableros{% endblock %}
+{% block titulo-pagina %}
+    Administración de tableros
+    {% include "dashboard_adm_guia_boton.html" %}
+{% endblock %}
 {% block breadcrumb %}
     <li class="breadcrumb-item active" aria-current="page">Administración de tableros</li>
 {% endblock %}
@@ -9,104 +12,245 @@
     <link rel="stylesheet" href="{% static 'custom/css/listModerno.css' %}" />
     <link rel="stylesheet"
           href="{% static 'custom/css/comedorFormModerno.css' %}" />
-    <div class="comedor-list-container">
-        <div class="search-actions d-flex flex-wrap gap-2 mb-4"
-             aria-label="Gestión de accesos">
-            <a class="btn btn-primary"
-               href="{% url 'dashboard_buscar_usuarios_datos' %}">Gestionar asignaciones por usuario</a>
-            <a class="btn btn-primary" href="{% url 'dashboard_audiencias_datos' %}">Gestionar audiencias</a>
-            {% if perms.auth.add_user %}
+    <div class="comedor-list-container adm-tab">
+        <nav class="adm-resumen" aria-label="Resumen de accesos">
+            <a href="{% url 'dashboard_buscar_usuarios_datos' %}">
+                <span class="adm-cifra">{{ totales.personas }}</span>
+                <span class="adm-rotulo">{{ totales.personas|pluralize:"persona,personas" }} con acceso</span>
+                <span class="adm-detalle d-block">Buscar a alguien y ver o cambiar lo que ve</span>
+            </a>
+            <a href="{% url 'dashboard_audiencias_datos' %}">
+                <span class="adm-cifra">{{ totales.audiencias }}</span>
+                <span class="adm-rotulo">{{ totales.audiencias|pluralize:"audiencia,audiencias" }}</span>
+                <span class="adm-detalle d-block">Grupos de personas que ven los mismos tableros</span>
+            </a>
+            <a href="#catalogo-tabla">
+                <span class="adm-cifra">{{ totales.tableros }}</span>
+                <span class="adm-rotulo">{{ totales.tableros|pluralize:"tablero,tableros" }} en el catálogo</span>
+                <span class="adm-detalle d-block">{{ totales.sin_url }} sin URL · {{ totales.ocultos }} {{ totales.ocultos|pluralize:"oculto,ocultos" }} del menú</span>
+            </a>
+        </nav>
+        {% if perms.auth.add_user %}
+            <div class="search-actions d-flex flex-wrap gap-2 mb-4"
+                 aria-label="Usuarios">
                 <a class="btn btn-secondary" href="{% url 'usuario_crear' %}">Crear usuario</a>
                 <a class="btn btn-secondary" href="{% url 'usuarios_importar' %}">Importar usuarios</a>
-            {% endif %}
-        </div>
-
-        <section aria-labelledby="catalogo-tableros-titulo">
-            <h2 class="h4 mb-2" id="catalogo-tableros-titulo">Catálogo de tableros</h2>
-            <div class="table-responsive">
-                <table class="table table-hover align-middle">
-                    <thead>
-                        <tr>
-                            <th scope="col">Tablero</th>
-                            <th scope="col">Estado</th>
-                            <th scope="col">Menú</th>
-                            <th scope="col">Acciones</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {% for form in formularios %}
+            </div>
+        {% endif %}
+        <section class="card"
+                 aria-labelledby="catalogo-tableros-titulo"
+                 id="catalogo-tabla">
+            <div class="card-header">
+                <h2 class="card-title" id="catalogo-tableros-titulo">Catálogo de tableros</h2>
+            </div>
+            <div class="card-body">
+                <form class="adm-filtros" role="search" data-adm-filtro-catalogo>
+                    <div class="form-group adm-filtro-texto">
+                        <label for="cat-q">Buscar tablero o grupo</label>
+                        <input class="form-control"
+                               id="cat-q"
+                               type="search"
+                               placeholder="Ej.: Celiaquía, DataCalle"
+                               data-adm-texto />
+                    </div>
+                    <div class="form-group">
+                        <label for="cat-uso">Cómo usa los accesos</label>
+                        <select class="form-select" id="cat-uso" data-adm-uso>
+                            <option value="">Todos</option>
+                            <option value="filtra">Filtra por provincia</option>
+                            <option value="entrada">Power BI: solo la entrada</option>
+                            <option value="anterior">Todavía con permiso anterior</option>
+                            <option value="sin-url">Sin URL</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="cat-estado">Estado</label>
+                        <select class="form-select" id="cat-estado" data-adm-estado-filtro>
+                            <option value="">Todos</option>
+                            <option value="oculto">Ocultos del menú</option>
+                            <option value="inactivo">Inactivos</option>
+                            <option value="sin-accesos">Sin accesos</option>
+                        </select>
+                    </div>
+                </form>
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0" data-adm-catalogo>
+                        <thead>
                             <tr>
-                                <th scope="row">{{ form.initial.nombre }}</th>
-                                <td>{{ form.initial.activo|yesno:"Activo,Inactivo" }}</td>
-                                <td>{{ form.initial.visible_menu|yesno:"Visible,Oculto" }}</td>
-                                <td>
-                                    <button type="button"
-                                            class="btn btn-primary"
-                                            data-bs-toggle="modal"
-                                            data-bs-target="#editar-tablero-{{ form.instance.pk }}"
-                                            {% if form.errors %}data-reabrir-modal="editar-tablero-{{ form.instance.pk }}"{% endif %}>
-                                        Editar <span class="visually-hidden">{{ form.initial.nombre }}</span>
-                                    </button>
-                                </td>
+                                <th scope="col">Tablero</th>
+                                <th scope="col">Tipo</th>
+                                <th scope="col">Cómo usa los accesos</th>
+                                <th scope="col">Accesos</th>
+                                <th scope="col">Menú</th>
+                                <th scope="col">
+                                    <span class="visually-hidden">Acciones</span>
+                                </th>
                             </tr>
-                        {% empty %}
-                            <tr>
-                                <td colspan="4">No hay tableros en el catálogo.</td>
-                            </tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
+                        </thead>
+                        <tbody>
+                            {% regroup filas by tablero.grupo_menu as grupos %}
+                            {% for grupo in grupos %}
+                                <tr class="adm-grupo"
+                                    data-grupo="g{{ forloop.counter }}"
+                                    aria-expanded="false">
+                                    <th colspan="6" scope="colgroup">
+                                        <button type="button" aria-expanded="false">
+                                            <i class="bi bi-chevron-down" aria-hidden="true"></i>
+                                            {{ grupo.grouper|default:"Enlaces directos del menú" }}
+                                            <span class="adm-cant">· {{ grupo.list|length }} {{ grupo.list|length|pluralize:"tablero,tableros" }}</span>
+                                        </button>
+                                    </th>
+                                </tr>
+                                {% for fila in grupo.list %}
+                                    {% with tablero=fila.tablero gid=forloop.parentloop.counter %}
+                                        {% ifchanged tablero.subgrupo_menu %}
+                                            {% if tablero.subgrupo_menu %}
+                                                <tr class="adm-subgrupo"
+                                                    data-grupo="g{{ gid }}"
+                                                    data-sub="g{{ gid }}-{{ tablero.subgrupo_menu|slugify }}">
+                                                    <th colspan="6" scope="colgroup">{{ tablero.subgrupo_menu }}</th>
+                                                </tr>
+                                            {% endif %}
+                                        {% endifchanged %}
+                                        <tr data-tablero="{{ tablero.pk }}"
+                                            data-grupo="g{{ gid }}"
+                                            {% if tablero.subgrupo_menu %}data-sub="g{{ gid }}-{{ tablero.subgrupo_menu|slugify }}" class="adm-en-sub"{% endif %}
+                                            data-uso="{{ fila.uso.codigo }}"
+                                            data-estado="{% if not fila.personas and not fila.audiencias %}sin-accesos {% endif %}{% if not tablero.visible_menu %}oculto {% endif %}{% if not tablero.activo %}inactivo{% endif %}"
+                                            data-buscar="{{ tablero.nombre }} {{ tablero.grupo_menu }} {{ tablero.subgrupo_menu }}">
+                                            <th scope="row">
+                                                <span class="adm-nombre">{{ tablero.nombre }}</span>
+                                            </th>
+                                            <td>
+                                                {% if tablero.ruta_interna %}
+                                                    Tablero de SISOC<span class="adm-sub">{{ tablero.ruta_interna }}</span>
+                                                {% elif tablero.url %}
+                                                    Power BI
+                                                {% else %}
+                                                    Sin URL
+                                                {% endif %}
+                                            </td>
+                                            <td>
+                                                <span class="adm-estado {% if fila.uso.codigo != 'sin-url' %}{{ fila.uso.codigo }}{% endif %}">{{ fila.uso.etiqueta }}</span>
+                                            </td>
+                                            <td>
+                                                {% if fila.personas or fila.audiencias %}
+                                                    <a href="{% url 'dashboard_accesos_tablero' tablero.pk %}">{{ fila.personas }} {{ fila.personas|pluralize:"persona,personas" }}</a>
+                                                    {% if fila.audiencias %}
+                                                        <span class="adm-sub">{{ fila.audiencias }} {{ fila.audiencias|pluralize:"audiencia,audiencias" }}</span>
+                                                    {% endif %}
+                                                {% else %}
+                                                    <span class="adm-apagado">Nadie</span>
+                                                {% endif %}
+                                            </td>
+                                            <td>
+                                                {% if not tablero.activo %}
+                                                    Inactivo
+                                                {% elif not tablero.visible_menu %}
+                                                    Oculto
+                                                {% else %}
+                                                    <span class="adm-apagado">Visible</span>
+                                                {% endif %}
+                                            </td>
+                                            <td class="text-end">
+                                                <button type="button"
+                                                        class="btn btn-sm adm-ico adm-ico-editar"
+                                                        data-bs-toggle="modal"
+                                                        data-bs-target="#editar-tablero-{{ tablero.pk }}"
+                                                        title="Editar"
+                                                        aria-label="Editar nombre y visibilidad de {{ tablero.nombre }}"
+                                                        {% if fila.form.errors %}data-adm-reabrir{% endif %}>
+                                                    <i class="fas fa-pen" aria-hidden="true"></i>
+                                                </button>
+                                            </td>
+                                        </tr>
+                                    {% endwith %}
+                                {% endfor %}
+                            {% empty %}
+                                <tr>
+                                    <td colspan="6">No hay tableros en el catálogo.</td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                <p class="adm-vacio" hidden data-adm-sin-resultados>Ningún tablero coincide con la búsqueda.</p>
+                <details class="adm-leyenda">
+                    <summary>¿Qué quiere decir “Cómo usa los accesos”?</summary>
+                    <dl>
+                        <dt>
+                            <span class="adm-estado filtra">Filtra por provincia</span>
+                        </dt>
+                        <dd>
+                            Tablero de SISOC que ya usa estas asignaciones: con <em>Nacional</em> se ve todo el país; con <em>Provincia</em>, solo esas provincias.
+                        </dd>
+                        <dt>
+                            <span class="adm-estado entrada">Power BI: solo la entrada</span>
+                        </dt>
+                        <dd>
+                            Una asignación <em>Nacional</em> deja entrar desde SISOC. Power BI no recibe la provincia: no sirve asignar por provincia, y quien tenga el link directo entra igual.
+                        </dd>
+                        <dt>
+                            <span class="adm-estado anterior">Todavía con permiso anterior</span>
+                        </dt>
+                        <dd>
+                            El tablero sigue usando el grupo de permisos anterior. Las asignaciones quedan guardadas, pero no cambian lo que la persona ve hasta que se conecte.
+                        </dd>
+                        <dt>
+                            <span class="adm-estado">Sin URL</span>
+                        </dt>
+                        <dd>
+                            Ficha sin tablero cargado: en el menú muestra el mensaje de “en construcción”.
+                        </dd>
+                    </dl>
+                </details>
             </div>
         </section>
+        {% include "dashboard_adm_comun.html" %}
     </div>
 {% endblock %}
 {% block modals %}
     {{ block.super }}
-    {% for form in formularios %}
-        <div class="modal fade modal-editar-tablero"
-             id="editar-tablero-{{ form.instance.pk }}"
-             tabindex="-1"
-             aria-labelledby="editar-tablero-{{ form.instance.pk }}-titulo"
-             aria-hidden="true">
-            <div class="modal-dialog modal-dialog-scrollable">
-                <form class="modal-content" method="post">
-                    {% csrf_token %}
-                    <input type="hidden" name="tablero" value="{{ form.instance.pk }}" />
-                    <div class="modal-header">
-                        <h2 class="modal-title fs-5"
-                            id="editar-tablero-{{ form.instance.pk }}-titulo">Editar {{ form.initial.nombre }}</h2>
-                        <button type="button"
-                                class="btn-close"
-                                data-bs-dismiss="modal"
-                                aria-label="Cerrar"></button>
-                    </div>
-                    <div class="modal-body">
-                        {{ form.non_field_errors }}
-                        {{ form.nombre|as_crispy_field }}
-                        {{ form.activo|as_crispy_field }}
-                        {{ form.visible_menu|as_crispy_field }}
-                    </div>
-                    <div class="modal-footer">
-                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
-                        <button type="submit" class="btn btn-primary">Guardar</button>
-                    </div>
-                </form>
+    {% for fila in filas %}
+        {% with form=fila.form %}
+            <div class="modal fade"
+                 id="editar-tablero-{{ form.instance.pk }}"
+                 tabindex="-1"
+                 aria-labelledby="editar-tablero-{{ form.instance.pk }}-titulo"
+                 aria-hidden="true"
+                 data-adm-sin-guardar-modal>
+                <div class="modal-dialog modal-dialog-scrollable">
+                    <form class="modal-content" method="post">
+                        {% csrf_token %}
+                        <input type="hidden" name="tablero" value="{{ form.instance.pk }}" />
+                        <div class="modal-header">
+                            <h2 class="modal-title fs-5"
+                                id="editar-tablero-{{ form.instance.pk }}-titulo">Editar {{ form.initial.nombre }}</h2>
+                            <button type="button"
+                                    class="btn-close"
+                                    data-bs-dismiss="modal"
+                                    aria-label="Cerrar"></button>
+                        </div>
+                        <div class="modal-body">
+                            {{ form.non_field_errors }}
+                            {{ form.nombre|as_crispy_field }}
+                            {{ form.activo|as_crispy_field }}
+                            {{ form.visible_menu|as_crispy_field }}
+                        </div>
+                        <div class="modal-footer">
+                            <button type="button"
+                                    class="btn btn-secondary"
+                                    data-bs-dismiss="modal"
+                                    data-adm-cancelar>Cancelar</button>
+                            <button type="submit" class="btn btn-primary">Guardar</button>
+                        </div>
+                    </form>
+                </div>
             </div>
-        </div>
+        {% endwith %}
     {% endfor %}
 {% endblock %}
 {% block customJS %}
     {{ block.super }}
-    <script nonce="{{ request.csp_nonce }}">
-        document.addEventListener("shown.bs.modal", function (event) {
-            if (!event.target.matches(".modal-editar-tablero")) return;
-
-            const campo = event.target.querySelector('[aria-invalid="true"]')
-                || event.target.querySelector('[name="nombre"]');
-            campo.focus();
-        });
-        document.addEventListener("DOMContentLoaded", function () {
-            document.querySelector("[data-reabrir-modal]")?.click();
-        });
-    </script>
+    <script src="{% static 'custom/js/administracion_tableros.js' %}"></script>
 {% endblock %}

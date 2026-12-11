@@ -101,14 +101,14 @@ export function headerItemsFor(pathname: string): ReactNode {
   );
 }
 
-export type CdfPage = { title: string; heading?: string; breadcrumb: ReactNode; content: ReactNode; overlays?: ReactNode };
+export type CdfPage = { title: string; heading?: string; breadcrumb: ReactNode; content: ReactNode; overlays?: ReactNode; backHref?: string };
 
 export function renderCdf<T extends { messages: CdfMessage[] }>(state: CdfState<T>, render: (data: T) => CdfPage) {
   if (state.status === "loading") return <main role="status">Cargando…</main>;
   if (state.status === "error") return <main role="alert">No se pudo cargar la página.</main>;
   if (state.status === "notfound") return <main role="alert">No se encontró la página.</main>;
   if (state.status === "forbidden") return <InsumosAccessError prerequisite={state.prerequisite} />;
-  const { title, heading = "", content, breadcrumb, overlays } = render(state.data);
+  const { title, heading = "", content, breadcrumb, overlays, backHref } = render(state.data);
   return (
     <SisocShell
       context={state.session}
@@ -118,6 +118,7 @@ export function renderCdf<T extends { messages: CdfMessage[] }>(state: CdfState<
       previewLinks={false}
       headerItems={headerItemsFor(window.location.pathname)}
       overlays={overlays}
+      backHref={backHref}
       content={<>{HITOS_STYLESHEET}<AppLoadedBody /><InsumosToastList messages={state.data.messages} />{content}</>}
     />
   );

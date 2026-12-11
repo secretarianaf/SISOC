@@ -58,18 +58,29 @@ def test_busqueda_de_usuarios_y_recientes_paginados():
         return ejecutar(sql, parametros, muchos, contexto)
 
     with connection.execute_wrapper(capturar_concesiones):
-        primera = client.get(url, {"q": "destino"}).content.decode()
-    segunda = client.get(url, {"q": "destino", "page": 2}).content.decode()
+        respuesta_primera = client.get(url, {"q": "destino"})
+    respuesta_segunda = client.get(url, {"q": "destino", "page": 2})
+    primera = respuesta_primera.content.decode()
+    segunda = respuesta_segunda.content.decode()
     assert "destino00" in primera and "destino26" not in primera
     assert "destino26" in segunda and "destino00" not in segunda
-    assert "Fuera de página" not in primera
-    assert "Fuera de página" in segunda
+
+    def tableros_por_persona(respuesta):
+        return {
+            usuario.username: [t.nombre for t in usuario.resumen_tableros.tableros]
+            for usuario in respuesta.context["pagina"]
+        }
+
+    assert not any(tableros_por_persona(respuesta_primera).values())
+    assert tableros_por_persona(respuesta_segunda)["destino26"] == ["Fuera de página"]
+    assert "Mostrando 1–25 de 27 personas" in primera
+    assert "Mostrando 26–27 de 27 personas" in segunda
     assert len(consultas_concesiones) == 1
     assert len(consultas_concesiones[0]) == 25
     assert usuario_fuera_de_pagina.pk not in consultas_concesiones[0]
 
 
-def test_busqueda_muestra_asignaciones_y_estado_por_usuario():
+def test_busqueda_muestra_una_fila_por_persona_con_lo_que_ve():
     actor = User.objects.create_user(username="datos")
     actor.groups.add(Group.objects.create(name="Equipo de Datos"))
     usuario = User.objects.create_user(username="destino-a")
@@ -99,25 +110,31 @@ def test_busqueda_muestra_asignaciones_y_estado_por_usuario():
     url = reverse("dashboard_buscar_usuarios_datos")
     respuesta = client.get(url, {"q": "destino"})
     assert respuesta.status_code == 200
-    assert [
-        (resultado.username, len(resultado.asignaciones_tableros))
+    resumen = {
+        resultado.username: (
+            [(t.nombre, t.alcance) for t in resultado.resumen_tableros.tableros],
+            [a.nombre for a in resultado.resumen_tableros.audiencias],
+        )
         for resultado in respuesta.context["pagina"]
-    ] == [("destino-a", 3), ("destino-b", 1), ("destino-c", 0)]
-    contenido = respuesta.content.decode()
-    assert contenido.count("Resumen Progresar") == 4
-    assert contenido.count("Individual") == 2
-    assert contenido.count("Audiencia: Equipo provincial") == 2
-    assert contenido.count("Provincia: Salta") == 2
-    assert "Nacional" in contenido
-    assert "CDI: ID 123" in contenido
-    assert contenido.count("Política de alcance activa") == 3
-    assert (
-        contenido.count("Asignación registrada. Política de alcance no aplicada.") == 1
-    )
-    assert contenido.count("Sin asignaciones de tablero registradas.") == 1
+    }
+    assert resumen == {
+        "destino-a": (
+            [("Resumen Progresar", "todo el país")],
+            ["Equipo provincial"],
+        ),
+        "destino-b": ([("Resumen Progresar", "Salta")], ["Equipo provincial"]),
+        "destino-c": ([], []),
+    }
+    contenido = " ".join(respuesta.content.decode().split())
+    assert contenido.count("Resumen Progresar (todo el país)") == 1
+    assert contenido.count("Resumen Progresar (Salta)") == 1
+    assert contenido.count("Sin accesos a tableros") == 1
+    tabla = contenido.split("<tbody>", 1)[1].split("</tbody>", 1)[0]
+    assert tabla.count("Dar acceso") == 1
+    assert tabla.count("Ver accesos") == 2
 
 
-def test_estado_del_embed_nacional_en_las_tres_pantallas():
+def test_estado_del_power_bi_en_persona_y_audiencia():
     actor = User.objects.create_user(username="datos")
     actor.groups.add(Group.objects.create(name="Equipo de Datos"))
     usuario = User.objects.create_user(username="destino")
@@ -126,42 +143,45 @@ def test_estado_del_embed_nacional_en_las_tres_pantallas():
     tablero = Tablero.objects.create(
         nombre="Ejemplo", slug="embed", url="https://example.com/tablero"
     )
+    solo_provincia = Tablero.objects.create(
+        nombre="Solo provincia", slug="solo-prov", url="https://example.com/otro"
+    )
     provincia = Provincia.objects.create(nombre="Salta")
     for sujeto in ({"usuario": usuario}, {"audiencia": audiencia}):
         ConcesionTablero.objects.create(tablero=tablero, tipo="nacional", **sujeto)
         ConcesionTablero.objects.create(
             tablero=tablero, tipo="provincia", provincia=provincia, **sujeto
         )
-        ConcesionTablero.objects.create(
-            tablero=tablero, tipo="cdi", cdi_id=123, **sujeto
-        )
+    ConcesionTablero.objects.create(
+        tablero=solo_provincia, tipo="provincia", provincia=provincia, usuario=usuario
+    )
     client = Client()
     client.force_login(actor)
-    pantallas = (
-        (reverse("dashboard_buscar_usuarios_datos"), {"q": "destino"}, 2),
-        (reverse("dashboard_asignaciones_usuario", args=[usuario.pk]), {}, 2),
-        (reverse("dashboard_audiencia_detalle", args=[audiencia.pk]), {}, 1),
-    )
+    persona = reverse("dashboard_asignaciones_usuario", args=[usuario.pk])
+    detalle = reverse("dashboard_audiencia_detalle", args=[audiencia.pk])
 
-    for url, datos, cantidad in pantallas:
-        respuesta = client.get(url, datos)
-        assert respuesta.status_code == 200
-        contenido = respuesta.content.decode()
-        assert (
-            contenido.count(
-                "Habilita la entrada en SISOC. El filtrado depende del proveedor."
-            )
-            == cantidad
-        )
-        assert contenido.count("Política de alcance no aplicada") == cantidad * 2
-        assert "Política de alcance activa" not in contenido
+    filas = {f.tablero.nombre: f for f in client.get(persona).context["filas"]}
+    assert (filas["Ejemplo"].ve, filas["Ejemplo"].estado.texto) == (
+        "Entra al tablero",
+        "Power BI: solo la entrada",
+    )
+    assert [o.audiencia.nombre for o in filas["Ejemplo"].audiencias] == ["Audiencia"]
+    assert (filas["Solo provincia"].ve, filas["Solo provincia"].estado.texto) == (
+        "No entra",
+        "Sin efecto: este Power BI solo acepta Nacional",
+    )
+    assert filas["Solo provincia"].apagado
+    contenido = client.get(detalle).content.decode()
+    assert contenido.count("Power BI: solo la entrada") == 1
 
     tablero.activo = False
     tablero.save(update_fields=["activo"])
-    for url, datos, cantidad in pantallas:
-        contenido = client.get(url, datos).content.decode()
-        assert "Habilita la entrada en SISOC" not in contenido
-        assert contenido.count("Política de alcance no aplicada") == cantidad * 3
+    filas = {f.tablero.nombre: f for f in client.get(persona).context["filas"]}
+    assert (filas["Ejemplo"].ve, filas["Ejemplo"].estado.texto) == (
+        "Tablero inactivo",
+        "Tablero inactivo: nadie lo ve",
+    )
+    assert "Tablero inactivo: nadie lo ve" in client.get(detalle).content.decode()
 
 
 @pytest.mark.parametrize("es_staff", [True, False])
@@ -253,7 +273,7 @@ def test_no_acepta_cdi_ni_revoca_concesiones_ajenas():
     assert client.post(url, {"accion": "desconocida"}).status_code == 400
 
 
-def test_indica_si_la_politica_esta_aplicada_por_tablero_y_alcance():
+def test_indica_si_la_politica_esta_aplicada_por_tablero():
     call_command("create_groups", verbosity=0)
     actor = User.objects.create_user(username="datos")
     actor.groups.add(Group.objects.get(name="Equipo de Datos"))
@@ -263,27 +283,36 @@ def test_indica_si_la_politica_esta_aplicada_por_tablero_y_alcance():
         slug="progresar",
         ruta_interna="/dashboard/progresar-curso-obligatorio/",
     )
-    otro = Tablero.objects.create(nombre="Otro", slug="otro")
+    otro = Tablero.objects.create(nombre="Otro", slug="otro", ruta_interna="/otro/")
     ConfiguracionTableroInterno.objects.create(
         codigo="progresar_curso", tablero=progresar, activa=True
     )
-    ConcesionTablero.objects.create(usuario=usuario, tablero=progresar, tipo="nacional")
     ConcesionTablero.objects.create(
         usuario=usuario, tablero=progresar, tipo="cdi", cdi_id=12
     )
     ConcesionTablero.objects.create(usuario=usuario, tablero=otro, tipo="nacional")
     client = Client()
     client.force_login(actor)
-    response = client.get(reverse("dashboard_asignaciones_usuario", args=[usuario.pk]))
-    contenido = response.content.decode()
-    assert contenido.count("Política de alcance activa") == 1
-    assert contenido.count("Política de alcance no aplicada") == 2
+    url = reverse("dashboard_asignaciones_usuario", args=[usuario.pk])
+
+    def estados():
+        return {
+            f.tablero.nombre: (f.ve, f.estado.texto)
+            for f in client.get(url).context["filas"]
+        }
+
+    assert estados() == {
+        "Otro": ("Depende del permiso anterior", "Todavía con permiso anterior"),
+        "Progresar": ("No ve nada", "Sin efecto: este tablero no aplica CDI"),
+    }
+    ConcesionTablero.objects.create(usuario=usuario, tablero=progresar, tipo="nacional")
+    assert estados()["Progresar"] == ("Todo el país", "Filtra por provincia")
     progresar.ruta_interna = "/ruta-incompatible/"
     progresar.save(update_fields=["ruta_interna"])
-    response = client.get(reverse("dashboard_asignaciones_usuario", args=[usuario.pk]))
-    contenido = response.content.decode()
-    assert "Política de alcance activa" not in contenido
-    assert contenido.count("Política de alcance no aplicada") == 3
+    assert estados()["Progresar"] == (
+        "Depende del permiso anterior",
+        "Todavía con permiso anterior",
+    )
 
 
 @pytest.mark.django_db
@@ -303,37 +332,28 @@ def test_estado_de_alcance_en_usuario_y_audiencia():
     )
     provincia = Provincia.objects.create(nombre="Salta")
     for destino in ({"usuario": usuario}, {"audiencia": audiencia}):
-        ConcesionTablero.objects.create(tablero=tablero, tipo="nacional", **destino)
         ConcesionTablero.objects.create(
             tablero=tablero, tipo="provincia", provincia=provincia, **destino
         )
-        ConcesionTablero.objects.create(
-            tablero=tablero, tipo="cdi", cdi_id=123, **destino
-        )
     cliente = Client()
     cliente.force_login(actor)
-    urls = (
-        reverse("dashboard_asignaciones_usuario", args=[usuario.pk]),
-        reverse("dashboard_audiencia_detalle", args=[audiencia.pk]),
-    )
+    persona = reverse("dashboard_asignaciones_usuario", args=[usuario.pk])
+    detalle = reverse("dashboard_audiencia_detalle", args=[audiencia.pk])
 
-    def comprobar(activas, no_aplicadas):
-        for url in urls:
-            respuesta = cliente.get(url)
-            assert respuesta.status_code == 200
-            contenido = respuesta.content.decode()
-            assert contenido.count("Política de alcance activa") == activas
-            assert contenido.count("Política de alcance no aplicada") == no_aplicadas
+    def comprobar(texto):
+        assert cliente.get(persona).context["filas"][0].estado.texto == texto
+        tableros = cliente.get(detalle).context["tableros_que_da"]
+        assert [item.estado.texto for item in tableros] == [texto]
 
-    comprobar(2, 1)
+    comprobar("Filtra por provincia")
     configuracion.activa = False
     configuracion.save(update_fields=["activa"])
-    comprobar(0, 3)
+    comprobar("Todavía con permiso anterior")
     configuracion.activa = True
     configuracion.save(update_fields=["activa"])
     tablero.activo = False
     tablero.save(update_fields=["activo"])
-    comprobar(0, 3)
+    comprobar("Tablero inactivo: nadie lo ve")
 
 
 @pytest.mark.django_db
@@ -350,17 +370,21 @@ def test_celiaquia_indica_politica_de_provincias_pero_no_de_cdi():
     )
     provincia = Provincia.objects.create(nombre="Salta")
     ConcesionTablero.objects.create(
-        tablero=tablero, usuario=usuario, tipo="provincia", provincia=provincia
-    )
-    ConcesionTablero.objects.create(
         tablero=tablero, usuario=usuario, tipo="cdi", cdi_id=123
     )
     cliente = Client()
     cliente.force_login(actor)
     url = reverse("dashboard_asignaciones_usuario", args=[usuario.pk])
-    respuesta = cliente.get(url)
-    assert respuesta.content.decode().count("Política de alcance activa") == 1
-    assert respuesta.content.decode().count("Política de alcance no aplicada") == 1
+
+    def fila():
+        unica = cliente.get(url).context["filas"][0]
+        return unica.ve, unica.estado.texto
+
+    assert fila() == ("No ve nada", "Sin efecto: este tablero no aplica CDI")
+    ConcesionTablero.objects.create(
+        tablero=tablero, usuario=usuario, tipo="provincia", provincia=provincia
+    )
+    assert fila() == ("Salta", "Filtra por provincia")
     config.activa = False
     config.save(update_fields=["activa"])
-    assert cliente.get(url).content.decode().count("Política de alcance activa") == 0
+    assert fila() == ("Depende del permiso anterior", "Todavía con permiso anterior")

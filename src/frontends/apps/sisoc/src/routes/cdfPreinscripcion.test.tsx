@@ -63,7 +63,7 @@ const el = <T extends HTMLElement>(selector: string) => document.querySelector(s
 async function setup() {
   window.history.replaceState({}, "", "/centrodefamilia/beneficiarios/nuevo/");
   render(<App />);
-  await screen.findByText("Buscar Preinscripto por CUIL");
+  await screen.findByText("Buscar preinscripto por CUIL");
 }
 async function buscarCuil(valor = "20451112223") {
   fireEvent.change(el<HTMLInputElement>("#cuil-input"), { target: { value: valor } });

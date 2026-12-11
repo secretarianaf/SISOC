@@ -76,6 +76,7 @@ from relevamientos.models import ClasificacionComedor, Relevamiento
 from rendicioncuentasfinal.models import DocumentoRendicionFinal
 from rendicioncuentasmensual.models import DocumentacionAdjunta, RendicionCuentaMensual
 from rendicioncuentasmensual.services import (
+    PresentacionRendicionNoHabilitada,
     RendicionCuentaMensualService,
     inferir_linea_programatica,
 )
@@ -1944,24 +1945,35 @@ class ComedorDetailViewSet(
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        rendicion = (
-            self._get_rendiciones_detail_queryset(comedor)
-            .filter(id=rendicion_id)
-            .first()
-        )
-        if not rendicion:
-            raise Http404("Rendición no encontrada.")
+        with transaction.atomic():
+            rendiciones_del_comedor = (
+                RendicionCuentaMensualService.obtener_rendiciones_cuentas_mensuales(
+                    comedor
+                )
+            )
+            rendicion = (
+                RendicionCuentaMensual.objects.select_for_update()
+                .filter(id=rendicion_id, id__in=rendiciones_del_comedor.values("id"))
+                .first()
+            )
+            if not rendicion:
+                raise Http404("Rendición no encontrada.")
 
-        try:
-            RendicionCuentaMensualService.presentar_rendicion_mobile(
-                rendicion,
-                actor=request.user,
-            )
-        except ValidationError as exc:
-            return Response(
-                {"detail": self._format_validation_error(exc)},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
+            try:
+                RendicionCuentaMensualService.presentar_rendicion_mobile(
+                    rendicion,
+                    actor=request.user,
+                )
+            except PresentacionRendicionNoHabilitada as exc:
+                return Response(
+                    {"detail": str(exc), "estado": rendicion.estado},
+                    status=status.HTTP_409_CONFLICT,
+                )
+            except ValidationError as exc:
+                return Response(
+                    {"detail": self._format_validation_error(exc)},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
 
         return Response(
             {"detail": "Rendición presentada."},

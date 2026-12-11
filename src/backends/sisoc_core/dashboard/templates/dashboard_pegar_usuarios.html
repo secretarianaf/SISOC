@@ -1,0 +1,19 @@
+{# "Pegar una lista de usuarios" (H1). Va dentro de un form que tiene un select name="usuarios". #}
+<details class="adm-pegar"
+         data-adm-pegar="usuarios"
+         data-url-resolver="{% url 'dashboard_resolver_usuarios_datos' %}">
+    <summary>Pegar una lista de usuarios</summary>
+    <div>
+        <label class="visually-hidden" for="{{ id_pegar }}">Usuarios o emails</label>
+        <textarea class="form-control"
+                  id="{{ id_pegar }}"
+                  rows="3"
+                  placeholder="usuario1, usuario2; persona@ejemplo.gob.ar&#10;o una columna copiada de Excel"></textarea>
+        <div class="adm-pegar-pie">
+            <button type="button" class="btn" data-adm-resolver>Buscar en SISOC</button>
+            <span>Usuario o email, separados por coma, punto y coma, espacio o renglón.</span>
+            <span data-adm-contador></span>
+        </div>
+        <div class="adm-resultado" data-adm-resultado aria-live="polite"></div>
+    </div>
+</details>

@@ -20,6 +20,11 @@ from core.url_registry import cargar, generar
 REPO_ROOT = Path(__file__).resolve().parents[4]
 BACKENDS = load_backends_registry()
 
+# Rutas que, sin el núcleo alcanzable (este proceso aislado), responden 503 por
+# diseño: fallan cerradas en lugar de servir datos sin conocer el alcance
+# (ver celiaquia/tests/test_alcance_tablero.py). Se exige exactamente ese 503.
+NO_DISPONIBLE_SIN_CORE = {"/celiaquia/tablero/", "/datacalle/tablero/"}
+
 
 def _correr(settings_module, script):
     env = {
@@ -119,6 +124,9 @@ with override_settings(
             respuesta = cliente.get(ruta, RAW_URI=ruta)
         except Exception as exc:
             raise AssertionError(f"{{ruta}}: {{type(exc).__name__}}: {{exc}}") from exc
+        if ruta in {sin_core!r}:
+            assert respuesta.status_code == 503, (ruta, respuesta.status_code)
+            continue
         assert respuesta.status_code < 500, (ruta, respuesta.status_code)
     assert cliente.get("/health/").status_code == 200
     print("RUTAS", len(rutas))
@@ -132,6 +140,9 @@ def test_backend_arranca_y_sus_paginas_no_fallan(backend):
     from config.settings import CORE_APPS  # pylint: disable=import-outside-toplevel
 
     settings_module = BACKENDS[backend]["urlconf"].split(".")[0] + ".settings"
-    resultado = _correr(settings_module, SCRIPT_BACKEND.format(core_apps=CORE_APPS))
+    resultado = _correr(
+        settings_module,
+        SCRIPT_BACKEND.format(core_apps=CORE_APPS, sin_core=NO_DISPONIBLE_SIN_CORE),
+    )
 
     assert "BACKEND_OK" in resultado.stdout, resultado.stdout + resultado.stderr[-4000:]

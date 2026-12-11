@@ -1,8 +1,11 @@
-"""Legajo data blocks (región, proyectos, comedores) as sections of the legajo API (O05.01).
+"""Legajo data blocks (proyectos y convenio, comedores) as sections of the legajo API (O05.01).
 
 The section JSON must carry what the native partial renders, with the
 native permission rules and no write path.
 """
+
+from datetime import date
+from decimal import Decimal
 
 import pytest
 from django.contrib.auth import get_user_model
@@ -12,7 +15,11 @@ from django.test import Client
 
 from comedores.models import Comedor, Programas, Referente, TipoDeComedor
 from duplas.models import Dupla
-from gestion_organizaciones.models import LineaProyecto, ProgramaOrganizacion
+from gestion_organizaciones.models import (
+    ConvenioProyecto,
+    LineaProyecto,
+    ProgramaOrganizacion,
+)
 from organizaciones.models import (
     Organizacion,
     ProyectoOrganizacion,
@@ -73,7 +80,7 @@ def _secciones(client, organizacion, kind):
     return data, [s for s in _todas(data["blocks"]) if s["kind"] == kind]
 
 
-def test_region_section_carries_region_subzona_and_the_old_territoriales(web):
+def test_card_without_program_carries_legacy_region_and_the_old_territoriales(web):
     region = RegionAbordajeComunitario.objects.create(nombre="Región Sintética")
     subzona = SubzonaAbordajeComunitario.objects.create(nombre="Subzona Uno")
     organizacion = Organizacion.objects.create(
@@ -83,21 +90,25 @@ def test_region_section_carries_region_subzona_and_the_old_territoriales(web):
     sin_nombre = _usuario("solo.usuario")
     organizacion.territoriales_abordaje_comunitario.add(ana, sin_nombre)
 
-    data, (seccion,) = _secciones(web, organizacion, "region")
+    data, (seccion,) = _secciones(web, organizacion, "proyectos_convenio")
 
-    assert seccion["has_data"] is True
-    assert (seccion["region"], seccion["subzona"]) == (
-        "Región Sintética",
-        "Subzona Uno",
-    )
-    assert seccion["territorials"] == ["solo.usuario", "Pérez, Ana (ana.t)"]
+    assert seccion["legacy_region"] == {
+        "region": "Región Sintética",
+        "subzona": "Subzona Uno",
+    }
+    assert seccion["territorials_sin_proyecto"] == [
+        "solo.usuario",
+        "Pérez, Ana (ana.t)",
+    ]
+    assert seccion["rows"] == [] and seccion["total"] == 0
     assert seccion["can_manage"] is True
     assert seccion["edit_url"] == (
         f"/organizaciones/editar/{organizacion.pk}#abordaje-card"
     )
+    assert "region" not in {s["kind"] for s in _todas(data["blocks"])}
 
 
-def test_region_section_without_data_and_with_only_a_subzona(web):
+def test_card_legacy_region_with_only_a_subzona_and_without_data(web):
     sin_datos = Organizacion.objects.create(nombre="Sin región")
     sin_datos.territoriales_abordaje_comunitario.add(_usuario("t.solo"))
     solo_subzona = Organizacion.objects.create(
@@ -105,15 +116,15 @@ def test_region_section_without_data_and_with_only_a_subzona(web):
         subzona_abordaje=SubzonaAbordajeComunitario.objects.create(nombre="Sub"),
     )
 
-    _, (vacia,) = _secciones(web, sin_datos, "region")
-    _, (parcial,) = _secciones(web, solo_subzona, "region")
+    _, (vacia,) = _secciones(web, sin_datos, "proyectos_convenio")
+    _, (parcial,) = _secciones(web, solo_subzona, "proyectos_convenio")
 
-    assert vacia["has_data"] is False and vacia["territorials"] == ["t.solo"]
-    assert parcial["has_data"] is True
-    assert (parcial["region"], parcial["subzona"]) == ("-", "Sub")
+    assert vacia["legacy_region"] is None
+    assert vacia["territorials_sin_proyecto"] == ["t.solo"]
+    assert parcial["legacy_region"] == {"region": "-", "subzona": "Sub"}
 
 
-def test_region_section_of_a_dupla_technician_has_no_edit_link():
+def test_card_of_a_dupla_technician_has_no_edit_link():
     organizacion = Organizacion.objects.create(
         nombre="Dupla región",
         region_abordaje=RegionAbordajeComunitario.objects.create(nombre="R"),
@@ -127,12 +138,12 @@ def test_region_section_of_a_dupla_technician_has_no_edit_link():
     cliente = Client()
     cliente.force_login(tecnico)
 
-    _, (seccion,) = _secciones(cliente, organizacion, "region")
+    _, (seccion,) = _secciones(cliente, organizacion, "proyectos_convenio")
 
     assert seccion["can_manage"] is False and seccion["edit_url"] is None
 
 
-def test_native_page_still_renders_the_region_block(web):
+def test_native_page_preserves_legacy_region_without_project(web):
     organizacion = Organizacion.objects.create(
         nombre="Nativa región",
         region_abordaje=RegionAbordajeComunitario.objects.create(nombre="Reg Nat"),
@@ -141,14 +152,24 @@ def test_native_page_still_renders_the_region_block(web):
 
     html = web.get(f"/organizaciones/detalle/{organizacion.pk}").content.decode()
 
-    assert "Datos de Región" in html and "Reg Nat" in html
+    assert "Región anterior de la organización:" in html
+    assert "Reg Nat" in html
+    assert "No hay proyectos activos." in html
+    assert "Datos de Región" not in html
     assert "data-legajo-seccion" not in html
 
 
-def test_proyectos_section_without_program_lists_only_active_projects(web):
+def test_card_without_program_lists_active_projects_with_region_and_no_convenio_link(
+    web,
+):
     organizacion = Organizacion.objects.create(nombre="Con proyectos")
+    region = RegionAbordajeComunitario.objects.create(nombre="NOA")
+    subzona = SubzonaAbordajeComunitario.objects.create(nombre="Salta", region=region)
     activo = ProyectoOrganizacion.objects.create(
-        organizacion=organizacion, codigo="B-2"
+        organizacion=organizacion,
+        codigo="B-2",
+        region_abordaje=region,
+        subzona_abordaje=subzona,
     )
     ProyectoOrganizacion.objects.create(organizacion=organizacion, codigo="A-1")
     ProyectoOrganizacion.objects.create(
@@ -156,7 +177,7 @@ def test_proyectos_section_without_program_lists_only_active_projects(web):
     )
     activo.territoriales.add(_usuario("pt.uno", first_name="Uno", last_name="Territ"))
 
-    data, secciones = _secciones(web, organizacion, "proyectos")
+    _, secciones = _secciones(web, organizacion, "proyectos_convenio")
 
     (seccion,) = secciones
     assert (seccion["title"], seccion["color"], seccion["total"]) == (
@@ -164,35 +185,61 @@ def test_proyectos_section_without_program_lists_only_active_projects(web):
         "otro",
         2,
     )
-    assert [r["code"] for r in seccion["rows"]] == ["A-1", "B-2"]
-    assert [r["territorials"] for r in seccion["rows"]] == [
+    assert seccion["allows_convenio"] is False
+    assert [r["project"]["code"] for r in seccion["rows"]] == ["A-1", "B-2"]
+    assert [r["project"]["region"] for r in seccion["rows"]] == [None, "NOA"]
+    assert [r["project"]["subzona"] for r in seccion["rows"]] == ["-", "Salta"]
+    assert [r["project"]["territorials"] for r in seccion["rows"]] == [
         [],
         ["Territ, Uno (pt.uno)"],
     ]
+    assert [r["convenio"] for r in seccion["rows"]] == [None, None]
+    assert [r["summary"] for r in seccion["rows"]] == [None, None]
+    assert [r["url"] for r in seccion["rows"]] == [None, None]
+    assert seccion["legacy_region"] is None
     assert (
         seccion["edit_url"] == f"/organizaciones/editar/{organizacion.pk}#abordaje-card"
     )
 
 
-def test_proyectos_section_of_a_program_uses_its_title_color_and_lines(web):
+def test_card_of_a_program_uses_its_title_color_convenio_and_lines(web):
     secos = Programas.objects.create(nombre="Abordaje comunitario - Línea Secos")
     organizacion = Organizacion.objects.create(nombre="Con Secos")
     ProgramaOrganizacion.objects.create(organizacion=organizacion, programa=secos)
+    region = RegionAbordajeComunitario.objects.create(nombre="NEA")
     proyecto = ProyectoOrganizacion.objects.create(
-        organizacion=organizacion, codigo="S-1"
+        organizacion=organizacion, codigo="S-1", region_abordaje=region
     )
     LineaProyecto.objects.create(proyecto=proyecto, programa=secos)
-
-    _, secciones = _secciones(web, organizacion, "proyectos")
-
-    assert [s["title"] for s in secciones][0] == (
-        "Proyectos · Abordaje comunitario - Línea Secos"
+    ConvenioProyecto.objects.create(
+        proyecto=proyecto,
+        numero="CV-9",
+        fecha=date(2026, 1, 15),
+        meses=12,
+        monto_total=Decimal("100.00"),
+        componente_alimentario=Decimal("100.00"),
+        componente_gastos_generales=Decimal("0"),
+        componente_siph=Decimal("0"),
+        componente_gasto_bancario=Decimal("0"),
     )
-    assert secciones[0]["color"] == "secos"
-    assert [r["code"] for r in secciones[0]["rows"]] == ["S-1"]
+
+    _, secciones = _secciones(web, organizacion, "proyectos_convenio")
+
+    (seccion,) = secciones
+    assert (
+        seccion["title"] == "Proyectos y Convenio · Abordaje comunitario - Línea Secos"
+    )
+    assert seccion["color"] == "secos"
+    assert seccion["allows_convenio"] is True
+    assert seccion["is_tradicional"] is False
+    (fila,) = seccion["rows"]
+    assert fila["project"]["code"] == "S-1" and fila["project"]["region"] == "NEA"
+    assert fila["convenio"]["number"] == "CV-9"
+    assert fila["summary"]["coincide"] is True
+    assert fila["url"] == f"/organizaciones/proyectos/{proyecto.pk}/convenio/"
 
 
-def test_proyectos_section_empty_and_without_management_permission():
+def test_card_empty_and_without_management_permission():
     organizacion = Organizacion.objects.create(nombre="Dupla proyectos")
     tecnico = _usuario("tecnico_proy", "auth.role_tecnico_comedor")
     dupla = Dupla.objects.create(
@@ -207,7 +254,7 @@ def test_proyectos_section_empty_and_without_management_permission():
     )
     organizacion.territoriales_abordaje_comunitario.add(_usuario("t.proy"))
 
-    _, secciones = _secciones(cliente, organizacion, "proyectos")
+    _, secciones = _secciones(cliente, organizacion, "proyectos_convenio")
 
     (seccion,) = secciones
     assert seccion["rows"] == [] and seccion["total"] == 0

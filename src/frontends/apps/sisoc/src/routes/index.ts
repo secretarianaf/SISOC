@@ -71,6 +71,7 @@ import { cdiDestinatarioFormRoute } from "./cdiDestinatarioForm";
 import { cdiUsuariosGenerarRoute } from "./cdiUsuariosGenerar";
 import { cdfBeneficiariosRoute } from "./cdfBeneficiarios";
 import { cdfInformeCabalRoute } from "./cdfInformeCabal";
+import { cdfCargaMasivaRoute } from "./cdfCargaMasiva";
 import { cdfParticipantesRoute } from "./cdfParticipantes";
 import { cdfCentroFormRoute } from "./cdfCentroForm";
 import { cdfCentrosRoute } from "./cdfCentros";
@@ -244,6 +245,7 @@ export const ROUTES: RouteDefinition[] = [
   cdfAsistenciaRoute,
   cdfParticipantesRoute,
   cdfInformeCabalRoute,
+  cdfCargaMasivaRoute,
   datacalleRelevamientosRoute,
   datacalleCasosRoute,
   duplasRoute,

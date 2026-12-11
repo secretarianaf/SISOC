@@ -41,8 +41,10 @@
                                class="btn btn-sm btn-warning">Editar Datos de Rendición</a>
                         {% endif %}
                         <div id="rendicion-download-action">
-                            {% if puede_descargar_pdf %}
-                                {% include "components/pdf_descarga_action.html" with rendicion=rendicion %}
+                            {% if pdf_es_previsualizacion %}
+                                {% include "components/pdf_descarga_action.html" with rendicion=rendicion etiqueta="Generar Previsualización de Documento" clase_boton="btn btn-sm btn-outline-success" nota="Previsualización: versión no definitiva. El documento final se obtiene al finalizar la revisión." %}
+                            {% elif puede_descargar_pdf %}
+                                {% include "components/pdf_descarga_action.html" with rendicion=rendicion etiqueta="Generar Descarga de Documento" %}
                             {% endif %}
                         </div>
                     </div>
@@ -197,6 +199,24 @@
                             <input type="hidden" name="accion_proceso" value="finalizar_regularizacion" />
                             {{ proceso_form.documento_regularizacion|as_crispy_field }}
                             <button class="btn btn-success">Finalizar regularización</button>
+                        </form>
+                    {% endif %}
+                    {% if estados_revision_disponibles %}
+                        <form method="post" class="mt-3 d-flex flex-wrap align-items-end gap-2">
+                            {% csrf_token %}
+                            <div>
+                                <label for="estado-revision" class="form-label mb-1">Modificar estado de la rendición</label>
+                                <select id="estado-revision"
+                                        name="estado_revision"
+                                        class="form-select"
+                                        required>
+                                    <option value="">Seleccionar estado</option>
+                                    {% for valor, etiqueta in estados_revision_disponibles %}
+                                        <option value="{{ valor }}">{{ etiqueta }}</option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                            <button class="btn btn-outline-primary">Modificar estado</button>
                         </form>
                     {% endif %}
                 </div>

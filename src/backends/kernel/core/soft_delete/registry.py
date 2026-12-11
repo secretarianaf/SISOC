@@ -6,39 +6,9 @@ from collections.abc import Callable
 from typing import Any
 
 from django.apps import apps
+from django.conf import settings
 
-# app_label.ModelName
-SOFT_DELETE_MODEL_KEYS = [
-    "admisiones.ArchivoAdmision",
-    "relevamientos.Relevamiento",
-    "centrodeinfancia.CentroDeInfancia",
-    "centrodeinfancia.NominaCentroInfancia",
-    "centrodeinfancia.IntervencionCentroInfancia",
-    "duplas.Dupla",
-    "comedores.Comedor",
-    "comedores.Nomina",
-    "comedores.Observacion",
-    "intervenciones.Intervencion",
-    "expedientespagos.ExpedientePago",
-    "organizaciones.Organizacion",
-    "gestion_organizaciones.Firmante",
-    "organizaciones.Aval",
-    "centrodefamilia.Centro",
-    "centrodefamilia.Categoria",
-    "centrodefamilia.Actividad",
-    "centrodefamilia.ActividadCentro",
-    "centrodefamilia.ParticipanteActividad",
-    "centrodefamilia.Beneficiario",
-    "centrodefamilia.Responsable",
-    "centrodefamilia.BeneficiarioResponsable",
-    "rendicioncuentasmensual.RendicionCuentaMensual",
-    "rendicioncuentasmensual.DocumentacionAdjunta",
-    "ciudadanos.Ciudadano",
-    "ciudadanos.GrupoFamiliar",
-    "celiaquia.AsignacionTecnico",
-    "celiaquia.ExpedienteCiudadano",
-    "celiaquia.RegistroErroneo",
-]
+from .state_sync import is_soft_delete_model
 
 SoftDeleteSideEffectHandler = Callable[..., Any]
 
@@ -46,22 +16,41 @@ _BACKFILL_SIDE_EFFECT_HANDLERS: dict[str, SoftDeleteSideEffectHandler] = {}
 
 
 def iter_soft_delete_models():
-    """Yield registered soft-delete models that are currently available."""
-    for key in SOFT_DELETE_MODEL_KEYS:
-        app_label, model_name = key.split(".", 1)
-        try:
-            model = apps.get_model(app_label, model_name)
-        except LookupError:
-            # Each deployed process installs only its own apps
-            # (config/backends.json), so most keys are absent in the core.
-            continue
-        yield model
+    """Modelos con borrado lógico instalados en este proceso.
+
+    Se descubren, como en ``iter_soft_delete_models_with_operational_updates``:
+    un modelo nuevo entra en la Papelera sin anotarlo en una lista del kernel.
+    Cada proceso desplegado instala solo sus apps (``config/backends.json``).
+    """
+    for model in apps.get_models():
+        if is_soft_delete_model(model):
+            yield model
 
 
-def get_soft_delete_model_choices():
+def iter_modelos_propios():
+    """Modelos con borrado lógico que este proceso le aporta a la Papelera.
+
+    Un backend por vertical informa solo los de sus apps: los del kernel están
+    instalados en todos los procesos y los lista el core.
+    """
+    nombre = getattr(settings, "SISOC_BACKEND", None)
+    if not nombre:
+        yield from iter_soft_delete_models()
+        return
+    from config.backends import (  # pylint: disable=import-outside-toplevel
+        load_backends_registry,
+    )
+
+    propias = set(load_backends_registry()[nombre]["apps"])
+    for model in iter_soft_delete_models():
+        if model._meta.app_label in propias:  # pylint: disable=protected-access
+            yield model
+
+
+def get_soft_delete_model_choices(models=None):
     """Build UI-friendly choices for Trash listing."""
     choices = []
-    for model in iter_soft_delete_models():
+    for model in iter_soft_delete_models() if models is None else models:
         key = f"{model._meta.app_label}.{model.__name__}"
         label = f"{model._meta.verbose_name_plural.title()} ({model._meta.app_label})"
         choices.append((key, label))

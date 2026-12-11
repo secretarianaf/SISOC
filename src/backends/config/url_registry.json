@@ -2850,6 +2850,11 @@
   "regex": "^comedores/(?P<pk>[0-9]+)/certificaciones\\-prestaciones/(?P<certificacion_id>[0-9]+)/descargar/\\Z"
  },
  {
+  "name": "descargar_plantilla_expedientes",
+  "namespace": "",
+  "regex": "^importarexpedientes/plantilla/\\Z"
+ },
+ {
   "name": "detalle_acompanamiento",
   "namespace": "",
   "regex": "^acompanamientos/acompanamiento/(?P<comedor_id>[0-9]+)/detalle/\\Z"

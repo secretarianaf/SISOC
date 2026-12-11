@@ -58,10 +58,10 @@ def test_upload_without_header_is_rejected(client_logged, tmp_media):
 
 def test_upload_with_invalid_numbers_creates_error(client_logged, tmp_media):
     Comedor.objects.create(nombre="Comedor X")
-    # Invalid numeric in 'Monto Mensuales Desayuno' and invalid year
+    # Invalid numeric in "Monto Mensuales Desayuno"
     content = (
         "ID;COMEDOR;EXPEDIENTE del CONVENIO;Expediente de Pago;Monto Mensuales Desayuno;TOTAL;Mes de Pago;Año\n"
-        "9999;Anexo Norte;EX-2024-ERR;EX-2025-ERR;ABC;$ 100,00;enero;XX\n"
+        "9999;Anexo Norte;EX-2024-ERR;EX-2025-ERR;ABC;$ 100,00;enero;2025\n"
     )
     uploaded = SimpleUploadedFile(
         "bad.csv", content.encode("utf-8"), content_type="text/csv"

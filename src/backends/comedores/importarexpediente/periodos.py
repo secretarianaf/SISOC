@@ -1,0 +1,230 @@
+"""Reglas de lotes principales, complementarios y períodos de pago (#2926, RF-4).
+
+Se aplican al subir el archivo y otra vez al confirmarlo, porque entre una cosa
+y la otra se pueden importar otros lotes del mismo período.
+"""
+
+from django.db.models import Max, Q
+
+from importarexpediente.models import (
+    TIPO_LOTE_COMPLEMENTARIO,
+    TIPO_LOTE_PRINCIPAL,
+    ArchivosImportados,
+    PeriodoPago,
+    RegistroImportado,
+    clave_periodo_pago,
+)
+
+SIN_PERIODO = (
+    "No se pudo identificar el período del archivo: tiene que informar el "
+    "mes y el año de pago."
+)
+SIN_PRINCIPAL = "Elegí el lote principal al que pertenece el complementario."
+PRINCIPAL_NO_VALIDA = (
+    "El lote principal elegido no existe o todavía no fue importado. Un "
+    "complementario solo se puede asociar a una principal importada."
+)
+
+
+def obtener_periodo(mes_pago, ano_pago):
+    """Período del mes y año de pago, creado si no existe. None si no se lee."""
+    clave = clave_periodo_pago(mes_pago, ano_pago)
+    if clave is None:
+        return None
+    periodo, _ = PeriodoPago.objects.get_or_create(ano=clave[0], mes=clave[1])
+    return periodo
+
+
+def filtro_periodos_anteriores(clave, prefijo=""):
+    ano, mes = clave
+    return Q(**{f"{prefijo}ano__lt": ano}) | Q(
+        **{f"{prefijo}ano": ano, f"{prefijo}mes__lt": mes}
+    )
+
+
+def principales_para_complementar():
+    """Principales importadas cuyo período sigue abierto."""
+    return (
+        ArchivosImportados.objects.filter(
+            tipo_lote=TIPO_LOTE_PRINCIPAL,
+            importacion_completada=True,
+            periodo__isnull=False,
+            periodo__cerrado_en__isnull=True,
+        )
+        .select_related("periodo")
+        .order_by("-periodo__ano", "-periodo__mes", "-id")
+    )
+
+
+def ultimo_periodo_principal():
+    """Último período con una principal importada."""
+    return (
+        PeriodoPago.objects.filter(
+            lotes__tipo_lote=TIPO_LOTE_PRINCIPAL,
+            lotes__importacion_completada=True,
+        )
+        .order_by("-ano", "-mes")
+        .first()
+    )
+
+
+def mensaje_periodo_cerrado(periodo):
+    return (
+        f"El período {periodo} está cerrado y no admite complementarios. Para "
+        "cargarlo, primero deshacé la principal del período siguiente, cargá el "
+        "complementario y volvé a cargar esa principal."
+    )
+
+
+def _motivo_principal(periodo, lote):
+    otras = ArchivosImportados.objects.filter(
+        tipo_lote=TIPO_LOTE_PRINCIPAL, periodo=periodo
+    )
+    if lote is not None:
+        otras = otras.exclude(pk=lote.pk)
+    if otras.exists():
+        return (
+            f"Ya hay un lote principal para el período {periodo}. Para sumar "
+            "comedores a ese período, cargá un lote complementario; para "
+            "reemplazar la principal, primero eliminala o deshacé su importación."
+        )
+    ultimo = ultimo_periodo_principal()
+    if ultimo is not None and ultimo.clave > periodo.clave:
+        return (
+            f"No se puede cargar una principal del período {periodo} porque ya "
+            f"hay una principal del período {ultimo}, que es posterior."
+        )
+    return None
+
+
+def _motivo_complementario(periodo, lote_principal):
+    if lote_principal is None:
+        return SIN_PRINCIPAL
+    if (
+        lote_principal.tipo_lote != TIPO_LOTE_PRINCIPAL
+        or not lote_principal.importacion_completada
+        or lote_principal.periodo_id is None
+    ):
+        return PRINCIPAL_NO_VALIDA
+    if lote_principal.periodo.cerrado:
+        return mensaje_periodo_cerrado(lote_principal.periodo)
+    if lote_principal.periodo_id != periodo.pk:
+        return (
+            f"El archivo es del período {periodo}, pero la principal elegida es "
+            f"del período {lote_principal.periodo}. Un complementario tiene que "
+            "ser del mismo período que su principal."
+        )
+    return None
+
+
+def motivo_rechazo_lote(tipo_lote, periodo, lote_principal=None, lote=None):
+    """Explica por qué el lote no se puede cargar o confirmar, o None si se puede.
+
+    ``lote`` es el lote ya guardado (al confirmar), para no compararlo consigo.
+    """
+    if periodo is None:
+        return SIN_PERIODO
+    if tipo_lote == TIPO_LOTE_COMPLEMENTARIO:
+        return _motivo_complementario(periodo, lote_principal)
+    return _motivo_principal(periodo, lote)
+
+
+def comedores_del_periodo(periodo, excluir_lote=None):
+    """Comedores que ya figuran en algún lote importado del período."""
+    if periodo is None:
+        return set()
+    registros = RegistroImportado.objects.filter(
+        exito_importacion__archivo_importado__periodo=periodo,
+        exito_importacion__archivo_importado__importacion_completada=True,
+    )
+    if excluir_lote is not None:
+        registros = registros.exclude(exito_importacion__archivo_importado=excluir_lote)
+    return set(registros.values_list("expediente_pago__comedor_id", flat=True))
+
+
+def numeros_compartibles(lote_principal):
+    """Números de expediente que un complementario puede repetir de su principal."""
+    if lote_principal is None:
+        return set()
+    numeros = set(
+        RegistroImportado.objects.filter(
+            exito_importacion__archivo_importado=lote_principal
+        ).values_list("expediente_pago__expediente_pago", flat=True)
+    )
+    numeros.add(lote_principal.numero_expediente_pago)
+    return {numero.strip().lower() for numero in numeros if numero}
+
+
+def errores_de_fila(periodo, mes_pago, ano_pago, comedor_id, comedores_ocupados):
+    """Errores de período y de comedor repetido de una fila."""
+    errores = []
+    clave = clave_periodo_pago(mes_pago, ano_pago)
+    if periodo is not None and clave is not None and clave != periodo.clave:
+        errores.append(
+            f"El mes y año de pago de la fila ({clave[1]:02d}/{clave[0]}) no "
+            f"coincide con el período del lote ({periodo})."
+        )
+    if comedor_id is not None and comedor_id in comedores_ocupados:
+        errores.append(
+            f"El comedor {comedor_id} ya figura en otro lote del período "
+            f"{periodo}. Un comedor no puede repetirse entre la principal y sus "
+            "complementarios."
+        )
+    return errores
+
+
+def periodos_previos_con_carga(periodo):
+    """Períodos anteriores con lotes importados que traen mes de convenio.
+
+    Van del más reciente al más antiguo, con la fecha de subida de su último
+    lote. Un período sin carga no existe acá, así que no cuenta como ausencia.
+    """
+    return list(
+        PeriodoPago.objects.filter(
+            filtro_periodos_anteriores(periodo.clave),
+            lotes__importacion_completada=True,
+            lotes__exitos__registros__expediente_pago__mes_convenio__isnull=False,
+        )
+        .annotate(ultima_subida=Max("lotes__fecha_subida"))
+        .order_by("-ano", "-mes")
+        .values_list("id", "ultima_subida")
+    )
+
+
+def presencia_por_periodo(periodo_ids, programa_id):
+    """Comedores del programa que figuran en algún lote importado de cada período."""
+    presencia = {periodo_id: set() for periodo_id in periodo_ids}
+    rows = (
+        RegistroImportado.objects.filter(
+            exito_importacion__archivo_importado__periodo_id__in=periodo_ids,
+            exito_importacion__archivo_importado__importacion_completada=True,
+            expediente_pago__mes_convenio__isnull=False,
+            expediente_pago__comedor__programa_id=programa_id,
+        )
+        .values_list(
+            "exito_importacion__archivo_importado__periodo_id",
+            "expediente_pago__comedor_id",
+        )
+        .distinct()
+    )
+    for periodo_id, comedor_id in rows:
+        presencia.setdefault(periodo_id, set()).add(comedor_id)
+    return presencia
+
+
+def periodo_tiene_carga(periodo):
+    return RegistroImportado.objects.filter(
+        exito_importacion__archivo_importado__periodo=periodo,
+        exito_importacion__archivo_importado__importacion_completada=True,
+        expediente_pago__mes_convenio__isnull=False,
+    ).exists()
+
+
+def periodo_ids_desde(previous_periods, since):
+    if since is None:
+        return [periodo_id for periodo_id, _fecha in previous_periods]
+    return [
+        periodo_id
+        for periodo_id, fecha in previous_periods
+        if fecha is not None and fecha >= since
+    ]

@@ -1,5 +1,5 @@
 /* eslint-disable react-refresh/only-export-components -- route module: validators and the navigation seam are exported for the tests. */
-import { useCallback, useEffect, useRef, useState, type FormEvent, type MouseEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type FormEvent, type MouseEvent, type ReactNode } from "react";
 import { leerCookie } from "@sisoc/api";
 import { Filters, Pagination, filtersConfigValid, type Favorites, type FiltersConfig } from "./listControls";
 import { accepted, internal, record, renderMain, text, useMainResource, webClient } from "./MainFrame";
@@ -16,16 +16,19 @@ type Message = { message: string; level: "success" | "error" | "warning" | "info
 type Page = { is_paginated: boolean; number: number; num_pages: number; count: number; previous: number | null; next: number | null; range: (number | string)[]; query_without_page: string };
 type Row = {
   id: number; numero_expediente_pago: string; archivo: string; periodo_pago: string; periodo_orden: string; usuario: string; fecha_subida: string;
-  count_exitos: string; count_errores: string; importacion_completada: string; detail_url: string; download_url: string;
+  count_exitos: string; count_errores: string; importacion_completada: string; detail_url: string; download_url: string; tipo_lote?: string;
 };
-export type ListData = { filters_config: FiltersConfig; favorites: Favorites; urls: { list: string; upload: string }; results: Row[]; page: Page; messages: Message[] };
+type Lote = { tipo: string; periodo: string; periodo_cerrado: boolean | null; es_complementario: boolean; principal_label: string | null; principal_url: string | null; motivo: string };
+export type ListData = { filters_config: FiltersConfig; favorites: Favorites; urls: { list: string; upload: string; plantilla?: string }; results: Row[]; page: Page; messages: Message[] };
 type ErrorRow = { id: number; batch_id: number; fila: string; mensaje: string; archivo: string; detail_url: string };
 export type DetailData = {
   batch: { id: number; label: string; importacion_completada: boolean }; counts: { validos: number; errores: number; con_acreditacion: number };
   can_update_acreditacion: boolean; can_undo_import?: boolean; delete_unimported_url?: string | null; undo_unavailable_reason?: string | null;
-  urls: { list: string; ajax: string }; query: string; results: ErrorRow[]; page: Page; messages: Message[];
+  urls: { list: string; ajax: string }; query: string; results: ErrorRow[]; page: Page; messages: Message[]; lote?: Lote;
 };
-type Field = { name: string; label: string; type: "file" | "select" | "checkbox"; required: boolean; accept: string; choices?: { value: string; label: string }[]; value?: string | boolean };
+type Field = { name: string; label: string; type: "file" | "select" | "checkbox" | "textarea"; required: boolean; accept: string; help_text?: string; choices?: { value: string; label: string }[]; value?: string | boolean };
+/** Upload fields shown only when the batch type is "complementario". */
+const SOLO_COMPLEMENTARIO = ["lote_principal", "motivo_complementario"];
 export type UploadData = { fields: Field[]; list_url: string; messages: Message[] };
 export type DatesData = { batch: { id: number; label: string }; fields: Field[]; list_url: string; messages: Message[] };
 
@@ -37,13 +40,16 @@ const messagesValid = (v: unknown): v is Message[] => Array.isArray(v) && v.ever
 const pageValid = (v: unknown): v is Page => record(v) && typeof v.is_paginated === "boolean" && int(v.number) && int(v.num_pages) && int(v.count) &&
   (v.previous === null || int(v.previous)) && (v.next === null || int(v.next)) && text(v.query_without_page) &&
   Array.isArray(v.range) && v.range.every((n) => int(n) || text(n));
-const fieldValid = (f: unknown): f is Field => record(f) && text(f.name) && text(f.label) && ["file", "select", "checkbox"].includes(f.type as string) &&
+const loteValid = (v: unknown): v is Lote => record(v) && text(v.tipo) && text(v.periodo) && (v.periodo_cerrado === null || typeof v.periodo_cerrado === "boolean") &&
+  typeof v.es_complementario === "boolean" && (v.principal_label === null || text(v.principal_label)) && (v.principal_url === null || internal(v.principal_url)) && text(v.motivo);
+const fieldValid = (f: unknown): f is Field => record(f) && text(f.name) && text(f.label) && ["file", "select", "checkbox", "textarea"].includes(f.type as string) &&
+  (f.help_text === undefined || text(f.help_text)) &&
   typeof f.required === "boolean" && text(f.accept) && (f.choices === undefined || (Array.isArray(f.choices) && f.choices.every((c) => record(c) && text(c.value) && text(c.label))));
 
 export function listValid(v: unknown): v is ListData {
   return record(v) && filtersConfigValid(v.filters_config) && record(v.favorites) && text(v.favorites.section) && internal(v.favorites.url) &&
-    internal(v.favorites.detail_url_template) && record(v.urls) && internal(v.urls.list) && internal(v.urls.upload) && pageValid(v.page) && messagesValid(v.messages) &&
-    Array.isArray(v.results) && v.results.every((r) => record(r) && int(r.id) && internal(r.detail_url) && internal(r.download_url) &&
+    internal(v.favorites.detail_url_template) && record(v.urls) && internal(v.urls.list) && internal(v.urls.upload) && (v.urls.plantilla === undefined || internal(v.urls.plantilla)) && pageValid(v.page) && messagesValid(v.messages) &&
+    Array.isArray(v.results) && v.results.every((r) => record(r) && int(r.id) && internal(r.detail_url) && internal(r.download_url) && (r.tipo_lote === undefined || text(r.tipo_lote)) &&
       ["numero_expediente_pago", "archivo", "periodo_pago", "periodo_orden", "usuario", "fecha_subida", "count_exitos", "count_errores", "importacion_completada"].every((k) => text(r[k])));
 }
 export function detailValid(v: unknown): v is DetailData {
@@ -51,7 +57,7 @@ export function detailValid(v: unknown): v is DetailData {
     record(v.counts) && int(v.counts.validos) && int(v.counts.errores) && int(v.counts.con_acreditacion) && typeof v.can_update_acreditacion === "boolean" &&
     (v.can_undo_import === undefined || typeof v.can_undo_import === "boolean") &&
     (v.delete_unimported_url == null || internal(v.delete_unimported_url)) &&
-    (v.undo_unavailable_reason == null || text(v.undo_unavailable_reason)) &&
+    (v.undo_unavailable_reason == null || text(v.undo_unavailable_reason)) && (v.lote === undefined || loteValid(v.lote)) &&
     record(v.urls) && internal(v.urls.list) && internal(v.urls.ajax) && text(v.query) && pageValid(v.page) && messagesValid(v.messages) &&
     Array.isArray(v.results) && v.results.every((r) => record(r) && int(r.id) && int(r.batch_id) && text(r.fila) && text(r.mensaje) && text(r.archivo) && internal(r.detail_url));
 }
@@ -124,9 +130,11 @@ function useSort<T>(rows: T[], columns: string[], cells: (r: T) => string[], att
 
 // --- List --------------------------------------------------------------------
 
-const LIST_COLUMNS = ["numero_expediente_pago", "nombre", "periodo_pago", "cuit", "telefono", "email", "email", "email"];
-const LIST_TITLES = ["Nº Expediente de Pago", "Archivo", "Periodo", "Usuario", "Fecha de Subida", "Válidos", "Errores", "Importacion Completada"];
-const listCells = (r: Row) => [r.numero_expediente_pago, r.archivo, r.periodo_pago, r.usuario, r.fecha_subida, r.count_exitos, r.count_errores, r.importacion_completada];
+/** Gray button that keeps its colors on hover (Bootstrap 5.3 button variables). */
+const SIN_HOVER = { "--bs-btn-hover-bg": "var(--bs-btn-bg)", "--bs-btn-hover-border-color": "var(--bs-btn-border-color)", "--bs-btn-hover-color": "var(--bs-btn-color)" } as CSSProperties;
+const LIST_COLUMNS = ["numero_expediente_pago", "nombre", "periodo_pago", "tipo_lote", "cuit", "telefono", "email", "email", "email"];
+const LIST_TITLES = ["Nº Expediente de Pago", "Archivo", "Periodo", "Tipo", "Usuario", "Fecha de Subida", "Válidos", "Errores", "Importacion Completada"];
+const listCells = (r: Row) => [r.numero_expediente_pago, r.archivo, r.periodo_pago, r.tipo_lote ?? "", r.usuario, r.fecha_subida, r.count_exitos, r.count_errores, r.importacion_completada];
 
 export function ListContent({ data }: { data: ListData }) {
   const { shown, header } = useSort(data.results, LIST_COLUMNS, listCells, (r, c) => (c === "periodo_pago" ? r.periodo_orden : ""));
@@ -160,6 +168,7 @@ export function ListContent({ data }: { data: ListData }) {
                       <td>{r.numero_expediente_pago}</td>
                       <td><a href={r.detail_url} className="font-weight-bold link-handler" title="Ver detalles">{r.archivo}</a></td>
                       <td data-periodo={r.periodo_orden}>{r.periodo_pago}</td>
+                      <td>{r.tipo_lote ?? ""}</td>
                       <td>{r.usuario}</td>
                       <td>{r.fecha_subida}</td>
                       <td>{r.count_exitos}</td>
@@ -172,7 +181,7 @@ export function ListContent({ data }: { data: ListData }) {
                         </div>
                       </td>
                     </tr>
-                  )) : <tr><td colSpan={9} className="text-center text-muted py-4">No hay expedientes disponibles.</td></tr>}
+                  )) : <tr><td colSpan={10} className="text-center text-muted py-4">No hay expedientes disponibles.</td></tr>}
                 </tbody>
               </table>
             </div>
@@ -194,6 +203,7 @@ function ListPage() {
     appHeader: (
       <div className="row g-2 align-items-center">
         <div className="col-12 col-lg d-flex flex-wrap justify-content-start justify-content-lg-end gap-2 align-items-center">
+          {data.urls.plantilla && <a href={data.urls.plantilla} className="btn btn-md btn-secondary" style={SIN_HOVER} title="Descargar un Excel de ejemplo con las columnas que lleva el archivo"><i className="fas fa-file-excel me-1" />Descargar planilla de ejemplo</a>}
           <a href={data.urls.upload} className="btn btn-md btn-primary" title="Importar Nuevo Archivo"><i className="fas fa-upload me-1" />Importar Nuevo Archivo</a>
         </div>
       </div>
@@ -306,6 +316,7 @@ export function DetailContent({ initial, error }: { initial: DetailData; error: 
       <link rel="stylesheet" href="/static/custom/css/comedoresSearchBar.css" />
       <link rel="stylesheet" href="/static/custom/css/poncho_listados.css" />
       <NativeToasts messages={[...data.messages, ...(error ? [{ message: error, level: "error" as const }] : [])]} />
+      {data.lote && <LoteResumen lote={data.lote} />}
       <div className="d-flex flex-wrap gap-3 mb-4">
         <Counter color="#198754" title="Registros Válidos" value={data.counts.validos} strong="text-success" />
         <Counter color="#dc3545" title="Registros con Errores" value={data.counts.errores} strong="text-danger" />
@@ -396,25 +407,46 @@ function Alerts({ messages, close, icons }: { messages: Message[]; close: (i: nu
   );
 }
 
+function LoteResumen({ lote }: { lote: Lote }) {
+  const dato = (titulo: string, valor: ReactNode) => <div><small className="text-muted d-block">{titulo}</small><span className="fw-semibold">{valor}</span></div>;
+  return (
+    <div className="card mb-3"><div className="card-body py-2 px-3"><div className="d-flex flex-wrap gap-4">
+      {dato("Tipo de lote", lote.tipo)}
+      {dato("Período", <>{lote.periodo}{lote.periodo_cerrado !== null && <span className={`badge ms-1 ${lote.periodo_cerrado ? "bg-secondary" : "bg-success"}`}>{lote.periodo_cerrado ? "Cerrado" : "Abierto"}</span>}</>)}
+      {lote.es_complementario && dato("Principal asociada", lote.principal_url ? <a href={lote.principal_url}>{lote.principal_label}</a> : "Sin principal")}
+      {lote.es_complementario && dato("Motivo", lote.motivo || "Sin información")}
+    </div></div></div>
+  );
+}
+
 function CrispyFields({ fields, fileKey }: { fields: Field[]; fileKey: number }) {
+  const inicial = fields.find((f) => f.name === "tipo_lote")?.value;
+  const [tipo, setTipo] = useState(typeof inicial === "string" ? inicial : "");
+  const tieneTipo = fields.some((f) => f.name === "tipo_lote");
   return (
     <>
       {fields.map((f) => {
         const id = `id_${f.name}`;
+        const oculto = tieneTipo && SOLO_COMPLEMENTARIO.includes(f.name) && tipo !== "complementario";
+        const ayuda = f.help_text ? <div className="form-text">{f.help_text}</div> : null;
         if (f.type === "checkbox") {
           return <div key={f.name} className="mb-3"><div id={`div_${id}`} className="form-check">
             <input type="checkbox" name={f.name} className="checkboxinput form-check-input" id={id} defaultChecked={f.value === true} />{" "}
             <label htmlFor={id} className="form-check-label">{f.label}</label>
           </div></div>;
         }
-        const label = <label htmlFor={id} className="form-label requiredField">{f.label}<span className="asteriskField">*</span></label>;
-        return <div key={f.name} id={`div_${id}`} className="mb-3">
+        const label = <label htmlFor={id} className={`form-label${f.required ? " requiredField" : ""}`}>{f.label}{f.required && <span className="asteriskField">*</span>}</label>;
+        let control: ReactNode;
+        if (f.type === "file") control = <div><input key={fileKey} type="file" name={f.name} className="form-control" accept={f.accept} id={id} required />{" "}</div>;
+        else if (f.type === "textarea") control = <textarea name={f.name} className="textarea form-control" id={id} rows={2} defaultValue={String(f.value ?? "")} />;
+        else control = <><select name={f.name} className="select form-select" id={id} defaultValue={String(f.value ?? "")}
+          onChange={f.name === "tipo_lote" ? (e) => setTipo(e.target.value) : undefined}>
+          {(f.choices ?? []).map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
+        </select>{" "}</>;
+        return <div key={f.name} id={`div_${id}`} className="mb-3" hidden={oculto}>
           {label}{" "}
-          {f.type === "file"
-            ? <div><input key={fileKey} type="file" name={f.name} className="form-control" accept={f.accept} id={id} required />{" "}</div>
-            : <><select name={f.name} className="select form-select" id={id} defaultValue={String(f.value ?? "")}>
-              {(f.choices ?? []).map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
-            </select>{" "}</>}
+          {control}
+          {ayuda}
         </div>;
       })}
     </>

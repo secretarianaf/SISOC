@@ -1,8 +1,21 @@
 {% extends "includes/main.html" %}
 {% load static crispy_forms_tags %}
 {% block title %}Audiencia: {{ audiencia.nombre }}{% endblock %}
-{% block titulo-pagina %}Audiencia: {{ audiencia.nombre }}{% endblock %}
+{% block titulo-pagina %}
+    Audiencia: {{ audiencia.nombre }}
+    <button type="button"
+            class="btn btn-link adm-renombrar"
+            data-bs-toggle="modal"
+            data-bs-target="#renombrar-audiencia"
+            {% if formulario_nombre.errors %}data-adm-reabrir{% endif %}>
+        <i class="fas fa-pen" aria-hidden="true"></i> Cambiar nombre
+    </button>
+    {% include "dashboard_adm_guia_boton.html" %}
+{% endblock %}
 {% block breadcrumb %}
+    <li class="breadcrumb-item">
+        <a href="{% url 'dashboard_administracion_datos' %}">Administración de tableros</a>
+    </li>
     <li class="breadcrumb-item">
         <a href="{% url 'dashboard_audiencias_datos' %}">Audiencias</a>
     </li>
@@ -12,76 +25,79 @@
     <link rel="stylesheet" href="{% static 'custom/css/listModerno.css' %}" />
     <link rel="stylesheet"
           href="{% static 'custom/css/comedorFormModerno.css' %}" />
-    <div class="comedor-list-container">
+    <div class="comedor-list-container adm-tab">
+        <p class="adm-intro">
+            {{ n_personas }} {{ n_personas|pluralize:"persona,personas" }} · da acceso a {{ n_tableros }} {{ n_tableros|pluralize:"tablero,tableros" }}. Lo que da se suma a lo que cada persona ya tiene.
+        </p>
         {% if error_operacion %}<div class="alert alert-danger" role="alert">{{ error_operacion }}</div>{% endif %}
-        <section class="card mb-4" aria-labelledby="audiencia-titulo">
-            <div class="card-header">
-                <h1 class="card-title" id="audiencia-titulo">Datos de la audiencia</h1>
+        <section class="card mb-4" aria-labelledby="f-tab">
+            <div class="card-header adm-con-accion">
+                <h2 class="card-title" id="f-tab">Tableros que da</h2>
+                <button type="button"
+                        class="adm-sumar-btn"
+                        data-adm-sumar
+                        aria-expanded="false"
+                        aria-controls="f-tab-panel"
+                        {% if formulario_concesion.errors %}data-adm-reabrir{% endif %}>Sumar tablero</button>
             </div>
-            <div class="card-body p-4">
-                <p>Sus asignaciones se suman a otras y no modifican roles generales.</p>
-                <form method="post">
-                    {% csrf_token %}
-                    <input type="hidden" name="accion" value="renombrar" />
-                    {{ formulario_nombre.non_field_errors }}
-                    <div class="row">
-                        <div class="col-12 col-lg-6">{{ formulario_nombre.nombre|as_crispy_field }}</div>
-                    </div>
-                    <div class="search-actions">
-                        <button type="submit" class="btn btn-primary">Cambiar nombre</button>
-                    </div>
-                </form>
-            </div>
-        </section>
-
-        <section class="card mb-4" aria-labelledby="asignaciones-titulo">
-            <div class="card-header">
-                <h2 class="card-title" id="asignaciones-titulo">Asignaciones de la audiencia</h2>
-            </div>
-            <div class="card-body p-4">
-                <p>
-                    Guardar una asignación no garantiza que el tablero o su proveedor apliquen el alcance. El alcance CDI todavía no se aplica a los datos.
-                </p>
-                {% include "dashboard_formulario_lote.html" with formulario_lote=formulario_concesion %}
-                {% if concesiones %}
+            <div class="card-body">
+                <div class="adm-sumar-panel p-4" id="f-tab-panel" hidden>
+                    <p class="adm-sub mb-3">
+                        Para tableros que todavía no da. Los que ya da se cambian con el lápiz. Afecta a todas las personas de la audiencia.
+                    </p>
+                    {% include "dashboard_formulario_lote.html" with formulario_lote=formulario_concesion titulo_tableros="Los que ya da se cambian con el lápiz." boton="Sumar tablero" %}
+                </div>
+                {% if tableros_que_da.paginator.count %}
                     <div class="table-responsive">
-                        <table class="table table-striped">
+                        <table class="table table-striped align-middle mb-0">
                             <thead>
                                 <tr>
                                     <th scope="col">Tablero</th>
                                     <th scope="col">Alcance</th>
-                                    <th scope="col">Estado</th>
-                                    <th scope="col">Acciones</th>
+                                    <th scope="col">Cómo se aplica</th>
+                                    <th scope="col">
+                                        <span class="visually-hidden">Acciones</span>
+                                    </th>
                                 </tr>
                             </thead>
                             <tbody>
-                                {% for concesion in concesiones %}
+                                {% for item in tableros_que_da %}
                                     <tr>
-                                        <td>{{ concesion.tablero.nombre }}</td>
+                                        <th scope="row">
+                                            <span class="adm-nombre">{{ item.tablero.nombre }}</span>
+                                        </th>
+                                        <td>{{ item.alcance }}</td>
                                         <td>
-                                            {{ concesion.get_tipo_display }}
-                                            {% if concesion.provincia %}{{ concesion.provincia }}{% endif %}
-                                            {% if concesion.cdi_id %}ID {{ concesion.cdi_id }} (sin validar){% endif %}
+                                            <span class="adm-estado {{ item.estado.clase }}">{{ item.estado.texto }}</span>
                                         </td>
-                                        <td>
-                                            {% if concesion.politica_aplicada %}
-                                                Política de alcance activa
-                                            {% elif concesion.entrada_embed_habilitada %}
-                                                Habilita la entrada en SISOC. El filtrado depende del proveedor.
-                                            {% else %}
-                                                Política de alcance no aplicada
-                                            {% endif %}
-                                        </td>
-                                        <td>
-                                            <form method="post">
+                                        <td class="adm-acciones">
+                                            {% with e=item.edicion %}
+                                                <button type="button"
+                                                        class="btn btn-sm adm-ico adm-ico-editar"
+                                                        data-bs-toggle="modal"
+                                                        data-bs-target="#editar-acceso"
+                                                        data-tablero="{{ item.tablero.nombre }}"
+                                                        data-tablero-id="{{ item.tablero.pk }}"
+                                                        data-titulo="Editar {{ item.tablero.nombre }} en la audiencia"
+                                                        data-nacional="{% if e.nacional %}1{% endif %}"
+                                                        data-provincias="{{ e.provincias }}"
+                                                        data-cdis="{{ e.cdis }}"
+                                                        data-por-audiencia="Afecta a {{ n_personas }} {{ n_personas|pluralize:'persona,personas' }} de la audiencia {{ audiencia.nombre }}."
+                                                        title="Editar"
+                                                        aria-label="Editar acceso a {{ item.tablero.nombre }}">
+                                                    <i class="fas fa-pen" aria-hidden="true"></i>
+                                                </button>
+                                            {% endwith %}
+                                            <form method="post" class="d-inline">
                                                 {% csrf_token %}
-                                                <input type="hidden" name="accion" value="revocar_concesion" />
-                                                <input type="hidden" name="tablero" value="{{ concesion.tablero_id }}" />
-                                                <input type="hidden" name="concesion" value="{{ concesion.pk }}" />
+                                                <input type="hidden" name="accion" value="quitar_tablero" />
+                                                <input type="hidden" name="tablero" value="{{ item.tablero.pk }}" />
                                                 <button type="submit"
-                                                        class="btn btn-outline-danger btn-sm"
-                                                        aria-label="Revocar asignación de {{ concesion.tablero.nombre }}, {{ concesion.get_tipo_display }}{% if concesion.provincia %} {{ concesion.provincia }}{% endif %}{% if concesion.cdi_id %} CDI {{ concesion.cdi_id }}{% endif %}">
-                                                    Revocar esta asignación
+                                                        class="btn btn-sm adm-ico adm-ico-quitar"
+                                                        data-adm-quitar="{{ item.tablero.nombre }} de la audiencia {{ audiencia.nombre }} ({{ item.alcance }}). Afecta a {{ n_personas }} {{ n_personas|pluralize:'persona,personas' }}"
+                                                        title="Quitar"
+                                                        aria-label="Quitar {{ item.tablero.nombre }} de la audiencia">
+                                                    <i class="fas fa-trash-alt" aria-hidden="true"></i>
                                                 </button>
                                             </form>
                                         </td>
@@ -90,82 +106,132 @@
                             </tbody>
                         </table>
                     </div>
+                    {% include "dashboard_adm_paginado.html" with pagina=tableros_que_da rotulo="tableros" %}
                 {% else %}
-                    <p class="mb-0">Sin asignaciones.</p>
+                    <p class="adm-vacio mb-0">Esta audiencia todavía no da ningún tablero. Usá “Sumar tablero”.</p>
                 {% endif %}
             </div>
         </section>
-
-        <section class="card mb-4" aria-labelledby="miembros-titulo">
-            <div class="card-header">
-                <h2 class="card-title" id="miembros-titulo">Miembros</h2>
+        <section class="card mb-4" aria-labelledby="f-miem">
+            <div class="card-header adm-con-accion">
+                <h2 class="card-title" id="f-miem">Personas</h2>
+                <button type="button"
+                        class="adm-sumar-btn"
+                        data-adm-sumar
+                        aria-expanded="false"
+                        aria-controls="f-miem-panel"
+                        {% if formulario_miembro.errors %}data-adm-reabrir{% endif %}>Sumar personas</button>
             </div>
-            <div class="card-body p-4">
-                <form method="post"
-                      id="alta-miembros-audiencia"
-                      data-url-busqueda="{% url 'dashboard_buscar_miembros_audiencia' audiencia.pk %}">
-                    {% csrf_token %}
-                    <input type="hidden" name="accion" value="agregar_miembros" />
-                    {{ formulario_miembro.non_field_errors }}
-                    <div class="row">
-                        <div class="col-12 col-lg-6">{{ formulario_miembro.usuarios|as_crispy_field }}</div>
-                    </div>
-                    <div class="search-actions mb-3">
-                        <button type="submit" class="btn btn-primary">Agregar miembros</button>
-                    </div>
-                </form>
-                <script nonce="{{ request.csp_nonce }}">
-                    document.addEventListener("DOMContentLoaded", function () {
-                        const form = document.getElementById("alta-miembros-audiencia");
-                        if (window.refreshSelect2Element) {
-                            window.refreshSelect2Element(form.elements.usuarios, {
-                                placeholder: "Buscar usuarios",
-                                minimumInputLength: 1,
-                                ajax: {
-                                    url: form.dataset.urlBusqueda,
-                                    delay: 250,
-                                    data: function (params) {
-                                        return { q: params.term || "" };
-                                    }
-                                }
-                            });
-                        }
-                    });
-                </script>
-                {% if miembros %}
+            <div class="card-body">
+                <div class="adm-sumar-panel p-4" id="f-miem-panel" hidden>
+                    <form method="post"
+                          class="adm-form"
+                          id="alta-miembros-audiencia"
+                          data-adm-sin-guardar
+                          data-url-busqueda="{% url 'dashboard_buscar_miembros_audiencia' audiencia.pk %}">
+                        {% csrf_token %}
+                        <input type="hidden" name="accion" value="agregar_miembros" />
+                        {{ formulario_miembro.non_field_errors }}
+                        <div class="row">
+                            <div class="col-12 col-lg-6">
+                                {{ formulario_miembro.usuarios|as_crispy_field }}
+                                {% include "dashboard_pegar_usuarios.html" with id_pegar="f-pegar-lista" %}
+                            </div>
+                        </div>
+                        <div class="search-actions">
+                            <button type="submit" class="btn btn-primary">Sumar a la audiencia</button>
+                        </div>
+                    </form>
+                </div>
+                {% if miembros.paginator.count %}
                     <div class="table-responsive">
-                        <table class="table table-striped">
+                        <table class="table table-striped align-middle mb-0">
                             <thead>
                                 <tr>
-                                    <th scope="col">Usuario</th>
-                                    <th scope="col">Acciones</th>
+                                    <th scope="col">Persona</th>
+                                    <th scope="col">Email</th>
+                                    <th scope="col">
+                                        <span class="visually-hidden">Acciones</span>
+                                    </th>
                                 </tr>
                             </thead>
                             <tbody>
                                 {% for miembro in miembros %}
-                                    <tr>
-                                        <td>{{ miembro.usuario.username }}</td>
-                                        <td>
-                                            <form method="post">
-                                                {% csrf_token %}
-                                                <input type="hidden" name="accion" value="quitar_miembro" />
-                                                <input type="hidden" name="usuario" value="{{ miembro.usuario_id }}" />
-                                                <button type="submit"
-                                                        class="btn btn-outline-danger btn-sm"
-                                                        aria-label="Quitar miembro {{ miembro.usuario.username }}">
-                                                    Quitar miembro
-                                                </button>
-                                            </form>
-                                        </td>
-                                    </tr>
+                                    {% with persona=miembro.usuario %}
+                                        <tr>
+                                            <th scope="row">
+                                                <a href="{% url 'dashboard_asignaciones_usuario' persona.pk %}"
+                                                   class="adm-nombre">{% firstof persona.get_full_name persona.username %}</a>
+                                                <span class="adm-sub">{{ persona.username }}</span>
+                                            </th>
+                                            <td>{{ persona.email|default:"—" }}</td>
+                                            <td>
+                                                <form method="post">
+                                                    {% csrf_token %}
+                                                    <input type="hidden" name="accion" value="quitar_miembro" />
+                                                    <input type="hidden" name="usuario" value="{{ persona.pk }}" />
+                                                    <button type="submit"
+                                                            class="btn btn-sm adm-ico adm-ico-quitar"
+                                                            data-adm-quitar="{% firstof persona.get_full_name persona.username %} de {{ audiencia.nombre }}"
+                                                            data-adm-quitar-titulo="¿Sacar a esta persona de la audiencia?"
+                                                            data-adm-quitar-nota="Si tiene el mismo tablero por otro lado, lo sigue viendo."
+                                                            title="Quitar de la audiencia"
+                                                            aria-label="Quitar de la audiencia a {% firstof persona.get_full_name persona.username %}">
+                                                        <i class="fas fa-trash-alt" aria-hidden="true"></i>
+                                                    </button>
+                                                </form>
+                                            </td>
+                                        </tr>
+                                    {% endwith %}
                                 {% endfor %}
                             </tbody>
                         </table>
                     </div>
+                    {% include "dashboard_adm_paginado.html" with pagina=miembros rotulo="personas" %}
                 {% else %}
-                    <p class="mb-0">Sin miembros.</p>
+                    <p class="adm-vacio mb-0">La audiencia no tiene personas. Usá “Sumar personas”.</p>
                 {% endif %}
             </div>
         </section>
+        {% include "dashboard_adm_comun.html" %}
     </div>
+{% endblock %}
+{% block modals %}
+    {{ block.super }}
+    <div class="modal fade"
+         id="renombrar-audiencia"
+         tabindex="-1"
+         aria-labelledby="renombrar-audiencia-titulo"
+         aria-hidden="true"
+         data-adm-sin-guardar-modal>
+        <div class="modal-dialog">
+            <form class="modal-content" method="post">
+                {% csrf_token %}
+                <input type="hidden" name="accion" value="renombrar" />
+                <div class="modal-header">
+                    <h2 class="modal-title fs-5" id="renombrar-audiencia-titulo">Cambiar nombre de la audiencia</h2>
+                    <button type="button"
+                            class="btn-close"
+                            data-bs-dismiss="modal"
+                            aria-label="Cerrar"></button>
+                </div>
+                <div class="modal-body">
+                    {{ formulario_nombre.non_field_errors }}
+                    {{ formulario_nombre.nombre|as_crispy_field }}
+                </div>
+                <div class="modal-footer">
+                    <button type="button"
+                            class="btn btn-secondary"
+                            data-bs-dismiss="modal"
+                            data-adm-cancelar>Cancelar</button>
+                    <button type="submit" class="btn btn-primary">Guardar</button>
+                </div>
+            </form>
+        </div>
+    </div>
+    {% include "dashboard_adm_editar_acceso.html" with accion="editar" %}
+{% endblock %}
+{% block customJS %}
+    {{ block.super }}
+    <script src="{% static 'custom/js/administracion_tableros.js' %}"></script>
 {% endblock %}

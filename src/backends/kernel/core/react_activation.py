@@ -44,6 +44,11 @@ REGISTRO = {
             "cdf_informecabal_preview_patterns",
             "sisoc",
         ),
+        (
+            "centrodefamilia.web_preview_carga_masiva",
+            "cdf_carga_masiva_preview_patterns",
+            "sisoc",
+        ),
     ),
     "cdi": (
         ("centrodeinfancia.web_preview", "cdi_preview_patterns", "sisoc"),

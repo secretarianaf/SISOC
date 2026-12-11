@@ -316,8 +316,12 @@ def test_pnud_v2_subtitle_is_preserved_without_a_value(web):
     respuesta = web.get(f"{API}{comedor.pk}/pnud/{siph.pk}/")
 
     assert respuesta.status_code == 200
-    filas = [fila for seccion in respuesta.json()["secciones"] for fila in seccion["filas"]]
-    indice_subtitulo = next(i for i, fila in enumerate(filas) if fila["tipo"] == "subtitulo")
+    filas = [
+        fila for seccion in respuesta.json()["secciones"] for fila in seccion["filas"]
+    ]
+    indice_subtitulo = next(
+        i for i, fila in enumerate(filas) if fila["tipo"] == "subtitulo"
+    )
     assert "valor" not in filas[indice_subtitulo]
     assert filas[indice_subtitulo + 1] == {
         "etiqueta": "Calle",

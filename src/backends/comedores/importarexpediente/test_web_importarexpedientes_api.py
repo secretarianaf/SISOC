@@ -16,6 +16,7 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client
+from django.utils import timezone
 from openpyxl import Workbook
 
 from comedores.models import Comedor
@@ -330,18 +331,30 @@ def test_upload_form_fields_and_access(client, sin_codigos):
 
     data = sin_codigos.get(f"{ROOT}subir/").json()
 
+    campos = {f["name"]: f for f in data["fields"]}
     assert [(f["name"], f["type"], f["label"]) for f in data["fields"]] == [
+        ("tipo_lote", "select", "Tipo de lote"),
+        ("lote_principal", "select", "Lote principal"),
+        ("motivo_complementario", "textarea", "Motivo del complementario"),
         ("file", "file", "Archivo CSV o XLSX"),
         ("delimiter", "select", "Delimitador"),
         ("has_header", "checkbox", "Incluye cabecera"),
     ]
-    assert data["fields"][0]["accept"] == ".csv,.xlsx"
-    assert data["fields"][1]["choices"] == [
+    assert campos["tipo_lote"]["choices"] == [
+        {"value": "principal", "label": "Principal"},
+        {"value": "complementario", "label": "Complementario"},
+    ]
+    assert campos["tipo_lote"]["value"] == "principal"
+    # Sin principales importadas, solo la opción vacía.
+    assert [c["value"] for c in campos["lote_principal"]["choices"]] == [""]
+    assert campos["motivo_complementario"]["value"] == ""
+    assert campos["file"]["accept"] == ".csv,.xlsx"
+    assert campos["delimiter"]["choices"] == [
         {"value": ",", "label": "Coma (,)"},
         {"value": ";", "label": "Punto y coma (;)"},
     ]
-    assert data["fields"][1]["value"] == ","
-    assert data["fields"][2]["value"] is True
+    assert campos["delimiter"]["value"] == ","
+    assert campos["has_header"]["value"] is True
 
 
 def test_upload_validates_without_writing_expedientes(sesion):
@@ -740,3 +753,69 @@ def test_dates_need_a_completed_batch_and_multipart(sesion, cambia):
         cambia.post(url, {"file": "x"}, content_type="application/json").status_code
         == 415
     )
+
+
+# --- #2926 RF-4: principales y complementarios -------------------------------
+
+
+def test_detail_and_list_project_batch_type_and_period(sesion):
+    comedor = Comedor.objects.create(nombre="Comedor tipo")
+    principal = _lote_subido(sesion, comedor)
+    assert sesion.post(f"{ROOT}{principal.pk}/importar/").status_code == 200
+    sesion.get(ROOT)
+
+    complementario_resp = _subir(
+        sesion,
+        _csv(Comedor.objects.create(nombre="Otro"), expediente="EX-COMP"),
+        nombre="comp.csv",
+        tipo_lote="complementario",
+        lote_principal=principal.pk,
+        motivo_complementario="Comedores que faltaron",
+    )
+    assert complementario_resp.status_code == 200
+    sesion.get(ROOT)
+    complementario = ArchivosImportados.objects.latest("id")
+
+    lote = sesion.get(f"{ROOT}{complementario.pk}/").json()["lote"]
+    assert lote == {
+        "tipo": "Complementario",
+        "periodo": "09/2025",
+        "periodo_cerrado": False,
+        "es_complementario": True,
+        "principal_label": "EX-PAGO-1-0",
+        "principal_url": f"{NATIVO}{principal.pk}/",
+        "motivo": "Comedores que faltaron",
+    }
+    tipos = {
+        fila["id"]: fila["tipo_lote"] for fila in sesion.get(ROOT).json()["results"]
+    }
+    assert tipos == {principal.pk: "Principal", complementario.pk: "Complementario"}
+
+
+def test_import_rejected_by_period_rules_is_409(sesion):
+    comedor = Comedor.objects.create(nombre="Comedor cerrado")
+    principal = _lote_subido(sesion, comedor)
+    sesion.post(f"{ROOT}{principal.pk}/importar/")
+    sesion.get(ROOT)
+    assert (
+        _subir(
+            sesion,
+            _csv(Comedor.objects.create(nombre="Otro"), expediente="EX-C"),
+            nombre="c.csv",
+            tipo_lote="complementario",
+            lote_principal=principal.pk,
+            motivo_complementario="Faltaron",
+        ).status_code
+        == 200
+    )
+    sesion.get(ROOT)
+    complementario = ArchivosImportados.objects.latest("id")
+    # Se cierra el período antes de confirmar el complementario.
+    principal.periodo.cerrado_en = timezone.now()
+    principal.periodo.save(update_fields=["cerrado_en"])
+
+    respuesta = sesion.post(f"{ROOT}{complementario.pk}/importar/")
+
+    assert respuesta.status_code == 409
+    complementario.refresh_from_db()
+    assert complementario.importacion_completada is False

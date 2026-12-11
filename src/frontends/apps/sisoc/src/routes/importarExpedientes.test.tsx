@@ -16,7 +16,7 @@ const LIST = "/importarexpedientes/listar";
 const page = (over: Record<string, unknown> = {}) => ({ is_paginated: false, number: 1, num_pages: 1, count: 1, previous: null, next: null, range: [1], query_without_page: "", ...over });
 const row = (id: number, over: Record<string, unknown> = {}) => ({
   id, numero_expediente_pago: "EX-9", archivo: `importados/l${id}.csv`, periodo_pago: "03/2026", periodo_orden: "03/2026", usuario: "ana",
-  fecha_subida: "12 de noviembre de 2026 a las 10:30", count_exitos: "3", count_errores: "1", importacion_completada: "No",
+  fecha_subida: "12 de noviembre de 2026 a las 10:30", count_exitos: "3", count_errores: "1", importacion_completada: "No", tipo_lote: "Principal",
   detail_url: `/importarexpedientes/${id}/`, download_url: `/importarexpedientes/${id}/descargar/`, ...over,
 });
 const list = (over: Record<string, unknown> = {}) => ({
@@ -71,9 +71,9 @@ describe("Importar expedientes route", () => {
     expect(webGet).toHaveBeenCalledWith(`${API}?page=1`, expect.anything());
     const rows = screen.getAllByRole("row");
     expect(within(rows[0]).getAllByRole("columnheader").map((c) => c.textContent)).toEqual(
-      ["Nº Expediente de Pago", "Archivo", "Periodo", "Usuario", "Fecha de Subida", "Válidos", "Errores", "Importacion Completada", "Acciones"]);
-    expect(within(rows[1]).getAllByRole("cell").map((c) => c.textContent).slice(0, 8)).toEqual(
-      ["EX-9", "importados/l5.csv", "03/2026", "ana", "12 de noviembre de 2026 a las 10:30", "3", "1", "No"]);
+      ["Nº Expediente de Pago", "Archivo", "Periodo", "Tipo", "Usuario", "Fecha de Subida", "Válidos", "Errores", "Importacion Completada", "Acciones"]);
+    expect(within(rows[1]).getAllByRole("cell").map((c) => c.textContent).slice(0, 9)).toEqual(
+      ["EX-9", "importados/l5.csv", "03/2026", "Principal", "ana", "12 de noviembre de 2026 a las 10:30", "3", "1", "No"]);
     expect(within(rows[1]).getByRole("link", { name: "Descargar" }).getAttribute("href")).toBe("/importarexpedientes/5/descargar/");
     expect(screen.getByRole("link", { name: /Importar Nuevo Archivo/ }).getAttribute("href")).toBe("/importarexpedientes/upload");
     expect(await screen.findByText("2 filas válidas.")).toBeTruthy();
@@ -103,6 +103,17 @@ describe("Importar expedientes route", () => {
     expect(screen.getByRole("button", { name: /Completar Importación/ })).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Eliminar Archivo|Deshacer importación/ })).toBeNull();
     expect(screen.queryByRole("link", { name: /Actualizar fechas/ })).toBeNull();
+  });
+
+  it("summarizes the batch type, its period and its principal batch", async () => {
+    serve(detail({ lote: { tipo: "Complementario", periodo: "05/2026", periodo_cerrado: false, es_complementario: true,
+      principal_label: "EX-P-05", principal_url: "/importarexpedientes/7/", motivo: "Faltaron comedores" } }));
+    setup("/importarexpedientes/5/");
+    await screen.findByText("Tipo de lote");
+    expect(screen.getByText("Complementario")).toBeTruthy();
+    expect(screen.getByText("Abierto")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "EX-P-05" }).getAttribute("href")).toBe("/importarexpedientes/7/");
+    expect(screen.getByText("Faltaron comedores")).toBeTruthy();
   });
 
   it("shows the dates link only when the API allows it", async () => {
@@ -183,6 +194,26 @@ describe("Importar expedientes route", () => {
     await waitFor(() => expect(assign).toHaveBeenCalledWith(LIST));
     expect(webPost).toHaveBeenCalledTimes(1);
     expect(webPost.mock.calls[0][0]).toBe(`${API}subir/`);
+  });
+
+  it("shows the principal batch and the reason only for a complementary batch", async () => {
+    const tipo = { name: "tipo_lote", label: "Tipo de lote", type: "select", required: false, accept: "", help_text: "Principal o complementario.",
+      choices: [{ value: "principal", label: "Principal" }, { value: "complementario", label: "Complementario" }], value: "principal" };
+    const principal = { name: "lote_principal", label: "Lote principal", type: "select", required: false, accept: "",
+      choices: [{ value: "", label: "Elegí la principal" }, { value: "7", label: "05/2026 · EX-P-05" }], value: "" };
+    const motivo = { name: "motivo_complementario", label: "Motivo del complementario", type: "textarea", required: false, accept: "", value: "" };
+    serve(upload({ fields: [tipo, principal, motivo, FIELD] }));
+    setup("/importarexpedientes/upload");
+    await screen.findByText("Archivo CSV o XLSX");
+    expect(screen.getByText("Principal o complementario.")).toBeTruthy();
+    expect((document.getElementById("div_id_lote_principal") as HTMLElement).hidden).toBe(true);
+    expect((document.getElementById("div_id_motivo_complementario") as HTMLElement).hidden).toBe(true);
+
+    fireEvent.change(screen.getByLabelText("Tipo de lote"), { target: { value: "complementario" } });
+
+    expect((document.getElementById("div_id_lote_principal") as HTMLElement).hidden).toBe(false);
+    expect((document.getElementById("div_id_motivo_complementario") as HTMLElement).hidden).toBe(false);
+    expect(screen.getByLabelText("Motivo del complementario").tagName).toBe("TEXTAREA");
   });
 
   it("shows the rejection messages in place with their level", async () => {

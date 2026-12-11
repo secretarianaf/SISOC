@@ -1,0 +1,55 @@
+# 2026-12-11 - Lotes principales, complementarios y períodos de pago (#2926, RF-4)
+
+## Contexto
+
+- El issue #2926 pide poder cargar un expediente parcial o complementario (pedido 4). Después de los PRs #2897 (eliminar y deshacer lotes) y #2987 (convenios de 6 y 12 meses, ver `docs/registro/cambios/2026-T4/2026-11-27-2926-convenios-6-12-meses.md`), el RF-4 seguía pendiente: no existía el tipo de lote ni el período.
+- Las ausencias se contaban por lote, en orden de subida. Un archivo con pocos comedores, cargado como "complementario" de un mes que ya tenía su carga, hacía que todos los comedores que no estaban en él sumaran una ausencia, aunque hubieran cobrado ese mes.
+- Este cambio cubre el RF-4 y las reglas de estado que dependen de él (la sección "Reglas de estado" del issue y RF-3.4 y RF-3.5). El borrador editable (RF-2) sigue pendiente.
+
+## Cambios aplicados
+
+- Modelo `PeriodoPago` (mes y año de pago, único por par) con cierre: `cerrado_en` y `cerrado_por`, la principal que lo cerró. En `src/backends/comedores/importarexpediente/models.py`.
+- `ArchivosImportados` suma `tipo_lote` (principal o complementario), `lote_principal`, `motivo_complementario` y `periodo`.
+- Subida (`ImportExpedientesView`): se elige el tipo. Un complementario pide la principal y el motivo; las principales que se ofrecen son las importadas con período abierto. Las reglas viven en `src/backends/comedores/importarexpediente/periodos.py`:
+  - una sola principal por período, tomando en cuenta también las principales sin importar;
+  - no se carga una principal de un período anterior al de la última principal importada;
+  - el complementario es del mismo período que su principal y esa principal tiene que estar importada con el período abierto;
+  - un archivo sin mes y año de pago legibles se rechaza;
+  - por fila, es error un mes y año de pago distinto del período del lote, y también un comedor que ya figura en otro lote importado del mismo período;
+  - el número de expediente solo puede repetirse entre un complementario y su principal.
+- Confirmación (`ImportDatosView`): las mismas reglas se revisan de nuevo dentro del bloqueo de importaciones, porque entre la subida y la confirmación se pueden importar otros lotes. Si no se cumplen, no se importa nada y la API web responde 409.
+- Estados (`aplicar_estados_por_lote` en `services.py`):
+  - los comedores del lote pasan a "En ejecución" como antes, tanto en una principal como en un complementario;
+  - al confirmar una principal, antes se cierran los períodos anteriores que estaban abiertos y se evalúan sus ausencias, contadas por período. Los comedores que figuran en la principal nueva no se evalúan, porque igual quedan "En ejecución";
+  - un complementario nunca genera ausencias;
+  - el conteo sigue empezando en la última vez que el comedor estuvo "En ejecución" o en su alta. Si eso ocurrió después de la carga del período que se cierra, ese período no le cuenta como ausencia.
+- Deshacer: una principal con complementarios importados no se puede deshacer hasta deshacerlos (RF-3.4). Deshacer una principal reabre los períodos que cerró y revierte sus ausencias, que quedaron registradas como cambios de ese lote (RF-3.5).
+- Pantallas Django y React: el formulario de subida tiene tipo, principal y motivo (los dos últimos solo se ven en un complementario). El listado suma la columna "Tipo". El detalle muestra tipo, período (abierto o cerrado), principal asociada y motivo.
+- Migración `importarexpediente.0019`: los lotes existentes pasan a ser principales y se asocian a su período, tomado del lote o de sus expedientes importados. Los períodos importados quedan cerrados, salvo el último.
+
+## Decisiones tomadas en el desarrollo
+
+Las tomó el agente que implementó el cambio, sobre las decisiones abiertas del issue (sección 8). Hay que revisarlas en el PR.
+
+- Al migrar, se cerraron todos los períodos importados menos el último, porque el sistema anterior ya había evaluado sus ausencias al importar cada lote. El último queda abierto para poder sumarle un complementario. Cuando se cierre con la principal siguiente, se reevalúan sus ausencias. El resultado es el mismo porque el conteo es idempotente y `registrar_cambio_estado` no repite un estado igual.
+- El motivo del complementario es obligatorio. El issue dice que "pueda indicarlo", pero el objetivo es saber por qué se generan.
+- La regla de "fila de otro período" se aplica también a las principales, no solo a los complementarios.
+
+## Impacto esperado
+
+- Ya no se pueden subir dos principales del mismo mes y año. Para sumar comedores a un mes se usa un complementario.
+- Las ausencias de un mes se marcan recién al confirmar la principal del mes siguiente, no al importar el lote del mismo mes.
+
+## Validación
+
+- `src/backends/comedores/importarexpediente/tests/test_lotes_periodos.py`: CA-8 a CA-17 y CA-19, ausencias por período y no por lote, motivo y principal obligatorios, fila de otro período, archivo sin período y la migración de datos.
+- Se ajustaron a la regla nueva los tests de `test_import_flow.py`, `test_ajax_endpoints.py`, `test_validation_edges.py` y `test_web_importarexpedientes_api.py` que subían varios lotes del mismo mes o esperaban ausencias al importar. Se sumaron tests de la API web para el tipo de lote y el 409 al confirmar.
+- `pytest src/backends/comedores/importarexpediente` (SQLite local): 124 pasan, 3 omitidos (MySQL). `makemigrations --check` sin cambios. `black`, `pylint` y `djlint` sobre los archivos tocados.
+- Front v2 (`src/frontends/apps/sisoc/src/routes/importarExpedientes.test.tsx`): columna "Tipo", campos del complementario que se muestran según el tipo y resumen del lote en el detalle. `typecheck`, `eslint` y `vitest` del archivo pasan (corridos en un contenedor `node:22.14.0`).
+- Los endpoints tocados no están en los esquemas OpenAPI de `src/frontends/packages/api/`, así que no hubo que regenerar nada.
+- No se corrió la suite completa ni los tests `mysql_compat`: quedan para la CI. Tampoco se probó a mano en el navegador.
+
+## Riesgos y rollback
+
+- Riesgo: si en producción hay lotes sin mes y año de pago legibles, quedan sin período y no participan en el conteo de ausencias. Lo mismo pasa con un lote pendiente cuyo archivo no trae el período: al confirmarlo se rechaza.
+- Rollback: revertir el PR y la migración `importarexpediente.0019`. Si mientras tanto se cerraron períodos, los estados que aplicó ese cierre quedan como están.

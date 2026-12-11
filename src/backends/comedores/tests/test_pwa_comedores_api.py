@@ -4,6 +4,7 @@ from datetime import date
 from io import BytesIO
 
 import pytest
+from auditlog.models import LogEntry
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -1211,6 +1212,9 @@ def test_adjuntar_y_presentar_rendicion(comedores, settings, tmp_path):
         anio=2026,
     )
 
+    url = f"/api/comedores/{comedor_1.id}/rendiciones/{rendicion.id}/"
+    assert client.get(url).json()["presentacion_habilitada"] is True
+
     present_without_docs_response = client.post(
         f"/api/comedores/{comedor_1.id}/rendiciones/{rendicion.id}/presentar/",
         {},
@@ -1985,3 +1989,63 @@ def test_sin_permiso_prestaciones_no_puede_fijar_dni_certificador():
 
     assert response.status_code == 403
     assert not PrestacionAlimentariaConformidad.objects.filter(comedor=comedor).exists()
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    ("estado", "etapa", "subestado", "mensaje"),
+    [
+        (
+            "finalizada",
+            "revision_auditoria",
+            "finalizada",
+            "La rendición está finalizada y no se puede volver a presentar.",
+        ),
+        (
+            "revision",
+            "revision_auditoria",
+            "en_curso",
+            "La rendición ya fue presentada y está en revisión.",
+        ),
+    ],
+)
+def test_presentacion_mobile_no_reabre_rendicion(
+    comedores, estado, etapa, subestado, mensaje
+):
+    comedor, _ = comedores
+    representante = _create_pwa_user(
+        comedor=comedor,
+        role=AccesoComedorPWA.ROL_REPRESENTANTE,
+        username="rep_no_reabre_rendicion",
+    )
+    _grant_mobile_rendicion_permission(representante)
+    client = _token_client(representante)
+    rendicion = RendicionCuentaMensual.objects.create(
+        comedor=comedor,
+        mes=3,
+        anio=2026,
+        estado=estado,
+        etapa_proceso=etapa,
+        subestado_proceso=subestado,
+    )
+    registros = LogEntry.objects.get_for_object(rendicion)
+    cantidad_registros = registros.count()
+    modificacion = rendicion.ultima_modificacion
+    usuario = rendicion.usuario_ultima_modificacion_id
+    url = f"/api/comedores/{comedor.id}/rendiciones/{rendicion.id}/"
+
+    detalle = client.get(url)
+    assert detalle.status_code == 200
+    assert detalle.json()["presentacion_habilitada"] is False
+    respuesta = client.post(f"{url}presentar/", {}, format="json")
+    assert respuesta.status_code == 409
+    assert respuesta.json() == {"detail": mensaje, "estado": estado}
+    rendicion.refresh_from_db()
+    assert (rendicion.estado, rendicion.etapa_proceso, rendicion.subestado_proceso) == (
+        estado,
+        etapa,
+        subestado,
+    )
+    assert rendicion.ultima_modificacion == modificacion
+    assert rendicion.usuario_ultima_modificacion_id == usuario
+    assert registros.count() == cantidad_registros

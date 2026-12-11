@@ -179,6 +179,7 @@ LISTADO_DEFINED_GROUPS = (
     BootstrapGroupSeed(
         "CDI - Referente centro",
         (
+            "centrodeinfancia.cambiar_dias_apertura_centrodeinfancia",
             "auth.add_user",
             "auth.view_user",
             "auth.role_centro_de_infancia_editar",
@@ -222,7 +223,7 @@ LISTADO_DEFINED_GROUPS = (
             "auth.delete_user",
             "auth.view_user",
             "centrodeinfancia.cambiar_estado_centrodeinfancia",
-            "centrodeinfancia.cambiar_dias_apertura_centrodeinfancia",
+            "centrodeinfancia.corregir_dias_apertura_centrodeinfancia",
             "centrodeinfancia.add_centrodeinfancia",
             "centrodeinfancia.change_centrodeinfancia",
             "centrodeinfancia.delete_centrodeinfancia",
@@ -267,7 +268,6 @@ LISTADO_DEFINED_GROUPS = (
             "auth.change_user",
             "auth.view_user",
             "centrodeinfancia.cambiar_estado_centrodeinfancia",
-            "centrodeinfancia.cambiar_dias_apertura_centrodeinfancia",
             "centrodeinfancia.view_centrodeinfancia",
             "centrodeinfancia.view_trabajador",
             "centrodeinfancia.view_nominacentroinfancia",
@@ -314,6 +314,7 @@ LISTADO_DEFINED_GROUPS = (
     BootstrapGroupSeed(
         "CDI - Trabajador",
         (
+            "centrodeinfancia.cambiar_dias_apertura_centrodeinfancia",
             "centrodeinfancia.view_centrodeinfancia",
             "centrodeinfancia.add_trabajador",
             "centrodeinfancia.change_trabajador",

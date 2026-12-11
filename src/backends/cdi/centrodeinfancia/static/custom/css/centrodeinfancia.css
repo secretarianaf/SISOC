@@ -507,9 +507,17 @@
     text-transform: uppercase;
     color: var(--cdi-dim);
 }
-.cdi-dias-periodo {
-    display: grid;
-    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
-    gap: 8px;
+
+/* Corrección de un mes cargado (#3013), solo SIMEPI Administrador. */
+.cdi-dias-correccion {
+    margin-top: 18px;
+    padding-top: 16px;
+    border-top: 1px solid var(--cdi-line);
 }
-.cdi-dias-periodo .cdf-input { width: 100%; }
+.cdi-dias-correccion textarea.cdf-input { width: 100%; resize: vertical; }
+.cdi-dias-correccion-nota {
+    display: block;
+    margin-top: 2px;
+    font-size: 12px;
+    color: var(--cdi-dim);
+}

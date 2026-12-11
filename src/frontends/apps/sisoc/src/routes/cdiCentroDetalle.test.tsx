@@ -12,7 +12,6 @@ vi.mock("@sisoc/api", () => ({
 }));
 
 const item = (icon: string, label: string, value: string) => ({ icon, label, value });
-const MESES = [["01","Enero"],["02","Febrero"],["03","Marzo"],["04","Abril"],["05","Mayo"],["06","Junio"],["07","Julio"],["08","Agosto"],["09","Septiembre"],["10","Octubre"],["11","Noviembre"],["12","Diciembre"]].map(([valor, nombre]) => ({ valor, nombre }));
 const usuario = (id: number, over: Record<string, unknown> = {}) => ({
   id, username: `ref${id}`, responsable: id === 1, nombre: `Ref ${id}`, email: `ref${id}@x.test`, estado: "activo", motivo: "",
   password: { kind: "value", value: `Temp-${id}` },
@@ -21,12 +20,12 @@ const usuario = (id: number, over: Record<string, unknown> = {}) => ({
 });
 const detalle = (over: Record<string, unknown> = {}) => ({
   centro: { id: 7, nombre: "CDI Girasoles", codigo_cdi: "CDI-7", lista_url: "/centrodeinfancia/listar", estado: "activo", estado_display: "Activo",
-    dias_apertura: { ultimo: null, historial: [], anios: [2026, 2025], meses: MESES, mes_minimo: null, mes_maximo: "2026-12" } },
+    dias_apertura: { ultimo: null, historial: [], pendientes: [], sin_meses_funcionamiento: false } },
   hero: { nomina: 3, trabajadores: 1, formularios: null, anio_inicio: "2019" },
   header: {
     nomina_url: "/centrodeinfancia/7/nomina/", historial_url: "/audittrail/log/centrodeinfancia/centrodeinfancia/7/",
     generar_usuario_url: "/centrodeinfancia/7/generar-usuario/", editar_url: "/centrodeinfancia/editar/7", eliminar_url: "/centrodeinfancia/eliminar/7", estado_url: null,
-    dias_apertura_url: null,
+    dias_apertura_url: null, dias_apertura_corregir_url: null,
   },
   general: [item("bi-diagram-3", "Organización", "Fundación Sol"), item("bi-map", "Provincia", "Mendoza")],
   mapa: null,
@@ -161,54 +160,111 @@ describe("CDI centre detail route", () => {
     expect((body as URLSearchParams).toString()).toBe("estado=baja");
   });
 
-  it("shows the latest Días de apertura month and, only with dias_apertura_url, the modal that posts month and answer once (#3013)", async () => {
+  it("shows the latest Días de apertura month and, only with dias_apertura_url, the modal that loads a pending month once (#3013)", async () => {
     const base = detalle();
     serve(detalle());
     setup();
     await screen.findByRole("heading", { level: 1, name: "CDI Girasoles" });
     expect(document.getElementById("cdiDiasAperturaPill")?.className).toBe("cdf-pill cdf-pill--muted");
     expect(document.getElementById("cdiDiasAperturaPill")?.textContent).toBe("Días de apertura: Sin dato");
+    expect(document.getElementById("cdiDiasAperturaPendiente")).toBeNull();
     expect(screen.queryByRole("button", { name: "Días de apertura" })).toBeNull();
     cleanup();
 
     const mes = (periodo: string, display: string, valor: "si" | "no") => ({
-      periodo, periodo_display: display, valor, valor_display: valor === "si" ? "Sí" : "No", actualizado_por: "Ana Gómez", fecha_actualizacion: "01/12/2026",
+      periodo, periodo_display: display, valor, valor_display: valor === "si" ? "Sí" : "No", registrado_por: "Ana Gómez", fecha_registro: "01/11/2026", correccion: null,
     });
-    const historial = [mes("2026-11", "11/2026", "no"), mes("2026-10", "10/2026", "si")];
+    const historial = [mes("2026-10", "10/2026", "no"), mes("2026-09", "09/2026", "si")];
+    const pendientes = [{ periodo: "2026-11", nombre: "Noviembre 2026" }, { periodo: "2026-12", nombre: "Diciembre 2026" }];
     serve(detalle({
-      centro: { ...base.centro, dias_apertura: { ultimo: historial[0], historial, anios: [2026, 2025], meses: MESES, mes_minimo: "2025-03", mes_maximo: "2026-10" } },
+      centro: { ...base.centro, dias_apertura: { ultimo: historial[0], historial, pendientes, sin_meses_funcionamiento: false } },
       header: { ...base.header, dias_apertura_url: "/api/web/cdi/centros/7/dias-apertura/" },
     }));
     setup();
     await screen.findByRole("heading", { level: 1, name: "CDI Girasoles" });
     expect(document.getElementById("cdiDiasAperturaPill")?.className).toBe("cdf-pill cdf-pill--danger");
-    expect(document.getElementById("cdiDiasAperturaPill")?.textContent).toBe("Días de apertura 11/2026: No");
+    expect(document.getElementById("cdiDiasAperturaPill")?.textContent).toBe("Días de apertura 10/2026: No");
+    expect(document.getElementById("cdiDiasAperturaPendiente")?.textContent).toBe("Días de apertura: Pendiente");
+    expect(document.getElementById("cdiDiasAperturaPendiente")?.title).toBe("Meses abiertos sin cargar: Noviembre 2026, Diciembre 2026");
     webPost.mockResolvedValue({ data: { ok: true, redirect: "/centrodeinfancia/detalle/7" }, status: 200 });
     fireEvent.click(screen.getByRole("button", { name: "Días de apertura" }));
     const modal = document.getElementById("modalDiasApertura") as HTMLElement;
     const filas = within(modal).getAllByRole("row").slice(1).map((r) => r.textContent);
-    expect(filas).toEqual(["11/2026No01/12/2026 por Ana Gómez", "10/2026Sí01/12/2026 por Ana Gómez"]);
+    expect(filas).toEqual(["10/2026No01/11/2026 por Ana Gómez", "09/2026Sí01/11/2026 por Ana Gómez"]);
+    expect(within(modal).getByText("Una vez confirmada, la respuesta no se puede modificar.")).toBeDefined();
+    expect(document.getElementById("diasAperturaCorregirForm")).toBeNull();
     const mesSelect = within(modal).getByRole("combobox", { name: "Mes" }) as HTMLSelectElement;
-    const anioSelect = within(modal).getByRole("combobox", { name: "Año" }) as HTMLSelectElement;
-    expect(anioSelect.value).toBe("2026");
-    expect([...anioSelect.options].map((o) => o.value)).toEqual(["2026", "2025"]);
-    // 2026: up to October (mes_maximo); 2025: from March (mes_minimo).
-    const habilitados = () => [...mesSelect.options].filter((o) => o.value && !o.disabled).map((o) => o.value);
-    expect(habilitados()).toEqual(["01", "02", "03", "04", "05", "06", "07", "08", "09", "10"]);
-    fireEvent.change(mesSelect, { target: { value: "10" } });
-    expect((within(modal).getByLabelText("Sí") as HTMLInputElement).checked).toBe(true);
-    fireEvent.change(anioSelect, { target: { value: "2025" } });
-    expect(habilitados()).toEqual(["03", "04", "05", "06", "07", "08", "09", "10", "11", "12"]);
-    expect(mesSelect.value).toBe("10");
-    expect((within(modal).getByLabelText("Sí") as HTMLInputElement).checked).toBe(false);
-    expect((within(modal).getByLabelText("No") as HTMLInputElement).checked).toBe(false);
+    expect([...mesSelect.options].map((o) => o.textContent)).toEqual(["Noviembre 2026", "Diciembre 2026"]);
+    expect(mesSelect.value).toBe("2026-11");
+    fireEvent.change(mesSelect, { target: { value: "2026-12" } });
     fireEvent.click(within(modal).getByLabelText("Sí"));
     fireEvent.submit(modal.querySelector("form") as HTMLFormElement);
     await waitFor(() => expect(centroDetalleNavigation.go).toHaveBeenCalledWith("/centrodeinfancia/detalle/7"));
     expect(webPost).toHaveBeenCalledTimes(1);
     const [url, body] = webPost.mock.calls[0];
     expect(url).toBe("web/cdi/centros/7/dias-apertura/");
-    expect((body as URLSearchParams).toString()).toBe("periodo=2025-10&abrio_90=si");
+    expect((body as URLSearchParams).toString()).toBe("periodo=2026-12&abrio_90=si");
+  });
+
+  it("without pending months the Días de apertura modal only explains why and offers no Confirmar (#3013)", async () => {
+    const base = detalle();
+    serve(detalle({
+      centro: { ...base.centro, dias_apertura: { ultimo: null, historial: [], pendientes: [], sin_meses_funcionamiento: true } },
+      header: { ...base.header, dias_apertura_url: "/api/web/cdi/centros/7/dias-apertura/" },
+    }));
+    setup();
+    await screen.findByRole("heading", { level: 1, name: "CDI Girasoles" });
+    expect(document.getElementById("cdiDiasAperturaPendiente")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Días de apertura" }));
+    const modal = document.getElementById("modalDiasApertura") as HTMLElement;
+    expect(document.getElementById("diasAperturaSinMeses")?.textContent).toBe("El CDI no tiene cargados sus meses de funcionamiento. Completalos desde Editar.");
+    expect(document.getElementById("diasAperturaSinPendientes")).not.toBeNull();
+    expect(within(modal).queryByRole("combobox", { name: "Mes" })).toBeNull();
+    expect(within(modal).queryByRole("button", { name: "Confirmar" })).toBeNull();
+  });
+
+  it("SIMEPI Administrador only corrects a loaded month, with a reason, and sees past corrections (#3013)", async () => {
+    const base = detalle();
+    const historial = [
+      { periodo: "2026-11", periodo_display: "11/2026", valor: "si", valor_display: "Sí", registrado_por: "Ana Gómez", fecha_registro: "01/12/2026", correccion: null },
+      { periodo: "2026-10", periodo_display: "10/2026", valor: "no", valor_display: "No", registrado_por: "Ana Gómez", fecha_registro: "01/11/2026",
+        correccion: { por: "Admin SIMEPI", fecha: "05/12/2026", motivo: "Error de carga" } },
+    ];
+    serve(detalle({
+      centro: { ...base.centro, dias_apertura: { ultimo: historial[0], historial, pendientes: [{ periodo: "2026-12", nombre: "Diciembre 2026" }], sin_meses_funcionamiento: false } },
+      header: { ...base.header, dias_apertura_corregir_url: "/api/web/cdi/centros/7/dias-apertura/corregir/" },
+    }));
+    setup();
+    await screen.findByRole("heading", { level: 1, name: "CDI Girasoles" });
+    webPost.mockResolvedValue({ data: { ok: true, redirect: "/centrodeinfancia/detalle/7" }, status: 200 });
+    fireEvent.click(screen.getByRole("button", { name: "Días de apertura" }));
+    const modal = document.getElementById("modalDiasApertura") as HTMLElement;
+    // Without dias_apertura_url there is no load form, even with pending months.
+    expect(document.getElementById("diasAperturaForm")).toBeNull();
+    expect(within(modal).queryByRole("button", { name: "Confirmar" })).toBeNull();
+    const filas = within(modal).getAllByRole("row").slice(1).map((r) => r.textContent);
+    expect(filas[1]).toBe("10/2026No01/11/2026 por Ana GómezCorregido el 05/12/2026 por Admin SIMEPI: Error de carga");
+    const form = document.getElementById("diasAperturaCorregirForm") as HTMLFormElement;
+    const mesSelect = within(form).getByRole("combobox", { name: "Mes" }) as HTMLSelectElement;
+    expect([...mesSelect.options].map((o) => o.textContent)).toEqual(["11/2026 (Sí)", "10/2026 (No)"]);
+    expect((within(form).getByLabelText("Motivo") as HTMLTextAreaElement).required).toBe(true);
+    fireEvent.click(within(form).getByLabelText("No"));
+    fireEvent.change(within(form).getByLabelText("Motivo"), { target: { value: "El CDI cerró por obra" } });
+    fireEvent.submit(form);
+    await waitFor(() => expect(centroDetalleNavigation.go).toHaveBeenCalledWith("/centrodeinfancia/detalle/7"));
+    expect(webPost).toHaveBeenCalledTimes(1);
+    const [url, body] = webPost.mock.calls[0];
+    expect(url).toBe("web/cdi/centros/7/dias-apertura/corregir/");
+    expect((body as URLSearchParams).toString()).toBe("periodo=2026-11&abrio_90=no&motivo=El+CDI+cerr%C3%B3+por+obra");
+  });
+
+  it("hides every Días de apertura pill when the legajo sends dias_apertura null (#3013)", async () => {
+    const base = detalle();
+    serve(detalle({ centro: { ...base.centro, dias_apertura: null } }));
+    setup();
+    await screen.findByRole("heading", { level: 1, name: "CDI Girasoles" });
+    expect(document.getElementById("cdiDiasAperturaPill")).toBeNull();
+    expect(document.getElementById("cdiDiasAperturaPendiente")).toBeNull();
   });
 
   it("hides the workers counter and card when the Fuerza de Trabajo rule denies them (#2943)", async () => {

@@ -60,6 +60,8 @@ from centrodeinfancia.access import (
     puede_administrar_usuarios_cdi,
     ids_centros_trabajadores_visibles,
     puede_cambiar_dias_apertura_cdi,
+    puede_corregir_dias_apertura_cdi,
+    puede_ver_dias_apertura_cdi,
     puede_cambiar_estado_cdi,
     puede_generar_usuario_cdi,
     puede_ver_trabajadores_cdi,
@@ -79,6 +81,7 @@ from centrodeinfancia.forms import (
 from centrodeinfancia.formulario_cdi_schema import CAMPOS_OPCIONES_MULTIPLES
 from centrodeinfancia.views_formulario_calidad import contexto_legajo_calidad
 from centrodeinfancia.filter_config import (
+    CAMPOS_DIAS_APERTURA,
     CENTRODEINFANCIA_ADVANCED_FILTER,
     get_filters_ui_config,
 )
@@ -103,7 +106,11 @@ from centrodeinfancia.services import (
     puede_reactivar_nomina_cdi_bajo_bloqueo,
     tiene_nomina_cdi_vigente_en_otro_centro,
 )
-from centrodeinfancia.services_dias_apertura import resumen_dias_apertura
+from centrodeinfancia.services_dias_apertura import (
+    anotar_dias_apertura,
+    meses_ventana,
+    resumen_dias_apertura,
+)
 from centrodeinfancia.services_renaper_bloques import (
     BLOQUE_NINO,
     BLOQUE_REFERENTE,
@@ -392,6 +399,20 @@ class _AutomaticReferenteProvisioningMixin:
         return response
 
 
+def _anotar_dias_apertura_si_se_filtra(queryset, request):
+    """Filtro "Días de apertura" del listado (#3013).
+
+    Solo calcula el estado del mes cuando el filtro lo pide, para no recorrer
+    todos los CDI en cada página del listado.
+    """
+    filtros = request.GET.get("filters") or ""
+    anterior, actual = meses_ventana()
+    for campo, periodo in zip(CAMPOS_DIAS_APERTURA, (anterior, actual)):
+        if campo in filtros:
+            queryset = anotar_dias_apertura(queryset, campo, periodo)
+    return queryset
+
+
 class CentroDeInfanciaListView(LoginRequiredMixin, ListView):
     model = CentroDeInfancia
     template_name = "centrodeinfancia/centrodeinfancia_list.html"
@@ -407,6 +428,7 @@ class CentroDeInfanciaListView(LoginRequiredMixin, ListView):
             "localidad",
         ).annotate(tiene_nomina=Exists(nomina_subquery))
         queryset = _aplicar_scope_centros_cdi(queryset, self.request.user)
+        queryset = _anotar_dias_apertura_si_se_filtra(queryset, self.request)
         # Sin `distinct()`: todos los campos de `filter_config` son locales o FK
         # hacia adelante, asi que ninguna fila se duplica. En MySQL forzaria un
         # SELECT DISTINCT sobre todas las columnas y un COUNT por subconsulta.
@@ -869,9 +891,19 @@ class CentroDeInfanciaDetailView(LoginRequiredMixin, DetailView):
         )
         context["estados_cdi"] = CentroDeInfancia.Estado.choices
         context["puede_cambiar_dias_apertura_cdi"] = puede_cambiar_dias_apertura_cdi(
-            self.request.user
+            self.request.user, self.object
         )
-        context["dias_apertura"] = resumen_dias_apertura(self.object)
+        context["puede_ver_dias_apertura_cdi"] = puede_ver_dias_apertura_cdi(
+            self.request.user, self.object
+        )
+        context["puede_corregir_dias_apertura_cdi"] = context[
+            "puede_ver_dias_apertura_cdi"
+        ] and puede_corregir_dias_apertura_cdi(self.request.user)
+        context["dias_apertura"] = (
+            resumen_dias_apertura(self.object)
+            if context["puede_ver_dias_apertura_cdi"]
+            else None
+        )
         context["puede_gestionar_referentes_cdi"] = puede_gestionar_referentes_cdi(
             self.request.user, self.object
         )

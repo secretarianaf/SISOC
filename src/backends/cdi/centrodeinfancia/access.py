@@ -387,17 +387,56 @@ PERMISO_CAMBIAR_DIAS_APERTURA_CDI = (
 )
 
 
-def puede_cambiar_dias_apertura_cdi(user):
-    """Días de apertura del CDI (#3013): superusuario y los grupos con el permiso.
+def puede_cambiar_dias_apertura_cdi(user, centro):
+    """Quién declara los días de apertura de ``centro`` (#3013).
 
-    Hoy lo tienen los mismos grupos que el Estado (SIMEPI Administrador, Equipo
-    Nacional y EGP), pero con permiso propio para poder separarlos sin migrar.
-    El alcance territorial de EGP lo aplica la búsqueda acotada del centro
-    (``get_object_scoped_cdi_or_404``).
+    Necesita el permiso, que la semilla da a SIMEPI EGP, CDI - Referente centro y
+    CDI - Trabajador, y además el mismo corte por CDI que la Fuerza de Trabajo
+    (#2943): el referente, en los CDI con su acceso activo; el trabajador, solo
+    donde es Director/a o coordinador/a o Administrativo/a. El superusuario
+    puede siempre. El alcance territorial de EGP lo aplica la búsqueda acotada
+    del centro (``get_object_scoped_cdi_or_404``).
     """
     if not user or not getattr(user, "is_authenticated", False):
         return False
-    return user.has_perm(PERMISO_CAMBIAR_DIAS_APERTURA_CDI)
+    if not user.has_perm(PERMISO_CAMBIAR_DIAS_APERTURA_CDI):
+        return False
+    return puede_ver_trabajadores_cdi(user, centro)
+
+
+PERMISO_CORREGIR_DIAS_APERTURA_CDI = (
+    "centrodeinfancia.corregir_dias_apertura_centrodeinfancia"
+)
+
+
+def puede_corregir_dias_apertura_cdi(user):
+    """Quién corrige un mes ya cargado de días de apertura (#3013).
+
+    Superusuario y SIMEPI Administrador (el único grupo sembrado con el
+    permiso). El alcance lo aplica la búsqueda acotada del centro.
+    """
+    if not user or not getattr(user, "is_authenticated", False):
+        return False
+    return user.has_perm(PERMISO_CORREGIR_DIAS_APERTURA_CDI)
+
+
+def puede_ver_dias_apertura_cdi(user, centro):
+    """Quién ve los días de apertura de ``centro`` en el legajo (#3013).
+
+    Todo el que ve el legajo, salvo los trabajadores del CDI que no son
+    Director/a o coordinador/a ni Administrativo/a. Un trabajador que además es
+    SIMEPI, o referente de ese centro, lo ve.
+    """
+    if not user or not getattr(user, "is_authenticated", False):
+        return False
+    if user.is_superuser:
+        return True
+    grupos = set(user.groups.values_list("name", flat=True))
+    if UserGroups.CDI_TRABAJADOR not in grupos:
+        return True
+    if grupos & (GRUPOS_SIMEPI_VEN_TRABAJADORES | {UserGroups.SIMEPI_ANALISTA_DATOS}):
+        return True
+    return puede_ver_trabajadores_cdi(user, centro)
 
 
 def tiene_alcance_simepi_nacional(user):

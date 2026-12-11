@@ -228,6 +228,10 @@ class CentroDeInfancia(SoftDeleteModelMixin, models.Model):
                 "cambiar_dias_apertura_centrodeinfancia",
                 "Puede declarar los días de apertura del CDI",
             ),
+            (
+                "corregir_dias_apertura_centrodeinfancia",
+                "Puede corregir los días de apertura cargados del CDI",
+            ),
         ]
 
     def __str__(self):
@@ -328,8 +332,9 @@ class DiasAperturaCDI(models.Model):
     """Días de apertura declarados para un mes del CDI (#3013).
 
     Responde "¿El CDI abrió el 90% o más de los días de apertura previstos?"
-    para un mes. Una fila por (centro, mes): volver a declarar el mes actualiza
-    la fila, y el cambio queda en el audittrail. Un mes sin fila es "Sin dato".
+    para un mes. Una fila por (centro, mes), que se carga una sola vez. Solo
+    SIMEPI Administrador puede corregirla, con un motivo; la corrección queda
+    en la fila y en el audittrail. Un mes sin fila es "Sin dato".
     El dato es declarado por un usuario: SISOC no tiene los días efectivamente
     abiertos para calcularlo.
     """
@@ -364,6 +369,12 @@ class DiasAperturaCDI(models.Model):
     )
     fecha_actualizacion = models.DateTimeField(
         auto_now=True, verbose_name="Fecha de actualización"
+    )
+    fecha_correccion = models.DateTimeField(
+        null=True, blank=True, verbose_name="Fecha de corrección"
+    )
+    motivo_correccion = models.TextField(
+        blank=True, default="", verbose_name="Motivo de la corrección"
     )
 
     class Meta:

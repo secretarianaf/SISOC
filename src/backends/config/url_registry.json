@@ -1535,6 +1535,11 @@
   "regex": "^centrodeinfancia/(?P<pk>[0-9]+)/dias\\-apertura/\\Z"
  },
  {
+  "name": "centrodeinfancia_dias_apertura_corregir",
+  "namespace": "",
+  "regex": "^centrodeinfancia/(?P<pk>[0-9]+)/dias\\-apertura/corregir/\\Z"
+ },
+ {
   "name": "centrodeinfancia_editar",
   "namespace": "",
   "regex": "^centrodeinfancia/editar/(?P<pk>[0-9]+)\\Z"
@@ -1758,6 +1763,11 @@
   "name": "centrodeinfancia_web_centro_dias_apertura",
   "namespace": "",
   "regex": "^api/web/cdi/centros/(?P<pk>[0-9]+)/dias\\-apertura/\\Z"
+ },
+ {
+  "name": "centrodeinfancia_web_centro_dias_apertura_corregir",
+  "namespace": "",
+  "regex": "^api/web/cdi/centros/(?P<pk>[0-9]+)/dias\\-apertura/corregir/\\Z"
  },
  {
   "name": "centrodeinfancia_web_centro_editar",

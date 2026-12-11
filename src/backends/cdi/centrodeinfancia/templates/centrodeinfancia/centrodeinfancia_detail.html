@@ -40,7 +40,7 @@
                     <i class="bi bi-toggles me-1"></i>Estado
                 </button>
             {% endif %}
-            {% if puede_cambiar_dias_apertura_cdi %}
+            {% if puede_cambiar_dias_apertura_cdi or puede_corregir_dias_apertura_cdi %}
                 <button type="button"
                         class="btn btn-md btn-outline-light"
                         data-bs-toggle="modal"
@@ -94,17 +94,26 @@
                 {% if centro.codigo_cdi %}<span class="cdf-pill cdf-pill--gold">N° {{ centro.codigo_cdi }}</span>{% endif %}
                 <span class="cdf-pill {% if centro.estado == 'activo' %}cdf-pill--success{% elif centro.estado == 'pendiente' %}cdf-pill--gold{% else %}cdf-pill--muted{% endif %}"
                       id="cdiEstadoPill">{{ centro.get_estado_display }}</span>
-                {% with ultimo=dias_apertura.ultimo %}
-                    <span class="cdf-pill {% if not ultimo %}cdf-pill--muted{% elif ultimo.valor == 'si' %}cdf-pill--success{% else %}cdf-pill--danger{% endif %}"
-                          id="cdiDiasAperturaPill"
-                          title="¿El CDI abrió el 90% o más de los días de apertura previstos?">
-                        {% if ultimo %}
-                            Días de apertura {{ ultimo.periodo_display }}: {{ ultimo.valor_display }}
-                        {% else %}
-                            Días de apertura: Sin dato
-                        {% endif %}
-                    </span>
-                {% endwith %}
+                {% if dias_apertura %}
+                    {% with ultimo=dias_apertura.ultimo %}
+                        <span class="cdf-pill {% if not ultimo %}cdf-pill--muted{% elif ultimo.valor == 'si' %}cdf-pill--success{% else %}cdf-pill--danger{% endif %}"
+                              id="cdiDiasAperturaPill"
+                              title="¿El CDI abrió el 90% o más de los días de apertura previstos?">
+                            {% if ultimo %}
+                                Días de apertura {{ ultimo.periodo_display }}: {{ ultimo.valor_display }}
+                            {% else %}
+                                Días de apertura: Sin dato
+                            {% endif %}
+                        </span>
+                    {% endwith %}
+                    {% if dias_apertura.pendientes %}
+                        <span class="cdf-pill cdf-pill--gold"
+                              id="cdiDiasAperturaPendiente"
+                              title="Meses abiertos sin cargar: {% for mes in dias_apertura.pendientes %}{{ mes.nombre }}{% if not forloop.last %}, {% endif %}{% endfor %}">
+                            Días de apertura: Pendiente
+                        </span>
+                    {% endif %}
+                {% endif %}
             </div>
             <div class="cdi-hero-stats">
                 <div class="cdi-hero-stat">
@@ -969,7 +978,7 @@
             </div>
         {% endif %}
 
-        {% if puede_cambiar_dias_apertura_cdi %}
+        {% if puede_cambiar_dias_apertura_cdi or puede_corregir_dias_apertura_cdi %}
             <div class="modal fade"
                  id="modalDiasApertura"
                  tabindex="-1"
@@ -977,102 +986,173 @@
                  aria-hidden="true">
                 <div class="modal-dialog modal-dialog-centered cdi-estado-modal">
                     <div class="modal-content">
-                        <form method="post"
-                              action="{% url 'centrodeinfancia_dias_apertura' centro.id %}"
-                              id="diasAperturaForm">
-                            {% csrf_token %}
-                            <div class="modal-header">
-                                <h5 class="modal-title" id="modalDiasAperturaLabel">Días de apertura</h5>
-                                <button type="button"
-                                        class="btn-close btn-close-white"
-                                        data-bs-dismiss="modal"
-                                        aria-label="Cerrar"></button>
-                            </div>
-                            <div class="modal-body">
-                                <div class="cdi-dias-campo">
-                                    <span class="cdi-estado-legend d-block" id="diasAperturaMesLabel">Mes</span>
-                                    <div class="cdi-dias-periodo"
-                                         role="group"
-                                         aria-labelledby="diasAperturaMesLabel">
-                                        <select class="cdf-input"
-                                                name="mes"
-                                                id="diasAperturaMes"
-                                                aria-label="Mes"
-                                                required>
-                                            <option value="">Elegí el mes</option>
-                                            {% for mes in dias_apertura.meses %}<option value="{{ mes.valor }}">{{ mes.nombre }}</option>{% endfor %}
-                                        </select>
-                                        <select class="cdf-input"
-                                                name="anio"
-                                                id="diasAperturaAnio"
-                                                aria-label="Año"
-                                                required>
-                                            {% for anio in dias_apertura.anios %}<option value="{{ anio }}">{{ anio }}</option>{% endfor %}
-                                        </select>
-                                    </div>
-                                </div>
-                                <fieldset>
-                                    <legend class="cdi-estado-legend">El CDI abrió el 90% o más de los días de apertura previstos</legend>
-                                    <div class="cdi-estado-opciones cdi-dias-opciones">
-                                        <label class="cdi-estado-opcion" for="diasApertura-si">
-                                            <input class="form-check-input"
-                                                   type="radio"
-                                                   name="abrio_90"
-                                                   id="diasApertura-si"
-                                                   value="si"
-                                                   required />
-                                            <span class="cdi-estado-opcion__nombre">Sí</span>
-                                            <span class="cdi-estado-dot cdi-estado-dot--si" aria-hidden="true"></span>
-                                        </label>
-                                        <label class="cdi-estado-opcion" for="diasApertura-no">
-                                            <input class="form-check-input"
-                                                   type="radio"
-                                                   name="abrio_90"
-                                                   id="diasApertura-no"
-                                                   value="no"
-                                                   required />
-                                            <span class="cdi-estado-opcion__nombre">No</span>
-                                            <span class="cdi-estado-dot cdi-estado-dot--no" aria-hidden="true"></span>
-                                        </label>
-                                    </div>
-                                </fieldset>
-                                <p class="cdi-estado-nota mb-0" id="diasAperturaAviso">
-                                    <i class="bi bi-info-circle" aria-hidden="true"></i>
-                                    <span>Si el mes ya tiene una respuesta, se reemplaza. El cambio queda registrado en el historial.</span>
-                                </p>
-                                {% if dias_apertura.historial %}
-                                    <div class="table-responsive cdi-dias-historial">
-                                        <table class="table table-sm" id="diasAperturaHistorial">
-                                            <caption class="caption-top">Meses declarados</caption>
-                                            <thead>
-                                                <tr>
-                                                    <th scope="col">Mes</th>
-                                                    <th scope="col">Respuesta</th>
-                                                    <th scope="col">Última actualización</th>
-                                                </tr>
-                                            </thead>
-                                            <tbody>
-                                                {% for mes in dias_apertura.historial %}
-                                                    <tr>
-                                                        <td>{{ mes.periodo_display }}</td>
-                                                        <td>{{ mes.valor_display }}</td>
-                                                        <td>{{ mes.fecha_actualizacion }} por {{ mes.actualizado_por }}</td>
-                                                    </tr>
-                                                {% endfor %}
-                                            </tbody>
-                                        </table>
-                                    </div>
+                        <div class="modal-header">
+                            <h5 class="modal-title" id="modalDiasAperturaLabel">Días de apertura</h5>
+                            <button type="button"
+                                    class="btn-close btn-close-white"
+                                    data-bs-dismiss="modal"
+                                    aria-label="Cerrar"></button>
+                        </div>
+                        <div class="modal-body">
+                            {% if puede_cambiar_dias_apertura_cdi %}
+                                {% if dias_apertura.sin_meses_funcionamiento %}
+                                    <p class="cdi-estado-nota" id="diasAperturaSinMeses">
+                                        <i class="bi bi-exclamation-triangle" aria-hidden="true"></i>
+                                        <span>El CDI no tiene cargados sus meses de funcionamiento. Completalos desde Editar.</span>
+                                    </p>
                                 {% endif %}
-                            </div>
-                            <div class="modal-footer">
-                                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
-                                <button type="submit" class="btn btn-primary">Confirmar</button>
-                            </div>
-                        </form>
+                                {% if dias_apertura.pendientes %}
+                                    <form method="post"
+                                          action="{% url 'centrodeinfancia_dias_apertura' centro.id %}"
+                                          id="diasAperturaForm">
+                                        {% csrf_token %}
+                                        <div class="cdi-dias-campo">
+                                            <label class="cdi-estado-legend d-block" for="diasAperturaPeriodo">Mes</label>
+                                            <select class="cdf-input" name="periodo" id="diasAperturaPeriodo" required>
+                                                {% for mes in dias_apertura.pendientes %}<option value="{{ mes.periodo }}">{{ mes.nombre }}</option>{% endfor %}
+                                            </select>
+                                        </div>
+                                        <fieldset>
+                                            <legend class="cdi-estado-legend">El CDI abrió el 90% o más de los días de apertura previstos</legend>
+                                            <div class="cdi-estado-opciones cdi-dias-opciones">
+                                                <label class="cdi-estado-opcion" for="diasApertura-si">
+                                                    <input class="form-check-input"
+                                                           type="radio"
+                                                           name="abrio_90"
+                                                           id="diasApertura-si"
+                                                           value="si"
+                                                           required />
+                                                    <span class="cdi-estado-opcion__nombre">Sí</span>
+                                                    <span class="cdi-estado-dot cdi-estado-dot--si" aria-hidden="true"></span>
+                                                </label>
+                                                <label class="cdi-estado-opcion" for="diasApertura-no">
+                                                    <input class="form-check-input"
+                                                           type="radio"
+                                                           name="abrio_90"
+                                                           id="diasApertura-no"
+                                                           value="no"
+                                                           required />
+                                                    <span class="cdi-estado-opcion__nombre">No</span>
+                                                    <span class="cdi-estado-dot cdi-estado-dot--no" aria-hidden="true"></span>
+                                                </label>
+                                            </div>
+                                        </fieldset>
+                                        <p class="cdi-estado-nota mb-0" id="diasAperturaAviso">
+                                            <i class="bi bi-info-circle" aria-hidden="true"></i>
+                                            <span>Una vez confirmada, la respuesta no se puede modificar.</span>
+                                        </p>
+                                    </form>
+                                {% else %}
+                                    <p class="cdi-estado-nota mb-0" id="diasAperturaSinPendientes">
+                                        <i class="bi bi-info-circle" aria-hidden="true"></i>
+                                        <span>No hay meses para cargar. Se puede cargar el mes anterior y el mes en curso, solo si el CDI funciona en ese mes y todavía no tiene respuesta.</span>
+                                    </p>
+                                {% endif %}
+                            {% endif %}
+                            {% if dias_apertura.historial %}
+                                <div class="table-responsive cdi-dias-historial">
+                                    <table class="table table-sm" id="diasAperturaHistorial">
+                                        <caption class="caption-top">Meses cargados</caption>
+                                        <thead>
+                                            <tr>
+                                                <th scope="col">Mes</th>
+                                                <th scope="col">Respuesta</th>
+                                                <th scope="col">Cargado</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            {% for mes in dias_apertura.historial %}
+                                                <tr>
+                                                    <td>{{ mes.periodo_display }}</td>
+                                                    <td>{{ mes.valor_display }}</td>
+                                                    <td>
+                                                        {{ mes.fecha_registro }} por {{ mes.registrado_por }}
+                                                        {% if mes.correccion %}
+                                                            <span class="cdi-dias-correccion-nota">Corregido el {{ mes.correccion.fecha }} por {{ mes.correccion.por }}: {{ mes.correccion.motivo }}</span>
+                                                        {% endif %}
+                                                    </td>
+                                                </tr>
+                                            {% endfor %}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            {% elif not puede_cambiar_dias_apertura_cdi %}
+                                <p class="cdi-estado-nota mb-0" id="diasAperturaSinCargados">
+                                    <i class="bi bi-info-circle" aria-hidden="true"></i>
+                                    <span>El CDI todavía no cargó ningún mes: no hay nada para corregir.</span>
+                                </p>
+                            {% endif %}
+                            {% if puede_corregir_dias_apertura_cdi and dias_apertura.historial %}
+                                <form method="post"
+                                      action="{% url 'centrodeinfancia_dias_apertura_corregir' centro.id %}"
+                                      id="diasAperturaCorregirForm"
+                                      class="cdi-dias-correccion">
+                                    {% csrf_token %}
+                                    <h6 class="cdi-estado-legend">Corregir un mes cargado</h6>
+                                    <div class="cdi-dias-campo">
+                                        <label class="cdi-estado-legend d-block" for="diasAperturaCorregirPeriodo">Mes</label>
+                                        <select class="cdf-input"
+                                                name="periodo"
+                                                id="diasAperturaCorregirPeriodo"
+                                                required>
+                                            {% for mes in dias_apertura.historial %}
+                                                <option value="{{ mes.periodo }}">{{ mes.periodo_display }} ({{ mes.valor_display }})</option>
+                                            {% endfor %}
+                                        </select>
+                                    </div>
+                                    <fieldset>
+                                        <legend class="cdi-estado-legend">Respuesta correcta</legend>
+                                        <div class="cdi-estado-opciones cdi-dias-opciones">
+                                            <label class="cdi-estado-opcion" for="diasAperturaCorregir-si">
+                                                <input class="form-check-input"
+                                                       type="radio"
+                                                       name="abrio_90"
+                                                       id="diasAperturaCorregir-si"
+                                                       value="si"
+                                                       required />
+                                                <span class="cdi-estado-opcion__nombre">Sí</span>
+                                                <span class="cdi-estado-dot cdi-estado-dot--si" aria-hidden="true"></span>
+                                            </label>
+                                            <label class="cdi-estado-opcion" for="diasAperturaCorregir-no">
+                                                <input class="form-check-input"
+                                                       type="radio"
+                                                       name="abrio_90"
+                                                       id="diasAperturaCorregir-no"
+                                                       value="no"
+                                                       required />
+                                                <span class="cdi-estado-opcion__nombre">No</span>
+                                                <span class="cdi-estado-dot cdi-estado-dot--no" aria-hidden="true"></span>
+                                            </label>
+                                        </div>
+                                    </fieldset>
+                                    <div class="cdi-dias-campo">
+                                        <label class="cdi-estado-legend d-block" for="diasAperturaCorregirMotivo">Motivo</label>
+                                        <textarea class="cdf-input"
+                                                  name="motivo"
+                                                  id="diasAperturaCorregirMotivo"
+                                                  rows="2"
+                                                  maxlength="500"
+                                                  required></textarea>
+                                    </div>
+                                    <p class="cdi-estado-nota" id="diasAperturaCorregirAviso">
+                                        <i class="bi bi-info-circle" aria-hidden="true"></i>
+                                        <span>La corrección queda registrada con tu usuario, la fecha y el motivo.</span>
+                                    </p>
+                                    <div class="text-end">
+                                        <button type="submit" class="btn btn-warning">Corregir</button>
+                                    </div>
+                                </form>
+                            {% endif %}
+                        </div>
+                        <div class="modal-footer">
+                            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                            {% if puede_cambiar_dias_apertura_cdi and dias_apertura.pendientes %}
+                                <button type="submit" class="btn btn-primary" form="diasAperturaForm">Confirmar</button>
+                            {% endif %}
+                        </div>
                     </div>
                 </div>
             </div>
-            {{ dias_apertura|json_script:"diasAperturaDatos" }}
         {% endif %}
 
         {% if puede_administrar_usuarios_cdi %}
@@ -1462,43 +1542,6 @@
             }
             {% endif %}
 
-            {% if puede_cambiar_dias_apertura_cdi %}
-            // Días de apertura (#3013): los meses fuera de rango (futuros o
-            // anteriores al inicio del CDI) quedan deshabilitados, y al elegir
-            // un mes ya declarado se marca la respuesta que tiene.
-            const diasAperturaMes = document.getElementById("diasAperturaMes");
-            const diasAperturaAnio = document.getElementById("diasAperturaAnio");
-            const diasAperturaDatos = document.getElementById("diasAperturaDatos");
-            if (diasAperturaMes && diasAperturaAnio && diasAperturaDatos) {
-                const datos = JSON.parse(diasAperturaDatos.textContent);
-                const declarados = {};
-                datos.historial.forEach(function(mes) {
-                    declarados[mes.periodo] = mes.valor;
-                });
-                const actualizar = function() {
-                    Array.from(diasAperturaMes.options).forEach(function(opcion) {
-                        if (!opcion.value) {
-                            return;
-                        }
-                        const periodo = diasAperturaAnio.value + "-" + opcion.value;
-                        opcion.disabled = periodo > datos.mes_maximo ||
-                            Boolean(datos.mes_minimo && periodo < datos.mes_minimo);
-                    });
-                    if (diasAperturaMes.selectedOptions[0] && diasAperturaMes.selectedOptions[0].disabled) {
-                        diasAperturaMes.value = "";
-                    }
-                    const valor = diasAperturaMes.value ?
-                        declarados[diasAperturaAnio.value + "-" + diasAperturaMes.value] :
-                        undefined;
-                    document.querySelectorAll('#diasAperturaForm input[name="abrio_90"]').forEach(function(radio) {
-                        radio.checked = radio.value === valor;
-                    });
-                };
-                diasAperturaMes.addEventListener("change", actualizar);
-                diasAperturaAnio.addEventListener("change", actualizar);
-                actualizar();
-            }
-            {% endif %}
         });
     </script>
 {% endblock %}

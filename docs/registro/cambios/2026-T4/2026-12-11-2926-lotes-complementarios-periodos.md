@@ -27,6 +27,13 @@
 - Pantallas Django y React: el formulario de subida tiene tipo, principal y motivo (los dos últimos solo se ven en un complementario). El listado suma la columna "Tipo". El detalle muestra tipo, período (abierto o cerrado), principal asociada y motivo.
 - Migración `importarexpediente.0019`: los lotes existentes pasan a ser principales y se asocian a su período, tomado del lote o de sus expedientes importados. Los períodos importados quedan cerrados, salvo el último.
 
+## RF-5: campos de domicilio de la plantilla
+
+- El issue pide sacar de la plantilla Provincia, Partido, Municipio, Localidad, Barrio, Calle, Altura, Entre calle 1, Entre calle 2, MZ y Lote.
+- No hizo falta cambiar código: `HEADER_MAP` (`src/backends/comedores/importarexpediente/services.py`) no mapea ninguna de esas columnas y `ExpedientePago` no tiene campos de domicilio. Si vienen en el archivo se ignoran, y si no vienen el archivo se importa igual.
+- La plantilla es el Excel que arma el área. El sistema no ofrece una plantilla para descargar, así que no hay un archivo del repositorio que actualizar.
+- Se sumaron tests en `test_import_flow.py` que fijan este comportamiento: las columnas de domicilio no se leen, y la plantilla nueva sin ellas importa igual que la anterior.
+
 ## Decisiones tomadas en el desarrollo
 
 Las tomó el agente que implementó el cambio, sobre las decisiones abiertas del issue (sección 8). Hay que revisarlas en el PR.

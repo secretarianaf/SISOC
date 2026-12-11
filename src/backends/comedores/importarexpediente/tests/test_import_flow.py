@@ -20,6 +20,7 @@ from comedores.models import (
 )
 from comedores.services.estado_manager import registrar_cambio_estado
 from expedientespagos.models import ExpedientePago
+from importarexpediente.services import normalize_header, parse_import_file
 from importarexpediente.models import (
     ArchivosImportados,
     CambioEstadoImportacion,
@@ -37,6 +38,21 @@ EN_PROCESO_RENOVACION = "En proceso - Renovaci\u00f3n"
 BAJA = "Baja"
 EN_PLAZO_RENOVACION = "En plazo de renovaci\u00f3n"
 NO_RENOVACION_COMEDOR = "No renovaci\u00f3n (Comedor)"
+# Campos de domicilio que el issue #2926 (RF-5) saca de la plantilla.
+COLUMNAS_DOMICILIO = (
+    "Provincia",
+    "PARTIDO / DEPARTAMENTO",
+    "Municipio",
+    "LOCALIDAD",
+    "BARRIO",
+    "CALLE",
+    "ALTURA",
+    "ENTRE CALLE 1",
+    "ENTRE CALLE 2",
+    "MZ",
+    "LOTE",
+)
+DOMICILIO_PRIMERA_COLUMNA = 19
 
 # Enable DB access for all tests in this module
 pytestmark = pytest.mark.django_db
@@ -117,6 +133,7 @@ def _make_xlsx(
     mes_convenio=4,
     total_prestaciones=594000,
     gastos_accesorios=35700,
+    con_domicilio=True,
 ):
     workbook = Workbook()
     sheet = workbook.active
@@ -191,6 +208,9 @@ def _make_xlsx(
             6,
         ]
     )
+    if not con_domicilio:
+        # Plantilla sin los campos de domicilio (#2926, RF-5): Provincia a LOTE.
+        sheet.delete_cols(DOMICILIO_PRIMERA_COLUMNA, len(COLUMNAS_DOMICILIO))
     output = BytesIO()
     workbook.save(output)
     return output.getvalue()
@@ -886,6 +906,63 @@ def test_update_fecha_acreditacion_hides_unexpected_error(
     response_body = response.content.decode()
     assert "No se pudieron actualizar las fechas" in response_body
     assert "detalle interno" not in response_body
+
+
+def test_campos_de_domicilio_no_se_leen_de_la_plantilla():
+    """RF-5: los campos de domicilio no se mapean a ningún dato del expediente."""
+    parsed = parse_import_file(_make_xlsx(1), "expedientes.xlsx", ";", True)
+
+    por_cabecera = dict(zip(parsed.headers, parsed.mapped_headers))
+    assert [por_cabecera[normalize_header(c)] for c in COLUMNAS_DOMICILIO] == [
+        None
+    ] * len(COLUMNAS_DOMICILIO)
+    assert not {
+        "provincia",
+        "partido",
+        "municipio",
+        "localidad",
+        "barrio",
+        "calle",
+        "altura",
+        "entre_calle_1",
+        "entre_calle_2",
+        "manzana",
+        "lote",
+    } & {campo.name for campo in ExpedientePago._meta.get_fields()}
+
+
+@pytest.mark.parametrize("con_domicilio", [False, True])
+def test_import_xlsx_con_y_sin_campos_de_domicilio(
+    client_logged, tmp_media, con_domicilio
+):
+    """RF-5: la plantilla nueva (sin domicilio) y la anterior importan igual."""
+    _estado_catalog()
+    comedor = Comedor.objects.create(
+        nombre="Comedor Plantilla", programa=_programa_alimentar()
+    )
+    contenido = _make_xlsx(comedor.pk, con_domicilio=con_domicilio)
+    parsed = parse_import_file(contenido, "expedientes.xlsx", ";", True)
+    assert ("provincia" in parsed.headers) is con_domicilio
+    uploaded = SimpleUploadedFile(
+        "expedientes.xlsx",
+        contenido,
+        content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    )
+
+    client_logged.post(
+        reverse("upload"),
+        {"file": uploaded, "delimiter": ";", "has_header": True},
+    )
+    batch = ArchivosImportados.objects.latest("id")
+    assert (batch.count_exitos, batch.count_errores) == (1, 0)
+    client_logged.post(reverse("importar_datos", kwargs={"id_archivo": batch.id}))
+
+    expediente = ExpedientePago.objects.get()
+    assert expediente.comedor_id == comedor.pk
+    assert (expediente.mes_convenio, expediente.duracion_convenio) == (4, 6)
+    assert expediente.total_prestaciones == Decimal("594000")
+    comedor.refresh_from_db()
+    assert comedor.mes_ejecucion == 4
 
 
 def test_import_xlsx_preserves_decimal_new_totals(client_logged, tmp_media, db):

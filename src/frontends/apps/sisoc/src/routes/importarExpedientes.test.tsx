@@ -76,7 +76,10 @@ describe("Importar expedientes route", () => {
       ["EX-9", "importados/l5.csv", "03/2026", "Principal", "ana", "12 de noviembre de 2026 a las 10:30", "3", "1", "No"]);
     expect(within(rows[1]).getByRole("link", { name: "Descargar" }).getAttribute("href")).toBe("/importarexpedientes/5/descargar/");
     expect(screen.getByRole("link", { name: /Importar Nuevo Archivo/ }).getAttribute("href")).toBe("/importarexpedientes/upload");
-    expect(screen.getByRole("link", { name: /Descargar planilla de ejemplo/ }).getAttribute("href")).toBe("/importarexpedientes/plantilla/");
+    const plantilla = screen.getByRole("link", { name: /Descargar planilla de ejemplo/ });
+    expect(plantilla.getAttribute("href")).toBe("/importarexpedientes/plantilla/");
+    expect(plantilla.className).toBe("btn btn-md btn-secondary");
+    expect(plantilla.style.getPropertyValue("--bs-btn-hover-bg")).toBe("var(--bs-btn-bg)");
     expect(await screen.findByText("2 filas válidas.")).toBeTruthy();
     expect(screen.getByText("Se encontraron 1 resultados")).toBeTruthy();
   });

@@ -1,5 +1,5 @@
 /* eslint-disable react-refresh/only-export-components -- route module: validators and the navigation seam are exported for the tests. */
-import { useCallback, useEffect, useRef, useState, type FormEvent, type MouseEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type FormEvent, type MouseEvent, type ReactNode } from "react";
 import { leerCookie } from "@sisoc/api";
 import { Filters, Pagination, filtersConfigValid, type Favorites, type FiltersConfig } from "./listControls";
 import { accepted, internal, record, renderMain, text, useMainResource, webClient } from "./MainFrame";
@@ -130,6 +130,8 @@ function useSort<T>(rows: T[], columns: string[], cells: (r: T) => string[], att
 
 // --- List --------------------------------------------------------------------
 
+/** Gray button that keeps its colors on hover (Bootstrap 5.3 button variables). */
+const SIN_HOVER = { "--bs-btn-hover-bg": "var(--bs-btn-bg)", "--bs-btn-hover-border-color": "var(--bs-btn-border-color)", "--bs-btn-hover-color": "var(--bs-btn-color)" } as CSSProperties;
 const LIST_COLUMNS = ["numero_expediente_pago", "nombre", "periodo_pago", "tipo_lote", "cuit", "telefono", "email", "email", "email"];
 const LIST_TITLES = ["Nº Expediente de Pago", "Archivo", "Periodo", "Tipo", "Usuario", "Fecha de Subida", "Válidos", "Errores", "Importacion Completada"];
 const listCells = (r: Row) => [r.numero_expediente_pago, r.archivo, r.periodo_pago, r.tipo_lote ?? "", r.usuario, r.fecha_subida, r.count_exitos, r.count_errores, r.importacion_completada];
@@ -201,7 +203,7 @@ function ListPage() {
     appHeader: (
       <div className="row g-2 align-items-center">
         <div className="col-12 col-lg d-flex flex-wrap justify-content-start justify-content-lg-end gap-2 align-items-center">
-          {data.urls.plantilla && <a href={data.urls.plantilla} className="btn btn-md btn-outline-secondary" title="Descargar un Excel de ejemplo con las columnas que lleva el archivo"><i className="fas fa-file-excel me-1" />Descargar planilla de ejemplo</a>}
+          {data.urls.plantilla && <a href={data.urls.plantilla} className="btn btn-md btn-secondary" style={SIN_HOVER} title="Descargar un Excel de ejemplo con las columnas que lleva el archivo"><i className="fas fa-file-excel me-1" />Descargar planilla de ejemplo</a>}
           <a href={data.urls.upload} className="btn btn-md btn-primary" title="Importar Nuevo Archivo"><i className="fas fa-upload me-1" />Importar Nuevo Archivo</a>
         </div>
       </div>

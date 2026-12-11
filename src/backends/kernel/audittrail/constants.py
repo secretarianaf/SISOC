@@ -96,6 +96,12 @@ def get_tracked_model_definitions():
             excluded_fields=("fecha_creacion",),
         ),
         TrackedModelDefinition(
+            label="Días de apertura CDI",
+            model_getter=_model_getter("centrodeinfancia.models.DiasAperturaCDI"),
+            # Historial de cada mes (#3013): valor anterior y nuevo, con usuario.
+            excluded_fields=("fecha_registro", "fecha_actualizacion"),
+        ),
+        TrackedModelDefinition(
             label="Formulario CDI",
             model_getter=_model_getter("centrodeinfancia.models.FormularioCDI"),
             excluded_fields=("created_at", "updated_at"),

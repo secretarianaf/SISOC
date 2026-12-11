@@ -486,3 +486,38 @@
     color: var(--cdi-dim);
 }
 .cdi-estado-nota i { color: var(--cdi-gold); }
+
+/* ── Modal "Días de apertura" (#3013) ─────────────────────
+   Reusa el lenguaje del modal de Estado (.cdi-estado-*): tarjetas
+   seleccionables, punto de color y nota informativa. */
+.cdi-dias-campo { margin-bottom: 16px; }
+.cdi-dias-campo .cdf-input { width: 100%; }
+
+.cdi-dias-opciones { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+.cdi-estado-dot--si { background: var(--cdf-green, #6ea015); }
+.cdi-estado-dot--no { background: var(--cdf-red, #c62828); }
+
+.cdi-dias-historial { margin-top: 18px; }
+.cdi-dias-historial caption {
+    padding: 0 0 8px;
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--cdi-dim);
+}
+
+/* Corrección de un mes cargado (#3013), solo SIMEPI Administrador. */
+.cdi-dias-correccion {
+    margin-top: 18px;
+    padding-top: 16px;
+    border-top: 1px solid var(--cdi-line);
+}
+.cdi-dias-correccion textarea.cdf-input { width: 100%; resize: vertical; }
+.cdi-dias-correccion-nota {
+    display: block;
+    margin-top: 2px;
+    font-size: 12px;
+    color: var(--cdi-dim);
+}

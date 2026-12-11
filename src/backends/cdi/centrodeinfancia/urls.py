@@ -59,6 +59,10 @@ from centrodeinfancia.views_usuario_cdi import (
     GenerarUsuarioCDIView,
     cambiar_estado_usuario_cdi,
 )
+from centrodeinfancia.views_dias_apertura import (
+    CorregirDiasAperturaCDIView,
+    DeclararDiasAperturaCDIView,
+)
 from centrodeinfancia.views_estado_centro import cambiar_estado_centro_cdi
 from centrodeinfancia.views_usuario_egp import GenerarUsuarioEGPView
 
@@ -138,6 +142,20 @@ urlpatterns = [
             cambiar_estado_centro_cdi
         ),
         name="centrodeinfancia_estado",
+    ),
+    path(
+        "centrodeinfancia/<int:pk>/dias-apertura/",
+        permissions_any_required(
+            ["centrodeinfancia.cambiar_dias_apertura_centrodeinfancia"]
+        )(DeclararDiasAperturaCDIView.as_view()),
+        name="centrodeinfancia_dias_apertura",
+    ),
+    path(
+        "centrodeinfancia/<int:pk>/dias-apertura/corregir/",
+        permissions_any_required(
+            ["centrodeinfancia.corregir_dias_apertura_centrodeinfancia"]
+        )(CorregirDiasAperturaCDIView.as_view()),
+        name="centrodeinfancia_dias_apertura_corregir",
     ),
     path(
         "centrodeinfancia/editar/<int:pk>",

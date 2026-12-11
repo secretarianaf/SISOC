@@ -77,6 +77,10 @@ def _backends() -> dict:
         return json.load(registro)
 
 
+# Apps de src/frontends/apps/ cuyo servicio front_<x> usa otro nombre.
+_APPS_CON_OTRO_SERVICIO = {"pas-backoffice": "pas"}
+
+
 def _fronts() -> list[str]:
     """Servicios ``front_<x>`` declarados en el compose de deploy.
 
@@ -149,7 +153,8 @@ def _servicios_frontend(
     if len(partes) > 4 and partes[2] == "apps":
         if partes[3] == "pas":
             return {backends["pas"]["service"]}
-        destino = {f"front_{partes[3]}"} & set(_fronts())
+        app = _APPS_CON_OTRO_SERVICIO.get(partes[3], partes[3])
+        destino = {f"front_{app}"} & set(_fronts())
         if partes[3] == "sisoc":
             destino.update(_consumidores_build_sisoc())
         return destino

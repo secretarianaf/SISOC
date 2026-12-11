@@ -22,7 +22,7 @@ const row = (id: number, over: Record<string, unknown> = {}) => ({
 const list = (over: Record<string, unknown> = {}) => ({
   filters_config: { fields: [{ name: "archivo", label: "Archivo", type: "text" }], defaultField: "archivo" },
   favorites: { section: "", url: "/filtros-favoritos/", detail_url_template: "/filtros-favoritos/0/" },
-  urls: { list: LIST, upload: "/importarexpedientes/upload" }, results: [row(5)], page: page(), messages: [], ...over,
+  urls: { list: LIST, upload: "/importarexpedientes/upload", plantilla: "/importarexpedientes/plantilla/" }, results: [row(5)], page: page(), messages: [], ...over,
 });
 const detail = (over: Record<string, unknown> = {}) => ({
   batch: { id: 5, label: "Archivo importado l5.csv", importacion_completada: false }, counts: { validos: 2, errores: 1, con_acreditacion: 0 },
@@ -59,7 +59,7 @@ describe("Importar expedientes route", () => {
     expect(findRoute("/importarexpedientes/5/")?.params).toEqual({ kind: "detail", id: "5" });
     expect(findRoute("/importarexpedientes/upload")?.params).toEqual({ kind: "upload", id: "" });
     expect(findRoute("/importarexpedientes/5/fechas-acreditacion/")?.params).toEqual({ kind: "dates", id: "5" });
-    for (const other of ["/importarexpedientes/listar/", "/importarexpedientes/ajax/", "/importarexpedientes/5/descargar/", "/importarexpedientes/5"]) {
+    for (const other of ["/importarexpedientes/listar/", "/importarexpedientes/ajax/", "/importarexpedientes/5/descargar/", "/importarexpedientes/5", "/importarexpedientes/plantilla/"]) {
       expect(findRoute(other)?.route.name).not.toBe("comedores-importar-expedientes");
     }
   });
@@ -76,6 +76,7 @@ describe("Importar expedientes route", () => {
       ["EX-9", "importados/l5.csv", "03/2026", "Principal", "ana", "12 de noviembre de 2026 a las 10:30", "3", "1", "No"]);
     expect(within(rows[1]).getByRole("link", { name: "Descargar" }).getAttribute("href")).toBe("/importarexpedientes/5/descargar/");
     expect(screen.getByRole("link", { name: /Importar Nuevo Archivo/ }).getAttribute("href")).toBe("/importarexpedientes/upload");
+    expect(screen.getByRole("link", { name: /Descargar planilla de ejemplo/ }).getAttribute("href")).toBe("/importarexpedientes/plantilla/");
     expect(await screen.findByText("2 filas válidas.")).toBeTruthy();
     expect(screen.getByText("Se encontraron 1 resultados")).toBeTruthy();
   });

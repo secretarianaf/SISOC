@@ -18,6 +18,11 @@
 {% block app-header %}
     <div class="row g-2 align-items-center">
         <div class="col-12 col-lg d-flex flex-wrap justify-content-start justify-content-lg-end gap-2 align-items-center">
+            <a href="{% url 'descargar_plantilla_expedientes' %}"
+               class="btn btn-md btn-outline-secondary"
+               title="Descargar un Excel de ejemplo con las columnas que lleva el archivo">
+                <i class="fas fa-file-excel me-1"></i>Descargar planilla de ejemplo
+            </a>
             <a href="{% url 'upload' %}"
                class="btn btn-md btn-primary"
                title="Importar Nuevo Archivo">

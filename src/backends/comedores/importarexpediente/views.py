@@ -7,7 +7,12 @@ from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import Q
-from django.http import FileResponse, HttpResponseNotAllowed, JsonResponse
+from django.http import (
+    FileResponse,
+    HttpResponse,
+    HttpResponseNotAllowed,
+    JsonResponse,
+)
 from django.shortcuts import get_object_or_404, redirect
 from django.template.loader import render_to_string
 from django.urls import reverse, reverse_lazy
@@ -21,6 +26,11 @@ from importarexpediente.models import (
     ErroresImportacion,
     ExitoImportacion,
     RegistroImportado,
+)
+from importarexpediente.plantilla import (
+    CONTENT_TYPE,
+    NOMBRE_ARCHIVO,
+    generar_plantilla,
 )
 from importarexpediente.periodos import (
     comedores_del_periodo,
@@ -440,6 +450,15 @@ def importarexpedientes_ajax(request):
             "has_next": page_obj.has_next(),
         }
     )
+
+
+class DescargarPlantillaView(LoginRequiredMixin, View):
+    """Excel de ejemplo con las columnas que lleva el archivo de expedientes."""
+
+    def get(self, request, *args, **kwargs):
+        respuesta = HttpResponse(generar_plantilla(), content_type=CONTENT_TYPE)
+        respuesta["Content-Disposition"] = f'attachment; filename="{NOMBRE_ARCHIVO}"'
+        return respuesta
 
 
 @login_required

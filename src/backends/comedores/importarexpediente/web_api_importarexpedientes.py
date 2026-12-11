@@ -219,6 +219,7 @@ class LotesListWebView(_WebView):
                 "urls": {
                     "list": context["filters_action"],
                     "upload": reverse("upload"),
+                    "plantilla": reverse("descargar_plantilla_expedientes"),
                 },
                 "results": [
                     {

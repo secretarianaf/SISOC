@@ -31,8 +31,16 @@
 
 - El issue pide sacar de la plantilla Provincia, Partido, Municipio, Localidad, Barrio, Calle, Altura, Entre calle 1, Entre calle 2, MZ y Lote.
 - No hizo falta cambiar código: `HEADER_MAP` (`src/backends/comedores/importarexpediente/services.py`) no mapea ninguna de esas columnas y `ExpedientePago` no tiene campos de domicilio. Si vienen en el archivo se ignoran, y si no vienen el archivo se importa igual.
-- La plantilla es el Excel que arma el área. El sistema no ofrece una plantilla para descargar, así que no hay un archivo del repositorio que actualizar.
 - Se sumaron tests en `test_import_flow.py` que fijan este comportamiento: las columnas de domicilio no se leen, y la plantilla nueva sin ellas importa igual que la anterior.
+
+## Planilla de ejemplo para descargar
+
+- El listado de "Importar Expedientes" (Django y React) tiene el botón "Descargar planilla de ejemplo". Baja `ejemplo_expedientes_de_pago.xlsx` desde `/importarexpedientes/plantilla/` (`DescargarPlantillaView`), con el mismo permiso que el listado (`importarexpediente.view_archivosimportados`).
+- El Excel se genera al momento (`src/backends/comedores/importarexpediente/plantilla.py`). Tiene dos hojas:
+  - "Expedientes", con las cabeceras que reconoce el importador y una fila de ejemplo, sin los campos de domicilio;
+  - "Instrucciones", con cada columna, si es obligatoria, qué va en ella y las reglas de principal y complementario.
+- `src/backends/comedores/importarexpediente/tests/test_plantilla.py` verifica que el importador reconozca todas las columnas y que la planilla, con un ID de comedor real, se suba e importe sin errores. Si cambian las reglas del archivo, ese test avisa que hay que actualizar la planilla.
+- Ruta nueva dentro del prefijo `importarexpedientes/`, que ya existía: se regeneró `src/backends/config/url_registry.json` con `generar_registro_urls`. Se descartaron las entradas `media/` y `static/` que agrega el entorno local con DEBUG.
 
 ## Decisiones tomadas en el desarrollo
 

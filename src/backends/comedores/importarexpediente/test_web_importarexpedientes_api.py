@@ -173,6 +173,7 @@ def test_list_projects_the_native_rows_and_options(web, lector):
     assert data["urls"] == {
         "list": f"{NATIVO}listar",
         "upload": f"{NATIVO}upload",
+        "plantilla": f"{NATIVO}plantilla/",
     }
     assert [f["name"] for f in data["filters_config"]["fields"]][:3] == [
         "archivo",

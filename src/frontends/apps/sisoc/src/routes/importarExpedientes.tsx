@@ -19,7 +19,7 @@ type Row = {
   count_exitos: string; count_errores: string; importacion_completada: string; detail_url: string; download_url: string; tipo_lote?: string;
 };
 type Lote = { tipo: string; periodo: string; periodo_cerrado: boolean | null; es_complementario: boolean; principal_label: string | null; principal_url: string | null; motivo: string };
-export type ListData = { filters_config: FiltersConfig; favorites: Favorites; urls: { list: string; upload: string }; results: Row[]; page: Page; messages: Message[] };
+export type ListData = { filters_config: FiltersConfig; favorites: Favorites; urls: { list: string; upload: string; plantilla?: string }; results: Row[]; page: Page; messages: Message[] };
 type ErrorRow = { id: number; batch_id: number; fila: string; mensaje: string; archivo: string; detail_url: string };
 export type DetailData = {
   batch: { id: number; label: string; importacion_completada: boolean }; counts: { validos: number; errores: number; con_acreditacion: number };
@@ -48,7 +48,7 @@ const fieldValid = (f: unknown): f is Field => record(f) && text(f.name) && text
 
 export function listValid(v: unknown): v is ListData {
   return record(v) && filtersConfigValid(v.filters_config) && record(v.favorites) && text(v.favorites.section) && internal(v.favorites.url) &&
-    internal(v.favorites.detail_url_template) && record(v.urls) && internal(v.urls.list) && internal(v.urls.upload) && pageValid(v.page) && messagesValid(v.messages) &&
+    internal(v.favorites.detail_url_template) && record(v.urls) && internal(v.urls.list) && internal(v.urls.upload) && (v.urls.plantilla === undefined || internal(v.urls.plantilla)) && pageValid(v.page) && messagesValid(v.messages) &&
     Array.isArray(v.results) && v.results.every((r) => record(r) && int(r.id) && internal(r.detail_url) && internal(r.download_url) && (r.tipo_lote === undefined || text(r.tipo_lote)) &&
       ["numero_expediente_pago", "archivo", "periodo_pago", "periodo_orden", "usuario", "fecha_subida", "count_exitos", "count_errores", "importacion_completada"].every((k) => text(r[k])));
 }
@@ -201,6 +201,7 @@ function ListPage() {
     appHeader: (
       <div className="row g-2 align-items-center">
         <div className="col-12 col-lg d-flex flex-wrap justify-content-start justify-content-lg-end gap-2 align-items-center">
+          {data.urls.plantilla && <a href={data.urls.plantilla} className="btn btn-md btn-outline-secondary" title="Descargar un Excel de ejemplo con las columnas que lleva el archivo"><i className="fas fa-file-excel me-1" />Descargar planilla de ejemplo</a>}
           <a href={data.urls.upload} className="btn btn-md btn-primary" title="Importar Nuevo Archivo"><i className="fas fa-upload me-1" />Importar Nuevo Archivo</a>
         </div>
       </div>

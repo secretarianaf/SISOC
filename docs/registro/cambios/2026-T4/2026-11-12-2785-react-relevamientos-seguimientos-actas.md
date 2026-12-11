@@ -75,3 +75,19 @@ presente.
   detalle de relevamientos).
 - Las imágenes de firma dependen de que `optimized_image` pueda generar la
   versión WebP (igual que la página nativa).
+
+## Corrección PNUD: subtítulos estructurales
+
+Las filas `subtitulo` de las definiciones PNUD son encabezados estructurales y
+no contienen `valor`. El endpoint los conserva sin fabricar una respuesta y
+React los valida y muestra como encabezados dentro de la sección, manteniendo
+el orden respecto de las respuestas.
+
+Verificación local del incidente: regresiones con el formulario SIPH sintético;
+Vitest observó el fallo antes del cambio y pasó después (12/12), junto con
+typecheck, lint y build. La regresión del endpoint Django reprodujo el
+`KeyError: 'valor'` en la base; el módulo de pruebas pasó tras el cambio
+(14/14 en Docker con SQLite aislada). Se comprobó la interfaz en escritorio
+y móvil con una API simulada y datos sintéticos; no hubo despliegue ni acceso
+a HML. El endpoint web no aparece en el OpenAPI de
+frontend v2, por lo que no requiere regeneración de ese esquema.

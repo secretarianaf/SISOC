@@ -195,6 +195,7 @@ jobs:
                   wait_for "Front v2 VPSL de HML" 30 docker compose -f "$APP_ROOT/docker/compose/docker-compose.deploy.yml" -f "$APP_ROOT/docker/compose/docker-compose.produccion.yml" --project-directory "$APP_ROOT" exec -T front_vpsl wget -q -O /dev/null http://127.0.0.1:8080/v2/vpsl/
                   wait_for "Front v2 INET de HML" 30 docker compose -f "$APP_ROOT/docker/compose/docker-compose.deploy.yml" -f "$APP_ROOT/docker/compose/docker-compose.produccion.yml" --project-directory "$APP_ROOT" exec -T front_inet wget -q -O /dev/null http://127.0.0.1:8080/v2/inet/
                   wait_for "Front v2 SISOC de HML" 30 docker compose -f "$APP_ROOT/docker/compose/docker-compose.deploy.yml" -f "$APP_ROOT/docker/compose/docker-compose.produccion.yml" --project-directory "$APP_ROOT" exec -T front_sisoc wget -q -O /dev/null http://127.0.0.1:8080/v2/sisoc/
+                  wait_for "Front v2 PAS de HML" 30 docker compose -f "$APP_ROOT/docker/compose/docker-compose.deploy.yml" -f "$APP_ROOT/docker/compose/docker-compose.produccion.yml" --project-directory "$APP_ROOT" exec -T front_pas wget -q -O /dev/null http://127.0.0.1:8080/v2/pas/
                   deployed_sha="$(git -C "$APP_ROOT" rev-parse HEAD)"
                   [[ "$deployed_sha" == "$EXPECTED_SHA" ]]
                   {

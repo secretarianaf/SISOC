@@ -41,9 +41,7 @@ def asignar_periodos(apps, schema_editor):
             periodos[clave], _ = PeriodoPago.objects.get_or_create(
                 ano=clave[0], mes=clave[1]
             )
-        ArchivosImportados.objects.filter(pk=lote.pk).update(
-            periodo=periodos[clave]
-        )
+        ArchivosImportados.objects.filter(pk=lote.pk).update(periodo=periodos[clave])
         if lote.importacion_completada:
             importados.add(clave)
 

@@ -10,7 +10,14 @@ La importación de declaraciones juradas usa tokens para evitar duplicados y
 asociaciones cruzadas. Los informes son fotografías persistentes: una vez
 generados no cambian aunque luego se modifique el padrón.
 
-La importación CSV del padrón admite género mediante `Genero`,
+La importación del padrón admite CSV y Excel (`.xlsx`). La pantalla de
+importación del Buscador PAS permite descargar una plantilla Excel con las
+columnas obligatorias y opcionales en el orden mostrado. La columna
+**Fecha de nacimiento** es opcional y admite `dd-mm-aaaa` o `dd/mm/aaaa`.
+Si falta la columna o la celda está vacía, el titular se importa sin fecha.
+Si se informa una fecha inválida, se indica el error de la fila.
+
+El padrón admite género mediante `Genero`,
 `ciudadano_genero` o `ciudadano_genero_cod`, con valores `M`, `F` o `X`.
 También conserva Calle y Altura por separado y mantiene el domicilio compuesto
 por compatibilidad. La primera pantalla pública de la DDJJ edita Calle y Número
@@ -26,6 +33,30 @@ la terminología del prototipo, incluyendo `Número`, `compra de divisas` y
 `Menores de 18 años a cargo`. El resumen incluye todas las respuestas emitidas,
 incluidas las condicionales que correspondan. La presentación se confirma sin
 solicitar ni almacenar una firma con el nombre completo.
+
+El enlace personal de la DDJJ contiene el UUID v4 de la invitación. La posesión
+del enlace da acceso a la declaración de la persona asociada. Al regenerarlo,
+se revocan las invitaciones vigentes anteriores. La invitación solo se consume
+cuando se guarda la DDJJ completa. Abrir el formulario y corregir errores de
+validación conserva la posibilidad de enviarla. Si se configuró una fecha de
+vencimiento, también se verifica antes de guardar.
+
+El formulario, sus datos y la consulta de municipios se sirven con
+`Cache-Control: private, no-store` y `Referrer-Policy: same-origin` en ambas
+versiones. Los registros de acceso que guarden la URL completa pueden contener
+la credencial. El enlace y las exportaciones que lo incluyen requieren el mismo
+cuidado que el token.
+
+Al guardar una DDJJ válida en PAS, un **No** en los controles de salud de
+embarazo, en el plan de vacunación o en la regularidad escolar produce un
+resultado **MAL** cuando la pregunta principal del bloque se respondió **Sí**.
+También produce **MAL** un **No** en gastos bajo el límite de un SMVM o en la
+confirmación de que no se accedió al mercado de cambios para ahorro. La
+confirmación de los datos de Mi Argentina queda fuera de la evaluación.
+
+Si la DDJJ queda **OK**, la persona conserva su estado y sus avisos. Si queda
+**MAL**, PAS registra el cambio de estado a **Suspendido** con el aviso
+**No cumplió DDJJ** y conserva los avisos anteriores en el historial.
 
 ## Cruces, formación y liquidación
 

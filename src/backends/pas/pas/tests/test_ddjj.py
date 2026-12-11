@@ -13,7 +13,7 @@ from pypdf import PdfReader
 
 from core.models import Municipio, Provincia
 from pas.forms import PasDeclaracionJuradaForm, separar_domicilio
-from pas.models import PasDeclaracionJurada, PasEstado, PasPersona
+from pas.models import PasAviso, PasDeclaracionJurada, PasEstado, PasPersona
 from pas.services.ddjj_service import crear_invitacion, presentar_ddjj
 
 
@@ -101,6 +101,83 @@ def test_presentacion_crea_pdf_inmutable_e_impacta_datos_actuales(
         declaracion.save()
     with pytest.raises(ValidationError):
         declaracion.delete()
+
+
+@pytest.mark.django_db
+@pytest.mark.usefixtures("catalogo_incumplimiento_ddjj")
+@pytest.mark.parametrize(
+    ("respuestas", "suspende"),
+    [
+        ({"datos_mi_argentina_confirmados": "no"}, False),
+        (
+            {
+                "embarazada": "no",
+                "controles_embarazo_cumplidos": "no",
+                "hijos_menores_a_cargo": "no",
+                "vacunacion_cumplida": "no",
+                "regularidad_escolar_acreditada": "no",
+            },
+            False,
+        ),
+        (
+            {
+                "embarazada": "si",
+                "controles_embarazo_cumplidos": "si",
+                "hijos_menores_a_cargo": "si",
+                "vacunacion_cumplida": "si",
+                "regularidad_escolar_acreditada": "si",
+            },
+            False,
+        ),
+        ({"embarazada": "si", "controles_embarazo_cumplidos": "no"}, True),
+        (
+            {
+                "hijos_menores_a_cargo": "si",
+                "vacunacion_cumplida": "no",
+                "regularidad_escolar_acreditada": "si",
+            },
+            True,
+        ),
+        (
+            {
+                "hijos_menores_a_cargo": "si",
+                "vacunacion_cumplida": "si",
+                "regularidad_escolar_acreditada": "no",
+            },
+            True,
+        ),
+        ({"gastos_bajo_limite_smvm": "no"}, True),
+        ({"no_accedio_mercado_cambios": "no"}, True),
+    ],
+)
+def test_presentacion_evalua_estado_y_motivo(persona_ddjj, respuestas, suspende):
+    estado_original = persona_ddjj.estado
+    aviso_original = PasAviso.objects.create(codigo=991, descripcion="Aviso previo")
+    persona_ddjj.avisos.add(aviso_original)
+    invitacion = crear_invitacion(persona_ddjj)
+    form = PasDeclaracionJuradaForm(
+        datos_formulario(persona_ddjj.provincia, persona_ddjj.municipio, **respuestas),
+        persona=persona_ddjj,
+    )
+    assert form.is_valid(), form.errors
+
+    declaracion = presentar_ddjj(invitacion, form)
+
+    persona_ddjj.refresh_from_db()
+    assert declaracion.finalizada
+    if suspende:
+        assert persona_ddjj.estado.nombre == "Suspendido"
+        aviso = persona_ddjj.avisos.get()
+        assert aviso.descripcion == "No cumplió DDJJ"
+        historial = persona_ddjj.historial_estados.get()
+        assert historial.estado_anterior == estado_original
+        assert historial.estado_nuevo == persona_ddjj.estado
+        assert list(historial.avisos_anteriores.all()) == [aviso_original]
+        assert list(historial.avisos_nuevos.all()) == [aviso]
+    else:
+        assert persona_ddjj.estado == estado_original
+        assert list(persona_ddjj.avisos.all()) == [aviso_original]
+        assert not persona_ddjj.historial_estados.exists()
 
 
 @pytest.mark.django_db

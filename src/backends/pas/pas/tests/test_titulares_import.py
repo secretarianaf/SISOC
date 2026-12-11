@@ -23,7 +23,7 @@ from pas.services.ddjj_service import (
     asegurar_invitacion_vigente,
     regenerar_invitacion,
 )
-from pas.services.titulares_import_service import importar_titulares_csv
+from pas.services.titulares_import_service import importar_titulares
 
 
 @pytest.fixture
@@ -58,13 +58,13 @@ def test_importacion_agrega_nuevos_omite_duplicados_y_crea_token(
         estado=estado,
     )
     archivo = archivo_csv(
-        "Apellidos;Nombres;DNI;CUIL;Provincia;Municipio\n"
-        "Existente;Ana;30111222;27301112220;Buenos Aires;La Plata\n"
-        "Nueva;Beatriz;32123456;27321234560;Buenos Aires;La Plata\n"
-        "Repetida;Beatriz;32123456;27321234560;Buenos Aires;La Plata\n"
+        "Apellidos;Nombres;DNI;CUIL;Fecha de nacimiento;Provincia;Municipio\n"
+        "Existente;Ana;30111222;27301112220;15/04/1985;Buenos Aires;La Plata\n"
+        "Nueva;Beatriz;32123456;27321234560;15/04/1985;Buenos Aires;La Plata\n"
+        "Repetida;Beatriz;32123456;27321234560;15/04/1985;Buenos Aires;La Plata\n"
     )
 
-    resultado = importar_titulares_csv(archivo)
+    resultado = importar_titulares(archivo)
 
     assert resultado == {"creados": 1, "duplicados": 2, "errores": [], "total": 3}
     nueva = PasPersona.objects.get(dni=32123456)
@@ -82,11 +82,11 @@ def test_importacion_bloquea_catalogo_pas_antes_de_reservar_identificadores(
         return_value={"activo": estado},
     )
     archivo = archivo_csv(
-        "Apellidos;Nombres;DNI;CUIT;Provincia;Municipio\n"
-        "Nueva;Beatriz;32123456;27321234560;Buenos Aires;La Plata\n"
+        "Apellidos;Nombres;DNI;CUIT;Fecha de nacimiento;Provincia;Municipio\n"
+        "Nueva;Beatriz;32123456;27321234560;15/04/1985;Buenos Aires;La Plata\n"
     )
 
-    resultado = importar_titulares_csv(archivo)
+    resultado = importar_titulares(archivo)
 
     assert resultado["creados"] == 1
     bloqueo.assert_called_once_with()
@@ -104,16 +104,19 @@ def test_importaciones_simultaneas_no_reutilizan_id_persona(catalogo_importacion
     def contenido_csv(desde):
         filas = "".join(
             f"Persona{numero};Prueba;{desde + numero};20{desde + numero}0;"
-            f"{provincia.nombre};{municipio.nombre}\n"
+            f"15/04/1985;{provincia.nombre};{municipio.nombre}\n"
             for numero in range(100)
         )
-        return "Apellidos;Nombres;DNI;CUIT;Provincia;Municipio\n" + filas
+        return (
+            "Apellidos;Nombres;DNI;CUIT;Fecha de nacimiento;Provincia;Municipio\n"
+            + filas
+        )
 
     def importar_concurrente(contenido):
         close_old_connections()
         try:
             inicio.wait(timeout=10)
-            return importar_titulares_csv(archivo_csv(contenido))
+            return importar_titulares(archivo_csv(contenido))
         finally:
             close_old_connections()
 
@@ -140,13 +143,13 @@ def test_importacion_acepta_aliases_y_guarda_datos_estado_y_aviso(
     aviso = PasAviso.objects.create(codigo=1, descripcion="COBRANDO 100%")
     aviso.estados.add(estado_activo)
     archivo = archivo_csv(
-        "Apellido;Nombre;DNI;CUIL;Provincia;Municipio;Genero;Calle;Altura;Email;"
+        "Apellido;Nombre;DNI;CUIL;Fecha de nacimiento;Provincia;Municipio;Genero;Calle;Altura;Email;"
         "UltimoEstadoPas;AvisoLiquidacion\n"
-        "Perez;Lucia;33444555;27334445550;Buenos Aires;La Plata;"
+        "Perez;Lucia;33444555;27334445550;15/04/1985;Buenos Aires;La Plata;"
         "F;Calle 7;123;lucia@example.test;ACTIVO;COBRANDO 100% EL 05/08/2026\n"
     )
 
-    resultado = importar_titulares_csv(archivo)
+    resultado = importar_titulares(archivo)
 
     assert resultado == {"creados": 1, "duplicados": 0, "errores": [], "total": 1}
     persona = PasPersona.objects.get(dni=33444555)
@@ -169,11 +172,11 @@ def test_importacion_deja_opcionales_vacios_si_no_estan_en_csv(
     catalogo_importacion,
 ):
     archivo = archivo_csv(
-        "Apellidos;Nombres;DNI;CUIT;Provincia;Municipio\n"
-        "SinDato;Mario;35555666;20355556660;Buenos Aires;La Plata\n"
+        "Apellidos;Nombres;DNI;CUIT;Fecha de nacimiento;Provincia;Municipio\n"
+        "SinDato;Mario;35555666;20355556660;15/04/1985;Buenos Aires;La Plata\n"
     )
 
-    resultado = importar_titulares_csv(archivo)
+    resultado = importar_titulares(archivo)
 
     assert resultado["creados"] == 1
     persona = PasPersona.objects.get(dni=35555666)
@@ -188,11 +191,11 @@ def test_importacion_deja_opcionales_vacios_si_no_estan_en_csv(
 )
 def test_importacion_acepta_aliases_de_genero(catalogo_importacion, encabezado):
     archivo = archivo_csv(
-        f"Apellidos;Nombres;DNI;CUIT;Provincia;Municipio;{encabezado}\n"
-        "Alias;Genero;35555667;20355556671;Buenos Aires;La Plata;X\n"
+        f"Apellidos;Nombres;DNI;CUIT;Fecha de nacimiento;Provincia;Municipio;{encabezado}\n"
+        "Alias;Genero;35555667;20355556671;15/04/1985;Buenos Aires;La Plata;X\n"
     )
 
-    resultado = importar_titulares_csv(archivo)
+    resultado = importar_titulares(archivo)
 
     assert resultado["creados"] == 1
     assert PasPersona.objects.get(dni=35555667).genero == "X"
@@ -201,11 +204,11 @@ def test_importacion_acepta_aliases_de_genero(catalogo_importacion, encabezado):
 @pytest.mark.django_db
 def test_importacion_rechaza_genero_fuera_del_contrato(catalogo_importacion):
     archivo = archivo_csv(
-        "Apellidos;Nombres;DNI;CUIT;Provincia;Municipio;Genero\n"
-        "Invalido;Genero;35555668;20355556682;Buenos Aires;La Plata;N\n"
+        "Apellidos;Nombres;DNI;CUIT;Fecha de nacimiento;Provincia;Municipio;Genero\n"
+        "Invalido;Genero;35555668;20355556682;15/04/1985;Buenos Aires;La Plata;N\n"
     )
 
-    resultado = importar_titulares_csv(archivo)
+    resultado = importar_titulares(archivo)
 
     assert resultado["creados"] == 0
     assert "género debe ser M, F o X" in resultado["errores"][0]
@@ -220,13 +223,13 @@ def test_importacion_aplica_estado_no_activo_y_su_aviso(catalogo_importacion):
     )
     aviso.estados.add(estado_suspendido)
     archivo = archivo_csv(
-        "Apellidos;Nombres;DNI;CUIT;Provincia;Municipio;"
+        "Apellidos;Nombres;DNI;CUIT;Fecha de nacimiento;Provincia;Municipio;"
         "UltimoEstadoPas;AvisoLiquidacion\n"
-        "Gomez;Elena;37777888;27377778880;Buenos Aires;La Plata;Suspendido;"
+        "Gomez;Elena;37777888;27377778880;15/04/1985;Buenos Aires;La Plata;Suspendido;"
         "INCOMPATIBLE ANSES (JUBILACION / PENSION)\n"
     )
 
-    resultado = importar_titulares_csv(archivo)
+    resultado = importar_titulares(archivo)
 
     assert resultado["creados"] == 1
     persona = PasPersona.objects.get(dni=37777888)
@@ -243,11 +246,11 @@ def test_importacion_reporta_aviso_no_asociable_sin_crear_persona(
     catalogo_importacion,
 ):
     archivo = archivo_csv(
-        "Apellidos;Nombres;DNI;CUIT;Provincia;Municipio;AvisoLiquidacion\n"
-        "Perez;Juan;36666777;20366667770;Buenos Aires;La Plata;AVISO DESCONOCIDO\n"
+        "Apellidos;Nombres;DNI;CUIT;Fecha de nacimiento;Provincia;Municipio;AvisoLiquidacion\n"
+        "Perez;Juan;36666777;20366667770;15/04/1985;Buenos Aires;La Plata;AVISO DESCONOCIDO\n"
     )
 
-    resultado = importar_titulares_csv(archivo)
+    resultado = importar_titulares(archivo)
 
     assert resultado["creados"] == 0
     assert len(resultado["errores"]) == 1

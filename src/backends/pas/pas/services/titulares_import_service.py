@@ -4,6 +4,7 @@ import io
 import re
 import unicodedata
 from collections import defaultdict
+from datetime import date, datetime
 from io import BytesIO
 
 from django.conf import settings
@@ -13,7 +14,8 @@ from django.db import transaction
 from django.db.models import Max, OuterRef, Q, Subquery
 from django.urls import reverse
 from django.utils import timezone
-from openpyxl import Workbook
+from openpyxl import Workbook, load_workbook
+from openpyxl.utils import get_column_letter
 
 from core.models import Municipio, Provincia
 from pas.models import (
@@ -34,19 +36,22 @@ COLUMNAS_REQUERIDAS = {
     "municipio": "Municipio",
 }
 
-COLUMNAS_OPCIONALES = (
-    "genero",
-    "calle",
-    "altura",
-    "correo_electronico",
-    "ultimo_estado_pas",
-    "aviso_liquidacion",
-)
+COLUMNAS_OPCIONALES = {
+    "fecha_nacimiento": "Fecha de nacimiento",
+    "genero": "Género",
+    "calle": "Calle",
+    "altura": "Altura",
+    "correo_electronico": "Email",
+    "ultimo_estado_pas": "UltimoEstadoPas",
+    "aviso_liquidacion": "AvisoLiquidacion",
+}
 
 ALIASES_COLUMNAS = {
     "apellido": "apellidos",
     "nombre": "nombres",
     "cuil": "cuit",
+    "fecha de nacimiento": "fecha_nacimiento",
+    "fecha nacimiento": "fecha_nacimiento",
     "email": "correo_electronico",
     "correo electronico": "correo_electronico",
     "ciudadano_genero": "genero",
@@ -133,45 +138,110 @@ def _decodificar(archivo):
     raise ValidationError("El CSV debe estar codificado en UTF-8 o Windows-1252.")
 
 
-def _leer_filas(archivo):
+def _filas_csv(archivo):
     texto = _decodificar(archivo)
-    muestra = texto[:4096]
     try:
-        dialecto = csv.Sniffer().sniff(muestra, delimiters=",;|")
+        dialecto = csv.Sniffer().sniff(texto[:4096], delimiters=",;|")
     except csv.Error:
         dialecto = csv.excel
-    lector = csv.DictReader(io.StringIO(texto), dialect=dialecto)
-    if not lector.fieldnames:
-        raise ValidationError("El archivo CSV está vacío o no tiene encabezados.")
+    yield from csv.reader(io.StringIO(texto), dialect=dialecto)
 
+
+def _filas_excel(archivo):
+    try:
+        workbook = load_workbook(
+            archivo, read_only=True, data_only=True, keep_links=False
+        )
+        try:
+            if workbook.active is not None:
+                yield from workbook.active.values
+        finally:
+            workbook.close()
+    # openpyxl puede lanzar distintas excepciones ante un XLSX dañado.
+    except Exception as exc:  # pylint: disable=broad-exception-caught
+        raise ValidationError("No se pudo leer el archivo XLSX de titulares.") from exc
+
+
+def _leer_filas(archivo):
+    filas = (
+        _filas_excel(archivo)
+        if archivo.name.lower().endswith(".xlsx")
+        else _filas_csv(archivo)
+    )
     encabezados = {
-        ALIASES_COLUMNAS.get(
-            _normalizar_texto(nombre), _normalizar_texto(nombre)
-        ): nombre
-        for nombre in lector.fieldnames
+        ALIASES_COLUMNAS.get(nombre, nombre): indice
+        for indice, valor in enumerate(next(filas, ()))
+        if (nombre := _normalizar_texto(valor))
     }
+    if not encabezados:
+        filas.close()
+        raise ValidationError("El archivo está vacío o no tiene encabezados.")
     faltantes = [
         etiqueta
         for clave, etiqueta in COLUMNAS_REQUERIDAS.items()
         if clave not in encabezados
     ]
     if faltantes:
+        filas.close()
         raise ValidationError(
             "Faltan columnas obligatorias: " + ", ".join(faltantes) + "."
         )
+    return _normalizar_filas(filas, encabezados)
+
+
+def _normalizar_filas(filas, encabezados):
     columnas = (*COLUMNAS_REQUERIDAS, *COLUMNAS_OPCIONALES)
-    return (
-        {
+    for fila in filas:
+        if not any(str(valor or "").strip() for valor in fila):
+            continue
+        valores = {
+            clave: fila[indice]
+            for clave, indice in encabezados.items()
+            if indice < len(fila)
+        }
+        yield {
             clave: (
-                str(fila.get(encabezados[clave]) or "").strip()
-                if clave in encabezados
-                else ""
+                valores.get(clave)
+                if clave == "fecha_nacimiento"
+                else str(valores.get(clave) or "").strip()
             )
             for clave in columnas
         }
-        for fila in lector
-        if any(str(valor or "").strip() for valor in fila.values())
+
+
+def _validar_fecha_nacimiento(valor):
+    if isinstance(valor, datetime):
+        return valor.date()
+    if isinstance(valor, date):
+        return valor
+    texto = "" if valor is None else str(valor).strip()
+    if not texto:
+        return None
+    if re.fullmatch(r"[0-9]{2}([/-])[0-9]{2}\1[0-9]{4}", texto):
+        try:
+            return datetime.strptime(texto.replace("/", "-"), "%d-%m-%Y").date()
+        except ValueError:
+            pass
+    raise ValidationError(
+        "La fecha de nacimiento debe ser válida y tener formato dd-mm-aaaa o dd/mm/aaaa."
     )
+
+
+def generar_plantilla_titulares():
+    workbook = Workbook()
+    hoja = workbook.active
+    hoja.title = "Titulares PAS"
+    columnas = (*COLUMNAS_REQUERIDAS.values(), *COLUMNAS_OPCIONALES.values())
+    hoja.append(columnas)
+    hoja.freeze_panes = "A2"
+    for indice, encabezado in enumerate(columnas, start=1):
+        columna = hoja.column_dimensions[get_column_letter(indice)]
+        columna.width = max(14, len(encabezado) + 3)
+        if encabezado in {"DNI", "CUIT", COLUMNAS_OPCIONALES["fecha_nacimiento"]}:
+            columna.number_format = "@"
+    buffer = BytesIO()
+    workbook.save(buffer)
+    return buffer.getvalue()
 
 
 def _objetos_relacion(modelo, campo, relaciones):
@@ -322,7 +392,7 @@ def _guardar_lote(personas, usuario):
 # El proceso conserva catálogos y conjuntos de duplicados en memoria para resolver
 # 250.000 filas sin consultas por registro.
 # pylint: disable=too-many-locals
-def importar_titulares_csv(archivo, usuario=None):
+def importar_titulares(archivo, usuario=None):
     filas = _leer_filas(archivo)
     estados = bloquear_catalogo_pas_para_importacion()
     estado_activo = estados.get("activo")
@@ -370,6 +440,7 @@ def importar_titulares_csv(archivo, usuario=None):
             continue
 
         try:
+            fecha_nacimiento = _validar_fecha_nacimiento(fila["fecha_nacimiento"])
             provincia, municipio = _resolver_ubicacion(fila, provincias, municipios)
         except ValidationError as error:
             resultado["errores"].append(f"Fila {numero_fila}: {error.messages[0]}")
@@ -405,6 +476,7 @@ def importar_titulares_csv(archivo, usuario=None):
             nombres=fila["nombres"],
             dni=dni_numero,
             cuit=cuit,
+            fecha_nacimiento=fecha_nacimiento,
             provincia=provincia,
             municipio=municipio,
             genero=genero,

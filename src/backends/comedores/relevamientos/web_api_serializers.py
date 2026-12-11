@@ -589,6 +589,8 @@ def secciones_pnud(secciones_nativas):
                         "filas": [[mostrar(c) or "" for c in f] for f in fila["filas"]],
                     }
                 )
+            elif fila["tipo"] == "subtitulo":
+                filas.append(dict(fila))
             else:
                 filas.append({**fila, "valor": mostrar(fila["valor"]) or ""})
         resultado.append({"titulo": seccion["titulo"], "filas": filas})

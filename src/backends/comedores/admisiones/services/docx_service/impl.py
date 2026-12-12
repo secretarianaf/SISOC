@@ -1,7 +1,7 @@
 from datetime import date, datetime
 from decimal import Decimal
 
-from docxtpl import DocxTemplate
+from docform import DocxTemplate
 from django.apps import apps
 from django.template.loader import get_template
 from django.utils.html import strip_tags

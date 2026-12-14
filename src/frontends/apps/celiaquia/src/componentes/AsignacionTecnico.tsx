@@ -73,7 +73,7 @@ export function AsignacionTecnico({
           {activas.length === 0 ? (
             <StateChip label="Sin asignar" color="warning" />
           ) : activas.map(({ tecnico }) => (
-            <Stack key={tecnico.id} direction="row" alignItems="center" spacing={0.5}>
+            <Stack key={tecnico.id} direction="row" spacing={0.5} sx={{ alignItems: "center" }}>
               <StateChip label={tecnico.nombre} color="success" />
               {puedeAsignar && activas.length > 1 && (
                 <Button size="small" disabled={pendiente} aria-label={`Quitar a ${tecnico.nombre}`}

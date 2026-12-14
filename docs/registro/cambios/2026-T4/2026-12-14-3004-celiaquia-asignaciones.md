@@ -23,3 +23,7 @@ Se cubren altas en ambos puntos de entrada, baja individual, rechazo de la
 última baja, reactivación, pérdida de acceso por asignación inactiva y la acción
 de quitar del detalle React. Las pruebas SQLite comprueban el resultado
 funcional, no el comportamiento concurrente del bloqueo en MySQL.
+
+Sobre la rama integrada con el alta de expedientes se ejecutaron 31 pruebas
+Django focalizadas, 49 pruebas Vitest y el chequeo TypeScript. No se verificó
+todavía el recorrido de roles en el navegador.

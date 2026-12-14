@@ -70,7 +70,7 @@ export function AsignarEquipoDialog({
         </Alert>
       )}
       {activas.map(({ tecnico }) => (
-        <Stack key={tecnico.id} direction="row" alignItems="center" spacing={1}>
+        <Stack key={tecnico.id} direction="row" spacing={1} sx={{ alignItems: "center" }}>
           <span>{tecnico.nombre}</span>
           {activas.length > 1 && (
             <Button type="button" aria-label={`Quitar a ${tecnico.nombre}`} disabled={pendiente}

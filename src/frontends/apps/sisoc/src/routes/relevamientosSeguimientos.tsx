@@ -25,7 +25,7 @@ export type SeguimientoData = {
   capabilities: { change_primerseguimiento: boolean; review_relevamiento: boolean; delete_primerseguimiento: boolean };
   urls: { comedores: string; comedor: string; relevamiento: string; editar: string; revision: string; revision_api: string }; messages: Message[];
 };
-type Respuesta = { etiqueta: string; tipo: "texto" | "imagen" | "tabla"; valor?: string; columnas?: string[]; filas?: string[][] };
+type Respuesta = { etiqueta: string; tipo: "texto" | "imagen" | "tabla" | "subtitulo"; valor?: string; columnas?: string[]; filas?: string[][] };
 export type PnudData = {
   seguimiento: Review & { id: number; formulario: string; formulario_display: string; fecha_hora: string; tecnico: string; fecha_creacion: string };
   comedor: { id: number; nombre: string }; encabezado_formulario: { linea: string; titulo: string };
@@ -55,7 +55,7 @@ export function pnudValid(v: unknown): v is PnudData {
   const s = v.seguimiento, u = v.urls;
   return reviewValid(s) && integer(s.id) && text(s.formulario) && text(s.formulario_display) && text(s.fecha_hora) && text(s.tecnico) && text(s.fecha_creacion) &&
     integer(v.comedor.id) && text(v.comedor.nombre) && text(v.encabezado_formulario.linea) && text(v.encabezado_formulario.titulo) &&
-    arr(v.secciones, (x) => record(x) && text(x.titulo) && arr(x.filas, (f) => record(f) && text(f.etiqueta) && (f.tipo === "tabla" ? arr(f.columnas, text) && rowsValid(f.filas) : text(f.valor)))) &&
+    arr(v.secciones, (x) => record(x) && text(x.titulo) && arr(x.filas, (f) => record(f) && text(f.etiqueta) && (f.tipo === "subtitulo" ? !("valor" in f) : f.tipo === "tabla" ? arr(f.columnas, text) && rowsValid(f.filas) : (f.tipo === "texto" || f.tipo === "imagen") && text(f.valor)))) &&
     adjuntosValid(v.adjuntos) && (v.pdf_url === null || internal(v.pdf_url)) && bool(v.capabilities.review_relevamiento) &&
     ["comedores", "comedor", "listado", "revision", "revision_api"].every((k) => internal(u[k])) && messagesValid(v.messages);
 }
@@ -181,7 +181,7 @@ export function PnudContent({ data }: { data: PnudData }) {
         <div className="card-header"><h3 className="card-title font-weight-bold mr-3 pt-1">{sec.titulo}</h3></div>
         <div className="card-body"><table className="table table-sm table-striped mb-0"><tbody>
           {sec.filas.map((f, i) => (
-            <tr key={i}>
+            f.tipo === "subtitulo" ? <tr key={i}><th colSpan={2} scope="colgroup"><h4 className="h6 mb-0">{f.etiqueta}</h4></th></tr> : <tr key={i}>
               <th scope="row" className="w-50">{f.etiqueta}</th>
               <td>
                 {f.tipo === "tabla" ? (

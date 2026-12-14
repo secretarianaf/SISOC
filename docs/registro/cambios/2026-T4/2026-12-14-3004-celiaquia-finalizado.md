@@ -14,3 +14,8 @@ Se incorpora **Finalizado** como estado posterior a **Cruce finalizado**. La fin
 ## Verificación
 
 Validación focalizada en Docker con SQLite y Vitest, incluyendo historial, permisos, borrado idempotente y el recorrido Django sin React. Quedan pendientes la prueba de bloqueo en MySQL y la validación visual.
+
+La verificación independiente cubrió 18 mutaciones nativas denegadas, el
+alcance del técnico, las descargas SINTYS y la guarda del cruce aunque el
+objeto en memoria sea anterior al cierre. Se incorporaron las 24 pruebas
+con comprobación de datos de negocio independiente del motor de base.

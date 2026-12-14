@@ -29,3 +29,5 @@ Las decisiones de diseño están en `docs/registro/decisiones/2026-11-27-encuest
 ## Integración con días de apertura
 
 La migración de unión 0061 depende de la corrección de días de apertura (0059) y de la descarga de la encuesta (0060). No agrega operaciones ni modifica datos: deja una sola hoja en el grafo de migraciones de CDI. El plan de Django detectó las dos hojas antes de la unión; después, el plan incluye ambas ramas y la unión, y la comprobación del modelo no detecta cambios pendientes.
+
+La actualización se verificó en una base aislada MySQL 8.4.13, partiendo de la versión que ya incluía los días de apertura. Se conservó sin cambios una declaración mensual sintética, se aplicaron las dos ramas y 0061, y se confirmaron los dos triggers, la vista de descarga y la ausencia de cambios pendientes en el modelo. Además, en SQLite se aprobaron 219 pruebas de los dos flujos y de reportes; se omitieron 3 casos específicos de MySQL en esa corrida. No se verificó rollback ni se usaron datos reales.

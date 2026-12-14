@@ -31,7 +31,7 @@ from celiaquia.models import (
     SubsanacionObservacion,
     TipoSubsanacion,
 )
-from celiaquia.permissions import can_delete_legajo
+from celiaquia.permissions import can_delete_legajo, exigir_expediente_en_revision
 from celiaquia.scope import (
     is_admin,
     is_coordinador,
@@ -141,6 +141,8 @@ class RevisionService:
 
         if accion not in ("APROBAR", "RECHAZAR", "SUBSANAR"):
             return
+
+        exigir_expediente_en_revision(legajo.expediente)
 
         estado_actual = legajo.revision_tecnico
         if estado_actual in (RevisionTecnico.APROBADO, RevisionTecnico.RECHAZADO):

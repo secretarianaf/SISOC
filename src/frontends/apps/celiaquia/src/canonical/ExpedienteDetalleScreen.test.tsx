@@ -321,3 +321,11 @@ it("removes only the chosen technician and offers no removal for the last one", 
   await waitFor(() => expect(screen.queryByRole("button", { name: /Quitar a/ })).toBeNull());
   expect(screen.getByText("Bruno Díaz")).toBeInTheDocument();
 });
+
+it("shows the legajo state only with the chip, without a colored row border (D4)", async () => {
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(json(detalle({ legajos: [{ ...legajo, estado: "Aprobado", revision_tecnico: "APROBADO" }] }))));
+  render(<ExpedienteDetalleScreen />);
+  const fila = (await screen.findByText(/Sintética/)).closest("tr");
+  expect(fila?.className ?? "").not.toMatch(/ed-legajo-/);
+  expect(document.head.innerHTML + document.body.innerHTML).not.toMatch(/border-left:4px/);
+});

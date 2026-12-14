@@ -72,3 +72,5 @@ Las tomó el agente que implementó el cambio, sobre las decisiones abiertas del
 
 - Riesgo: si en producción hay lotes sin mes y año de pago legibles, quedan sin período y no participan en el conteo de ausencias. Lo mismo pasa con un lote pendiente cuyo archivo no trae el período: al confirmarlo se rechaza.
 - Rollback: revertir el PR y la migración `importarexpediente.0019`. Si mientras tanto se cerraron períodos, los estados que aplicó ese cierre quedan como están.
+
+- Concurrencia de la reversión: el caso MySQL de CI no llegaba a la actualización porque su lote de prueba no tenía período. La prueba ahora usa un período válido y comprueba que la reversión se completa sin alterar el mes de ejecución escrito en paralelo. Pasó en una base descartable MySQL 8.4.13.

@@ -18,6 +18,7 @@ from importarexpediente.models import (
     ArchivosImportados,
     BloqueoImportacion,
     CambioEstadoImportacion,
+    PeriodoPago,
 )
 from importarexpediente import views
 from importarexpediente.services import bloquear_importaciones
@@ -85,6 +86,7 @@ def test_undo_preserva_cambio_concurrente_de_mes(monkeypatch):
         archivo="test.csv",
         importacion_completada=True,
         fecha_importacion=timezone.now(),
+        periodo=PeriodoPago.objects.create(ano=2026, mes=9),
     )
     CambioEstadoImportacion.objects.create(
         archivo_importado=batch,
@@ -122,6 +124,8 @@ def test_undo_preserva_cambio_concurrente_de_mes(monkeypatch):
             proceed.set()
         assert result.result(timeout=30).status_code == 302
 
+    batch.refresh_from_db()
+    assert not batch.importacion_completada
     comedor.refresh_from_db()
     assert comedor.mes_ejecucion == 99
 

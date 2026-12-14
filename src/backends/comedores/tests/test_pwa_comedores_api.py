@@ -4,6 +4,7 @@ from datetime import date
 from io import BytesIO
 
 import pytest
+from auditlog.models import LogEntry
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -1331,12 +1332,20 @@ def test_adjuntar_y_presentar_rendicion(comedores, settings, tmp_path):
     )
     assert categoria_extra["label"] == "Documentación Adicional"
 
+    usuario_web = get_user_model().objects.create_user(username="usuario_web_auditoria")
+    client.force_login(usuario_web)
     present_response = client.post(
         f"/api/comedores/{comedor_1.id}/rendiciones/{rendicion.id}/presentar/",
         {},
         format="json",
     )
     assert present_response.status_code == 200
+    registro = (
+        LogEntry.objects.get_for_object(rendicion)
+        .filter(action=LogEntry.Action.UPDATE)
+        .latest("id")
+    )
+    assert registro.actor_id == representante.pk
     rendicion.refresh_from_db()
     assert rendicion.documento_adjunto is True
     assert rendicion.estado == RendicionCuentaMensual.ESTADO_REVISION

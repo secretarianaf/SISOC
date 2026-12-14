@@ -34,7 +34,7 @@ export async function deleteNative(url: string) {
 }
 
 /** POST a JSON body (registros erróneos expect it) with the same guarantees. */
-export async function postNativeJson(url: string, body: Record<string, string>) {
+export async function postNativeJson(url: string, body: Record<string, unknown>) {
   return readResult(await fetch(internal(url), {
     method: "POST",
     credentials: "same-origin",

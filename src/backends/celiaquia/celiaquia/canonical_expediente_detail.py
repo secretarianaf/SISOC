@@ -550,6 +550,12 @@ def _projection(request, *args, **kwargs):
     return JsonResponse(
         {
             "version": 1,
+            "novedades": {
+                "ids": ctx["novedades_pendientes"],
+                "url": reverse(
+                    "celiaquia-expediente-leer-novedades", args=[expediente.pk]
+                ),
+            },
             "expediente": _expediente(expediente, ctx),
             "roles": {
                 "tecnico": ctx["is_tecnico_celiaquia"],

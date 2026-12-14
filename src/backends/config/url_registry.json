@@ -1165,6 +1165,11 @@
   "regex": "^api/celiaquia/expedientes/(?P<pk>[^/.]+)/registros-erroneos/(?P<registro_id>[0-9]+)/actualizar/$"
  },
  {
+  "name": "celiaquia-expediente-alta-excel",
+  "namespace": "",
+  "regex": "^api/celiaquia/expedientes/alta-excel/$"
+ },
+ {
   "name": "celiaquia-expediente-asignaciones",
   "namespace": "",
   "regex": "^api/celiaquia/expedientes/(?P<pk>[^/.]+)/asignaciones/$"
@@ -1230,6 +1235,11 @@
   "regex": "^api/celiaquia/expedientes/exportar/$"
  },
  {
+  "name": "celiaquia-expediente-finalizar",
+  "namespace": "",
+  "regex": "^api/celiaquia/expedientes/(?P<pk>[^/.]+)/finalizar/$"
+ },
+ {
   "name": "celiaquia-expediente-fuera-de-cupo",
   "namespace": "",
   "regex": "^api/celiaquia/expedientes/(?P<pk>[^/.]+)/fuera-de-cupo/$"
@@ -1243,6 +1253,11 @@
   "name": "celiaquia-expediente-importar",
   "namespace": "",
   "regex": "^api/celiaquia/expedientes/(?P<pk>[^/.]+)/importar/$"
+ },
+ {
+  "name": "celiaquia-expediente-leer-novedades",
+  "namespace": "",
+  "regex": "^api/celiaquia/expedientes/(?P<pk>[^/.]+)/leer-novedades/$"
  },
  {
   "name": "celiaquia-expediente-legajos",
@@ -1288,6 +1303,11 @@
   "name": "celiaquia-expediente-procesar",
   "namespace": "",
   "regex": "^api/celiaquia/expedientes/(?P<pk>[^/.]+)/procesar/$"
+ },
+ {
+  "name": "celiaquia-expediente-reabrir",
+  "namespace": "",
+  "regex": "^api/celiaquia/expedientes/(?P<pk>[^/.]+)/reabrir/$"
  },
  {
   "name": "celiaquia-expediente-recepcionar",
@@ -3260,6 +3280,11 @@
   "regex": "^celiaquia/expedientes/(?P<pk>[0-9]+)/excel\\-masivo/descargar/\\Z"
  },
  {
+  "name": "expediente_finalizar",
+  "namespace": "",
+  "regex": "^celiaquia/expedientes/(?P<pk>[0-9]+)/finalizar/\\Z"
+ },
+ {
   "name": "expediente_import",
   "namespace": "",
   "regex": "^celiaquia/expedientes/(?P<pk>[0-9]+)/importar/\\Z"
@@ -3298,6 +3323,11 @@
   "name": "expediente_procesar",
   "namespace": "",
   "regex": "^celiaquia/expedientes/(?P<pk>[0-9]+)/procesar/\\Z"
+ },
+ {
+  "name": "expediente_reabrir",
+  "namespace": "",
+  "regex": "^celiaquia/expedientes/(?P<pk>[0-9]+)/reabrir/\\Z"
  },
  {
   "name": "expediente_recepcionar",

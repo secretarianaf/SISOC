@@ -532,7 +532,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Expediente'
+                $ref: '#/components/schemas/ExpedienteDetalle'
           description: ''
     patch:
       operationId: expedientes_partial_update
@@ -932,6 +932,38 @@ paths:
               schema:
                 $ref: '#/components/schemas/ImportacionResultado'
           description: ''
+  /api/celiaquia/expedientes/{id}/leer-novedades/:
+    post:
+      operationId: expedientes_leer_novedades_create
+      description: Expedientes visibles para el usuario, con sus transiciones de estado.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: Un valor de entero único que identifique este Expediente.
+        required: true
+      tags:
+      - expedientes
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LeerNovedades'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/LeerNovedades'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/LeerNovedades'
+        required: true
+      security:
+      - tokenAuth: []
+      - cookieAuth: []
+      - ApiKeyAuth: []
+      responses:
+        '204':
+          description: No response body
   /api/celiaquia/expedientes/{id}/legajos/:
     get:
       operationId: expedientes_legajos_list
@@ -2801,6 +2833,10 @@ components:
             type: string
           description: Nombres del equipo tecnico con asignacion activa.
           readOnly: true
+        tiene_novedad:
+          type: boolean
+          readOnly: true
+          default: false
         fecha_creacion:
           type: string
           format: date-time
@@ -2823,6 +2859,7 @@ components:
       - legajos_subsanados
       - legajos_total
       - provincia
+      - tiene_novedad
       - usuario_provincia
     ExpedienteConteos:
       type: object
@@ -2851,6 +2888,85 @@ components:
           type: string
           format: uri
           pattern: (?:xlsx)$
+    ExpedienteDetalle:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        numero_expediente:
+          type: string
+          nullable: true
+          maxLength: 100
+        estado:
+          type: string
+          readOnly: true
+        provincia:
+          type: string
+          description: |-
+            Provincia derivada del perfil de quien creo el expediente.
+
+            El listado web la deriva de los ciudadanos con un Subquery; aca se usa
+            el valor anotado cuando el ViewSet lo provee y se cae al perfil.
+          readOnly: true
+        usuario_provincia:
+          allOf:
+          - $ref: '#/components/schemas/UsuarioResumen'
+          readOnly: true
+        observaciones:
+          type: string
+          nullable: true
+        legajos_total:
+          type: integer
+          readOnly: true
+        legajos_a_subsanar:
+          type: integer
+          description: Legajos con subsanacion pedida; lo anota el listado, el detalle
+            cuenta.
+          readOnly: true
+        legajos_subsanados:
+          type: integer
+          readOnly: true
+        equipo_tecnico:
+          type: array
+          items:
+            type: string
+          description: Nombres del equipo tecnico con asignacion activa.
+          readOnly: true
+        tiene_novedad:
+          type: boolean
+          readOnly: true
+          default: false
+        fecha_creacion:
+          type: string
+          format: date-time
+          readOnly: true
+        fecha_modificacion:
+          type: string
+          format: date-time
+          readOnly: true
+        fecha_cierre:
+          type: string
+          format: date-time
+          nullable: true
+        novedades_pendientes:
+          type: array
+          items:
+            type: integer
+          readOnly: true
+      required:
+      - equipo_tecnico
+      - estado
+      - fecha_creacion
+      - fecha_modificacion
+      - id
+      - legajos_a_subsanar
+      - legajos_subsanados
+      - legajos_total
+      - novedades_pendientes
+      - provincia
+      - tiene_novedad
+      - usuario_provincia
     ExpedienteEstadoHistorial:
       type: object
       properties:
@@ -2953,6 +3069,16 @@ components:
       required:
       - errores
       - validos
+    LeerNovedades:
+      type: object
+      properties:
+        ids:
+          type: array
+          items:
+            type: integer
+            minimum: 1
+      required:
+      - ids
     Legajo:
       type: object
       description: '`ExpedienteCiudadano` es el legajo de una persona dentro del expediente.'

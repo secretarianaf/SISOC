@@ -68,6 +68,7 @@ def _row(expediente, context):
     return {
         "id": expediente.pk,
         "numero": expediente.numero_expediente or "-",
+        "tiene_novedad": expediente.tiene_novedad,
         "fecha": expediente.fecha_creacion.isoformat(),
         "provincia": expediente.provincia_derivada or "-",
         "estado": expediente.estado.display_name(),

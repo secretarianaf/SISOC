@@ -17,6 +17,7 @@ const m = vi.hoisted(() => ({
   asignaciones: vi.fn(),
   registrosErroneos: vi.fn(),
   confirmarEnvio: vi.fn(),
+  leerNovedades: vi.fn(),
   subirCruce: vi.fn(),
   historialEstados: vi.fn(),
   tecnicos: vi.fn(),
@@ -35,6 +36,7 @@ vi.mock("../api", () => ({
       asignaciones: m.asignaciones,
       registrosErroneos: m.registrosErroneos,
       confirmarEnvio: m.confirmarEnvio,
+      leerNovedades: m.leerNovedades,
       subirCruce: m.subirCruce,
       historialEstados: m.historialEstados,
       tecnicos: m.tecnicos,
@@ -96,6 +98,7 @@ const preparar = ({ rol, estado, legajos = [legajo()], errores = 0 }: Escenario)
   });
   m.legajos.mockResolvedValue({ count: legajos.length, next: null, previous: null, results: legajos });
   m.asignaciones.mockResolvedValue([]);
+  m.leerNovedades.mockResolvedValue(undefined);
   m.registrosErroneos.mockResolvedValue(
     Array.from({ length: errores }, (_, i) => ({ id: i + 1, expediente: 5, fila_excel: i + 2, datos_raw: {}, mensaje_error: "x" })),
   );
@@ -246,8 +249,8 @@ describe("Barra de acciones del expediente", () => {
 
     await screen.findByRole("toolbar", { name: "Acciones del expediente" });
     expect(botones()).toEqual(expect.arrayContaining(["Excel original", "Nómina SINTyS", "Historial"]));
-    // El servidor ejecuta el cruce solo para el equipo técnico asignado.
-    expect(screen.queryByRole("button", { name: "Subir Excel de cruce" })).toBeNull();
+    // Coordinación puede ejecutar el cruce sin estar asignada.
+    expect(screen.getByRole("button", { name: "Subir Excel de cruce" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Confirmar envío" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Editar datos" })).toBeNull();
   });
@@ -444,4 +447,14 @@ describe("Fila de legajo", () => {
     await waitFor(() => expect(m.revisar).toHaveBeenCalledWith(101, expect.objectContaining({ accion: "ELIMINAR" })));
     expect(await screen.findByText("Legajo 101 eliminado")).toBeInTheDocument();
   });
+});
+
+it("al abrir el detalle confirma solo las novedades de la respuesta", async () => {
+  preparar({ rol: "provincia", estado: "FINALIZADO" });
+  m.obtener.mockResolvedValue({
+    ...(await m.obtener()),
+    novedades_pendientes: [21, 30],
+  });
+  montar();
+  await waitFor(() => expect(m.leerNovedades).toHaveBeenCalledWith(5, [21, 30]));
 });

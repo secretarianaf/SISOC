@@ -2137,6 +2137,12 @@
     <meta name="cruce-url"
           content="{% url 'expediente_cruce_cuit' expediente.pk %}" />
     <meta name="csrf-token" content="{{ csrf_token }}" />
+    {% if novedades_pendientes %}
+        <meta name="leer-novedades-url"
+              content="{% url 'celiaquia-expediente-leer-novedades' expediente.pk %}" />
+        {{ novedades_pendientes|json_script:"novedades-pendientes" }}
+        <script defer src="{% static 'custom/js/leer_novedades.js' %}"></script>
+    {% endif %}
     <meta name="revisar-url-template"
           content="{% url 'legajo_revisar' expediente.pk 0 %}" />
     <meta name="confirm-subs-url"

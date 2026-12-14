@@ -65,6 +65,7 @@ export type Catalogos = {
 export type ObservacionCatalogo = { codigo: string; texto: string; libre?: boolean };
 
 export type Detalle = {
+  novedades?: { ids: number[]; url: string };
   version: number;
   expediente: {
     id: number; numero: string; estado: string; estado_display: string; fecha_creacion: string | null;

@@ -38,6 +38,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from celiaquia.api_permissions import accesos_celiaquia
+from celiaquia import novedades
 from celiaquia.api_permissions import (
     TieneAccesoCupos,
     TieneAccesoExpedientes,
@@ -63,6 +64,8 @@ from celiaquia.api_serializers import (
     AltaExcelSerializer,
     ExpedienteEstadoHistorialSerializer,
     ExpedienteSerializer,
+    ExpedienteDetalleSerializer,
+    LeerNovedadesSerializer,
     ExpedienteUpdateSerializer,
     LegajoSerializer,
     MotivoSerializer,
@@ -273,7 +276,7 @@ class _EscrituraExpedienteAtomica:
     def get_object(self):
         obj = super().get_object()
         if self.request.method in {"POST", "PUT", "PATCH", "DELETE"} and (
-            self.action not in {"finalizar", "reabrir"}
+            self.action not in {"finalizar", "reabrir", "leer_novedades"}
         ):
             expediente_id = obj.pk if isinstance(obj, Expediente) else obj.expediente_id
             expediente = bloquear_expediente(expediente_id)
@@ -326,7 +329,7 @@ class ExpedienteViewSet(_EscrituraExpedienteAtomica, viewsets.ReadOnlyModelViewS
     def get_queryset(self):
         # Las anotaciones van sobre un pk__in del alcance: `scope_expedientes`
         # une tablas y hace distinct, y contar encima de esos joins inflaria.
-        return (
+        queryset = (
             Expediente.objects.filter(pk__in=self._visibles().values("pk"))
             .select_related("estado", "usuario_provincia__profile__provincia")
             .annotate(
@@ -359,6 +362,31 @@ class ExpedienteViewSet(_EscrituraExpedienteAtomica, viewsets.ReadOnlyModelViewS
             )
             .order_by("-fecha_creacion", "pk")
         )
+
+        return novedades.anotar_novedades(queryset, self.request.user)
+
+    @extend_schema(responses=ExpedienteDetalleSerializer)
+    def retrieve(self, request, *args, **kwargs):
+        expediente = self.get_object()
+        expediente.novedades_pendientes = novedades.ids_pendientes(
+            expediente, request.user
+        )
+        return Response(
+            ExpedienteDetalleSerializer(
+                expediente, context=self.get_serializer_context()
+            ).data
+        )
+
+    @extend_schema(request=LeerNovedadesSerializer, responses={204: None})
+    @action(detail=True, methods=["post"], url_path="leer-novedades")
+    def leer_novedades(self, request, pk=None):
+        expediente = self.get_object()
+        serializer = LeerNovedadesSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        novedades.marcar_leidas(
+            expediente, request.user, serializer.validated_data["ids"]
+        )
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
     @extend_schema(parameters=FILTROS_BANDEJA)
     def list(self, request, *args, **kwargs):

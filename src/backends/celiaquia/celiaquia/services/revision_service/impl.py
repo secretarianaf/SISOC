@@ -19,6 +19,8 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
 from django.utils import timezone
 
+from celiaquia import novedades
+from celiaquia.models import TipoNovedad
 from celiaquia.comentarios_tecnicos import TipoDocumentoComentario
 from celiaquia.models import (
     EstadoCupo,
@@ -395,6 +397,7 @@ class RevisionService:
                 motivo=motivo,
             )
 
+            novedades.registrar(legajo.expediente_id, TipoNovedad.SUBSANACION_PEDIDA)
             subsanacion = Subsanacion.objects.create(
                 legajo=legajo,
                 estado=SubsanacionEstado.PENDIENTE,

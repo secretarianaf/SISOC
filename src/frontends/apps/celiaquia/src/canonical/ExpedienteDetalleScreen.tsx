@@ -6,7 +6,7 @@ import {
 } from "./expedienteDetalle/Dialogs";
 import { LegajoDetalle, safeHref, type LegajoDialog } from "./expedienteDetalle/LegajoDetalle";
 import { RegistrosErroneos } from "./expedienteDetalle/RegistrosErroneos";
-import { ErrorText, Modal, deleteNative, formatDate, postNative, type NativeResult } from "./expedienteDetalle/native";
+import { ErrorText, Modal, deleteNative, formatDate, postNative, postNativeJson, type NativeResult } from "./expedienteDetalle/native";
 import { SearchableSelect } from "./expedienteDetalle/SearchableSelect";
 import { clearTimedAlert, expedienteIdFromPath, queueTimedAlert, readTimedAlert } from "./expedienteDetalle/timedAlert";
 import type { Detalle, Legajo, Notice } from "./expedienteDetalle/types";
@@ -153,6 +153,13 @@ export function ExpedienteDetalleScreen() {
   const [expanded, setExpanded] = useState<Set<number>>(new Set());
   const [search, setSearch] = useState("");
   const timed = useTimedAlert();
+  const novedades = data?.novedades;
+  useEffect(() => {
+    if (novedades?.ids.length) {
+      // Si falla la lectura, la bandeja conserva la novedad.
+      void postNativeJson(novedades.url, { ids: novedades.ids }).catch(() => {});
+    }
+  }, [novedades]);
 
   // Django messages arrive once per projection; show them with the local notices.
   const serverNotices = useMemo<Notice[]>(() => [

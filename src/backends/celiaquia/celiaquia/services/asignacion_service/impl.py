@@ -4,6 +4,8 @@ from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.db import transaction
 
+from celiaquia import novedades
+from celiaquia.models import TipoNovedad
 from celiaquia.models import Expediente, AsignacionTecnico
 from celiaquia.services.comentarios_service import ComentariosService
 
@@ -35,6 +37,7 @@ class AsignacionService:
         asignacion, creada = AsignacionTecnico.all_objects.get_or_create(
             expediente=expediente, tecnico=tecnico
         )
+        activada = creada or asignacion.is_deleted or not asignacion.activa
         if not creada:
             if asignacion.is_deleted:
                 asignacion.restore(user=usuario_asignador, cascade=False)
@@ -45,6 +48,10 @@ class AsignacionService:
         if expediente.estado.nombre != "ASIGNADO":
             _set_estado(expediente, "ASIGNADO", usuario_asignador)
 
+        if activada:
+            novedades.registrar(
+                expediente.pk, TipoNovedad.ASIGNADO, destinatario_id=tecnico.pk
+            )
         return asignacion
 
     @staticmethod

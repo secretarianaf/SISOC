@@ -65,7 +65,7 @@ export const celiaquiaApi = (http: AxiosInstance) => ({
         .then((r) => r.data as Blob),
 
     obtener: (id: number) =>
-      http.get<Expediente>(`expedientes/${id}/`).then((r) => r.data),
+      http.get<Expediente & { novedades_pendientes?: number[] }>(`expedientes/${id}/`).then((r) => r.data),
 
     crear: (datos: {
       numero_expediente?: string;
@@ -243,6 +243,9 @@ export const celiaquiaApi = (http: AxiosInstance) => ({
           `expedientes/${id}/procesar/`,
         )
         .then((r) => r.data),
+
+    leerNovedades: (id: number, ids: number[]) =>
+      http.post(`expedientes/${id}/leer-novedades/`, { ids }),
 
     confirmarEnvio: (id: number) =>
       http.post(`expedientes/${id}/confirmar-envio/`).then((r) => r.data),

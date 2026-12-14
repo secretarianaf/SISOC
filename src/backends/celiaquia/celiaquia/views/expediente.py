@@ -26,6 +26,7 @@ from django.db.models.functions import Coalesce
 from django.core.paginator import Paginator
 from iam.services import user_has_permission_code
 
+from celiaquia import novedades
 from celiaquia.mensajes import texto_de_error
 from celiaquia.forms import ExpedienteForm, ConfirmarEnvioForm
 from celiaquia.models import (
@@ -530,7 +531,7 @@ class ExpedienteListView(ListView):
         if filtros_q is not None:
             qs = qs.filter(filtros_q).distinct()
 
-        return qs
+        return novedades.anotar_novedades(qs, user)
 
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)
@@ -817,6 +818,7 @@ class ExpedienteDetailView(DetailView):
         ctx = super().get_context_data(**kwargs)
         expediente = self.object
         user = self.request.user
+        ctx["novedades_pendientes"] = novedades.ids_pendientes(expediente, user)
         is_admin = _is_admin(user)
         is_coord = _user_has_permission(user, ROLE_COORDINADOR_CELIAQUIA_PERMISSION)
         is_tecnico = _user_has_permission(user, ROLE_TECNICO_CELIAQUIA_PERMISSION)

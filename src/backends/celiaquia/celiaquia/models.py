@@ -1294,3 +1294,36 @@ class HistorialComentarios(models.Model):
     def observacion_es_libre(self) -> bool:
         """True si la observación se redactó a mano en lugar de elegirse del catálogo."""
         return self.observacion_codigo == CODIGO_OTROS
+
+
+class TipoNovedad(models.TextChoices):
+    ENVIADO = "ENVIADO", "Expediente recibido"
+    ASIGNADO = "ASIGNADO", "Expediente asignado"
+    SUBSANACION_PEDIDA = "SUBSANACION_PEDIDA", "Subsanación solicitada"
+    SUBSANACION_RESPONDIDA = "SUBSANACION_RESPONDIDA", "Subsanación respondida"
+    FINALIZADO = "FINALIZADO", "Expediente finalizado"
+
+
+class ExpedienteNovedad(models.Model):
+    expediente = models.ForeignKey(Expediente, on_delete=models.CASCADE)
+    tipo = models.CharField(max_length=24, choices=TipoNovedad.choices)
+    destinatario = models.ForeignKey(User, on_delete=models.CASCADE, null=True)
+
+    class Meta:
+        indexes = [
+            models.Index(fields=["expediente", "tipo"], name="cel_novedad_exp_tipo")
+        ]
+
+
+class ExpedienteNovedadLectura(models.Model):
+    novedad = models.ForeignKey(
+        ExpedienteNovedad, on_delete=models.CASCADE, related_name="lecturas"
+    )
+    usuario = models.ForeignKey(User, on_delete=models.CASCADE)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["novedad", "usuario"], name="cel_novedad_usuario_uniq"
+            )
+        ]

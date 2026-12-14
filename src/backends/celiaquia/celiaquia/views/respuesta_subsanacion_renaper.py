@@ -2,10 +2,13 @@ import logging
 from django.shortcuts import get_object_or_404
 from django.views import View
 from django.http import JsonResponse
+from django.db import transaction
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.utils.decorators import method_decorator
 from django.views.decorators.csrf import csrf_protect
 
+from celiaquia import novedades
+from celiaquia.models import TipoNovedad
 from celiaquia.models import ExpedienteCiudadano, RevisionTecnico
 from celiaquia.permissions import can_confirm_subsanacion
 from celiaquia.services.subsanacion_service import SubsanacionService
@@ -96,7 +99,11 @@ class RespuestaSubsanacionRenaperView(View):
                 logger.info(f"Guardando archivo: {archivo.name}")
                 legajo.subsanacion_renaper_archivo = archivo
 
-            legajo.save()
+            with transaction.atomic():
+                legajo.save()
+                novedades.registrar(
+                    legajo.expediente_id, TipoNovedad.SUBSANACION_RESPONDIDA
+                )
             logger.info("Legajo guardado exitosamente")
 
             return JsonResponse(

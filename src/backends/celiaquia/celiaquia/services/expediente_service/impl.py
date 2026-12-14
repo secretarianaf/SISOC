@@ -7,6 +7,8 @@ from django.core import signing
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.contrib.auth import get_user_model
 from django.utils import timezone
+from celiaquia import novedades
+from celiaquia.models import TipoNovedad
 from celiaquia.models import (
     ESTADO_CRUCE_FINALIZADO,
     ESTADO_FINALIZADO,
@@ -220,6 +222,7 @@ class ExpedienteService:
             )
         exigir_estado(expediente, (ESTADO_CRUCE_FINALIZADO,), "finalizar el expediente")
         _set_estado(expediente, ESTADO_FINALIZADO, usuario)
+        novedades.registrar(expediente.pk, TipoNovedad.FINALIZADO)
         return expediente
 
     @staticmethod
@@ -425,6 +428,8 @@ class ExpedienteService:
             )
 
         _set_estado(expediente, "CONFIRMACION_DE_ENVIO", usuario)
+        if isinstance(expediente, Expediente) and expediente.pk:
+            novedades.registrar(expediente.pk, TipoNovedad.ENVIADO)
         if expediente is not expediente_recibido:
             # La vista usa la instancia recibida para construir la respuesta.
             expediente_recibido.estado_id = expediente.estado_id

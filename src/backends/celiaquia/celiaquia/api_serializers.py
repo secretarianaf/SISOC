@@ -91,7 +91,12 @@ class TipoDocumentoSerializer(serializers.ModelSerializer):
 # --- Expediente ------------------------------------------------------------
 
 
+class LeerNovedadesSerializer(serializers.Serializer):
+    ids = serializers.ListField(child=serializers.IntegerField(min_value=1))
+
+
 class ExpedienteSerializer(serializers.ModelSerializer):
+    tiene_novedad = serializers.BooleanField(read_only=True, default=False)
     estado = serializers.CharField(source="estado.nombre", read_only=True)
     provincia = serializers.SerializerMethodField()
     usuario_provincia = UsuarioResumenSerializer(read_only=True)
@@ -113,6 +118,7 @@ class ExpedienteSerializer(serializers.ModelSerializer):
             "legajos_a_subsanar",
             "legajos_subsanados",
             "equipo_tecnico",
+            "tiene_novedad",
             "fecha_creacion",
             "fecha_modificacion",
             "fecha_cierre",
@@ -161,6 +167,15 @@ class ExpedienteSerializer(serializers.ModelSerializer):
         if anotado is not None:
             return anotado
         return obj.expediente_ciudadanos.count()
+
+
+class ExpedienteDetalleSerializer(ExpedienteSerializer):
+    novedades_pendientes = serializers.ListField(
+        child=serializers.IntegerField(), read_only=True
+    )
+
+    class Meta(ExpedienteSerializer.Meta):
+        fields = [*ExpedienteSerializer.Meta.fields, "novedades_pendientes"]
 
 
 class ExpedienteEstadoHistorialSerializer(serializers.ModelSerializer):

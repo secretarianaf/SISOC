@@ -5,9 +5,12 @@ from django.core.exceptions import ValidationError
 from django.shortcuts import get_object_or_404
 from django.utils.decorators import method_decorator
 from django.views.decorators.csrf import csrf_protect
+from django.db import transaction
 from django.db.models import Case, Q, Value, When
 from django.utils import timezone
 
+from celiaquia import novedades
+from celiaquia.models import TipoNovedad
 from celiaquia.models import Expediente, ExpedienteCiudadano, RevisionTecnico
 from celiaquia.permissions import can_confirm_subsanacion
 from celiaquia.services.subsanacion_service import SubsanacionService
@@ -53,6 +56,7 @@ class ExpedienteConfirmSubsanacionView(View):
             return error_response("; ".join(exc.messages), status=400)
         return success_response("Subsanación confirmada correctamente.")
 
+    @transaction.atomic
     def _confirmar_masiva(self, request, exp):
         base_qs = SubsanacionService.legajos_para_confirmar(exp)
 
@@ -105,6 +109,9 @@ class ExpedienteConfirmSubsanacionView(View):
             subsanacion_enviada_en=timezone.now(),
             subsanacion_usuario=request.user,
         )
+
+        if actualizados:
+            novedades.registrar(exp.pk, TipoNovedad.SUBSANACION_RESPONDIDA)
 
         logger.info(
             "Subsanación masiva confirmada - Expediente: %s, Usuario: %s, Legajos actualizados: %s",

@@ -8,6 +8,7 @@ type FilterItem = { field: string; op: string; value: string };
 type Person = { id: number; name: string };
 type Action = { label: string; url: string; method: "GET" | "POST" | "DELETE" };
 type Row = {
+  tiene_novedad?: boolean;
   id: number; numero: string; fecha: string; provincia: string; estado: string;
   subsanar: number; subsanado: number; tecnicos: Person[]; can_assign: boolean;
   excel: { url: string; cargado_por: string | null; procesado_por: string | null } | null;
@@ -144,7 +145,7 @@ export function CanonicalExpedientesList() {
       <table><thead><tr>{([['id', 'ID'], ['numero', 'Número de expediente'], ['fecha', 'Fecha creación'], ['provincia', 'Provincia'], ['estado', 'Estado']] as const).map(([field, label]) => <th key={field} scope="col" aria-sort={sort?.field === field ? sort.ascending ? "ascending" : "descending" : "none"}><button onClick={() => setSort({ field, ascending: sort?.field === field ? !sort.ascending : true })}>{label}</button></th>)}
         {data.show_tecnicos && <th scope="col">Técnico</th>}{data.show_excel && <th scope="col">Excel original</th>}<th scope="col">Acciones</th>
       </tr></thead><tbody>{rows.map((row) => <tr key={row.id}>
-        <td>{row.id}</td><td>{row.numero}</td><td>{new Date(row.fecha).toLocaleString("es-AR")}</td><td>{row.provincia}</td>
+        <td>{row.id}</td><td>{row.numero}{row.tiene_novedad && <> <span className="badge bg-info text-dark">Novedad</span></>}</td><td>{new Date(row.fecha).toLocaleString("es-AR")}</td><td>{row.provincia}</td>
         <td>{row.estado}{row.subsanar > 0 && <div>{row.subsanar} a subsanar</div>}{row.subsanado > 0 && <div>{row.subsanado} subsanados</div>}</td>
         {data.show_tecnicos && <td>{row.can_assign && <form onSubmit={(event) => { event.preventDefault(); const form = new FormData(event.currentTarget); void mutate(row.urls.assign, "POST", new URLSearchParams({ tecnico_id: String(form.get("tecnico_id")) })); }}>
           <label>Técnico para expediente {row.id}<select name="tecnico_id" required disabled={disabled} defaultValue=""><option value="">Agregar técnico</option>{data.tecnicos.filter((person) => !row.tecnicos.some((activo) => activo.id === person.id)).map((person) => <option key={person.id} value={person.id}>{person.name}</option>)}</select></label><button disabled={disabled}>Asignar</button>

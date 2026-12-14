@@ -18,6 +18,8 @@ from django.db import transaction
 from django.db.models import Exists, OuterRef, Q
 from django.utils import timezone
 
+from celiaquia import novedades
+from celiaquia.models import TipoNovedad
 from celiaquia.models import (
     ExpedienteCiudadano,
     OrigenArchivoSubsanacion,
@@ -149,6 +151,7 @@ class SubsanacionService:
         legajo.subsanacion_enviada_en = timezone.now()
         legajo.subsanacion_usuario = usuario
         legajo.save()
+        novedades.registrar(legajo.expediente_id, TipoNovedad.SUBSANACION_RESPONDIDA)
         logger.info(
             "Subsanacion confirmada - Legajo: %s, Usuario: %s",
             legajo.pk,

@@ -540,6 +540,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/celiaquia/expedientes/{id}/leer-novedades/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Expedientes visibles para el usuario, con sus transiciones de estado. */
+        post: operations["expedientes_leer_novedades_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/celiaquia/expedientes/{id}/legajos/": {
         parameters: {
             query?: never;
@@ -1647,6 +1664,8 @@ export interface components {
             readonly legajos_subsanados: number;
             /** @description Nombres del equipo tecnico con asignacion activa. */
             readonly equipo_tecnico: string[];
+            /** @default false */
+            readonly tiene_novedad: boolean;
             /** Format: date-time */
             readonly fecha_creacion: string;
             /** Format: date-time */
@@ -1667,6 +1686,35 @@ export interface components {
             observaciones?: string;
             /** Format: uri */
             excel_masivo?: string;
+        };
+        ExpedienteDetalle: {
+            readonly id: number;
+            numero_expediente?: string | null;
+            readonly estado: string;
+            /**
+             * @description Provincia derivada del perfil de quien creo el expediente.
+             *
+             *     El listado web la deriva de los ciudadanos con un Subquery; aca se usa
+             *     el valor anotado cuando el ViewSet lo provee y se cae al perfil.
+             */
+            readonly provincia: string;
+            readonly usuario_provincia: components["schemas"]["UsuarioResumen"];
+            observaciones?: string | null;
+            readonly legajos_total: number;
+            /** @description Legajos con subsanacion pedida; lo anota el listado, el detalle cuenta. */
+            readonly legajos_a_subsanar: number;
+            readonly legajos_subsanados: number;
+            /** @description Nombres del equipo tecnico con asignacion activa. */
+            readonly equipo_tecnico: string[];
+            /** @default false */
+            readonly tiene_novedad: boolean;
+            /** Format: date-time */
+            readonly fecha_creacion: string;
+            /** Format: date-time */
+            readonly fecha_modificacion: string;
+            /** Format: date-time */
+            fecha_cierre?: string | null;
+            readonly novedades_pendientes: number[];
         };
         ExpedienteEstadoHistorial: {
             readonly id: number;
@@ -1714,6 +1762,9 @@ export interface components {
             warnings?: {
                 [key: string]: unknown;
             }[];
+        };
+        LeerNovedades: {
+            ids: number[];
         };
         /** @description `ExpedienteCiudadano` es el legajo de una persona dentro del expediente. */
         Legajo: {
@@ -2839,7 +2890,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Expediente"];
+                    "application/json": components["schemas"]["ExpedienteDetalle"];
                 };
             };
         };
@@ -3183,6 +3234,33 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ImportacionResultado"];
                 };
+            };
+        };
+    };
+    expedientes_leer_novedades_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Un valor de entero único que identifique este Expediente. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LeerNovedades"];
+                "application/x-www-form-urlencoded": components["schemas"]["LeerNovedades"];
+                "multipart/form-data": components["schemas"]["LeerNovedades"];
+            };
+        };
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

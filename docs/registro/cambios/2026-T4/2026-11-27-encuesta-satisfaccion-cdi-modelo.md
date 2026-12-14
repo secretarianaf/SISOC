@@ -25,3 +25,7 @@ Las decisiones de diseño están en `docs/registro/decisiones/2026-11-27-encuest
 - Migraciones 0058 y 0059 aplicadas y revertidas sobre el MySQL 8.4 local.
 - `black` y `pylint` sobre los archivos tocados: sin observaciones fuera del nombre de módulo de las migraciones, que CI ignora.
 - Pendiente fuera del código: confirmar con infraestructura los privilegios del migrador para crear triggers en producción y crear el usuario de solo lectura del área sobre la vista.
+
+## Integración con días de apertura
+
+La migración de unión 0061 depende de la corrección de días de apertura (0059) y de la descarga de la encuesta (0060). No agrega operaciones ni modifica datos: deja una sola hoja en el grafo de migraciones de CDI. El plan de Django detectó las dos hojas antes de la unión; después, el plan incluye ambas ramas y la unión, y la comprobación del modelo no detecta cambios pendientes.

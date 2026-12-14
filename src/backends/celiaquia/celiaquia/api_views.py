@@ -899,13 +899,13 @@ class ExpedienteViewSet(_EscrituraExpedienteAtomica, viewsets.ReadOnlyModelViewS
     def cruce(self, request, pk=None):
         """Sube el Excel de respuesta de Sintys y ejecuta el cruce por CUIT."""
 
-        # Igual que `SubirCruceExcelView`: admin o el tecnico asignado.
-        if not (is_admin(request.user) or is_tecnico(request.user)):
-            raise PermissionDenied("Solo la tecnica asignada ejecuta el cruce.")
+        gestion_nacional = is_admin(request.user) or is_coordinador(request.user)
+        if not (gestion_nacional or is_tecnico(request.user)):
+            raise PermissionDenied(
+                "Solo Coordinación o el equipo asignado pueden ejecutar el cruce."
+            )
         expediente = self.get_object()
-        if not is_admin(request.user) and not tecnico_asignado(
-            expediente, request.user
-        ):
+        if not gestion_nacional and not tecnico_asignado(expediente, request.user):
             raise PermissionDenied("No sos un técnico asignado a este expediente.")
         entrada = ArchivoSerializer(data=request.data)
         entrada.is_valid(raise_exception=True)

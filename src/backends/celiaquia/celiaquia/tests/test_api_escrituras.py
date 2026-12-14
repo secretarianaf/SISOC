@@ -1622,3 +1622,25 @@ def test_finalizacion_en_detalle_django_sin_react(client, territorio, settings):
 
     expediente.refresh_from_db()
     assert expediente.estado.nombre == "CRUCE_FINALIZADO"
+
+
+@pytest.mark.parametrize("ruta", ["celiaquia-expediente-cruce", "expediente_cruce_cuit"])
+def test_coordinacion_puede_subir_cruce_sin_asignacion_tecnica(client, territorio, ruta):
+    from django.core.files.uploadedfile import SimpleUploadedFile
+
+    owner = _provincial("prov_cruce_coord", territorio[0])
+    expediente, _ = _expediente_con_legajo(
+        owner, territorio, "30912914", "CRUCE-COORD", estado="ASIGNADO"
+    )
+    client.force_login(_coordinador("coord_cruce_sin_asignacion"))
+    with patch(
+        "celiaquia.services.cruce_service.CruceService.procesar_cruce_por_cuit",
+        return_value={"procesados": 1},
+    ) as procesar:
+        response = client.post(
+            reverse(ruta, args=[expediente.pk]),
+            {"archivo": SimpleUploadedFile("cruce.xlsx", b"archivo")},
+        )
+    assert response.status_code == 200
+    procesar.assert_called_once()
+    assert procesar.call_args.args[0].pk == expediente.pk

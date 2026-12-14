@@ -70,12 +70,12 @@ export const puedeCorregirEvaluacion = (rol: Rol, estado: string) =>
   rol === "coordinacion" && enEstado(estado, "ASIGNADO", "CRUCE_FINALIZADO");
 
 /**
- * Only the assigned technical team runs the cross (api_views `cruce`: técnico
- * asignado or admin). The doc's N19 also lists Coordinación, but the server
- * rejects it, so it is not drawn (D1). Admin shows up as "coordinacion".
+ * Coordination and the assigned technical team can upload in the active cross
+ * stages. Reprocessing a completed cross is a separate action.
  */
 export const puedeSubirCruce = (rol: Rol, estado: string) =>
-  rol === "tecnico" && enEstado(estado, "ASIGNADO");
+  (rol === "tecnico" || rol === "coordinacion") &&
+  enEstado(estado, "ASIGNADO", "PROCESO_DE_CRUCE");
 
 /** The server hands the Excel original only to Coordinación and admin (api_views `excel_masivo`). */
 export const puedeDescargarExcelOriginal = (rol: Rol) => rol === "coordinacion";

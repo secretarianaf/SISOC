@@ -1653,8 +1653,11 @@ class SubirCruceExcelView(View):
     def post(self, request, pk):
         user = self.request.user
 
+        gestion_nacional = _is_admin(user) or _user_has_permission(
+            user, ROLE_COORDINADOR_CELIAQUIA_PERMISSION
+        )
         if not (
-            _is_admin(user)
+            gestion_nacional
             or _user_has_permission(user, ROLE_TECNICO_CELIAQUIA_PERMISSION)
         ):
             return JsonResponse(
@@ -1663,7 +1666,7 @@ class SubirCruceExcelView(View):
 
         expediente = get_object_or_404(Expediente, pk=pk)
 
-        if not _is_admin(user) and not tecnico_asignado(expediente, user):
+        if not gestion_nacional and not tecnico_asignado(expediente, user):
             return JsonResponse(
                 {
                     "success": False,

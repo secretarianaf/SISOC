@@ -244,9 +244,7 @@
                     <ul class="pagination pagination-sm mb-0">
                         {% if historial_page_obj.has_previous %}
                             <li class="page-item">
-                                <a class="page-link"
-                                   href="?{% for key, value in request.GET.items %}{% if key != 'historial_page' %}{{ key }}={{ value }}&{% endif %}{% endfor %}historial_page={{ historial_page_obj.previous_page_number }}"
-                                   aria-label="Anterior">&laquo;</a>
+                                <a class="page-link" href="?{% for key, value in request.GET.items %}{% if key != 'historial_page' %}{{ key }}={{ value }}&{% endif %}{% endfor %}historial_page={{ historial_page_obj.previous_page_number }}" aria-label="Anterior">&laquo;</a>
                             </li>
                         {% else %}
                             <li class="page-item disabled">
@@ -260,16 +258,13 @@
                                 </li>
                             {% else %}
                                 <li class="page-item">
-                                    <a class="page-link"
-                                       href="?{% for key, value in request.GET.items %}{% if key != 'historial_page' %}{{ key }}={{ value }}&{% endif %}{% endfor %}historial_page={{ num }}">{{ num }}</a>
+                                    <a class="page-link" href="?{% for key, value in request.GET.items %}{% if key != 'historial_page' %}{{ key }}={{ value }}&{% endif %}{% endfor %}historial_page={{ num }}">{{ num }}</a>
                                 </li>
                             {% endif %}
                         {% endfor %}
                         {% if historial_page_obj.has_next %}
                             <li class="page-item">
-                                <a class="page-link"
-                                   href="?{% for key, value in request.GET.items %}{% if key != 'historial_page' %}{{ key }}={{ value }}&{% endif %}{% endfor %}historial_page={{ historial_page_obj.next_page_number }}"
-                                   aria-label="Siguiente">&raquo;</a>
+                                <a class="page-link" href="?{% for key, value in request.GET.items %}{% if key != 'historial_page' %}{{ key }}={{ value }}&{% endif %}{% endfor %}historial_page={{ historial_page_obj.next_page_number }}" aria-label="Siguiente">&raquo;</a>
                             </li>
                         {% else %}
                             <li class="page-item disabled">
@@ -818,1260 +813,1260 @@
                         </div>
                     </div>
                 {% endfor %}
-            </div>
+                </div>
             <!-- Paginación removida - ahora muestra todos los registros -->
-        {% else %}
-            <p class="text-muted">No hay legajos cargados.</p>
-        {% endif %}
-        <!-- Confirmar Envío: solo Provincia en EN_ESPERA -->
-        {% if legajos and is_prov and expediente.estado.nombre == 'EN_ESPERA' %}
-            <div class="text-end mt-3">
-                {% if registros_erroneos.count > 0 %}
-                    <button id="btn-confirm"
-                            class="btn btn-secondary btn-confirm-disabled btn-confirm-tooltip"
-                            disabled
-                            title="No se puede enviar mientras haya registros con errores">
-                        <i class="fas fa-exclamation-triangle"></i> Confirmar Envi­o ({{ registros_erroneos.count }} errores)
-                    </button>
-                {% else %}
-                    <button id="btn-confirm" class="btn btn-success">Confirmar Envi­o</button>
-                {% endif %}
-            </div>
-        {% endif %}
-
-        <!-- Registros Erróneos -->
-        <!-- Modal: rechazar legajo -->
-        <div class="modal fade"
-             id="modalRechazar"
-             tabindex="-1"
-             aria-labelledby="modalRechazarLabel"
-             aria-hidden="true">
-            <div class="modal-dialog">
-                <form class="modal-content" id="form-rechazar" method="post">
-                    {% csrf_token %}
-                    <div class="modal-header">
-                        <h5 class="modal-title" id="modalRechazarLabel">Motivo del Rechazo</h5>
-                        <button type="button"
-                                class="btn-close"
-                                data-bs-dismiss="modal"
-                                aria-label="Cerrar"></button>
-                    </div>
-                    <div class="modal-body">
-                        <input type="hidden" name="accion" value="RECHAZAR" />
-                        <input type="hidden" id="rechazar-legajo-id" name="legajo_id" value="" />
-                        <div class="mb-3">
-                            <span class="form-label d-block">Motivos del rechazo</span>
-                            <div id="rechazar-preview"
-                                 class="motivo-preview p-2 rounded"
-                                 role="group"
-                                 aria-label="Motivos del rechazo">
-                                <span class="text-muted small">Cargando…</span>
-                            </div>
-                            <small class="text-muted d-block mt-1">
-                                Elegí las observaciones de Comentarios Técnicos que corresponden a esta instancia.
-                                Las que no elijas quedan en el historial y no se le vuelven a pedir a la provincia.
-                            </small>
-                        </div>
-                        <div class="mb-2">
-                            <label for="rechazar-motivo" class="form-label">Información complementaria (opcional)</label>
-                            <textarea id="rechazar-motivo"
-                                      name="texto_libre"
-                                      class="form-control"
-                                      rows="3"
-                                      placeholder="Agregá algo puntual que no esté en las observaciones…"></textarea>
-                        </div>
-                        <small class="text-muted d-block">
-                            El legajo quedará en estado <strong>RECHAZADO</strong> y la provincia verá los motivos elegidos.
-                        </small>
-                        <div id="rechazar-error"
-                             class="alert alert-danger mt-3 mb-0 py-2 small"
-                             role="alert"
-                             hidden></div>
-                    </div>
-                    <div class="modal-footer">
-                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
-                        <button type="submit" class="btn btn-danger" id="btn-confirm-rechazar">Confirmar</button>
-                    </div>
-                </form>
-            </div>
-        </div>
-
-        {% if registros_erroneos %}
-            <div class="p-3 rounded shadow mb-4 registros-erroneos-section"
-                 style="background-color: #1c2a3a;
-                        color: #e0e0e0">
-                <div class="d-flex justify-content-between align-items-center mb-3">
-                    <h5 class="mb-0 registros-erroneos-title">
-                        <i class="fas fa-exclamation-triangle"></i> Registros con Errores ({{ registros_erroneos.count }})
-                    </h5>
-                    {% if can_manage_registros_erroneos %}
-                        <button id="btn-reprocesar-errores" class="btn btn-warning btn-sm">
-                            <i class="fas fa-sync"></i> Reprocesar Todos
+            {% else %}
+                <p class="text-muted">No hay legajos cargados.</p>
+            {% endif %}
+            <!-- Confirmar Envío: solo Provincia en EN_ESPERA -->
+            {% if legajos and is_prov and expediente.estado.nombre == 'EN_ESPERA' %}
+                <div class="text-end mt-3">
+                    {% if registros_erroneos.count > 0 %}
+                        <button id="btn-confirm"
+                                class="btn btn-secondary btn-confirm-disabled btn-confirm-tooltip"
+                                disabled
+                                title="No se puede enviar mientras haya registros con errores">
+                            <i class="fas fa-exclamation-triangle"></i> Confirmar Envi­o ({{ registros_erroneos.count }} errores)
                         </button>
+                    {% else %}
+                        <button id="btn-confirm" class="btn btn-success">Confirmar Envi­o</button>
                     {% endif %}
                 </div>
-                <div class="table-responsive">
-                    <table class="table table-hover" style="color: #e0e0e0;">
-                        <thead style="background: #13212f;">
-                            <tr>
-                                <th width="5%">Fila</th>
-                                <th width="30%">Datos</th>
-                                <th width="40%">Error</th>
-                                <th width="15%">Acciones</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {% for registro in registros_erroneos %}
-                                <tr class="registro-erroneo-row"
-                                    data-registro-id="{{ registro.pk }}"
-                                    style="border-left: 4px solid #dc3545">
-                                    <td>{{ registro.fila_excel }}</td>
-                                    <td>
-                                        <small>
-                                            {% if registro.datos_raw.apellido %}
-                                                <strong>Apellido:</strong> {{ registro.datos_raw.apellido }}
-                                                <br />
-                                            {% endif %}
-                                            {% if registro.datos_raw.nombre %}
-                                                <strong>Nombre:</strong> {{ registro.datos_raw.nombre }}
-                                                <br />
-                                            {% endif %}
-                                            {% if registro.datos_raw.documento %}
-                                                <strong>CUIL:</strong> {{ registro.datos_raw.documento }}
-                                                <br />
-                                            {% endif %}
-                                            {% if registro.datos_raw.fecha_nacimiento %}
-                                                <strong>F.Nac:</strong> {{ registro.datos_raw.fecha_nacimiento }}
-                                                <br />
-                                            {% endif %}
-                                            {% if registro.datos_raw.apellido_responsable or registro.datos_raw.nombre_responsable %}
-                                                <span class="badge bg-info mt-1">Con Responsable</span>
-                                            {% endif %}
-                                        </small>
-                                    </td>
-                                    <td>
-                                        <small class="text-danger">{{ registro.mensaje_error }}</small>
-                                    </td>
-                                    <td>
-                                        <button class="btn btn-outline-light btn-sm"
-                                                data-bs-toggle="collapse"
-                                                data-bs-target="#error-detalle-{{ registro.pk }}">
-                                            <i class="fas fa-edit"></i> Editar
-                                        </button>
-                                        <button class="btn btn-outline-danger btn-sm btn-eliminar-error"
-                                                data-registro-id="{{ registro.pk }}">
-                                            <i class="fas fa-trash"></i>
-                                        </button>
-                                    </td>
-                                </tr>
-                                <tr class="collapse" id="error-detalle-{{ registro.pk }}">
-                                    <td colspan="4" class="p-0">
-                                        <div class="card mt-2" style="background: #2c3e50; border-color: #495057;">
-                                            <div class="card-body">
-                                                <h6 class="mb-3">Editar Datos - Fila {{ registro.fila_excel }}</h6>
-                                                <form class="form-editar-error"
-                                                      data-registro-id="{{ registro.pk }}"
-                                                      data-invalid-fields="{{ registro.invalid_fields|join:',' }}">
-                                                    <!-- DATOS DEL BENEFICIARIO -->
-                                                    <h6 class="text-primary mt-2 mb-2">
-                                                        <i class="fas fa-child"></i> Beneficiario
-                                                    </h6>
-                                                    <div class="row g-2">
-                                                        <div class="col-md-4">
-                                                            <label class="form-label">Apellido *</label>
-                                                            <input type="text"
-                                                                   class="form-control{% if 'apellido' in registro.invalid_fields %} field-error-soft{% endif %}"
-                                                                   name="apellido"
-                                                                   value="{{ registro.datos_raw.apellido|default:'' }}"
-                                                                   {% if 'apellido' in registro.invalid_fields %}aria-invalid="true"{% endif %}
-                                                                   required />
-                                                        </div>
-                                                        <div class="col-md-4">
-                                                            <label class="form-label">Nombre *</label>
-                                                            <input type="text"
-                                                                   class="form-control{% if 'nombre' in registro.invalid_fields %} field-error-soft{% endif %}"
-                                                                   name="nombre"
-                                                                   value="{{ registro.datos_raw.nombre|default:'' }}"
-                                                                   {% if 'nombre' in registro.invalid_fields %}aria-invalid="true"{% endif %}
-                                                                   required />
-                                                        </div>
-                                                        <div class="col-md-4">
-                                                            <label class="form-label">CUIL *</label>
-                                                            <input type="text"
-                                                                   class="form-control{% if 'documento' in registro.invalid_fields %} field-error-soft{% endif %}"
-                                                                   name="documento"
-                                                                   value="{{ registro.datos_raw.documento|default:'' }}"
-                                                                   {% if 'documento' in registro.invalid_fields %}aria-invalid="true"{% endif %}
-                                                                   inputmode="numeric"
-                                                                   maxlength="11"
-                                                                   pattern="[0-9]{11}"
-                                                                   title="El CUIL debe tener 11 dígitos numéricos."
-                                                                   required />
-                                                        </div>
-                                                        <div class="col-md-4">
-                                                            <label class="form-label">Fecha Nacimiento *</label>
-                                                            <input type="text"
-                                                                   class="form-control{% if 'fecha_nacimiento' in registro.invalid_fields %} field-error-soft{% endif %}"
-                                                                   name="fecha_nacimiento"
-                                                                   value="{{ registro.datos_raw.fecha_nacimiento|default:'' }}"
-                                                                   placeholder="DD/MM/YYYY"
-                                                                   {% if 'fecha_nacimiento' in registro.invalid_fields %}aria-invalid="true"{% endif %}
-                                                                   required />
-                                                        </div>
-                                                        <div class="col-md-4">
-                                                            <label class="form-label">Sexo *</label>
-                                                            <select class="form-select{% if 'sexo' in registro.invalid_fields %} field-error-soft{% endif %}"
-                                                                    name="sexo"
-                                                                    {% if 'sexo' in registro.invalid_fields %}aria-invalid="true"{% endif %}
-                                                                    required>
-                                                                <option value="">Seleccionar...</option>
-                                                                {% for sexo in sexos %}
-                                                                    <option value="{{ sexo.id }}"
-                                                                            {% if registro.datos_raw.sexo|stringformat:"s" == sexo.id|stringformat:"s" or registro.datos_raw.sexo|lower == sexo.sexo|lower or registro.datos_raw.sexo|upper == "M" and sexo.sexo|lower == "masculino" or registro.datos_raw.sexo|upper == "F" and sexo.sexo|lower == "femenino" %}selected{% endif %}>
-                                                                        {{ sexo.sexo }}
-                                                                    </option>
-                                                                {% endfor %}
-                                                            </select>
-                                                        </div>
-                                                        <div class="col-md-4">
-                                                            <label class="form-label">Nacionalidad *</label>
-                                                            <select class="form-select{% if 'nacionalidad' in registro.invalid_fields %} field-error-soft{% endif %}"
-                                                                    name="nacionalidad"
-                                                                    {% if 'nacionalidad' in registro.invalid_fields %}aria-invalid="true"{% endif %}
-                                                                    required>
-                                                                <option value="">Seleccionar...</option>
-                                                                {% for nacionalidad in nacionalidades %}
-                                                                    <option value="{{ nacionalidad.id }}"
-                                                                            {% if registro.nacionalidad_autocomplete_id|stringformat:"s" == nacionalidad.id|stringformat:"s" %}selected{% endif %}>
-                                                                        {{ nacionalidad.nacionalidad }}
-                                                                    </option>
-                                                                {% endfor %}
-                                                            </select>
-                                                        </div>
-                                                        <div class="col-md-4">
-                                                            <label class="form-label">Municipio *</label>
-                                                            <select class="form-select select-municipio{% if 'municipio' in registro.invalid_fields %} field-error-soft{% endif %}"
-                                                                    name="municipio"
-                                                                    data-registro-id="{{ registro.pk }}"
-                                                                    {% if 'municipio' in registro.invalid_fields %}aria-invalid="true"{% endif %}
-                                                                    required>
-                                                                <option value="">Seleccionar...</option>
-                                                                {% for mun in municipios %}
-                                                                    <option value="{{ mun.id }}"
-                                                                            {% if registro.municipio_autocomplete_id|stringformat:"s" == mun.id|stringformat:"s" %}selected{% endif %}>
-                                                                        {{ mun.nombre }}
-                                                                    </option>
-                                                                {% endfor %}
-                                                            </select>
-                                                        </div>
-                                                        <div class="col-md-4">
-                                                            <label class="form-label">Localidad *</label>
-                                                            <select class="form-select select-localidad{% if 'localidad' in registro.invalid_fields %} field-error-soft{% endif %}"
-                                                                    name="localidad"
-                                                                    data-registro-id="{{ registro.pk }}"
-                                                                    {% if 'localidad' in registro.invalid_fields %}aria-invalid="true"{% endif %}
-                                                                    required>
-                                                                <option value="">Seleccionar...</option>
-                                                                {% for loc in localidades %}
-                                                                    <option value="{{ loc.id }}"
-                                                                            data-municipio="{{ loc.municipio_id }}"
-                                                                            {% if registro.datos_raw.localidad|stringformat:"s" == loc.id|stringformat:"s" %}selected{% endif %}>
-                                                                        {{ loc.nombre }} ({{ loc.municipio.nombre }})
-                                                                    </option>
-                                                                {% endfor %}
-                                                            </select>
-                                                        </div>
-                                                        <div class="col-md-4">
-                                                            <label class="form-label">Teléfono</label>
-                                                            <input type="text"
-                                                                   class="form-control{% if 'telefono' in registro.invalid_fields %} field-error-soft{% endif %}"
-                                                                   name="telefono"
-                                                                   value="{{ registro.datos_raw.telefono|default:'' }}"
-                                                                   {% if 'telefono' in registro.invalid_fields %}aria-invalid="true"{% endif %} />
-                                                        </div>
-                                                        <div class="col-md-6">
-                                                            <label class="form-label">Email</label>
-                                                            <input type="email"
-                                                                   class="form-control{% if 'email' in registro.invalid_fields %} field-error-soft{% endif %}"
-                                                                   name="email"
-                                                                   value="{{ registro.datos_raw.email|default:'' }}"
-                                                                   {% if 'email' in registro.invalid_fields %}aria-invalid="true"{% endif %} />
-                                                        </div>
-                                                        <div class="col-md-3">
-                                                            <label class="form-label">Calle *</label>
-                                                            <input type="text"
-                                                                   class="form-control{% if 'calle' in registro.invalid_fields %} field-error-soft{% endif %}"
-                                                                   name="calle"
-                                                                   value="{{ registro.datos_raw.calle|default:'' }}"
-                                                                   {% if 'calle' in registro.invalid_fields %}aria-invalid="true"{% endif %}
-                                                                   required />
-                                                        </div>
-                                                        <div class="col-md-3">
-                                                            <label class="form-label">Altura *</label>
-                                                            <input type="text"
-                                                                   class="form-control{% if 'altura' in registro.invalid_fields %} field-error-soft{% endif %}"
-                                                                   name="altura"
-                                                                   value="{{ registro.datos_raw.altura|default:'' }}"
-                                                                   {% if 'altura' in registro.invalid_fields %}aria-invalid="true"{% endif %}
-                                                                   required />
-                                                        </div>
-                                                        <div class="col-md-3">
-                                                            <label class="form-label">Código Postal *</label>
-                                                            <input type="text"
-                                                                   class="form-control{% if 'codigo_postal' in registro.invalid_fields %} field-error-soft{% endif %}"
-                                                                   name="codigo_postal"
-                                                                   value="{{ registro.datos_raw.codigo_postal|default:'' }}"
-                                                                   {% if 'codigo_postal' in registro.invalid_fields %}aria-invalid="true"{% endif %}
-                                                                   required />
-                                                        </div>
-                                                    </div>
+            {% endif %}
 
-                                                    <!-- DATOS DEL RESPONSABLE -->
-                                                    <hr class="my-3" />
-                                                    <h6 class="text-info mt-2 mb-2">
-                                                        <i class="fas fa-user-tie"></i> Responsable
-                                                    </h6>
-                                                    <div class="row g-2">
-                                                        <div class="col-md-4">
-                                                            <label class="form-label"
-                                                                   data-field-label="Apellido Responsable{% if registro.responsable_requerido %} *{% endif %}">
-                                                                Apellido Responsable
-                                                                {% if registro.responsable_requerido %}*{% endif %}
-                                                            </label>
-                                                            <input type="text"
-                                                                   class="form-control{% if 'apellido_responsable' in registro.invalid_fields %} field-error-soft{% endif %}"
-                                                                   name="apellido_responsable"
-                                                                   {% if registro.responsable_requerido %}aria-label="Apellido Responsable *"{% endif %}
-                                                                   value="{{ registro.datos_raw.apellido_responsable|default:'' }}"
-                                                                   {% if 'apellido_responsable' in registro.invalid_fields %}aria-invalid="true"{% endif %}
-                                                                   {% if registro.responsable_requerido %}required{% endif %} />
-                                                        </div>
-                                                        <div class="col-md-4">
-                                                            <label class="form-label">
-                                                                Nombre Responsable
-                                                                {% if registro.responsable_requerido %}*{% endif %}
-                                                            </label>
-                                                            <input type="text"
-                                                                   class="form-control{% if 'nombre_responsable' in registro.invalid_fields %} field-error-soft{% endif %}"
-                                                                   name="nombre_responsable"
-                                                                   value="{{ registro.datos_raw.nombre_responsable|default:'' }}"
-                                                                   {% if 'nombre_responsable' in registro.invalid_fields %}aria-invalid="true"{% endif %}
-                                                                   {% if registro.responsable_requerido %}required{% endif %} />
-                                                        </div>
-                                                        <div class="col-md-4">
-                                                            <label class="form-label">
-                                                                CUIL Responsable
-                                                                {% if registro.responsable_requerido %}*{% endif %}
-                                                            </label>
-                                                            <input type="text"
-                                                                   class="form-control{% if 'documento_responsable' in registro.invalid_fields %} field-error-soft{% endif %}"
-                                                                   name="documento_responsable"
-                                                                   value="{{ registro.datos_raw.documento_responsable|default:'' }}"
-                                                                   {% if 'documento_responsable' in registro.invalid_fields %}aria-invalid="true"{% endif %}
-                                                                   inputmode="numeric"
-                                                                   maxlength="11"
-                                                                   pattern="[0-9]{11}"
-                                                                   title="El CUIL debe tener 11 dígitos numéricos."
-                                                                   {% if registro.responsable_requerido %}required{% endif %} />
-                                                        </div>
-                                                        <div class="col-md-4">
-                                                            <label class="form-label">
-                                                                Fecha Nac. Responsable
-                                                                {% if registro.responsable_requerido %}*{% endif %}
-                                                            </label>
-                                                            <input type="text"
-                                                                   class="form-control{% if 'fecha_nacimiento_responsable' in registro.invalid_fields %} field-error-soft{% endif %}"
-                                                                   name="fecha_nacimiento_responsable"
-                                                                   value="{{ registro.datos_raw.fecha_nacimiento_responsable|default:'' }}"
-                                                                   placeholder="DD/MM/YYYY"
-                                                                   {% if 'fecha_nacimiento_responsable' in registro.invalid_fields %}aria-invalid="true"{% endif %}
-                                                                   {% if registro.responsable_requerido %}required{% endif %} />
-                                                        </div>
-                                                        <div class="col-md-4">
-                                                            <label class="form-label">
-                                                                Sexo Responsable
-                                                                {% if registro.responsable_requerido %}*{% endif %}
-                                                            </label>
-                                                            <select class="form-select{% if 'sexo_responsable' in registro.invalid_fields %} field-error-soft{% endif %}"
-                                                                    name="sexo_responsable"
-                                                                    {% if 'sexo_responsable' in registro.invalid_fields %}aria-invalid="true"{% endif %}
-                                                                    {% if registro.responsable_requerido %}required{% endif %}>
-                                                                <option value="">Seleccionar...</option>
-                                                                {% for sexo in sexos %}
-                                                                    <option value="{{ sexo.id }}"
-                                                                            {% if registro.datos_raw.sexo_responsable|stringformat:"s" == sexo.id|stringformat:"s" or registro.datos_raw.sexo_responsable|lower == sexo.sexo|lower or registro.datos_raw.sexo_responsable|upper == "M" and sexo.sexo|lower == "masculino" or registro.datos_raw.sexo_responsable|upper == "F" and sexo.sexo|lower == "femenino" %}selected{% endif %}>
-                                                                        {{ sexo.sexo }}
-                                                                    </option>
-                                                                {% endfor %}
-                                                            </select>
-                                                        </div>
-                                                        <div class="col-md-4">
-                                                            <label class="form-label" for="nacionalidad-responsable-{{ registro.pk }}">
-                                                                Nacionalidad Responsable
-                                                                {% if registro.responsable_requerido %}*{% endif %}
-                                                            </label>
-                                                            <select class="form-select{% if 'nacionalidad_responsable' in registro.invalid_fields %} field-error-soft{% endif %}"
-                                                                    id="nacionalidad-responsable-{{ registro.pk }}"
-                                                                    name="nacionalidad_responsable"
-                                                                    {% if 'nacionalidad_responsable' in registro.invalid_fields %}aria-invalid="true"{% endif %}
-                                                                    {% if registro.responsable_requerido %}required{% endif %}>
-                                                                <option value="">Seleccionar...</option>
-                                                                {% for nacionalidad in nacionalidades %}
-                                                                    <option value="{{ nacionalidad.id }}"
-                                                                            {% if registro.datos_raw.nacionalidad_responsable|stringformat:"s" == nacionalidad.id|stringformat:"s" or registro.datos_raw.nacionalidad_responsable|lower == nacionalidad.nacionalidad|lower %}selected{% endif %}>
-                                                                        {{ nacionalidad.nacionalidad }}
-                                                                    </option>
-                                                                {% endfor %}
-                                                            </select>
-                                                        </div>
-                                                        <div class="col-md-4">
-                                                            <label class="form-label" for="municipio-responsable-{{ registro.pk }}">
-                                                                Municipio Responsable
-                                                                {% if registro.responsable_requerido %}*{% endif %}
-                                                            </label>
-                                                            <select class="form-select{% if 'municipio_responsable' in registro.invalid_fields %} field-error-soft{% endif %}"
-                                                                    id="municipio-responsable-{{ registro.pk }}"
-                                                                    name="municipio_responsable"
-                                                                    {% if 'municipio_responsable' in registro.invalid_fields %}aria-invalid="true"{% endif %}
-                                                                    {% if registro.responsable_requerido %}required{% endif %}>
-                                                                <option value="">Seleccionar...</option>
-                                                                {% for mun in municipios %}
-                                                                    <option value="{{ mun.id }}"
-                                                                            {% if registro.datos_raw.municipio_responsable|stringformat:"s" == mun.id|stringformat:"s" or registro.datos_raw.municipio_responsable|lower == mun.nombre|lower %}selected{% endif %}>
-                                                                        {{ mun.nombre }}
-                                                                    </option>
-                                                                {% endfor %}
-                                                            </select>
-                                                        </div>
-                                                        <div class="col-md-4">
-                                                            <label class="form-label">Teléfono Responsable</label>
-                                                            <input type="text"
-                                                                   class="form-control{% if 'telefono_responsable' in registro.invalid_fields %} field-error-soft{% endif %}"
-                                                                   name="telefono_responsable"
-                                                                   value="{{ registro.datos_raw.telefono_responsable|default:'' }}"
-                                                                   {% if 'telefono_responsable' in registro.invalid_fields %}aria-invalid="true"{% endif %} />
-                                                        </div>
-                                                        <div class="col-md-6">
-                                                            <label class="form-label">Email Responsable</label>
-                                                            <input type="email"
-                                                                   class="form-control{% if 'email_responsable' in registro.invalid_fields %} field-error-soft{% endif %}"
-                                                                   name="email_responsable"
-                                                                   value="{{ registro.datos_raw.email_responsable|default:'' }}"
-                                                                   {% if 'email_responsable' in registro.invalid_fields %}aria-invalid="true"{% endif %} />
-                                                        </div>
-                                                        <div class="col-md-6">
-                                                            <label class="form-label">Domicilio Responsable</label>
-                                                            <input type="text"
-                                                                   class="form-control{% if 'domicilio_responsable' in registro.invalid_fields %} field-error-soft{% endif %}"
-                                                                   name="domicilio_responsable"
-                                                                   value="{{ registro.datos_raw.domicilio_responsable|default:'' }}"
-                                                                   {% if 'domicilio_responsable' in registro.invalid_fields %}aria-invalid="true"{% endif %} />
-                                                        </div>
-                                                        <div class="col-md-6">
-                                                            <label class="form-label">
-                                                                Localidad Responsable
-                                                                {% if registro.responsable_requerido %}*{% endif %}
-                                                            </label>
-                                                            <select class="form-select{% if 'localidad_responsable' in registro.invalid_fields %} field-error-soft{% endif %}"
-                                                                    name="localidad_responsable"
-                                                                    {% if 'localidad_responsable' in registro.invalid_fields %}aria-invalid="true"{% endif %}
-                                                                    {% if registro.responsable_requerido %}required{% endif %}>
-                                                                <option value="">Seleccionar...</option>
-                                                                {% for loc in localidades %}
-                                                                    <option value="{{ loc.id }}"
-                                                                            {% if registro.datos_raw.localidad_responsable|stringformat:"s" == loc.id|stringformat:"s" or registro.datos_raw.localidad_responsable|lower == loc.nombre|lower %}selected{% endif %}>
-                                                                        {{ loc.nombre }} ({{ loc.municipio.nombre }})
-                                                                    </option>
-                                                                {% endfor %}
-                                                            </select>
-                                                        </div>
-                                                    </div>
-
-                                                    <div class="alert alert-info mt-3 mb-0">
-                                                        <small><strong>Nota:</strong> Los campos se guardan automáticamente al cambiar. Luego usa "Reprocesar Todos" para crear los legajos.</small>
-                                                    </div>
-                                                </form>
-                                            </div>
-                                        </div>
-                                    </td>
-                                </tr>
-                            {% endfor %}
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-        {% endif %}
-
-        {% if puede_gestionar_equipo %}
-            <div class="card mb-4">
-                <div class="card-header bg-body-tertiary">
-                    <h5 class="mb-0">Agregar técnico</h5>
-                </div>
-                <div class="card-body">
-                    <form method="post"
-                          action="{% url 'expediente_asignar_tecnico' expediente.pk %}"
-                          data-un-solo-envio="Asignando…">
-                        {% csrf_token %}
-                        <div class="form-group">
-                            <label for="tecnico">Seleccionar Técnico:</label>
-                            <select name="tecnico_id"
-                                    id="tecnico"
-                                    class="form-control select2"
-                                    data-width="100%">
-                                {% for tecnico in tecnicos %}
-                                    <option value="{{ tecnico.id }}">{{ tecnico.get_full_name|default:tecnico.username }}</option>
-                                {% endfor %}
-                            </select>
-                        </div>
-                        <button type="submit" class="btn btn-primary mt-2">Asignar</button>
-                    </form>
-                </div>
-            </div>
-        {% endif %}
-
-        <!-- Modal: pedir SUBSANACIÓN -->
-        <div class="modal fade"
-             id="modalSubsanar"
-             tabindex="-1"
-             aria-labelledby="modalSubsanarLabel"
-             aria-hidden="true">
-            <div class="modal-dialog">
-                <form class="modal-content" id="form-subsanar" method="post">
-                    {% csrf_token %}
-                    <div class="modal-header">
-                        <h5 class="modal-title" id="modalSubsanarLabel">Solicitud de subsanación</h5>
-                        <button type="button"
-                                class="btn-close"
-                                data-bs-dismiss="modal"
-                                aria-label="Cerrar"></button>
-                    </div>
-                    <div class="modal-body">
-                        <input type="hidden" name="accion" value="SUBSANAR" />
-                        <input type="hidden" id="subsanar-legajo-id" name="legajo_id" value="" />
-                        <div class="mb-3">
-                            <span class="form-label d-block">Motivos a subsanar</span>
-                            <div id="subsanar-preview"
-                                 class="motivo-preview p-2 rounded"
-                                 role="group"
-                                 aria-label="Motivos a subsanar">
-                                <span class="text-muted small">Cargando…</span>
-                            </div>
-                            <small class="text-muted d-block mt-1">
-                                Elegí las observaciones de Comentarios Técnicos que corresponden a esta instancia.
-                                Las que no elijas quedan en el historial y no se le vuelven a pedir a la provincia.
-                            </small>
-                        </div>
-                        <div class="mb-3">
-                            <label for="subsanar-motivo" class="form-label">Información complementaria (opcional)</label>
-                            <textarea id="subsanar-motivo"
-                                      name="texto_libre"
-                                      class="form-control"
-                                      rows="3"
-                                      placeholder="Agregá algo puntual que no esté en las observaciones…"></textarea>
-                        </div>
-                        <div class="mb-3">
-                            <label for="subsanar-documentacion" class="form-label">Documentación complementaria (opcional)</label>
-                            <input type="file"
-                                   id="subsanar-documentacion"
-                                   name="documentacion_complementaria"
-                                   class="form-control"
-                                   accept="{{ complementaria_accept }}"
-                                   data-max-archivos="{{ complementaria_max_archivos }}"
-                                   data-max-mb="{{ complementaria_max_mb }}"
-                                   data-extensiones="{{ complementaria_accept }}"
-                                   multiple />
-                            <div id="subsanar-documentacion-error" class="invalid-feedback d-block"></div>
-                            <small class="text-muted d-block mt-1">
-                                Hasta {{ complementaria_max_archivos }} archivos PDF, JPG o PNG de {{ complementaria_max_mb }} MB cada uno.
-                                Se adjunta a la solicitud completa, no a una observación en particular,
-                                y la provincia va a poder consultarla.
-                            </small>
-                        </div>
-                        <small class="text-muted d-block">
-                            El legajo quedará en estado <strong>SUBSANAR</strong> y la provincia podrá actualizar los archivos.
-                        </small>
-                        <!-- Los errores del submit se muestran acá y no sólo en la zona
-                             de alertas de la página, que el backdrop del modal tapa. -->
-                        <div id="subsanar-error"
-                             class="alert alert-danger mt-3 mb-0 py-2 small"
-                             role="alert"
-                             hidden></div>
-                    </div>
-                    <div class="modal-footer">
-                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
-                        <button type="submit" class="btn btn-warning" id="btn-confirm-subsanar">Confirmar</button>
-                    </div>
-                </form>
-            </div>
-        </div>
-        <!-- Modal: corregir evaluación final (Nación autorizada) -->
-        <div class="modal fade"
-             id="modalCorregirEvaluacion"
-             tabindex="-1"
-             aria-labelledby="modalCorregirEvaluacionLabel"
-             aria-hidden="true">
-            <div class="modal-dialog">
-                <form class="modal-content" id="form-corregir-evaluacion" method="post">
-                    {% csrf_token %}
-                    <div class="modal-header">
-                        <h5 class="modal-title" id="modalCorregirEvaluacionLabel">Corregir evaluación técnica</h5>
-                        <button type="button"
-                                class="btn-close"
-                                data-bs-dismiss="modal"
-                                aria-label="Cerrar"></button>
-                    </div>
-                    <div class="modal-body">
-                        <input type="hidden" id="corregir-legajo-id" value="" />
-                        <p class="small text-muted mb-2">
-                            Estado actual: <strong id="corregir-estado-actual">—</strong>
-                        </p>
-                        <div class="mb-3">
-                            <label for="corregir-nuevo-estado" class="form-label">Seleccione acción *</label>
-                            <select id="corregir-nuevo-estado"
-                                    name="nuevo_estado"
-                                    class="form-select"
-                                    required>
-                                <option value="">Seleccionar...</option>
-                                <option value="APROBADO">Validar</option>
-                                <option value="RECHAZADO">Rechazar</option>
-                                <option value="SUBSANADO">Marcar como subsanado</option>
-                            </select>
-                        </div>
-                        <div class="mb-2">
-                            <label for="corregir-motivo" class="form-label">Motivo de la corrección (opcional)</label>
-                            <textarea id="corregir-motivo"
-                                      name="motivo"
-                                      class="form-control"
-                                      rows="2"
-                                      maxlength="500"></textarea>
-                        </div>
-                        <small class="text-muted d-block">La corrección quedará registrada en el historial del legajo.</small>
-                    </div>
-                    <div class="modal-footer">
-                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
-                        <button type="submit" class="btn btn-dark" id="btn-confirm-corregir">Confirmar corrección</button>
-                    </div>
-                </form>
-            </div>
-        </div>
-        <!-- Modal: respuesta a subsanación (carga múltiple de archivos) -->
-        <div class="modal fade"
-             id="modalRespuestaSubsanacion"
-             tabindex="-1"
-             aria-labelledby="modalRespuestaSubsanacionLabel"
-             aria-hidden="true">
-            <div class="modal-dialog">
-                <form class="modal-content"
-                      id="form-respuesta-subsanacion"
-                      method="post"
-                      enctype="multipart/form-data">
-                    {% csrf_token %}
-                    <div class="modal-header">
-                        <h5 class="modal-title" id="modalRespuestaSubsanacionLabel">Responder subsanación</h5>
-                        <button type="button"
-                                class="btn-close"
-                                data-bs-dismiss="modal"
-                                aria-label="Cerrar"></button>
-                    </div>
-                    <div class="modal-body">
-                        <input type="hidden" id="resp-subs-legajo-id" value="" />
-                        <div class="mb-3">
-                            <label for="resp-subs-observacion" class="form-label">Observación que corrige (opcional)</label>
-                            <select id="resp-subs-observacion" name="observacion_id" class="form-select">
-                                <option value="">General (toda la subsanación)</option>
-                            </select>
-                        </div>
-                        <div class="mb-3">
-                            <label for="resp-subs-archivos" class="form-label">Archivos corregidos *</label>
-                            <input type="file"
-                                   id="resp-subs-archivos"
-                                   name="archivos"
-                                   class="form-control"
-                                   multiple
-                                   required />
-                            <small class="text-muted d-block mt-1">
-                                Podés seleccionar varios archivos. La documentación original del legajo se conserva.
-                            </small>
-                        </div>
-                        <div class="mb-2">
-                            <label for="resp-subs-descripcion" class="form-label">Descripción (opcional)</label>
-                            <input type="text"
-                                   id="resp-subs-descripcion"
-                                   name="descripcion"
-                                   class="form-control"
-                                   maxlength="255"
-                                   placeholder="Ej: DNI frente corregido y nueva biopsia" />
-                        </div>
-                    </div>
-                    <div class="modal-footer">
-                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
-                        <button type="submit" class="btn btn-warning" id="btn-resp-subs">Subir archivos</button>
-                    </div>
-                </form>
-            </div>
-        </div>
-        <!-- Modal: cruce CUIT/DNI -->
-        <div class="modal fade"
-             id="modalCruceCuit"
-             tabindex="-1"
-             aria-labelledby="modalCruceCuitLabel"
-             aria-hidden="true">
-            <div class="modal-dialog modal-dialog-centered">
-                <div class="modal-content">
-                    <form id="form-cruce-cuit" method="post" enctype="multipart/form-data">
+            <!-- Registros Erróneos -->
+            <!-- Modal: rechazar legajo -->
+            <div class="modal fade"
+                 id="modalRechazar"
+                 tabindex="-1"
+                 aria-labelledby="modalRechazarLabel"
+                 aria-hidden="true">
+                <div class="modal-dialog">
+                    <form class="modal-content" id="form-rechazar" method="post">
                         {% csrf_token %}
                         <div class="modal-header">
-                            <h5 class="modal-title" id="modalCruceCuitLabel">Subir Excel de Documentos (con encabezado)</h5>
+                            <h5 class="modal-title" id="modalRechazarLabel">Motivo del Rechazo</h5>
                             <button type="button"
                                     class="btn-close"
                                     data-bs-dismiss="modal"
                                     aria-label="Cerrar"></button>
                         </div>
                         <div class="modal-body">
-                            <div id="cruce-alertas" class="mb-2"></div>
-                            <div class="form-group">
-                                <label for="id_excel_cuit">
-                                    Archivo Excel (.xlsx) con columna <code>documento</code>
-                                </label>
-                                <input type="file"
-                                       name="excel_cuit"
-                                       id="id_excel_cuit"
-                                       class="form-control"
-                                       required
-                                       accept=".xlsx,.xls,.csv" />
-                                <small id="cruce-help" class="text-muted">
-                                    Debe incluir encabezado; columna valida: <strong>documento</strong>.
+                            <input type="hidden" name="accion" value="RECHAZAR" />
+                            <input type="hidden" id="rechazar-legajo-id" name="legajo_id" value="" />
+                            <div class="mb-3">
+                                <span class="form-label d-block">Motivos del rechazo</span>
+                                <div id="rechazar-preview"
+                                     class="motivo-preview p-2 rounded"
+                                     role="group"
+                                     aria-label="Motivos del rechazo">
+                                    <span class="text-muted small">Cargando…</span>
+                                </div>
+                                <small class="text-muted d-block mt-1">
+                                    Elegí las observaciones de Comentarios Técnicos que corresponden a esta instancia.
+                                    Las que no elijas quedan en el historial y no se le vuelven a pedir a la provincia.
                                 </small>
                             </div>
-                        </div>
-                        <div class="modal-footer">
-                            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
-                            <button type="submit" class="btn btn-success" id="btn-cruce-submit">Ejecutar Cruce</button>
-                        </div>
-                    </form>
-                </div>
-            </div>
-        </div>
-        <!-- Modal: Respuesta subsanacion Renaper -->
-        <div class="modal fade"
-             id="modalRespuestaSubsanacionRenaper"
-             tabindex="-1"
-             aria-labelledby="modalRespuestaSubsanacionRenaperLabel"
-             aria-hidden="true">
-            <div class="modal-dialog modal-dialog-centered">
-                <div class="modal-content">
-                    <form id="form-respuesta-subsanacion-renaper"
-                          method="post"
-                          enctype="multipart/form-data">
-                        {% csrf_token %}
-                        <div class="modal-header">
-                            <h5 class="modal-title" id="modalRespuestaSubsanacionRenaperLabel">Respuesta a subsanación</h5>
-                            <button type="button"
-                                    class="btn-close"
-                                    data-bs-dismiss="modal"
-                                    aria-label="Cerrar"></button>
-                        </div>
-                        <div class="modal-body">
-                            <div id="modal-alertas-renaper" class="mb-2"></div>
-                            <div class="row g-2">
-                                <div class="col-12">
-                                    <label for="comentario-respuesta-renaper" class="form-label">Comentario de respuesta</label>
-                                    <textarea id="comentario-respuesta-renaper"
-                                              name="comentario"
-                                              class="form-control"
-                                              rows="3"
-                                              placeholder="Explique las correcciones realizadas..."
-                                              required></textarea>
-                                </div>
-                                <div class="col-12">
-                                    <label for="archivo-respuesta-renaper" class="form-label">Archivo de respuesta *</label>
-                                    <input type="file"
-                                           name="archivo"
-                                           id="archivo-respuesta-renaper"
-                                           class="form-control"
-                                           required
-                                           accept=".pdf,.jpg,.jpeg,.png" />
-                                </div>
-                            </div>
-                        </div>
-                        <div class="modal-footer">
-                            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
-                            <button type="submit" class="btn btn-warning">Enviar Respuesta</button>
-                        </div>
-                    </form>
-                </div>
-            </div>
-        </div>
-        <!-- Modal: Validacion Renaper -->
-        <div class="modal fade"
-             id="modalValidarRenaper"
-             tabindex="-1"
-             aria-labelledby="modalValidarRenaperLabel"
-             aria-hidden="true">
-            <div class="modal-dialog modal-xl">
-                <div class="modal-content">
-                    <div class="modal-header">
-                        <h5 class="modal-title" id="modalValidarRenaperLabel">Validación Renaper</h5>
-                        <button type="button"
-                                class="btn-close"
-                                data-bs-dismiss="modal"
-                                aria-label="Cerrar"></button>
-                    </div>
-                    <div class="modal-body">
-                        <div id="renaper-alertas" class="mb-3"></div>
-                        <div id="renaper-loading" class="text-center py-4" style="display: none;">
-                            <div class="spinner-border text-primary" role="status">
-                                <span class="visually-hidden">Consultando Renaper...</span>
-                            </div>
-                            <p class="mt-2">Consultando datos en Renaper...</p>
-                        </div>
-                        <div id="renaper-comparacion" style="display: none;">
-                            <h6 class="mb-3">
-                                Comparación de datos: <span id="ciudadano-nombre"></span>
-                            </h6>
-                            <div class="row">
-                                <div class="col-md-6">
-                                    <div class="card">
-                                        <div class="card-header bg-primary text-white">
-                                            <h6 class="mb-0">Datos de la Provincia</h6>
-                                        </div>
-                                        <div class="card-body">
-                                            <table class="table table-sm mb-0">
-                                                <tbody id="datos-provincia">
-                                                </tbody>
-                                            </table>
-                                        </div>
-                                    </div>
-                                </div>
-                                <div class="col-md-6">
-                                    <div class="card">
-                                        <div class="card-header bg-success text-white">
-                                            <h6 class="mb-0">Datos de Renaper</h6>
-                                        </div>
-                                        <div class="card-body">
-                                            <div id="renaper-ejemplar"
-                                                 class="alert alert-info py-2 px-3 mb-3 small"
-                                                 style="display: none"></div>
-                                            <table class="table table-sm mb-0">
-                                                <tbody id="datos-renaper">
-                                                </tbody>
-                                            </table>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="modal-footer">
-                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cerrar</button>
-                    </div>
-                </div>
-            </div>
-        </div>
-
-        <!-- Modal: Estructura Familiar -->
-        <div class="modal fade"
-             id="modalEstructuraFamiliar"
-             tabindex="-1"
-             aria-labelledby="modalEstructuraFamiliarLabel"
-             aria-hidden="true">
-            <div class="modal-dialog modal-lg">
-                <div class="modal-content"
-                     style="background-color: #2c3e50;
-                            color: #e0e0e0">
-                    <div class="modal-header" style="border-bottom: 1px solid #495057;">
-                        <h5 class="modal-title" id="modalEstructuraFamiliarLabel">
-                            <i class="fas fa-users"></i> Estructura Familiar
-                        </h5>
-                        <button type="button"
-                                class="btn-close btn-close-white"
-                                data-bs-dismiss="modal"
-                                aria-label="Cerrar"></button>
-                    </div>
-                    <div class="modal-body">
-                        <div class="table-responsive">
-                            <table class="table table-dark table-hover">
-                                <thead>
-                                    <tr>
-                                        <th>Nombre</th>
-                                        <th>CUIL</th>
-                                        <th>Rol</th>
-                                        <th>Relación</th>
-                                        <th>Estado</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {% for leg in legajos %}
-                                        <tr>
-                                            <td class="fw-semibold">{{ leg.ciudadano.nombre }} {{ leg.ciudadano.apellido }}</td>
-                                            <td>{{ leg.ciudadano.documento }}</td>
-                                            <td>
-                                                {% if leg.es_responsable %}
-                                                    <span class="badge bg-info">👨👩👧👦 Responsable</span>
-                                                {% else %}
-                                                    <span class="badge bg-success">👶 Beneficiario</span>
-                                                {% endif %}
-                                            </td>
-                                            <td>
-                                                {% if leg.es_responsable %}
-                                                    {% if leg.hijos_a_cargo %}
-                                                        A cargo de:
-                                                        {% for hijo in leg.hijos_a_cargo %}
-                                                            {{ hijo.nombre }} {{ hijo.apellido }}
-                                                            {% if not forloop.last %},{% endif %}
-                                                        {% endfor %}
-                                                    {% else %}
-                                                        Sin hijos a cargo
-                                                    {% endif %}
-                                                {% else %}
-                                                    {% for otro_leg in legajos %}
-                                                        {% if otro_leg.es_responsable %}
-                                                            {% for hijo in otro_leg.hijos_a_cargo %}
-                                                                {% if hijo.id == leg.ciudadano.id %}
-                                                                    Responsable: {{ otro_leg.ciudadano.nombre }} {{ otro_leg.ciudadano.apellido }}
-                                                                {% endif %}
-                                                            {% endfor %}
-                                                        {% endif %}
-                                                    {% endfor %}
-                                                {% endif %}
-                                            </td>
-                                            <td>
-                                                {% if leg.revision_tecnico == 'APROBADO' %}
-                                                    <span class="badge bg-success">Aprobado</span>
-                                                {% elif leg.revision_tecnico == 'RECHAZADO' or leg.estado_validacion_renaper == 2 %}
-                                                    <span class="badge bg-danger">Rechazado</span>
-                                                {% elif leg.revision_tecnico == 'SUBSANAR' %}
-                                                    <span class="badge bg-warning text-dark">Subsanar</span>
-                                                {% elif leg.revision_tecnico == 'SUBSANADO' %}
-                                                    <span class="badge bg-info text-dark">Subsanado</span>
-                                                {% else %}
-                                                    <span class="badge bg-secondary">Pendiente</span>
-                                                {% endif %}
-                                            </td>
-                                        </tr>
-                                    {% endfor %}
-                                </tbody>
-                            </table>
-                        </div>
-                    </div>
-                    <div class="modal-footer" style="border-top: 1px solid #495057;">
-                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cerrar</button>
-                    </div>
-                </div>
-            </div>
-        </div>
-
-        <!-- Modal: Confirmar Reprocesar Errores -->
-        <div class="modal fade"
-             id="modalConfirmarReprocesar"
-             tabindex="-1"
-             aria-labelledby="modalConfirmarReprocesarLabel"
-             aria-hidden="true">
-            <div class="modal-dialog modal-dialog-centered">
-                <div class="modal-content">
-                    <div class="modal-header">
-                        <h5 class="modal-title" id="modalConfirmarReprocesarLabel">
-                            <i class="fas fa-exclamation-triangle text-warning"></i> Confirmar Reprocesamiento
-                        </h5>
-                        <button type="button"
-                                class="btn-close"
-                                data-bs-dismiss="modal"
-                                aria-label="Cerrar"></button>
-                    </div>
-                    <div class="modal-body">
-                        <p>¿Está seguro de reprocesar todos los registros erróneos?</p>
-                        <p class="text-muted mb-0">Esta acción intentará crear los legajos con los datos corregidos.</p>
-                    </div>
-                    <div class="modal-footer">
-                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
-                        <button type="button" class="btn btn-warning" id="btn-confirmar-reprocesar">
-                            <i class="fas fa-sync"></i> Reprocesar
-                        </button>
-                    </div>
-                </div>
-            </div>
-        </div>
-
-        <!-- Modal: Historial de Estados -->
-        <div class="modal fade"
-             id="modalHistorial"
-             tabindex="-1"
-             aria-labelledby="modalHistorialLabel"
-             aria-hidden="true">
-            <div class="modal-dialog modal-lg">
-                <div class="modal-content">
-                    <div class="modal-header">
-                        <h5 class="modal-title" id="modalHistorialLabel">
-                            <i class="fas fa-history"></i> Historial de Estados
-                        </h5>
-                        <button type="button"
-                                class="btn-close"
-                                data-bs-dismiss="modal"
-                                aria-label="Cerrar"></button>
-                    </div>
-                    <div class="modal-body">
-                        <div class="table-responsive">
-                            <table class="table table-sm">
-                                <thead>
-                                    <tr>
-                                        <th>Fecha</th>
-                                        <th>Estado Anterior</th>
-                                        <th>Estado Nuevo</th>
-                                        <th>Usuario</th>
-                                        <th>Observaciones</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {% for h in historial_page_obj %}
-                                        <tr>
-                                            <td>{{ h.fecha|date:"d/m/Y H:i" }}</td>
-                                            <td>{{ h.estado_anterior.display_name }}</td>
-                                            <td>{{ h.estado_nuevo.display_name }}</td>
-                                            <td>
-                                                {% if h.usuario %}
-                                                    {{ h.usuario.get_full_name|default:h.usuario.username }}
-                                                {% else %}
-                                                    -
-                                                {% endif %}
-                                            </td>
-                                            <td>{{ h.observaciones_visibles|default:"-"|linebreaksbr }}</td>
-                                        </tr>
-                                    {% empty %}
-                                        <tr>
-                                            <td colspan="5" class="text-center text-muted">Sin cambios de estado</td>
-                                        </tr>
-                                    {% endfor %}
-                                </tbody>
-                            </table>
-                        </div>
-                    </div>
-                    <div class="modal-footer">
-                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cerrar</button>
-                    </div>
-                </div>
-            </div>
-        </div>
-
-        <!-- Modal: Editar Legajo -->
-        <div class="modal fade"
-             id="modalEditarLegajo"
-             tabindex="-1"
-             aria-labelledby="modalEditarLegajoLabel"
-             aria-hidden="true">
-            <div class="modal-dialog modal-lg">
-                <div class="modal-content">
-                    <form id="form-editar-legajo" method="post">
-                        {% csrf_token %}
-                        <div class="modal-header">
-                            <h5 class="modal-title" id="modalEditarLegajoLabel">
-                                <i class="fas fa-edit"></i> Editar Datos del Legajo
-                            </h5>
-                            <button type="button"
-                                    class="btn-close"
-                                    data-bs-dismiss="modal"
-                                    aria-label="Cerrar"></button>
-                        </div>
-                        <div class="modal-body">
-                            <div id="modal-alertas-editar" class="mb-3"></div>
-                            <div class="row g-3">
-                                <div class="col-md-6">
-                                    <label for="editar-apellido" class="form-label">Apellido *</label>
-                                    <input type="text"
-                                           class="form-control"
-                                           id="editar-apellido"
-                                           name="apellido"
-                                           required />
-                                </div>
-                                <div class="col-md-6">
-                                    <label for="editar-nombre" class="form-label">Nombre *</label>
-                                    <input type="text"
-                                           class="form-control"
-                                           id="editar-nombre"
-                                           name="nombre"
-                                           required />
-                                </div>
-                                <div class="col-md-6">
-                                    <label for="editar-documento" class="form-label">CUIL *</label>
-                                    <input type="text"
-                                           class="form-control"
-                                           id="editar-documento"
-                                           name="documento"
-                                           inputmode="numeric"
-                                           maxlength="11"
-                                           pattern="[0-9]{11}"
-                                           title="El CUIL debe tener 11 dígitos numéricos."
-                                           required />
-                                </div>
-                                <div class="col-md-6">
-                                    <label for="editar-fecha-nacimiento" class="form-label">Fecha de Nacimiento *</label>
-                                    <input type="date"
-                                           class="form-control"
-                                           id="editar-fecha-nacimiento"
-                                           name="fecha_nacimiento"
-                                           required />
-                                </div>
-                                <div class="col-md-6">
-                                    <label for="editar-sexo" class="form-label">Sexo *</label>
-                                    <select class="form-select" id="editar-sexo" name="sexo" required>
-                                        <option value="">Seleccionar...</option>
-                                        {% for sexo in sexos %}<option value="{{ sexo.id }}">{{ sexo.sexo }}</option>{% endfor %}
-                                    </select>
-                                </div>
-                                <div class="col-md-6">
-                                    <label for="editar-nacionalidad" class="form-label">Nacionalidad *</label>
-                                    <select class="form-select select2"
-                                            id="editar-nacionalidad"
-                                            name="nacionalidad"
-                                            data-width="100%"
-                                            data-placeholder="Seleccionar..."
-                                            data-dropdown-parent="#modalEditarLegajo"
-                                            required>
-                                        <option value="">Seleccionar...</option>
-                                        {% for nacionalidad in nacionalidades %}
-                                            <option value="{{ nacionalidad.id }}">{{ nacionalidad.nacionalidad }}</option>
-                                        {% endfor %}
-                                    </select>
-                                </div>
-                                <div class="col-md-6">
-                                    <label for="editar-telefono" class="form-label">Teléfono</label>
-                                    <input type="text" class="form-control" id="editar-telefono" name="telefono" />
-                                </div>
-                                <div class="col-md-6">
-                                    <label for="editar-email" class="form-label">Email</label>
-                                    <input type="email" class="form-control" id="editar-email" name="email" />
-                                </div>
-                                <div class="col-md-4">
-                                    <label for="editar-calle" class="form-label">Calle</label>
-                                    <input type="text" class="form-control" id="editar-calle" name="calle" />
-                                </div>
-                                <div class="col-md-4">
-                                    <label for="editar-altura" class="form-label">Altura</label>
-                                    <input type="text" class="form-control" id="editar-altura" name="altura" />
-                                </div>
-                                <div class="col-md-4">
-                                    <label for="editar-codigo-postal" class="form-label">Código Postal</label>
-                                    <input type="text"
-                                           class="form-control"
-                                           id="editar-codigo-postal"
-                                           name="codigo_postal" />
-                                </div>
-                                <div class="col-md-4">
-                                    <label for="editar-municipio" class="form-label">Municipio *</label>
-                                    <select class="form-select select2"
-                                            id="editar-municipio"
-                                            name="municipio"
-                                            data-width="100%"
-                                            data-placeholder="Seleccionar..."
-                                            data-dropdown-parent="#modalEditarLegajo"
-                                            required>
-                                        <option value="">Seleccionar...</option>
-                                        {% for mun in municipios %}<option value="{{ mun.id }}">{{ mun.nombre }}</option>{% endfor %}
-                                    </select>
-                                </div>
-                                <div class="col-md-4">
-                                    <label for="editar-localidad" class="form-label">Localidad *</label>
-                                    <select class="form-select select2"
-                                            id="editar-localidad"
-                                            name="localidad"
-                                            data-width="100%"
-                                            data-placeholder="Seleccionar..."
-                                            data-dropdown-parent="#modalEditarLegajo"
-                                            required>
-                                        <option value="">Seleccionar...</option>
-                                        {% for loc in localidades %}
-                                            <option value="{{ loc.id }}" data-municipio="{{ loc.municipio_id }}">
-                                                {{ loc.nombre }} ({{ loc.municipio.nombre }})
-                                            </option>
-                                        {% endfor %}
-                                    </select>
-                                </div>
-                            </div>
-                        </div>
-                        <div class="modal-footer">
-                            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
-                            <button type="submit" class="btn btn-primary">
-                                <i class="fas fa-save"></i> Guardar Cambios
-                            </button>
-                        </div>
-                    </form>
-                </div>
-            </div>
-        </div>
-
-        <!-- Modal: Agregar Comentario Técnico -->
-        <div class="modal fade"
-             id="modalAgregarComentario"
-             tabindex="-1"
-             aria-labelledby="modalAgregarComentarioLabel"
-             aria-hidden="true">
-            <div class="modal-dialog">
-                <div class="modal-content">
-                    <form id="form-agregar-comentario"
-                          method="post"
-                          enctype="multipart/form-data">
-                        {% csrf_token %}
-                        <div class="modal-header">
-                            <h5 class="modal-title" id="modalAgregarComentarioLabel">
-                                <i class="fas fa-comment-medical"></i> Agregar Comentario Técnico
-                            </h5>
-                            <button type="button"
-                                    class="btn-close"
-                                    data-bs-dismiss="modal"
-                                    aria-label="Cerrar"></button>
-                        </div>
-                        <div class="modal-body">
-                            <div class="mb-3">
-                                <label for="comentario-tipo-documento" class="form-label">Tipo de documento *</label>
-                                <select id="comentario-tipo-documento"
-                                        name="tipo_documento"
-                                        class="form-select"
-                                        required>
-                                    <option value="">Seleccioná un tipo…</option>
-                                    {% for valor, etiqueta in tipos_documento_comentario %}<option value="{{ valor }}">{{ etiqueta }}</option>{% endfor %}
-                                </select>
-                            </div>
-                            <div class="mb-3">
-                                <label for="comentario-tiene-observaciones" class="form-label">¿Tiene observaciones? *</label>
-                                <select id="comentario-tiene-observaciones"
-                                        name="tiene_observaciones"
-                                        class="form-select"
-                                        required>
-                                    <option value="">Seleccioná…</option>
-                                    <option value="si">Sí</option>
-                                    <option value="no">No</option>
-                                </select>
-                            </div>
-                            {# Radios y no <select>: el desplegable nativo no corta líneas y los textos largos quedaban fuera de pantalla. #}
-                            <fieldset class="mb-3 d-none" id="comentario-observacion-wrapper">
-                                <legend class="form-label fs-6">Observaciones *</legend>
-                                <div id="comentario-observacion"
-                                     class="comentario-observacion-opciones border rounded p-2">
-                                    <p class="text-muted small mb-0">Seleccioná primero un tipo de documento.</p>
-                                </div>
-                            </fieldset>
-                            <div class="mb-3 d-none" id="comentario-libre-wrapper">
-                                <label for="comentario-observacion-libre" class="form-label">Redactá la observación *</label>
-                                <textarea id="comentario-observacion-libre"
-                                          name="observacion_libre"
+                            <div class="mb-2">
+                                <label for="rechazar-motivo" class="form-label">Información complementaria (opcional)</label>
+                                <textarea id="rechazar-motivo"
+                                          name="texto_libre"
                                           class="form-control"
                                           rows="3"
-                                          placeholder="Escribí la observación que se le va a comunicar a la provincia…"></textarea>
+                                          placeholder="Agregá algo puntual que no esté en las observaciones…"></textarea>
                             </div>
                             <small class="text-muted d-block">
-                                El comentario queda <strong>interno</strong>. La provincia sólo recibe los que
-                                tienen observaciones, y recién al solicitar una subsanación o rechazar el legajo.
+                                El legajo quedará en estado <strong>RECHAZADO</strong> y la provincia verá los motivos elegidos.
                             </small>
+                            <div id="rechazar-error"
+                                 class="alert alert-danger mt-3 mb-0 py-2 small"
+                                 role="alert"
+                                 hidden></div>
                         </div>
                         <div class="modal-footer">
                             <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
-                            <button type="submit" class="btn btn-primary">
-                                <i class="fas fa-save"></i> Guardar Comentario
-                            </button>
+                            <button type="submit" class="btn btn-danger" id="btn-confirm-rechazar">Confirmar</button>
                         </div>
                     </form>
                 </div>
             </div>
-        </div>
+
+            {% if registros_erroneos %}
+                <div class="p-3 rounded shadow mb-4 registros-erroneos-section"
+                     style="background-color: #1c2a3a;
+                            color: #e0e0e0">
+                    <div class="d-flex justify-content-between align-items-center mb-3">
+                        <h5 class="mb-0 registros-erroneos-title">
+                            <i class="fas fa-exclamation-triangle"></i> Registros con Errores ({{ registros_erroneos.count }})
+                        </h5>
+                        {% if can_manage_registros_erroneos %}
+                            <button id="btn-reprocesar-errores" class="btn btn-warning btn-sm">
+                                <i class="fas fa-sync"></i> Reprocesar Todos
+                            </button>
+                        {% endif %}
+                    </div>
+                    <div class="table-responsive">
+                        <table class="table table-hover" style="color: #e0e0e0;">
+                            <thead style="background: #13212f;">
+                                <tr>
+                                    <th width="5%">Fila</th>
+                                    <th width="30%">Datos</th>
+                                    <th width="40%">Error</th>
+                                    <th width="15%">Acciones</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for registro in registros_erroneos %}
+                                    <tr class="registro-erroneo-row"
+                                        data-registro-id="{{ registro.pk }}"
+                                        style="border-left: 4px solid #dc3545">
+                                        <td>{{ registro.fila_excel }}</td>
+                                        <td>
+                                            <small>
+                                                {% if registro.datos_raw.apellido %}
+                                                    <strong>Apellido:</strong> {{ registro.datos_raw.apellido }}
+                                                    <br />
+                                                {% endif %}
+                                                {% if registro.datos_raw.nombre %}
+                                                    <strong>Nombre:</strong> {{ registro.datos_raw.nombre }}
+                                                    <br />
+                                                {% endif %}
+                                                {% if registro.datos_raw.documento %}
+                                                    <strong>CUIL:</strong> {{ registro.datos_raw.documento }}
+                                                    <br />
+                                                {% endif %}
+                                                {% if registro.datos_raw.fecha_nacimiento %}
+                                                    <strong>F.Nac:</strong> {{ registro.datos_raw.fecha_nacimiento }}
+                                                    <br />
+                                                {% endif %}
+                                                {% if registro.datos_raw.apellido_responsable or registro.datos_raw.nombre_responsable %}
+                                                    <span class="badge bg-info mt-1">Con Responsable</span>
+                                                {% endif %}
+                                            </small>
+                                        </td>
+                                        <td>
+                                            <small class="text-danger">{{ registro.mensaje_error }}</small>
+                                        </td>
+                                        <td>
+                                            <button class="btn btn-outline-light btn-sm"
+                                                    data-bs-toggle="collapse"
+                                                    data-bs-target="#error-detalle-{{ registro.pk }}">
+                                                <i class="fas fa-edit"></i> Editar
+                                            </button>
+                                            <button class="btn btn-outline-danger btn-sm btn-eliminar-error"
+                                                    data-registro-id="{{ registro.pk }}">
+                                                <i class="fas fa-trash"></i>
+                                            </button>
+                                        </td>
+                                    </tr>
+                                    <tr class="collapse" id="error-detalle-{{ registro.pk }}">
+                                        <td colspan="4" class="p-0">
+                                            <div class="card mt-2" style="background: #2c3e50; border-color: #495057;">
+                                                <div class="card-body">
+                                                    <h6 class="mb-3">Editar Datos - Fila {{ registro.fila_excel }}</h6>
+                                                    <form class="form-editar-error"
+                                                          data-registro-id="{{ registro.pk }}"
+                                                          data-invalid-fields="{{ registro.invalid_fields|join:',' }}">
+                                                        <!-- DATOS DEL BENEFICIARIO -->
+                                                        <h6 class="text-primary mt-2 mb-2">
+                                                            <i class="fas fa-child"></i> Beneficiario
+                                                        </h6>
+                                                        <div class="row g-2">
+                                                            <div class="col-md-4">
+                                                                <label class="form-label">Apellido *</label>
+                                                                <input type="text"
+                                                                       class="form-control{% if 'apellido' in registro.invalid_fields %} field-error-soft{% endif %}"
+                                                                       name="apellido"
+                                                                       value="{{ registro.datos_raw.apellido|default:'' }}"
+                                                                       {% if 'apellido' in registro.invalid_fields %}aria-invalid="true"{% endif %}
+                                                                       required />
+                                                            </div>
+                                                            <div class="col-md-4">
+                                                                <label class="form-label">Nombre *</label>
+                                                                <input type="text"
+                                                                       class="form-control{% if 'nombre' in registro.invalid_fields %} field-error-soft{% endif %}"
+                                                                       name="nombre"
+                                                                       value="{{ registro.datos_raw.nombre|default:'' }}"
+                                                                       {% if 'nombre' in registro.invalid_fields %}aria-invalid="true"{% endif %}
+                                                                       required />
+                                                            </div>
+                                                            <div class="col-md-4">
+                                                                <label class="form-label">CUIL *</label>
+                                                                <input type="text"
+                                                                       class="form-control{% if 'documento' in registro.invalid_fields %} field-error-soft{% endif %}"
+                                                                       name="documento"
+                                                                       value="{{ registro.datos_raw.documento|default:'' }}"
+                                                                       {% if 'documento' in registro.invalid_fields %}aria-invalid="true"{% endif %}
+                                                                       inputmode="numeric"
+                                                                       maxlength="11"
+                                                                       pattern="[0-9]{11}"
+                                                                       title="El CUIL debe tener 11 dígitos numéricos."
+                                                                       required />
+                                                            </div>
+                                                            <div class="col-md-4">
+                                                                <label class="form-label">Fecha Nacimiento *</label>
+                                                                <input type="text"
+                                                                       class="form-control{% if 'fecha_nacimiento' in registro.invalid_fields %} field-error-soft{% endif %}"
+                                                                       name="fecha_nacimiento"
+                                                                       value="{{ registro.datos_raw.fecha_nacimiento|default:'' }}"
+                                                                       placeholder="DD/MM/YYYY"
+                                                                       {% if 'fecha_nacimiento' in registro.invalid_fields %}aria-invalid="true"{% endif %}
+                                                                       required />
+                                                            </div>
+                                                            <div class="col-md-4">
+                                                                <label class="form-label">Sexo *</label>
+                                                                <select class="form-select{% if 'sexo' in registro.invalid_fields %} field-error-soft{% endif %}"
+                                                                        name="sexo"
+                                                                        {% if 'sexo' in registro.invalid_fields %}aria-invalid="true"{% endif %}
+                                                                        required>
+                                                                    <option value="">Seleccionar...</option>
+                                                                    {% for sexo in sexos %}
+                                                                        <option value="{{ sexo.id }}"
+                                                                                {% if registro.datos_raw.sexo|stringformat:"s" == sexo.id|stringformat:"s" or registro.datos_raw.sexo|lower == sexo.sexo|lower or registro.datos_raw.sexo|upper == "M" and sexo.sexo|lower == "masculino" or registro.datos_raw.sexo|upper == "F" and sexo.sexo|lower == "femenino" %}selected{% endif %}>
+                                                                            {{ sexo.sexo }}
+                                                                        </option>
+                                                                    {% endfor %}
+                                                                </select>
+                                                            </div>
+                                                            <div class="col-md-4">
+                                                                <label class="form-label">Nacionalidad *</label>
+                                                                <select class="form-select{% if 'nacionalidad' in registro.invalid_fields %} field-error-soft{% endif %}"
+                                                                        name="nacionalidad"
+                                                                        {% if 'nacionalidad' in registro.invalid_fields %}aria-invalid="true"{% endif %}
+                                                                        required>
+                                                                    <option value="">Seleccionar...</option>
+                                                                    {% for nacionalidad in nacionalidades %}
+                                                                        <option value="{{ nacionalidad.id }}"
+                                                                                {% if registro.nacionalidad_autocomplete_id|stringformat:"s" == nacionalidad.id|stringformat:"s" %}selected{% endif %}>
+                                                                            {{ nacionalidad.nacionalidad }}
+                                                                        </option>
+                                                                    {% endfor %}
+                                                                </select>
+                                                            </div>
+                                                            <div class="col-md-4">
+                                                                <label class="form-label">Municipio *</label>
+                                                                <select class="form-select select-municipio{% if 'municipio' in registro.invalid_fields %} field-error-soft{% endif %}"
+                                                                        name="municipio"
+                                                                        data-registro-id="{{ registro.pk }}"
+                                                                        {% if 'municipio' in registro.invalid_fields %}aria-invalid="true"{% endif %}
+                                                                        required>
+                                                                    <option value="">Seleccionar...</option>
+                                                                    {% for mun in municipios %}
+                                                                        <option value="{{ mun.id }}"
+                                                                                {% if registro.municipio_autocomplete_id|stringformat:"s" == mun.id|stringformat:"s" %}selected{% endif %}>
+                                                                            {{ mun.nombre }}
+                                                                        </option>
+                                                                    {% endfor %}
+                                                                </select>
+                                                            </div>
+                                                            <div class="col-md-4">
+                                                                <label class="form-label">Localidad *</label>
+                                                                <select class="form-select select-localidad{% if 'localidad' in registro.invalid_fields %} field-error-soft{% endif %}"
+                                                                        name="localidad"
+                                                                        data-registro-id="{{ registro.pk }}"
+                                                                        {% if 'localidad' in registro.invalid_fields %}aria-invalid="true"{% endif %}
+                                                                        required>
+                                                                    <option value="">Seleccionar...</option>
+                                                                    {% for loc in localidades %}
+                                                                        <option value="{{ loc.id }}"
+                                                                                data-municipio="{{ loc.municipio_id }}"
+                                                                                {% if registro.datos_raw.localidad|stringformat:"s" == loc.id|stringformat:"s" %}selected{% endif %}>
+                                                                            {{ loc.nombre }} ({{ loc.municipio.nombre }})
+                                                                        </option>
+                                                                    {% endfor %}
+                                                                </select>
+                                                            </div>
+                                                            <div class="col-md-4">
+                                                                <label class="form-label">Teléfono</label>
+                                                                <input type="text"
+                                                                       class="form-control{% if 'telefono' in registro.invalid_fields %} field-error-soft{% endif %}"
+                                                                       name="telefono"
+                                                                       value="{{ registro.datos_raw.telefono|default:'' }}"
+                                                                       {% if 'telefono' in registro.invalid_fields %}aria-invalid="true"{% endif %} />
+                                                            </div>
+                                                            <div class="col-md-6">
+                                                                <label class="form-label">Email</label>
+                                                                <input type="email"
+                                                                       class="form-control{% if 'email' in registro.invalid_fields %} field-error-soft{% endif %}"
+                                                                       name="email"
+                                                                       value="{{ registro.datos_raw.email|default:'' }}"
+                                                                       {% if 'email' in registro.invalid_fields %}aria-invalid="true"{% endif %} />
+                                                            </div>
+                                                            <div class="col-md-3">
+                                                                <label class="form-label">Calle *</label>
+                                                                <input type="text"
+                                                                       class="form-control{% if 'calle' in registro.invalid_fields %} field-error-soft{% endif %}"
+                                                                       name="calle"
+                                                                       value="{{ registro.datos_raw.calle|default:'' }}"
+                                                                       {% if 'calle' in registro.invalid_fields %}aria-invalid="true"{% endif %}
+                                                                       required />
+                                                            </div>
+                                                            <div class="col-md-3">
+                                                                <label class="form-label">Altura *</label>
+                                                                <input type="text"
+                                                                       class="form-control{% if 'altura' in registro.invalid_fields %} field-error-soft{% endif %}"
+                                                                       name="altura"
+                                                                       value="{{ registro.datos_raw.altura|default:'' }}"
+                                                                       {% if 'altura' in registro.invalid_fields %}aria-invalid="true"{% endif %}
+                                                                       required />
+                                                            </div>
+                                                            <div class="col-md-3">
+                                                                <label class="form-label">Código Postal *</label>
+                                                                <input type="text"
+                                                                       class="form-control{% if 'codigo_postal' in registro.invalid_fields %} field-error-soft{% endif %}"
+                                                                       name="codigo_postal"
+                                                                       value="{{ registro.datos_raw.codigo_postal|default:'' }}"
+                                                                       {% if 'codigo_postal' in registro.invalid_fields %}aria-invalid="true"{% endif %}
+                                                                       required />
+                                                            </div>
+                                                        </div>
+
+                                                        <!-- DATOS DEL RESPONSABLE -->
+                                                        <hr class="my-3" />
+                                                        <h6 class="text-info mt-2 mb-2">
+                                                            <i class="fas fa-user-tie"></i> Responsable
+                                                        </h6>
+                                                        <div class="row g-2">
+                                                            <div class="col-md-4">
+                                                                <label class="form-label"
+                                                                       data-field-label="Apellido Responsable{% if registro.responsable_requerido %} *{% endif %}">
+                                                                    Apellido Responsable
+                                                                    {% if registro.responsable_requerido %}*{% endif %}
+                                                                </label>
+                                                                <input type="text"
+                                                                       class="form-control{% if 'apellido_responsable' in registro.invalid_fields %} field-error-soft{% endif %}"
+                                                                       name="apellido_responsable"
+                                                                       {% if registro.responsable_requerido %}aria-label="Apellido Responsable *"{% endif %}
+                                                                       value="{{ registro.datos_raw.apellido_responsable|default:'' }}"
+                                                                       {% if 'apellido_responsable' in registro.invalid_fields %}aria-invalid="true"{% endif %}
+                                                                       {% if registro.responsable_requerido %}required{% endif %} />
+                                                            </div>
+                                                            <div class="col-md-4">
+                                                                <label class="form-label">
+                                                                    Nombre Responsable
+                                                                    {% if registro.responsable_requerido %}*{% endif %}
+                                                                </label>
+                                                                <input type="text"
+                                                                       class="form-control{% if 'nombre_responsable' in registro.invalid_fields %} field-error-soft{% endif %}"
+                                                                       name="nombre_responsable"
+                                                                       value="{{ registro.datos_raw.nombre_responsable|default:'' }}"
+                                                                       {% if 'nombre_responsable' in registro.invalid_fields %}aria-invalid="true"{% endif %}
+                                                                       {% if registro.responsable_requerido %}required{% endif %} />
+                                                            </div>
+                                                            <div class="col-md-4">
+                                                                <label class="form-label">
+                                                                    CUIL Responsable
+                                                                    {% if registro.responsable_requerido %}*{% endif %}
+                                                                </label>
+                                                                <input type="text"
+                                                                       class="form-control{% if 'documento_responsable' in registro.invalid_fields %} field-error-soft{% endif %}"
+                                                                       name="documento_responsable"
+                                                                       value="{{ registro.datos_raw.documento_responsable|default:'' }}"
+                                                                       {% if 'documento_responsable' in registro.invalid_fields %}aria-invalid="true"{% endif %}
+                                                                       inputmode="numeric"
+                                                                       maxlength="11"
+                                                                       pattern="[0-9]{11}"
+                                                                       title="El CUIL debe tener 11 dígitos numéricos."
+                                                                       {% if registro.responsable_requerido %}required{% endif %} />
+                                                            </div>
+                                                            <div class="col-md-4">
+                                                                <label class="form-label">
+                                                                    Fecha Nac. Responsable
+                                                                    {% if registro.responsable_requerido %}*{% endif %}
+                                                                </label>
+                                                                <input type="text"
+                                                                       class="form-control{% if 'fecha_nacimiento_responsable' in registro.invalid_fields %} field-error-soft{% endif %}"
+                                                                       name="fecha_nacimiento_responsable"
+                                                                       value="{{ registro.datos_raw.fecha_nacimiento_responsable|default:'' }}"
+                                                                       placeholder="DD/MM/YYYY"
+                                                                       {% if 'fecha_nacimiento_responsable' in registro.invalid_fields %}aria-invalid="true"{% endif %}
+                                                                       {% if registro.responsable_requerido %}required{% endif %} />
+                                                            </div>
+                                                            <div class="col-md-4">
+                                                                <label class="form-label">
+                                                                    Sexo Responsable
+                                                                    {% if registro.responsable_requerido %}*{% endif %}
+                                                                </label>
+                                                                <select class="form-select{% if 'sexo_responsable' in registro.invalid_fields %} field-error-soft{% endif %}"
+                                                                        name="sexo_responsable"
+                                                                        {% if 'sexo_responsable' in registro.invalid_fields %}aria-invalid="true"{% endif %}
+                                                                        {% if registro.responsable_requerido %}required{% endif %}>
+                                                                    <option value="">Seleccionar...</option>
+                                                                    {% for sexo in sexos %}
+                                                                        <option value="{{ sexo.id }}"
+                                                                                {% if registro.datos_raw.sexo_responsable|stringformat:"s" == sexo.id|stringformat:"s" or registro.datos_raw.sexo_responsable|lower == sexo.sexo|lower or registro.datos_raw.sexo_responsable|upper == "M" and sexo.sexo|lower == "masculino" or registro.datos_raw.sexo_responsable|upper == "F" and sexo.sexo|lower == "femenino" %}selected{% endif %}>
+                                                                            {{ sexo.sexo }}
+                                                                        </option>
+                                                                    {% endfor %}
+                                                                </select>
+                                                            </div>
+                                                            <div class="col-md-4">
+                                                                <label class="form-label" for="nacionalidad-responsable-{{ registro.pk }}">
+                                                                    Nacionalidad Responsable
+                                                                    {% if registro.responsable_requerido %}*{% endif %}
+                                                                </label>
+                                                                <select class="form-select{% if 'nacionalidad_responsable' in registro.invalid_fields %} field-error-soft{% endif %}"
+                                                                        id="nacionalidad-responsable-{{ registro.pk }}"
+                                                                        name="nacionalidad_responsable"
+                                                                        {% if 'nacionalidad_responsable' in registro.invalid_fields %}aria-invalid="true"{% endif %}
+                                                                        {% if registro.responsable_requerido %}required{% endif %}>
+                                                                    <option value="">Seleccionar...</option>
+                                                                    {% for nacionalidad in nacionalidades %}
+                                                                        <option value="{{ nacionalidad.id }}"
+                                                                                {% if registro.datos_raw.nacionalidad_responsable|stringformat:"s" == nacionalidad.id|stringformat:"s" or registro.datos_raw.nacionalidad_responsable|lower == nacionalidad.nacionalidad|lower %}selected{% endif %}>
+                                                                            {{ nacionalidad.nacionalidad }}
+                                                                        </option>
+                                                                    {% endfor %}
+                                                                </select>
+                                                            </div>
+                                                            <div class="col-md-4">
+                                                                <label class="form-label" for="municipio-responsable-{{ registro.pk }}">
+                                                                    Municipio Responsable
+                                                                    {% if registro.responsable_requerido %}*{% endif %}
+                                                                </label>
+                                                                <select class="form-select{% if 'municipio_responsable' in registro.invalid_fields %} field-error-soft{% endif %}"
+                                                                        id="municipio-responsable-{{ registro.pk }}"
+                                                                        name="municipio_responsable"
+                                                                        {% if 'municipio_responsable' in registro.invalid_fields %}aria-invalid="true"{% endif %}
+                                                                        {% if registro.responsable_requerido %}required{% endif %}>
+                                                                    <option value="">Seleccionar...</option>
+                                                                    {% for mun in municipios %}
+                                                                        <option value="{{ mun.id }}"
+                                                                                {% if registro.datos_raw.municipio_responsable|stringformat:"s" == mun.id|stringformat:"s" or registro.datos_raw.municipio_responsable|lower == mun.nombre|lower %}selected{% endif %}>
+                                                                            {{ mun.nombre }}
+                                                                        </option>
+                                                                    {% endfor %}
+                                                                </select>
+                                                            </div>
+                                                            <div class="col-md-4">
+                                                                <label class="form-label">Teléfono Responsable</label>
+                                                                <input type="text"
+                                                                       class="form-control{% if 'telefono_responsable' in registro.invalid_fields %} field-error-soft{% endif %}"
+                                                                       name="telefono_responsable"
+                                                                       value="{{ registro.datos_raw.telefono_responsable|default:'' }}"
+                                                                       {% if 'telefono_responsable' in registro.invalid_fields %}aria-invalid="true"{% endif %} />
+                                                            </div>
+                                                            <div class="col-md-6">
+                                                                <label class="form-label">Email Responsable</label>
+                                                                <input type="email"
+                                                                       class="form-control{% if 'email_responsable' in registro.invalid_fields %} field-error-soft{% endif %}"
+                                                                       name="email_responsable"
+                                                                       value="{{ registro.datos_raw.email_responsable|default:'' }}"
+                                                                       {% if 'email_responsable' in registro.invalid_fields %}aria-invalid="true"{% endif %} />
+                                                            </div>
+                                                            <div class="col-md-6">
+                                                                <label class="form-label">Domicilio Responsable</label>
+                                                                <input type="text"
+                                                                       class="form-control{% if 'domicilio_responsable' in registro.invalid_fields %} field-error-soft{% endif %}"
+                                                                       name="domicilio_responsable"
+                                                                       value="{{ registro.datos_raw.domicilio_responsable|default:'' }}"
+                                                                       {% if 'domicilio_responsable' in registro.invalid_fields %}aria-invalid="true"{% endif %} />
+                                                            </div>
+                                                            <div class="col-md-6">
+                                                                <label class="form-label">
+                                                                    Localidad Responsable
+                                                                    {% if registro.responsable_requerido %}*{% endif %}
+                                                                </label>
+                                                                <select class="form-select{% if 'localidad_responsable' in registro.invalid_fields %} field-error-soft{% endif %}"
+                                                                        name="localidad_responsable"
+                                                                        {% if 'localidad_responsable' in registro.invalid_fields %}aria-invalid="true"{% endif %}
+                                                                        {% if registro.responsable_requerido %}required{% endif %}>
+                                                                    <option value="">Seleccionar...</option>
+                                                                    {% for loc in localidades %}
+                                                                        <option value="{{ loc.id }}"
+                                                                                {% if registro.datos_raw.localidad_responsable|stringformat:"s" == loc.id|stringformat:"s" or registro.datos_raw.localidad_responsable|lower == loc.nombre|lower %}selected{% endif %}>
+                                                                            {{ loc.nombre }} ({{ loc.municipio.nombre }})
+                                                                        </option>
+                                                                    {% endfor %}
+                                                                </select>
+                                                            </div>
+                                                        </div>
+
+                                                        <div class="alert alert-info mt-3 mb-0">
+                                                            <small><strong>Nota:</strong> Los campos se guardan automáticamente al cambiar. Luego usa "Reprocesar Todos" para crear los legajos.</small>
+                                                        </div>
+                                                    </form>
+                                                </div>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            {% endif %}
+
+            {% if puede_gestionar_equipo %}
+                <div class="card mb-4">
+                    <div class="card-header bg-body-tertiary">
+                        <h5 class="mb-0">Agregar técnico</h5>
+                    </div>
+                    <div class="card-body">
+                        <form method="post"
+                              action="{% url 'expediente_asignar_tecnico' expediente.pk %}"
+                              data-un-solo-envio="Asignando…">
+                            {% csrf_token %}
+                            <div class="form-group">
+                                <label for="tecnico">Seleccionar Técnico:</label>
+                                <select name="tecnico_id"
+                                        id="tecnico"
+                                        class="form-control select2"
+                                        data-width="100%">
+                                    {% for tecnico in tecnicos %}
+                                        <option value="{{ tecnico.id }}">{{ tecnico.get_full_name|default:tecnico.username }}</option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                            <button type="submit" class="btn btn-primary mt-2">Asignar</button>
+                        </form>
+                    </div>
+                </div>
+            {% endif %}
+
+            <!-- Modal: pedir SUBSANACIÓN -->
+            <div class="modal fade"
+                 id="modalSubsanar"
+                 tabindex="-1"
+                 aria-labelledby="modalSubsanarLabel"
+                 aria-hidden="true">
+                <div class="modal-dialog">
+                    <form class="modal-content" id="form-subsanar" method="post">
+                        {% csrf_token %}
+                        <div class="modal-header">
+                            <h5 class="modal-title" id="modalSubsanarLabel">Solicitud de subsanación</h5>
+                            <button type="button"
+                                    class="btn-close"
+                                    data-bs-dismiss="modal"
+                                    aria-label="Cerrar"></button>
+                        </div>
+                        <div class="modal-body">
+                            <input type="hidden" name="accion" value="SUBSANAR" />
+                            <input type="hidden" id="subsanar-legajo-id" name="legajo_id" value="" />
+                            <div class="mb-3">
+                                <span class="form-label d-block">Motivos a subsanar</span>
+                                <div id="subsanar-preview"
+                                     class="motivo-preview p-2 rounded"
+                                     role="group"
+                                     aria-label="Motivos a subsanar">
+                                    <span class="text-muted small">Cargando…</span>
+                                </div>
+                                <small class="text-muted d-block mt-1">
+                                    Elegí las observaciones de Comentarios Técnicos que corresponden a esta instancia.
+                                    Las que no elijas quedan en el historial y no se le vuelven a pedir a la provincia.
+                                </small>
+                            </div>
+                            <div class="mb-3">
+                                <label for="subsanar-motivo" class="form-label">Información complementaria (opcional)</label>
+                                <textarea id="subsanar-motivo"
+                                          name="texto_libre"
+                                          class="form-control"
+                                          rows="3"
+                                          placeholder="Agregá algo puntual que no esté en las observaciones…"></textarea>
+                            </div>
+                            <div class="mb-3">
+                                <label for="subsanar-documentacion" class="form-label">Documentación complementaria (opcional)</label>
+                                <input type="file"
+                                       id="subsanar-documentacion"
+                                       name="documentacion_complementaria"
+                                       class="form-control"
+                                       accept="{{ complementaria_accept }}"
+                                       data-max-archivos="{{ complementaria_max_archivos }}"
+                                       data-max-mb="{{ complementaria_max_mb }}"
+                                       data-extensiones="{{ complementaria_accept }}"
+                                       multiple />
+                                <div id="subsanar-documentacion-error" class="invalid-feedback d-block"></div>
+                                <small class="text-muted d-block mt-1">
+                                    Hasta {{ complementaria_max_archivos }} archivos PDF, JPG o PNG de {{ complementaria_max_mb }} MB cada uno.
+                                    Se adjunta a la solicitud completa, no a una observación en particular,
+                                    y la provincia va a poder consultarla.
+                                </small>
+                            </div>
+                            <small class="text-muted d-block">
+                                El legajo quedará en estado <strong>SUBSANAR</strong> y la provincia podrá actualizar los archivos.
+                            </small>
+                            <!-- Los errores del submit se muestran acá y no sólo en la zona
+                             de alertas de la página, que el backdrop del modal tapa. -->
+                            <div id="subsanar-error"
+                                 class="alert alert-danger mt-3 mb-0 py-2 small"
+                                 role="alert"
+                                 hidden></div>
+                        </div>
+                        <div class="modal-footer">
+                            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                            <button type="submit" class="btn btn-warning" id="btn-confirm-subsanar">Confirmar</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+            <!-- Modal: corregir evaluación final (Nación autorizada) -->
+            <div class="modal fade"
+                 id="modalCorregirEvaluacion"
+                 tabindex="-1"
+                 aria-labelledby="modalCorregirEvaluacionLabel"
+                 aria-hidden="true">
+                <div class="modal-dialog">
+                    <form class="modal-content" id="form-corregir-evaluacion" method="post">
+                        {% csrf_token %}
+                        <div class="modal-header">
+                            <h5 class="modal-title" id="modalCorregirEvaluacionLabel">Corregir evaluación técnica</h5>
+                            <button type="button"
+                                    class="btn-close"
+                                    data-bs-dismiss="modal"
+                                    aria-label="Cerrar"></button>
+                        </div>
+                        <div class="modal-body">
+                            <input type="hidden" id="corregir-legajo-id" value="" />
+                            <p class="small text-muted mb-2">
+                                Estado actual: <strong id="corregir-estado-actual">—</strong>
+                            </p>
+                            <div class="mb-3">
+                                <label for="corregir-nuevo-estado" class="form-label">Seleccione acción *</label>
+                                <select id="corregir-nuevo-estado"
+                                        name="nuevo_estado"
+                                        class="form-select"
+                                        required>
+                                    <option value="">Seleccionar...</option>
+                                    <option value="APROBADO">Validar</option>
+                                    <option value="RECHAZADO">Rechazar</option>
+                                    <option value="SUBSANADO">Marcar como subsanado</option>
+                                </select>
+                            </div>
+                            <div class="mb-2">
+                                <label for="corregir-motivo" class="form-label">Motivo de la corrección (opcional)</label>
+                                <textarea id="corregir-motivo"
+                                          name="motivo"
+                                          class="form-control"
+                                          rows="2"
+                                          maxlength="500"></textarea>
+                            </div>
+                            <small class="text-muted d-block">La corrección quedará registrada en el historial del legajo.</small>
+                        </div>
+                        <div class="modal-footer">
+                            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                            <button type="submit" class="btn btn-dark" id="btn-confirm-corregir">Confirmar corrección</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+            <!-- Modal: respuesta a subsanación (carga múltiple de archivos) -->
+            <div class="modal fade"
+                 id="modalRespuestaSubsanacion"
+                 tabindex="-1"
+                 aria-labelledby="modalRespuestaSubsanacionLabel"
+                 aria-hidden="true">
+                <div class="modal-dialog">
+                    <form class="modal-content"
+                          id="form-respuesta-subsanacion"
+                          method="post"
+                          enctype="multipart/form-data">
+                        {% csrf_token %}
+                        <div class="modal-header">
+                            <h5 class="modal-title" id="modalRespuestaSubsanacionLabel">Responder subsanación</h5>
+                            <button type="button"
+                                    class="btn-close"
+                                    data-bs-dismiss="modal"
+                                    aria-label="Cerrar"></button>
+                        </div>
+                        <div class="modal-body">
+                            <input type="hidden" id="resp-subs-legajo-id" value="" />
+                            <div class="mb-3">
+                                <label for="resp-subs-observacion" class="form-label">Observación que corrige (opcional)</label>
+                                <select id="resp-subs-observacion" name="observacion_id" class="form-select">
+                                    <option value="">General (toda la subsanación)</option>
+                                </select>
+                            </div>
+                            <div class="mb-3">
+                                <label for="resp-subs-archivos" class="form-label">Archivos corregidos *</label>
+                                <input type="file"
+                                       id="resp-subs-archivos"
+                                       name="archivos"
+                                       class="form-control"
+                                       multiple
+                                       required />
+                                <small class="text-muted d-block mt-1">
+                                    Podés seleccionar varios archivos. La documentación original del legajo se conserva.
+                                </small>
+                            </div>
+                            <div class="mb-2">
+                                <label for="resp-subs-descripcion" class="form-label">Descripción (opcional)</label>
+                                <input type="text"
+                                       id="resp-subs-descripcion"
+                                       name="descripcion"
+                                       class="form-control"
+                                       maxlength="255"
+                                       placeholder="Ej: DNI frente corregido y nueva biopsia" />
+                            </div>
+                        </div>
+                        <div class="modal-footer">
+                            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                            <button type="submit" class="btn btn-warning" id="btn-resp-subs">Subir archivos</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+            <!-- Modal: cruce CUIT/DNI -->
+            <div class="modal fade"
+                 id="modalCruceCuit"
+                 tabindex="-1"
+                 aria-labelledby="modalCruceCuitLabel"
+                 aria-hidden="true">
+                <div class="modal-dialog modal-dialog-centered">
+                    <div class="modal-content">
+                        <form id="form-cruce-cuit" method="post" enctype="multipart/form-data">
+                            {% csrf_token %}
+                            <div class="modal-header">
+                                <h5 class="modal-title" id="modalCruceCuitLabel">Subir Excel de Documentos (con encabezado)</h5>
+                                <button type="button"
+                                        class="btn-close"
+                                        data-bs-dismiss="modal"
+                                        aria-label="Cerrar"></button>
+                            </div>
+                            <div class="modal-body">
+                                <div id="cruce-alertas" class="mb-2"></div>
+                                <div class="form-group">
+                                    <label for="id_excel_cuit">
+                                        Archivo Excel (.xlsx) con columna <code>documento</code>
+                                    </label>
+                                    <input type="file"
+                                           name="excel_cuit"
+                                           id="id_excel_cuit"
+                                           class="form-control"
+                                           required
+                                           accept=".xlsx,.xls,.csv" />
+                                    <small id="cruce-help" class="text-muted">
+                                        Debe incluir encabezado; columna valida: <strong>documento</strong>.
+                                    </small>
+                                </div>
+                            </div>
+                            <div class="modal-footer">
+                                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                                <button type="submit" class="btn btn-success" id="btn-cruce-submit">Ejecutar Cruce</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            </div>
+            <!-- Modal: Respuesta subsanacion Renaper -->
+            <div class="modal fade"
+                 id="modalRespuestaSubsanacionRenaper"
+                 tabindex="-1"
+                 aria-labelledby="modalRespuestaSubsanacionRenaperLabel"
+                 aria-hidden="true">
+                <div class="modal-dialog modal-dialog-centered">
+                    <div class="modal-content">
+                        <form id="form-respuesta-subsanacion-renaper"
+                              method="post"
+                              enctype="multipart/form-data">
+                            {% csrf_token %}
+                            <div class="modal-header">
+                                <h5 class="modal-title" id="modalRespuestaSubsanacionRenaperLabel">Respuesta a subsanación</h5>
+                                <button type="button"
+                                        class="btn-close"
+                                        data-bs-dismiss="modal"
+                                        aria-label="Cerrar"></button>
+                            </div>
+                            <div class="modal-body">
+                                <div id="modal-alertas-renaper" class="mb-2"></div>
+                                <div class="row g-2">
+                                    <div class="col-12">
+                                        <label for="comentario-respuesta-renaper" class="form-label">Comentario de respuesta</label>
+                                        <textarea id="comentario-respuesta-renaper"
+                                                  name="comentario"
+                                                  class="form-control"
+                                                  rows="3"
+                                                  placeholder="Explique las correcciones realizadas..."
+                                                  required></textarea>
+                                    </div>
+                                    <div class="col-12">
+                                        <label for="archivo-respuesta-renaper" class="form-label">Archivo de respuesta *</label>
+                                        <input type="file"
+                                               name="archivo"
+                                               id="archivo-respuesta-renaper"
+                                               class="form-control"
+                                               required
+                                               accept=".pdf,.jpg,.jpeg,.png" />
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="modal-footer">
+                                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                                <button type="submit" class="btn btn-warning">Enviar Respuesta</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            </div>
+            <!-- Modal: Validacion Renaper -->
+            <div class="modal fade"
+                 id="modalValidarRenaper"
+                 tabindex="-1"
+                 aria-labelledby="modalValidarRenaperLabel"
+                 aria-hidden="true">
+                <div class="modal-dialog modal-xl">
+                    <div class="modal-content">
+                        <div class="modal-header">
+                            <h5 class="modal-title" id="modalValidarRenaperLabel">Validación Renaper</h5>
+                            <button type="button"
+                                    class="btn-close"
+                                    data-bs-dismiss="modal"
+                                    aria-label="Cerrar"></button>
+                        </div>
+                        <div class="modal-body">
+                            <div id="renaper-alertas" class="mb-3"></div>
+                            <div id="renaper-loading" class="text-center py-4" style="display: none;">
+                                <div class="spinner-border text-primary" role="status">
+                                    <span class="visually-hidden">Consultando Renaper...</span>
+                                </div>
+                                <p class="mt-2">Consultando datos en Renaper...</p>
+                            </div>
+                            <div id="renaper-comparacion" style="display: none;">
+                                <h6 class="mb-3">
+                                    Comparación de datos: <span id="ciudadano-nombre"></span>
+                                </h6>
+                                <div class="row">
+                                    <div class="col-md-6">
+                                        <div class="card">
+                                            <div class="card-header bg-primary text-white">
+                                                <h6 class="mb-0">Datos de la Provincia</h6>
+                                            </div>
+                                            <div class="card-body">
+                                                <table class="table table-sm mb-0">
+                                                    <tbody id="datos-provincia">
+                                                    </tbody>
+                                                </table>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div class="col-md-6">
+                                        <div class="card">
+                                            <div class="card-header bg-success text-white">
+                                                <h6 class="mb-0">Datos de Renaper</h6>
+                                            </div>
+                                            <div class="card-body">
+                                                <div id="renaper-ejemplar"
+                                                     class="alert alert-info py-2 px-3 mb-3 small"
+                                                     style="display: none"></div>
+                                                <table class="table table-sm mb-0">
+                                                    <tbody id="datos-renaper">
+                                                    </tbody>
+                                                </table>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="modal-footer">
+                            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cerrar</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Modal: Estructura Familiar -->
+            <div class="modal fade"
+                 id="modalEstructuraFamiliar"
+                 tabindex="-1"
+                 aria-labelledby="modalEstructuraFamiliarLabel"
+                 aria-hidden="true">
+                <div class="modal-dialog modal-lg">
+                    <div class="modal-content"
+                         style="background-color: #2c3e50;
+                                color: #e0e0e0">
+                        <div class="modal-header" style="border-bottom: 1px solid #495057;">
+                            <h5 class="modal-title" id="modalEstructuraFamiliarLabel">
+                                <i class="fas fa-users"></i> Estructura Familiar
+                            </h5>
+                            <button type="button"
+                                    class="btn-close btn-close-white"
+                                    data-bs-dismiss="modal"
+                                    aria-label="Cerrar"></button>
+                        </div>
+                        <div class="modal-body">
+                            <div class="table-responsive">
+                                <table class="table table-dark table-hover">
+                                    <thead>
+                                        <tr>
+                                            <th>Nombre</th>
+                                            <th>CUIL</th>
+                                            <th>Rol</th>
+                                            <th>Relación</th>
+                                            <th>Estado</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {% for leg in legajos %}
+                                            <tr>
+                                                <td class="fw-semibold">{{ leg.ciudadano.nombre }} {{ leg.ciudadano.apellido }}</td>
+                                                <td>{{ leg.ciudadano.documento }}</td>
+                                                <td>
+                                                    {% if leg.es_responsable %}
+                                                        <span class="badge bg-info">👨👩👧👦 Responsable</span>
+                                                    {% else %}
+                                                        <span class="badge bg-success">👶 Beneficiario</span>
+                                                    {% endif %}
+                                                </td>
+                                                <td>
+                                                    {% if leg.es_responsable %}
+                                                        {% if leg.hijos_a_cargo %}
+                                                            A cargo de:
+                                                            {% for hijo in leg.hijos_a_cargo %}
+                                                                {{ hijo.nombre }} {{ hijo.apellido }}
+                                                                {% if not forloop.last %},{% endif %}
+                                                            {% endfor %}
+                                                        {% else %}
+                                                            Sin hijos a cargo
+                                                        {% endif %}
+                                                    {% else %}
+                                                        {% for otro_leg in legajos %}
+                                                            {% if otro_leg.es_responsable %}
+                                                                {% for hijo in otro_leg.hijos_a_cargo %}
+                                                                    {% if hijo.id == leg.ciudadano.id %}
+                                                                        Responsable: {{ otro_leg.ciudadano.nombre }} {{ otro_leg.ciudadano.apellido }}
+                                                                    {% endif %}
+                                                                {% endfor %}
+                                                            {% endif %}
+                                                        {% endfor %}
+                                                    {% endif %}
+                                                </td>
+                                                <td>
+                                                    {% if leg.revision_tecnico == 'APROBADO' %}
+                                                        <span class="badge bg-success">Aprobado</span>
+                                                    {% elif leg.revision_tecnico == 'RECHAZADO' or leg.estado_validacion_renaper == 2 %}
+                                                        <span class="badge bg-danger">Rechazado</span>
+                                                    {% elif leg.revision_tecnico == 'SUBSANAR' %}
+                                                        <span class="badge bg-warning text-dark">Subsanar</span>
+                                                    {% elif leg.revision_tecnico == 'SUBSANADO' %}
+                                                        <span class="badge bg-info text-dark">Subsanado</span>
+                                                    {% else %}
+                                                        <span class="badge bg-secondary">Pendiente</span>
+                                                    {% endif %}
+                                                </td>
+                                            </tr>
+                                        {% endfor %}
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                        <div class="modal-footer" style="border-top: 1px solid #495057;">
+                            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cerrar</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Modal: Confirmar Reprocesar Errores -->
+            <div class="modal fade"
+                 id="modalConfirmarReprocesar"
+                 tabindex="-1"
+                 aria-labelledby="modalConfirmarReprocesarLabel"
+                 aria-hidden="true">
+                <div class="modal-dialog modal-dialog-centered">
+                    <div class="modal-content">
+                        <div class="modal-header">
+                            <h5 class="modal-title" id="modalConfirmarReprocesarLabel">
+                                <i class="fas fa-exclamation-triangle text-warning"></i> Confirmar Reprocesamiento
+                            </h5>
+                            <button type="button"
+                                    class="btn-close"
+                                    data-bs-dismiss="modal"
+                                    aria-label="Cerrar"></button>
+                        </div>
+                        <div class="modal-body">
+                            <p>¿Está seguro de reprocesar todos los registros erróneos?</p>
+                            <p class="text-muted mb-0">Esta acción intentará crear los legajos con los datos corregidos.</p>
+                        </div>
+                        <div class="modal-footer">
+                            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                            <button type="button" class="btn btn-warning" id="btn-confirmar-reprocesar">
+                                <i class="fas fa-sync"></i> Reprocesar
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Modal: Historial de Estados -->
+            <div class="modal fade"
+                 id="modalHistorial"
+                 tabindex="-1"
+                 aria-labelledby="modalHistorialLabel"
+                 aria-hidden="true">
+                <div class="modal-dialog modal-lg">
+                    <div class="modal-content">
+                        <div class="modal-header">
+                            <h5 class="modal-title" id="modalHistorialLabel">
+                                <i class="fas fa-history"></i> Historial de Estados
+                            </h5>
+                            <button type="button"
+                                    class="btn-close"
+                                    data-bs-dismiss="modal"
+                                    aria-label="Cerrar"></button>
+                        </div>
+                        <div class="modal-body">
+                            <div class="table-responsive">
+                                <table class="table table-sm">
+                                    <thead>
+                                        <tr>
+                                            <th>Fecha</th>
+                                            <th>Estado Anterior</th>
+                                            <th>Estado Nuevo</th>
+                                            <th>Usuario</th>
+                                            <th>Observaciones</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {% for h in historial_page_obj %}
+                                            <tr>
+                                                <td>{{ h.fecha|date:"d/m/Y H:i" }}</td>
+                                                <td>{{ h.estado_anterior.display_name }}</td>
+                                                <td>{{ h.estado_nuevo.display_name }}</td>
+                                                <td>
+                                                    {% if h.usuario %}
+                                                        {{ h.usuario.get_full_name|default:h.usuario.username }}
+                                                    {% else %}
+                                                        -
+                                                    {% endif %}
+                                                </td>
+                                                <td>{{ h.observaciones_visibles|default:"-"|linebreaksbr }}</td>
+                                            </tr>
+                                        {% empty %}
+                                            <tr>
+                                                <td colspan="5" class="text-center text-muted">Sin cambios de estado</td>
+                                            </tr>
+                                        {% endfor %}
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                        <div class="modal-footer">
+                            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cerrar</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Modal: Editar Legajo -->
+            <div class="modal fade"
+                 id="modalEditarLegajo"
+                 tabindex="-1"
+                 aria-labelledby="modalEditarLegajoLabel"
+                 aria-hidden="true">
+                <div class="modal-dialog modal-lg">
+                    <div class="modal-content">
+                        <form id="form-editar-legajo" method="post">
+                            {% csrf_token %}
+                            <div class="modal-header">
+                                <h5 class="modal-title" id="modalEditarLegajoLabel">
+                                    <i class="fas fa-edit"></i> Editar Datos del Legajo
+                                </h5>
+                                <button type="button"
+                                        class="btn-close"
+                                        data-bs-dismiss="modal"
+                                        aria-label="Cerrar"></button>
+                            </div>
+                            <div class="modal-body">
+                                <div id="modal-alertas-editar" class="mb-3"></div>
+                                <div class="row g-3">
+                                    <div class="col-md-6">
+                                        <label for="editar-apellido" class="form-label">Apellido *</label>
+                                        <input type="text"
+                                               class="form-control"
+                                               id="editar-apellido"
+                                               name="apellido"
+                                               required />
+                                    </div>
+                                    <div class="col-md-6">
+                                        <label for="editar-nombre" class="form-label">Nombre *</label>
+                                        <input type="text"
+                                               class="form-control"
+                                               id="editar-nombre"
+                                               name="nombre"
+                                               required />
+                                    </div>
+                                    <div class="col-md-6">
+                                        <label for="editar-documento" class="form-label">CUIL *</label>
+                                        <input type="text"
+                                               class="form-control"
+                                               id="editar-documento"
+                                               name="documento"
+                                               inputmode="numeric"
+                                               maxlength="11"
+                                               pattern="[0-9]{11}"
+                                               title="El CUIL debe tener 11 dígitos numéricos."
+                                               required />
+                                    </div>
+                                    <div class="col-md-6">
+                                        <label for="editar-fecha-nacimiento" class="form-label">Fecha de Nacimiento *</label>
+                                        <input type="date"
+                                               class="form-control"
+                                               id="editar-fecha-nacimiento"
+                                               name="fecha_nacimiento"
+                                               required />
+                                    </div>
+                                    <div class="col-md-6">
+                                        <label for="editar-sexo" class="form-label">Sexo *</label>
+                                        <select class="form-select" id="editar-sexo" name="sexo" required>
+                                            <option value="">Seleccionar...</option>
+                                            {% for sexo in sexos %}<option value="{{ sexo.id }}">{{ sexo.sexo }}</option>{% endfor %}
+                                        </select>
+                                    </div>
+                                    <div class="col-md-6">
+                                        <label for="editar-nacionalidad" class="form-label">Nacionalidad *</label>
+                                        <select class="form-select select2"
+                                                id="editar-nacionalidad"
+                                                name="nacionalidad"
+                                                data-width="100%"
+                                                data-placeholder="Seleccionar..."
+                                                data-dropdown-parent="#modalEditarLegajo"
+                                                required>
+                                            <option value="">Seleccionar...</option>
+                                            {% for nacionalidad in nacionalidades %}
+                                                <option value="{{ nacionalidad.id }}">{{ nacionalidad.nacionalidad }}</option>
+                                            {% endfor %}
+                                        </select>
+                                    </div>
+                                    <div class="col-md-6">
+                                        <label for="editar-telefono" class="form-label">Teléfono</label>
+                                        <input type="text" class="form-control" id="editar-telefono" name="telefono" />
+                                    </div>
+                                    <div class="col-md-6">
+                                        <label for="editar-email" class="form-label">Email</label>
+                                        <input type="email" class="form-control" id="editar-email" name="email" />
+                                    </div>
+                                    <div class="col-md-4">
+                                        <label for="editar-calle" class="form-label">Calle</label>
+                                        <input type="text" class="form-control" id="editar-calle" name="calle" />
+                                    </div>
+                                    <div class="col-md-4">
+                                        <label for="editar-altura" class="form-label">Altura</label>
+                                        <input type="text" class="form-control" id="editar-altura" name="altura" />
+                                    </div>
+                                    <div class="col-md-4">
+                                        <label for="editar-codigo-postal" class="form-label">Código Postal</label>
+                                        <input type="text"
+                                               class="form-control"
+                                               id="editar-codigo-postal"
+                                               name="codigo_postal" />
+                                    </div>
+                                    <div class="col-md-4">
+                                        <label for="editar-municipio" class="form-label">Municipio *</label>
+                                        <select class="form-select select2"
+                                                id="editar-municipio"
+                                                name="municipio"
+                                                data-width="100%"
+                                                data-placeholder="Seleccionar..."
+                                                data-dropdown-parent="#modalEditarLegajo"
+                                                required>
+                                            <option value="">Seleccionar...</option>
+                                            {% for mun in municipios %}<option value="{{ mun.id }}">{{ mun.nombre }}</option>{% endfor %}
+                                        </select>
+                                    </div>
+                                    <div class="col-md-4">
+                                        <label for="editar-localidad" class="form-label">Localidad *</label>
+                                        <select class="form-select select2"
+                                                id="editar-localidad"
+                                                name="localidad"
+                                                data-width="100%"
+                                                data-placeholder="Seleccionar..."
+                                                data-dropdown-parent="#modalEditarLegajo"
+                                                required>
+                                            <option value="">Seleccionar...</option>
+                                            {% for loc in localidades %}
+                                                <option value="{{ loc.id }}" data-municipio="{{ loc.municipio_id }}">
+                                                    {{ loc.nombre }} ({{ loc.municipio.nombre }})
+                                                </option>
+                                            {% endfor %}
+                                        </select>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="modal-footer">
+                                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                                <button type="submit" class="btn btn-primary">
+                                    <i class="fas fa-save"></i> Guardar Cambios
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Modal: Agregar Comentario Técnico -->
+            <div class="modal fade"
+                 id="modalAgregarComentario"
+                 tabindex="-1"
+                 aria-labelledby="modalAgregarComentarioLabel"
+                 aria-hidden="true">
+                <div class="modal-dialog">
+                    <div class="modal-content">
+                        <form id="form-agregar-comentario"
+                              method="post"
+                              enctype="multipart/form-data">
+                            {% csrf_token %}
+                            <div class="modal-header">
+                                <h5 class="modal-title" id="modalAgregarComentarioLabel">
+                                    <i class="fas fa-comment-medical"></i> Agregar Comentario Técnico
+                                </h5>
+                                <button type="button"
+                                        class="btn-close"
+                                        data-bs-dismiss="modal"
+                                        aria-label="Cerrar"></button>
+                            </div>
+                            <div class="modal-body">
+                                <div class="mb-3">
+                                    <label for="comentario-tipo-documento" class="form-label">Tipo de documento *</label>
+                                    <select id="comentario-tipo-documento"
+                                            name="tipo_documento"
+                                            class="form-select"
+                                            required>
+                                        <option value="">Seleccioná un tipo…</option>
+                                        {% for valor, etiqueta in tipos_documento_comentario %}<option value="{{ valor }}">{{ etiqueta }}</option>{% endfor %}
+                                    </select>
+                                </div>
+                                <div class="mb-3">
+                                    <label for="comentario-tiene-observaciones" class="form-label">¿Tiene observaciones? *</label>
+                                    <select id="comentario-tiene-observaciones"
+                                            name="tiene_observaciones"
+                                            class="form-select"
+                                            required>
+                                        <option value="">Seleccioná…</option>
+                                        <option value="si">Sí</option>
+                                        <option value="no">No</option>
+                                    </select>
+                                </div>
+                                {# Radios y no <select>: el desplegable nativo no corta líneas y los textos largos quedaban fuera de pantalla. #}
+                                <fieldset class="mb-3 d-none" id="comentario-observacion-wrapper">
+                                    <legend class="form-label fs-6">Observaciones *</legend>
+                                    <div id="comentario-observacion"
+                                         class="comentario-observacion-opciones border rounded p-2">
+                                        <p class="text-muted small mb-0">Seleccioná primero un tipo de documento.</p>
+                                    </div>
+                                </fieldset>
+                                <div class="mb-3 d-none" id="comentario-libre-wrapper">
+                                    <label for="comentario-observacion-libre" class="form-label">Redactá la observación *</label>
+                                    <textarea id="comentario-observacion-libre"
+                                              name="observacion_libre"
+                                              class="form-control"
+                                              rows="3"
+                                              placeholder="Escribí la observación que se le va a comunicar a la provincia…"></textarea>
+                                </div>
+                                <small class="text-muted d-block">
+                                    El comentario queda <strong>interno</strong>. La provincia sólo recibe los que
+                                    tienen observaciones, y recién al solicitar una subsanación o rechazar el legajo.
+                                </small>
+                            </div>
+                            <div class="modal-footer">
+                                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                                <button type="submit" class="btn btn-primary">
+                                    <i class="fas fa-save"></i> Guardar Comentario
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            </div>
     {% endwith %}
 {% endblock %}
 <!-- Modales movidos fuera del contenido principal para evitar interferencia con sidebar -->

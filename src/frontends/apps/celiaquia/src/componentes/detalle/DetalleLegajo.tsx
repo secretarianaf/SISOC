@@ -1,11 +1,12 @@
 import Stack from "@mui/material/Stack";
 import { NextStepAlert, NoticeItem } from "@sisoc/ui/ds";
-import type { Legajo } from "@sisoc/api";
+import type { LegajoDetalle } from "@sisoc/api";
 import { esNacion, puedeComentarTecnico, puedeGestionarDocumentacion, puedeResponderSubsanacion } from "../../dominio/permisos";
 import type { Rol } from "../../dominio/permisos";
 import { proximoPasoLegajo } from "../../dominio/proximoPaso";
 import { ArchivosLegajo } from "../ArchivosLegajo";
 import { RespuestaSubsanacion } from "../RespuestaSubsanacion";
+import { SubsanacionRenaper } from "./SubsanacionRenaper";
 import { ComentariosTecnicos } from "../legajo/ComentariosTecnicos";
 import { DatosPersonales } from "../legajo/DatosPersonales";
 import { EstadoLegajo } from "../legajo/EstadoLegajo";
@@ -31,7 +32,7 @@ export function DetalleLegajo({
   onCancelar,
   onSubsanacionConfirmada,
 }: {
-  legajo: Legajo;
+  legajo: LegajoDetalle;
   estadoExpediente: string;
   rol: Rol;
   revisando: boolean;
@@ -41,8 +42,25 @@ export function DetalleLegajo({
   const revision = legajo.revision_tecnico ?? "PENDIENTE";
   const archivos = legajo.archivos ?? [];
   const proximo = proximoPasoLegajo({ rol, estadoExpediente, legajo });
-  const respondeSubsanacion = puedeResponderSubsanacion(rol, estadoExpediente, revision);
+  const puedeResponderTecnica = puedeResponderSubsanacion(rol, estadoExpediente, revision);
+  const tieneSubsanacionTecnica = legajo.tiene_subsanacion_tecnica_activa ?? legajo.subsanacion_tipo !== "RENAPER";
+  const respondeSubsanacionTecnica = puedeResponderTecnica && tieneSubsanacionTecnica;
   const editaDocumentacion = puedeGestionarDocumentacion(rol, estadoExpediente);
+  const renaperOnly = (legajo.estado_validacion_renaper ?? 0) === 3 && !tieneSubsanacionTecnica;
+  const motivoTecnico = legajo.subsanacion_tecnica_motivo ?? (
+    legajo.subsanacion_tipo === "RENAPER" ? null : legajo.subsanacion_motivo
+  );
+  const renaper = (
+    <SubsanacionRenaper
+      legajoId={legajo.id}
+      expedienteId={legajo.expediente_id}
+      estado={legajo.estado_validacion_renaper ?? 0}
+      motivo={legajo.subsanacion_renaper_motivo ?? null}
+      comentario={legajo.subsanacion_renaper_comentario ?? null}
+      archivo={legajo.subsanacion_renaper_archivo ?? null}
+      puedeResponder={legajo.puede_responder_subsanacion_renaper ?? false}
+    />
+  );
 
   const documentacion = (titulo: string, subtitulo: string) =>
     archivos.length > 0 ? (
@@ -57,13 +75,14 @@ export function DetalleLegajo({
       </SeccionLegajo>
     ) : null;
 
-  const alerta = proximo ? <NextStepAlert {...proximo} /> : null;
+  const alerta = proximo && !renaperOnly ? <NextStepAlert {...proximo} /> : null;
 
   if (esNacion(rol)) {
     return (
       <Stack spacing={3}>
         {alerta}
         <EstadoLegajo legajo={legajo} />
+        {renaper}
         <HistorialSubsanacion legajo={legajo} />
         <ComentariosTecnicos legajoId={legajo.id} puedeComentar={puedeComentarTecnico(rol, estadoExpediente)} />
         {documentacion(
@@ -75,14 +94,15 @@ export function DetalleLegajo({
     );
   }
 
-  if (respondeSubsanacion) {
+  if (respondeSubsanacionTecnica) {
     return (
       <Stack spacing={3}>
         {alerta}
+        {renaper}
         <SeccionLegajo titulo="Observaciones" subtitulo="Lo que hay que corregir, según el equipo técnico.">
           <NoticeItem
             title="Subsanación pedida"
-            description={legajo.subsanacion_motivo || "Sin motivo registrado."}
+            description={motivoTecnico || "Sin motivo registrado."}
           />
         </SeccionLegajo>
         <DatosPersonales
@@ -107,6 +127,7 @@ export function DetalleLegajo({
   return (
     <Stack spacing={3}>
       {alerta}
+      {renaper}
       <DatosPersonales
         legajo={legajo}
         subtitulo={

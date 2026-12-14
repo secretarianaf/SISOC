@@ -14,6 +14,7 @@ from celiaquia.models import (
 from celiaquia.services.legajo_service import LegajoService
 from celiaquia.services.cupo_service import CupoService, CupoNoConfigurado
 from celiaquia.services.validacion_edad_service import ValidacionEdadService
+from celiaquia.scope import tecnico_asignado
 from celiaquia.permissions import (
     MENSAJE_REVISION_ANTES_DE_ASIGNADO,
     can_edit_legajo_files,
@@ -262,8 +263,7 @@ class LegajoSuspenderView(View):
 
         # Validar que el técnico esté asignado al expediente
         if is_tec and not (is_admin or is_coord):
-            asignaciones = legajo.expediente.asignaciones_tecnicos.filter(tecnico=user)
-            if not asignaciones.exists():
+            if not tecnico_asignado(legajo.expediente, user):
                 raise PermissionDenied("No sos el técnico asignado a este expediente.")
         try:
             CupoService.suspender_slot(
@@ -386,8 +386,7 @@ class LegajoSubsanarView(View):
         legajo = get_object_or_404(ExpedienteCiudadano, pk=legajo_id, expediente__pk=pk)
 
         if is_tec and not (is_admin or is_coord):
-            asignaciones = legajo.expediente.asignaciones_tecnicos.filter(tecnico=user)
-            if not asignaciones.exists():
+            if not tecnico_asignado(legajo.expediente, user):
                 return JsonResponse(
                     {
                         "success": False,

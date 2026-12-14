@@ -4,6 +4,8 @@ from functools import lru_cache
 from django.db import transaction
 from django.core.exceptions import ValidationError
 from django.utils import timezone
+from celiaquia import novedades
+from celiaquia.models import TipoNovedad
 from celiaquia.validators import validar_documento
 from celiaquia.models import (  # pylint: disable=import-error
     EstadoCupo,
@@ -330,6 +332,7 @@ class LegajoService:
             motivo=motivo.strip()[:500],
         )
 
+        novedades.registrar(exp_ciudadano.expediente_id, TipoNovedad.SUBSANACION_PEDIDA)
         logger.info(
             "Legajo %s: subsanación solicitada por %s.",
             exp_ciudadano.pk,

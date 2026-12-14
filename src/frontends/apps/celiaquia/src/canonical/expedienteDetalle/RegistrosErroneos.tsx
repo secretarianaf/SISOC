@@ -98,7 +98,7 @@ function RegistroForm({ registro, catalogos, values, invalid, status, disabled, 
   </form>;
 }
 
-export function RegistrosErroneos({ registros, catalogos, reprocesarUrl, run, disabled }: { registros: Registro[]; catalogos: Catalogos | null; reprocesarUrl: string | null; run: Run; disabled: boolean }) {
+export function RegistrosErroneos({ registros, catalogos, reprocesarUrl, run, disabled, readOnly = false }: { registros: Registro[]; catalogos: Catalogos | null; reprocesarUrl: string | null; run: Run; disabled: boolean; readOnly?: boolean }) {
   const [open, setOpen] = useState<number | null>(null);
   // Edits outlive the collapsible form so closing it never drops unsaved values.
   const [edits, setEdits] = useState<Record<number, Values>>({});
@@ -178,8 +178,8 @@ export function RegistrosErroneos({ registros, catalogos, reprocesarUrl, run, di
   };
 
   return <section className="ed-panel" aria-labelledby="ed-registros">
-    <div className="ed-row"><h2 id="ed-registros">Registros con Errores ({registros.length})</h2>{reprocesarUrl && <button type="button" disabled={disabled} onClick={reprocesar}>Reprocesar Todos</button>}</div>
-    <div className="ed-scroll" tabIndex={0} role="region" aria-label="Registros con errores"><table><thead><tr><th scope="col">Fila</th><th scope="col">Datos</th><th scope="col">Error</th><th scope="col">Acciones</th></tr></thead>
+    <div className="ed-row"><h2 id="ed-registros">Registros con Errores ({registros.length})</h2>{!readOnly && reprocesarUrl && <button type="button" disabled={disabled} onClick={reprocesar}>Reprocesar Todos</button>}</div>
+    <div className="ed-scroll" tabIndex={0} role="region" aria-label="Registros con errores"><table><thead><tr><th scope="col">Fila</th><th scope="col">Datos</th><th scope="col">Error</th>{!readOnly && <th scope="col">Acciones</th>}</tr></thead>
       <tbody>{registros.map((registro) => <Fragment key={registro.id}>
         <tr>
           <td>{registro.fila}</td>
@@ -187,10 +187,10 @@ export function RegistrosErroneos({ registros, catalogos, reprocesarUrl, run, di
             {registro.datos_raw.documento && <div><strong>CUIL:</strong> {registro.datos_raw.documento}</div>}{registro.datos_raw.fecha_nacimiento && <div><strong>F.Nac:</strong> {registro.datos_raw.fecha_nacimiento}</div>}
             {(registro.datos_raw.apellido_responsable || registro.datos_raw.nombre_responsable) && <span className="ed-chip">Con Responsable</span>}</small></td>
           <td><small className="ed-error">{registro.mensaje_error}</small></td>
-          <td><button type="button" aria-expanded={open === registro.id} onClick={() => setOpen(open === registro.id ? null : registro.id)}>Editar</button>
-            <button type="button" disabled={disabled} onClick={() => void eliminar(registro)} aria-label={`Eliminar registro de la fila ${registro.fila}`}>Eliminar</button></td>
+          {!readOnly && <td><button type="button" aria-expanded={open === registro.id} onClick={() => setOpen(open === registro.id ? null : registro.id)}>Editar</button>
+            <button type="button" disabled={disabled} onClick={() => void eliminar(registro)} aria-label={`Eliminar registro de la fila ${registro.fila}`}>Eliminar</button></td>}
         </tr>
-        {open === registro.id && <tr key={`${registro.id}-form`}><td colSpan={4}>
+        {!readOnly && open === registro.id && <tr key={`${registro.id}-form`}><td colSpan={4}>
           <RegistroForm registro={registro} catalogos={catalogos} values={edits[registro.id]} invalid={invalid[registro.id] ?? registro.invalid_fields}
             status={status[registro.id]} disabled={disabled} onEdit={(values, field) => edit(registro, values, field)}
             onRetry={() => void save(registro, edits[registro.id] ?? initialValues(registro, catalogos))} />

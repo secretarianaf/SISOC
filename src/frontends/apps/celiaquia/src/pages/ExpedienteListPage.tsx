@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
+import Chip from "@mui/material/Chip";
 import Stack from "@mui/material/Stack";
 import AddIcon from "@mui/icons-material/Add";
 import DeleteIcon from "@mui/icons-material/Delete";
@@ -177,7 +178,12 @@ export function ExpedienteListPage() {
     {
       id: "numero",
       header: "NÚMERO DE EXPEDIENTE",
-      render: (e) => e.numero_expediente || "—",
+      render: (e) => (
+        <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: "center", flexWrap: "wrap" }}>
+          <span>{e.numero_expediente || "—"}</span>
+          {e.tiene_novedad && <Chip color="info" label="Novedad" size="small" />}
+        </Stack>
+      ),
     },
     { id: "creacion", header: "Creación", width: 100, render: (e) => formatearFecha(e.fecha_creacion) },
     { id: "provincia", header: "Provincia", width: 120, render: (e) => e.provincia || "—" },
@@ -391,6 +397,11 @@ export function ExpedienteListPage() {
           onAsignado={(tecnico) => {
             cerrar();
             notify(`Equipo técnico asignado al expediente ${sel.id}${tecnico ? `: ${tecnico}` : ""}`);
+            refrescar();
+          }}
+          onQuitado={(tecnico) => {
+            cerrar();
+            notify(`Se quitó a ${tecnico} del expediente ${sel.id}.`);
             refrescar();
           }}
         />

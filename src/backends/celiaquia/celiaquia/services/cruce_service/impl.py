@@ -37,10 +37,12 @@ except Exception:
     _WEASY_OK = False
 
 from celiaquia.models import (
+    ESTADO_FINALIZADO,
     EstadoExpediente,
     Expediente,
     ExpedienteCiudadano,
 )
+from celiaquia.permissions import bloquear_expediente
 from celiaquia.services.cupo_service import (
     CupoService,
     CupoNoConfigurado,
@@ -653,6 +655,11 @@ class CruceService:
     def procesar_cruce_por_cuit(expediente: Expediente, archivo_excel, usuario) -> dict:
         if not expediente:
             raise ValidationError("Expediente inválido.")
+        # Comparte el lock con finalizar/reabrir, incluso si el servicio se llama
+        # con una instancia que se cargó antes del cierre.
+        expediente = bloquear_expediente(expediente.pk)
+        if expediente.estado.nombre == ESTADO_FINALIZADO:
+            raise ValidationError("Reabrí el expediente antes de reprocesar el cruce.")
         _exigir_estado_cruce(expediente)
 
         provincia_expediente = expediente.provincia

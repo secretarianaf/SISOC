@@ -18,6 +18,11 @@ from core.soft_delete import SoftDeleteModelMixin
 User = get_user_model()
 
 
+ESTADO_CRUCE_FINALIZADO = "CRUCE_FINALIZADO"
+ESTADO_FINALIZADO = "FINALIZADO"
+ESTADOS_POST_CRUCE = (ESTADO_CRUCE_FINALIZADO, ESTADO_FINALIZADO)
+
+
 class EstadoExpediente(models.Model):
     nombre = models.CharField(max_length=50, unique=True)
 
@@ -294,6 +299,7 @@ class ExpedienteCiudadano(SoftDeleteModelMixin, models.Model):
         db_index=True,
         help_text="0=no validado, 1=aceptado, 2=rechazado, 3=subsanar",
     )
+    subsanacion_renaper_motivo = models.TextField(null=True, blank=True)
     subsanacion_renaper_comentario = models.TextField(
         null=True, blank=True, help_text="Comentario de respuesta a subsanación Renaper"
     )
@@ -1288,3 +1294,36 @@ class HistorialComentarios(models.Model):
     def observacion_es_libre(self) -> bool:
         """True si la observación se redactó a mano en lugar de elegirse del catálogo."""
         return self.observacion_codigo == CODIGO_OTROS
+
+
+class TipoNovedad(models.TextChoices):
+    ENVIADO = "ENVIADO", "Expediente recibido"
+    ASIGNADO = "ASIGNADO", "Expediente asignado"
+    SUBSANACION_PEDIDA = "SUBSANACION_PEDIDA", "Subsanación solicitada"
+    SUBSANACION_RESPONDIDA = "SUBSANACION_RESPONDIDA", "Subsanación respondida"
+    FINALIZADO = "FINALIZADO", "Expediente finalizado"
+
+
+class ExpedienteNovedad(models.Model):
+    expediente = models.ForeignKey(Expediente, on_delete=models.CASCADE)
+    tipo = models.CharField(max_length=24, choices=TipoNovedad.choices)
+    destinatario = models.ForeignKey(User, on_delete=models.CASCADE, null=True)
+
+    class Meta:
+        indexes = [
+            models.Index(fields=["expediente", "tipo"], name="cel_novedad_exp_tipo")
+        ]
+
+
+class ExpedienteNovedadLectura(models.Model):
+    novedad = models.ForeignKey(
+        ExpedienteNovedad, on_delete=models.CASCADE, related_name="lecturas"
+    )
+    usuario = models.ForeignKey(User, on_delete=models.CASCADE)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["novedad", "usuario"], name="cel_novedad_usuario_uniq"
+            )
+        ]

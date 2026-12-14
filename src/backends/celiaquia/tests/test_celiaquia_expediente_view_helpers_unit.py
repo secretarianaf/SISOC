@@ -5,9 +5,11 @@ from contextlib import nullcontext
 from types import SimpleNamespace
 from unittest.mock import Mock
 
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.http import JsonResponse, QueryDict
 from django.utils.datastructures import MultiValueDict
 
+from celiaquia.models import TipoNovedad
 from celiaquia.views import expediente as module
 from celiaquia.services import registros_erroneos_service as servicio
 
@@ -302,24 +304,25 @@ def test_expediente_preview_excel_view_error_and_success(mocker):
     resp = view.post(request_no_file)
     assert resp.status_code == 400
 
-    archivo = object()
+    archivo = SimpleUploadedFile("nomina.xlsx", b"excel")
     request_ok = SimpleNamespace(
         FILES={"excel_masivo": archivo},
         POST={"limit": "3"},
+        user=SimpleNamespace(pk=1),
         GET={},
         method="POST",
         get_full_path=lambda: "/x",
     )
 
     mocker.patch(
-        "celiaquia.views.expediente.ImportacionService.preview_excel",
+        "celiaquia.views.expediente.ExpedienteService.previsualizar_alta",
         return_value={"rows": []},
     )
     resp_ok = view.post(request_ok)
     assert resp_ok.status_code == 200
 
     mocker.patch(
-        "celiaquia.views.expediente.ImportacionService.preview_excel",
+        "celiaquia.views.expediente.ExpedienteService.previsualizar_alta",
         side_effect=Exception("boom"),
     )
     resp_err = view.post(request_ok)
@@ -486,21 +489,21 @@ def test_asignar_tecnico_post_and_delete_paths(mocker):
     mocker.patch(
         "celiaquia.views.expediente.User.objects.filter", return_value=SimpleNamespace()
     )
-    mocker.patch("celiaquia.views.expediente.AsignacionTecnico.objects.get_or_create")
-    set_estado = mocker.patch("celiaquia.views.expediente._set_estado")
+    asignar = mocker.patch(
+        "celiaquia.views.expediente.ExpedienteService.asignar_tecnico"
+    )
     resp_ok = view.post(req_ok, pk=1)
     assert resp_ok.status_code == 200
-    assert set_estado.called
+    asignar.assert_called_once_with(expediente, tecnico, user)
 
     req_delete = SimpleNamespace(user=user, GET={"tecnico_id": "9"})
     view.request = req_delete
-    asignacion = SimpleNamespace(delete=mocker.Mock())
-    mocker.patch(
-        "celiaquia.views.expediente.AsignacionTecnico.objects.get",
-        return_value=asignacion,
+    desasignar = mocker.patch(
+        "celiaquia.views.expediente.AsignacionService.desasignar_tecnico"
     )
     resp_del = view.delete(req_delete, pk=1)
     assert resp_del.status_code == 200
+    desasignar.assert_called_once_with(expediente, 9, preview=False)
 
 
 def test_subir_cruce_excel_and_revisar_legajo_branches(mocker):
@@ -539,7 +542,7 @@ def test_subir_cruce_excel_and_revisar_legajo_branches(mocker):
     expediente = SimpleNamespace(
         estado=SimpleNamespace(nombre="ASIGNADO"),
         asignaciones_tecnicos=SimpleNamespace(
-            all=lambda: [SimpleNamespace(tecnico_id=1)]
+            filter=lambda **kwargs: SimpleNamespace(exists=lambda: True)
         ),
     )
     leg = SimpleNamespace(
@@ -583,6 +586,9 @@ def test_subir_cruce_excel_and_revisar_legajo_branches(mocker):
     )
     mocker.patch(
         "celiaquia.views.expediente.SubsanacionObservacion.objects.bulk_create"
+    )
+    registrar_novedad = mocker.patch(
+        "celiaquia.services.revision_service.impl.novedades.registrar"
     )
 
     req_aprobar = SimpleNamespace(
@@ -634,6 +640,9 @@ def test_subir_cruce_excel_and_revisar_legajo_branches(mocker):
     # El tipo y el motivo elegidos deben persistir en el legajo.
     assert leg.subsanacion_tipo == "DOCUMENTACION"
     assert leg.subsanacion_motivo == "faltan docs"
+    registrar_novedad.assert_called_once_with(
+        leg.expediente_id, TipoNovedad.SUBSANACION_PEDIDA
+    )
 
 
 def test_expediente_import_view_success_and_errors(mocker):
@@ -762,7 +771,7 @@ def test_recepcionar_get_and_asignar_delete_extra_branches(mocker):
     req2 = SimpleNamespace(user=SimpleNamespace(), GET={"tecnico_id": "9"})
     view_asignar.request = req2
     mocker.patch(
-        "celiaquia.views.expediente.AsignacionTecnico.objects.get",
+        "celiaquia.views.expediente.AsignacionService.desasignar_tecnico",
         side_effect=module.AsignacionTecnico.DoesNotExist,
     )
     not_found = view_asignar.delete(req2, pk=1)
@@ -805,7 +814,7 @@ def test_revisar_legajo_invalid_and_eliminar_paths(mocker):
     expediente = SimpleNamespace(
         estado=SimpleNamespace(nombre="ASIGNADO"),
         asignaciones_tecnicos=SimpleNamespace(
-            all=lambda: [SimpleNamespace(tecnico_id=1)]
+            filter=lambda **kwargs: SimpleNamespace(exists=lambda: True)
         ),
     )
     leg = SimpleNamespace(
@@ -990,21 +999,22 @@ def test_procesar_expediente_view_non_ajax_success_and_errors(mocker):
 
 def test_expediente_create_form_valid_calls_service_and_redirect(mocker):
     view = module.ExpedienteCreateView()
-    req = SimpleNamespace(user=SimpleNamespace())
+    req = SimpleNamespace(user=SimpleNamespace(), POST={"preview_token": "prueba"})
     view.request = req
     form = SimpleNamespace(cleaned_data={"excel_masivo": "xlsx", "foo": "bar"})
 
     expediente = SimpleNamespace(pk=77)
     create = mocker.patch(
-        "celiaquia.views.expediente.ExpedienteService.create_expediente",
-        return_value=expediente,
+        "celiaquia.views.expediente.ExpedienteService.crear_y_procesar_excel",
+        return_value=(expediente, {"creados": 2}),
     )
     mocker.patch("celiaquia.views.expediente.messages.success")
     redir = mocker.patch("celiaquia.views.expediente.redirect", return_value="redir")
 
     out = view.form_valid(form)
     assert out == "redir"
-    assert create.called and redir.called
+    create.assert_called_once_with(req.user, form.cleaned_data, "xlsx", "prueba")
+    redir.assert_called_once_with("expediente_detail", pk=77)
 
 
 def test_expediente_nomina_sintys_export_view(mocker):

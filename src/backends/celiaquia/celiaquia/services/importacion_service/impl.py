@@ -21,6 +21,7 @@ from celiaquia.models import (
     RevisionTecnico,
 )
 from celiaquia.services.validacion_edad_service import ValidacionEdadService
+from celiaquia.validators import CUIL_LONGITUD, validar_cuil_importacion
 
 logger = logging.getLogger("django")
 
@@ -47,22 +48,6 @@ def _estado_doc_pendiente_id():
         return EstadoLegajo.objects.only("id").get(nombre="DOCUMENTO_PENDIENTE").id
     except EstadoLegajo.DoesNotExist:
         raise ValidationError("Falta el estado DOCUMENTO_PENDIENTE")
-
-
-CUIL_LONGITUD = 11
-
-
-def validar_cuil_importacion(valor, campo_nombre="CUIL"):
-    """Valida que el CUIL/CUIT tenga exactamente 11 digitos."""
-    doc_str = str(valor or "").strip()
-    if not doc_str or not doc_str.isdigit():
-        raise ValidationError(f"{campo_nombre} debe contener solo digitos")
-    if len(doc_str) != CUIL_LONGITUD:
-        raise ValidationError(
-            f"El CUIL ingresado es invalido: debe tener {CUIL_LONGITUD} digitos "
-            f"(se ingresaron {len(doc_str)})"
-        )
-    return doc_str
 
 
 def _get_tipo_documento(doc_str):

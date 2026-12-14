@@ -14,6 +14,8 @@ import EditIcon from "@mui/icons-material/Edit";
 import HistoryIcon from "@mui/icons-material/History";
 import SendIcon from "@mui/icons-material/Send";
 import UploadFileIcon from "@mui/icons-material/UploadFile";
+import CheckCircleIcon from "@mui/icons-material/CheckCircle";
+import LockOpenIcon from "@mui/icons-material/LockOpen";
 import { ConfirmDialog, DataTable, FileField, StateChip, useNotify } from "@sisoc/ui/ds";
 import { formatearFechaHora } from "@sisoc/ui";
 import { descargarBlob, mensajeDeError } from "@sisoc/api";
@@ -27,19 +29,21 @@ import {
   puedeEditarExpediente,
   puedeSubirCruce,
   puedeDescargarExcelOriginal,
+  puedeFinalizarExpediente,
+  puedeReabrirExpediente,
 } from "../../dominio/permisos";
 import type { Rol } from "../../dominio/permisos";
 import { FORMATO_GDE, MENSAJE_GDE } from "./formato";
 
-type Dialogo = "confirmar" | "cruce" | "editar" | "historial" | null;
+type Dialogo = "confirmar" | "cruce" | "editar" | "historial" | "finalizar" | "reabrir" | null;
 
 /**
  * Barra de acciones del expediente (Sisoc/Expediente actions): una sola acción
  * principal (Contained) y el resto en Button text con startIcon. Cada acción
  * sale de `dominio/permisos.ts` y de un endpoint que existe.
  *
- * No se dibujan: Reprocesar cruce, Finalizar y Reabrir (sin endpoint, S5), ni
- * Excel original para Provincia (el servidor lo rechaza: D1).
+ * No se dibuja reprocesar el cruce: Finalizado debe reabrirse primero. El
+ * servidor sigue siendo la autoridad para todas las acciones y descargas.
  */
 export function BarraExpediente({
   expediente,
@@ -62,6 +66,7 @@ export function BarraExpediente({
   const [observaciones, setObservaciones] = useState(expediente.observaciones ?? "");
   const [errorNumero, setErrorNumero] = useState("");
   const [errorGeneral, setErrorGeneral] = useState("");
+  const [motivoReapertura, setMotivoReapertura] = useState("");
 
   const id = expediente.id;
   const estado = expediente.estado;
@@ -126,6 +131,26 @@ export function BarraExpediente({
     },
   });
 
+  const finalizar = useMutation({
+    mutationFn: () => api.expedientes.finalizar(id),
+    onSuccess: () => {
+      notify(`Expediente ${id} finalizado`);
+      refrescar();
+    },
+    onError: (e) => notify(mensajeDeError(e), { severity: "error" }),
+  });
+
+  const reabrir = useMutation({
+    mutationFn: () => api.expedientes.reabrir(id, motivoReapertura.trim()),
+    onSuccess: () => {
+      setDialogo(null);
+      setMotivoReapertura("");
+      notify(`Expediente ${id} reabierto`);
+      refrescar();
+    },
+    onError: (e) => notify(mensajeDeError(e), { severity: "error" }),
+  });
+
   const subirCruce = useMutation({
     mutationFn: (archivo: File) => api.expedientes.subirCruce(id, archivo),
     onSuccess: async () => {
@@ -180,6 +205,8 @@ export function BarraExpediente({
   const subirCrucePosible = puedeSubirCruce(rol, estado);
   const procesarPosible = rol === "provincia" && estado === "CREADO";
   const excelOriginal = puedeDescargarExcelOriginal(rol);
+  const finalizarPosible = puedeFinalizarExpediente(rol, estado);
+  const reabrirPosible = puedeReabrirExpediente(rol, estado);
 
   const aprobados = (legajosCruce.data?.results ?? []).filter((l) => l.revision_tecnico === "APROBADO").length;
   const filaCupo = cuposCruce.data?.find((f) => f.provincia === expediente.provincia && f.configurado);
@@ -224,7 +251,7 @@ export function BarraExpediente({
             Nómina SINTyS
           </Button>
         ) : null}
-        {nomina && estado === "CRUCE_FINALIZADO" ? (
+        {nomina && (estado === "CRUCE_FINALIZADO" || estado === "FINALIZADO") ? (
           <Button
             variant="text"
            
@@ -265,6 +292,28 @@ export function BarraExpediente({
             Subir Excel de cruce
           </Button>
         ) : null}
+        {finalizarPosible ? (
+          <Button
+            variant="contained"
+            startIcon={<CheckCircleIcon />}
+            loading={finalizar.isPending}
+            onClick={() => setDialogo("finalizar")}
+          >
+            Finalizar expediente
+          </Button>
+        ) : null}
+        {reabrirPosible ? (
+          <Button
+            variant="contained"
+            startIcon={<LockOpenIcon />}
+            onClick={() => {
+              setMotivoReapertura("");
+              setDialogo("reabrir");
+            }}
+          >
+            Reabrir expediente
+          </Button>
+        ) : null}
       </Stack>
 
       <ConfirmDialog
@@ -276,6 +325,41 @@ export function BarraExpediente({
         onClose={() => setDialogo(null)}
         onConfirm={() => confirmarEnvio.mutate()}
       />
+
+      <ConfirmDialog
+        open={dialogo === "finalizar"}
+        title={`¿Finalizar el expediente ${id}?`}
+        body="El expediente quedará cerrado. No se podrá reprocesar el cruce hasta que Coordinación lo reabra."
+        confirmLabel="Finalizar expediente"
+        loading={finalizar.isPending}
+        onClose={() => setDialogo(null)}
+        onConfirm={() => {
+          setDialogo(null);
+          finalizar.mutate();
+        }}
+      />
+
+      <ConfirmDialog
+        open={dialogo === "reabrir"}
+        title={`Reabrir expediente ${id}`}
+        body="El expediente volverá a Cruce finalizado y podrá continuar su revisión. Indicá el motivo para dejar constancia en el historial."
+        confirmLabel="Reabrir expediente"
+        loading={reabrir.isPending}
+        confirmDisabled={!motivoReapertura.trim()}
+        onClose={() => setDialogo(null)}
+        onConfirm={() => reabrir.mutate()}
+      >
+        <TextField
+          label="Motivo de reapertura"
+          value={motivoReapertura}
+          onChange={(e) => setMotivoReapertura(e.target.value)}
+          required
+          fullWidth
+          multiline
+          minRows={2}
+          sx={{ mt: 2 }}
+        />
+      </ConfirmDialog>
 
       <ConfirmDialog
         open={dialogo === "cruce"}

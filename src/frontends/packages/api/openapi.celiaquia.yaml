@@ -532,7 +532,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Expediente'
+                $ref: '#/components/schemas/ExpedienteDetalle'
           description: ''
     patch:
       operationId: expedientes_partial_update
@@ -751,6 +751,18 @@ paths:
         required: true
       tags:
       - expedientes
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AsignarTecnico'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/AsignarTecnico'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/AsignarTecnico'
+        required: true
       security:
       - tokenAuth: []
       - cookieAuth: []
@@ -806,6 +818,30 @@ paths:
               schema:
                 type: string
                 format: binary
+          description: ''
+  /api/celiaquia/expedientes/{id}/finalizar/:
+    post:
+      operationId: expedientes_finalizar_create
+      description: Expedientes visibles para el usuario, con sus transiciones de estado.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: Un valor de entero único que identifique este Expediente.
+        required: true
+      tags:
+      - expedientes
+      security:
+      - tokenAuth: []
+      - cookieAuth: []
+      - ApiKeyAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccionResultado'
           description: ''
   /api/celiaquia/expedientes/{id}/fuera-de-cupo/:
     get:
@@ -896,6 +932,38 @@ paths:
               schema:
                 $ref: '#/components/schemas/ImportacionResultado'
           description: ''
+  /api/celiaquia/expedientes/{id}/leer-novedades/:
+    post:
+      operationId: expedientes_leer_novedades_create
+      description: Expedientes visibles para el usuario, con sus transiciones de estado.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: Un valor de entero único que identifique este Expediente.
+        required: true
+      tags:
+      - expedientes
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LeerNovedades'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/LeerNovedades'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/LeerNovedades'
+        required: true
+      security:
+      - tokenAuth: []
+      - cookieAuth: []
+      - ApiKeyAuth: []
+      responses:
+        '204':
+          description: No response body
   /api/celiaquia/expedientes/{id}/legajos/:
     get:
       operationId: expedientes_legajos_list
@@ -1085,6 +1153,42 @@ paths:
               schema:
                 $ref: '#/components/schemas/ProcesarExpedienteRespuesta'
           description: ''
+  /api/celiaquia/expedientes/{id}/reabrir/:
+    post:
+      operationId: expedientes_reabrir_create
+      description: Expedientes visibles para el usuario, con sus transiciones de estado.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: Un valor de entero único que identifique este Expediente.
+        required: true
+      tags:
+      - expedientes
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReabrirExpediente'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ReabrirExpediente'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ReabrirExpediente'
+        required: true
+      security:
+      - tokenAuth: []
+      - cookieAuth: []
+      - ApiKeyAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccionResultado'
+          description: ''
   /api/celiaquia/expedientes/{id}/recepcionar/:
     post:
       operationId: expedientes_recepcionar_create
@@ -1230,6 +1334,32 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ReprocesoResultado'
+          description: ''
+  /api/celiaquia/expedientes/alta-excel/:
+    post:
+      operationId: expedientes_alta_excel_create
+      description: Crea y procesa la nómina que el usuario previsualizó.
+      tags:
+      - expedientes
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/AltaExcel'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/AltaExcel'
+        required: true
+      security:
+      - tokenAuth: []
+      - cookieAuth: []
+      - ApiKeyAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProcesarExpedienteRespuesta'
           description: ''
   /api/celiaquia/expedientes/catalogos/:
     get:
@@ -1449,7 +1579,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Legajo'
+                $ref: '#/components/schemas/LegajoDetalle'
           description: ''
   /api/celiaquia/legajos/{id}/archivos/:
     post:
@@ -1590,6 +1720,59 @@ paths:
               schema:
                 $ref: '#/components/schemas/Legajo'
           description: ''
+  /api/celiaquia/legajos/{id}/datos/:
+    get:
+      operationId: legajos_datos_retrieve
+      description: Lee o actualiza el formulario completo de datos editables.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: Un valor de entero único que identifique este Expediente Ciudadano.
+        required: true
+      tags:
+      - legajos
+      security:
+      - tokenAuth: []
+      - cookieAuth: []
+      - ApiKeyAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DatosEditablesLegajo'
+          description: ''
+    put:
+      operationId: legajos_datos_update
+      description: Lee o actualiza el formulario completo de datos editables.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: Un valor de entero único que identifique este Expediente Ciudadano.
+        required: true
+      tags:
+      - legajos
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EditarDatosLegajo'
+        required: true
+      security:
+      - tokenAuth: []
+      - cookieAuth: []
+      - ApiKeyAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DatosEditablesLegajo'
+          description: ''
   /api/celiaquia/legajos/{id}/documentos/:
     get:
       operationId: legajos_documentos_list
@@ -1647,6 +1830,40 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/MotivoPreview'
+          description: ''
+  /api/celiaquia/legajos/{id}/responder-renaper/:
+    post:
+      operationId: legajos_responder_renaper_create
+      description: La provincia responde el pedido RENAPER sin cerrar otro pedido
+        técnico.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: Un valor de entero único que identifique este Expediente Ciudadano.
+        required: true
+      tags:
+      - legajos
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ResponderSubsanacionRenaper'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ResponderSubsanacionRenaper'
+        required: true
+      security:
+      - tokenAuth: []
+      - cookieAuth: []
+      - ApiKeyAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccionResultado'
           description: ''
   /api/celiaquia/legajos/{id}/responder-subsanacion/:
     post:
@@ -2300,6 +2517,25 @@ components:
             type: string
       required:
       - datos
+    AltaExcel:
+      type: object
+      description: Alta y procesamiento en una operación, después de la vista previa.
+      properties:
+        numero_expediente:
+          type: string
+          maxLength: 100
+        observaciones:
+          type: string
+        excel_masivo:
+          type: string
+          format: uri
+          pattern: (?:xlsx)$
+        preview_token:
+          type: string
+          maxLength: 512
+      required:
+      - excel_masivo
+      - preview_token
     Archivo:
       type: object
       description: Subida generica de un archivo (cruce, respuesta de Sintys).
@@ -2542,6 +2778,58 @@ components:
       - provincia
       - tipo
       - usuario
+    DatosEditablesLegajo:
+      type: object
+      description: Proyección REST tolerante a legajos históricos con campos aún vacíos.
+      properties:
+        apellido:
+          type: string
+        nombre:
+          type: string
+        documento:
+          type: string
+          nullable: true
+        fecha_nacimiento:
+          type: string
+          format: date
+          nullable: true
+        sexo:
+          type: integer
+          nullable: true
+        nacionalidad:
+          type: integer
+          nullable: true
+        telefono:
+          type: string
+          nullable: true
+        email:
+          type: string
+          format: email
+          nullable: true
+        calle:
+          type: string
+          nullable: true
+        altura:
+          type: string
+          nullable: true
+        codigo_postal:
+          type: string
+          nullable: true
+        municipio:
+          type: integer
+          nullable: true
+        localidad:
+          type: integer
+          nullable: true
+      required:
+      - altura
+      - apellido
+      - calle
+      - codigo_postal
+      - documento
+      - email
+      - nombre
+      - telefono
     DocumentoLegajo:
       type: object
       properties:
@@ -2575,6 +2863,69 @@ components:
       - legajo_id
       - tipo_documento
       - usuario_carga
+    EditarDatosLegajo:
+      type: object
+      description: Contrato completo de lectura/escritura para datos editables del
+        legajo.
+      properties:
+        apellido:
+          type: string
+          maxLength: 255
+        nombre:
+          type: string
+          maxLength: 255
+        documento:
+          type: string
+          maxLength: 20
+        fecha_nacimiento:
+          type: string
+          format: date
+        sexo:
+          type: integer
+          minimum: 1
+        nacionalidad:
+          type: integer
+          minimum: 1
+        telefono:
+          type: string
+          nullable: true
+          maxLength: 50
+        email:
+          type: string
+          format: email
+          nullable: true
+        calle:
+          type: string
+          nullable: true
+          maxLength: 255
+        altura:
+          type: string
+          nullable: true
+          maxLength: 10
+        codigo_postal:
+          type: string
+          nullable: true
+          maxLength: 12
+        municipio:
+          type: integer
+          minimum: 1
+        localidad:
+          type: integer
+          minimum: 1
+      required:
+      - altura
+      - apellido
+      - calle
+      - codigo_postal
+      - documento
+      - email
+      - fecha_nacimiento
+      - localidad
+      - municipio
+      - nacionalidad
+      - nombre
+      - sexo
+      - telefono
     EstadoCupoEnum:
       enum:
       - NO_EVAL
@@ -2684,6 +3035,10 @@ components:
             type: string
           description: Nombres del equipo tecnico con asignacion activa.
           readOnly: true
+        tiene_novedad:
+          type: boolean
+          readOnly: true
+          default: false
         fecha_creacion:
           type: string
           format: date-time
@@ -2706,6 +3061,7 @@ components:
       - legajos_subsanados
       - legajos_total
       - provincia
+      - tiene_novedad
       - usuario_provincia
     ExpedienteConteos:
       type: object
@@ -2734,6 +3090,85 @@ components:
           type: string
           format: uri
           pattern: (?:xlsx)$
+    ExpedienteDetalle:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        numero_expediente:
+          type: string
+          nullable: true
+          maxLength: 100
+        estado:
+          type: string
+          readOnly: true
+        provincia:
+          type: string
+          description: |-
+            Provincia derivada del perfil de quien creo el expediente.
+
+            El listado web la deriva de los ciudadanos con un Subquery; aca se usa
+            el valor anotado cuando el ViewSet lo provee y se cae al perfil.
+          readOnly: true
+        usuario_provincia:
+          allOf:
+          - $ref: '#/components/schemas/UsuarioResumen'
+          readOnly: true
+        observaciones:
+          type: string
+          nullable: true
+        legajos_total:
+          type: integer
+          readOnly: true
+        legajos_a_subsanar:
+          type: integer
+          description: Legajos con subsanacion pedida; lo anota el listado, el detalle
+            cuenta.
+          readOnly: true
+        legajos_subsanados:
+          type: integer
+          readOnly: true
+        equipo_tecnico:
+          type: array
+          items:
+            type: string
+          description: Nombres del equipo tecnico con asignacion activa.
+          readOnly: true
+        tiene_novedad:
+          type: boolean
+          readOnly: true
+          default: false
+        fecha_creacion:
+          type: string
+          format: date-time
+          readOnly: true
+        fecha_modificacion:
+          type: string
+          format: date-time
+          readOnly: true
+        fecha_cierre:
+          type: string
+          format: date-time
+          nullable: true
+        novedades_pendientes:
+          type: array
+          items:
+            type: integer
+          readOnly: true
+      required:
+      - equipo_tecnico
+      - estado
+      - fecha_creacion
+      - fecha_modificacion
+      - id
+      - legajos_a_subsanar
+      - legajos_subsanados
+      - legajos_total
+      - novedades_pendientes
+      - provincia
+      - tiene_novedad
+      - usuario_provincia
     ExpedienteEstadoHistorial:
       type: object
       properties:
@@ -2836,6 +3271,22 @@ components:
       required:
       - errores
       - validos
+    LeerNovedades:
+      type: object
+      description: |-
+        Base de los serializers de solo entrada: no persisten nada.
+
+        Las escrituras de este modulo pasan siempre por `celiaquia/services/`, asi
+        que `create`/`update` no deben existir. Se centraliza el rechazo para no
+        repetirlo en cada serializer.
+      properties:
+        ids:
+          type: array
+          items:
+            type: integer
+            minimum: 1
+      required:
+      - ids
     Legajo:
       type: object
       description: '`ExpedienteCiudadano` es el legajo de una persona dentro del expediente.'
@@ -2920,6 +3371,123 @@ components:
       - expediente_id
       - id
       - modificado_en
+    LegajoDetalle:
+      type: object
+      description: Campos de respuesta RENAPER/técnica que solo requiere el detalle.
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        expediente_id:
+          type: integer
+          readOnly: true
+        ciudadano_id:
+          type: integer
+          readOnly: true
+        ciudadano:
+          type: string
+          readOnly: true
+        documento:
+          type: string
+          readOnly: true
+        estado:
+          type: string
+          readOnly: true
+        rol:
+          $ref: '#/components/schemas/RolEnum'
+        archivos_ok:
+          type: boolean
+        archivos:
+          type: array
+          items:
+            $ref: '#/components/schemas/ArchivoLegajo'
+          readOnly: true
+        cruce_ok:
+          type: boolean
+          nullable: true
+        observacion_cruce:
+          type: string
+          nullable: true
+          maxLength: 255
+        revision_tecnico:
+          $ref: '#/components/schemas/RevisionTecnicoEnum'
+        resultado_sintys:
+          $ref: '#/components/schemas/ResultadoSintysEnum'
+        estado_cupo:
+          $ref: '#/components/schemas/EstadoCupoEnum'
+        es_titular_activo:
+          type: boolean
+        estado_validacion_renaper:
+          type: integer
+          maximum: 2147483647
+          minimum: -2147483648
+          description: 0=no validado, 1=aceptado, 2=rechazado, 3=subsanar
+        subsanacion_tipo:
+          type: string
+          nullable: true
+          maxLength: 50
+        subsanacion_motivo:
+          type: string
+          nullable: true
+        subsanacion_solicitada_en:
+          type: string
+          format: date-time
+          nullable: true
+        subsanacion_enviada_en:
+          type: string
+          format: date-time
+          nullable: true
+        creado_en:
+          type: string
+          format: date-time
+          readOnly: true
+        modificado_en:
+          type: string
+          format: date-time
+          readOnly: true
+        subsanacion_renaper_motivo:
+          type: string
+          nullable: true
+          readOnly: true
+        subsanacion_renaper_comentario:
+          type: string
+          readOnly: true
+          nullable: true
+        subsanacion_renaper_archivo:
+          type: string
+          format: uri
+          nullable: true
+          readOnly: true
+        puede_responder_subsanacion_renaper:
+          type: boolean
+          readOnly: true
+        tiene_subsanacion_tecnica_activa:
+          type: boolean
+          readOnly: true
+        subsanacion_tecnica_motivo:
+          type: string
+          nullable: true
+          readOnly: true
+        puede_editar_datos:
+          type: boolean
+          readOnly: true
+      required:
+      - archivos
+      - ciudadano
+      - ciudadano_id
+      - creado_en
+      - documento
+      - estado
+      - expediente_id
+      - id
+      - modificado_en
+      - puede_editar_datos
+      - puede_responder_subsanacion_renaper
+      - subsanacion_renaper_archivo
+      - subsanacion_renaper_comentario
+      - subsanacion_renaper_motivo
+      - subsanacion_tecnica_motivo
+      - tiene_subsanacion_tecnica_activa
     LocalidadLookup:
       type: object
       description: Localidad con su municipio y provincia, para los selectores del
@@ -3539,8 +4107,11 @@ components:
           type: integer
         shown_rows:
           type: integer
+        preview_token:
+          type: string
       required:
       - headers
+      - preview_token
       - rows
       - shown_rows
       - total_rows
@@ -3570,7 +4141,7 @@ components:
       - excluidos_detalle
     ProcesarExpedienteRespuesta:
       type: object
-      description: 'Respuesta de `procesar/`: el expediente actualizado y el resumen.'
+      description: Expediente procesado y resumen de la importación.
       properties:
         detail:
           type: string
@@ -3612,6 +4183,13 @@ components:
       - id
       - provincia
       - provincia_id
+    ReabrirExpediente:
+      type: object
+      properties:
+        motivo:
+          type: string
+      required:
+      - motivo
     RegistroErroneo:
       type: object
       description: |-
@@ -3856,6 +4434,17 @@ components:
           nullable: true
       required:
       - archivos
+    ResponderSubsanacionRenaper:
+      type: object
+      description: Respuesta provincial al pedido de corrección RENAPER.
+      properties:
+        comentario:
+          type: string
+        archivo:
+          type: string
+          format: uri
+      required:
+      - comentario
     ResultadoSintysEnum:
       enum:
       - SIN_CRUCE

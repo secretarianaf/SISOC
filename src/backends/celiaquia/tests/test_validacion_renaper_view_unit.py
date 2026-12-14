@@ -6,6 +6,7 @@ from types import SimpleNamespace
 import pytest
 from django.core.exceptions import PermissionDenied
 
+from celiaquia.models import TipoNovedad
 from celiaquia.views import validacion_renaper as module
 from celiaquia.services import validacion_renaper_service as servicio
 
@@ -53,9 +54,13 @@ class _User:
 class _Asignaciones:
     def __init__(self, assigned=True):
         self.assigned = assigned
+        self.last_filter = None
 
-    def filter(self, tecnico):
-        return SimpleNamespace(exists=lambda: self.assigned)
+    def filter(self, **kwargs):
+        self.last_filter = kwargs
+        return SimpleNamespace(
+            exists=lambda: self.assigned and kwargs.get("activa") is True
+        )
 
 
 class _Legajo:
@@ -123,12 +128,16 @@ def test_dispatch_permissions():
         view.dispatch(SimpleNamespace(user=_User(groups=_Groups())))
 
 
+@pytest.mark.django_db
 def test_guardar_validacion_estado_paths(mocker):
     view = module.ValidacionRenaperView()
     req = SimpleNamespace(user=_User(), POST={"comentario": "corregir"})
     legajo = _Legajo()
     mocker.patch(
         "celiaquia.views.validacion_renaper.get_object_or_404", return_value=legajo
+    )
+    registrar_novedad = mocker.patch(
+        "celiaquia.services.validacion_renaper_service.impl.novedades.registrar"
     )
 
     invalid = view._guardar_validacion_estado(
@@ -144,6 +153,9 @@ def test_guardar_validacion_estado_paths(mocker):
     assert "subsanacion_motivo" in legajo.saved_fields
     assert legajo.subsanacion_tipo == "RENAPER"
     assert "subsanacion_tipo" in legajo.saved_fields
+    registrar_novedad.assert_called_once_with(
+        legajo.expediente_id, TipoNovedad.SUBSANACION_PEDIDA
+    )
 
     mocker.patch(
         "celiaquia.views.validacion_renaper.get_object_or_404",
@@ -168,6 +180,10 @@ def test_consultar_renaper_guard_clauses(mocker):
         SimpleNamespace(user=tecnico), pk=1, legajo_id=1
     )
     assert resp_forbidden.status_code == 403
+    assert legajo_no_asig.expediente.asignaciones_tecnicos.last_filter == {
+        "tecnico": tecnico,
+        "activa": True,
+    }
 
     legajo_sin_ciudadano = _Legajo(ciudadano=None, assigned=True)
     mocker.patch(

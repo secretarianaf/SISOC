@@ -19,6 +19,8 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
 from django.utils import timezone
 
+from celiaquia import novedades
+from celiaquia.models import TipoNovedad
 from celiaquia.comentarios_tecnicos import TipoDocumentoComentario
 from celiaquia.models import (
     EstadoCupo,
@@ -32,7 +34,13 @@ from celiaquia.models import (
     TipoSubsanacion,
 )
 from celiaquia.permissions import can_delete_legajo, exigir_expediente_en_revision
-from celiaquia.scope import is_admin, is_coordinador, is_provincial, is_tecnico
+from celiaquia.scope import (
+    is_admin,
+    is_coordinador,
+    is_provincial,
+    is_tecnico,
+    tecnico_asignado,
+)
 from celiaquia.services.comentarios_tecnicos_service import ComentariosTecnicosService
 from celiaquia.services.cupo_service import (  # pylint: disable=no-name-in-module
     CupoNoConfigurado,
@@ -114,10 +122,7 @@ class RevisionService:
         # Los tecnicos operan solo sobre lo que tienen asignado; coordinacion y
         # admin quedan exceptuados.
         if not (es_admin or es_coord):
-            tecnicos_ids = [
-                t.tecnico_id for t in expediente.asignaciones_tecnicos.all()
-            ]
-            if usuario.id not in tecnicos_ids:
+            if not tecnico_asignado(expediente, usuario):
                 raise PermissionDenied("No sos un técnico asignado.")
 
         if accion == "ELIMINAR" and not (es_admin or es_coord):
@@ -392,6 +397,7 @@ class RevisionService:
                 motivo=motivo,
             )
 
+            novedades.registrar(legajo.expediente_id, TipoNovedad.SUBSANACION_PEDIDA)
             subsanacion = Subsanacion.objects.create(
                 legajo=legajo,
                 estado=SubsanacionEstado.PENDIENTE,

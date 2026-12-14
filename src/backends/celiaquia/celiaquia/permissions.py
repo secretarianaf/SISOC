@@ -3,7 +3,22 @@ Módulo centralizado para validaciones de permisos en celiaquia.
 """
 
 from django.core.exceptions import PermissionDenied, ValidationError
-from celiaquia.models import RevisionTecnico, Subsanacion, SubsanacionEstado
+from django.shortcuts import get_object_or_404
+from celiaquia.models import (
+    ESTADO_CRUCE_FINALIZADO,
+    ESTADO_FINALIZADO,
+    Expediente,
+    RevisionTecnico,
+    Subsanacion,
+    SubsanacionEstado,
+)
+from celiaquia.scope import (
+    ROL_COORDINACION,
+    ROL_PROVINCIA,
+    ROL_TECNICO,
+    rol_celiaquia,
+    tecnico_asignado,
+)
 from iam.services import user_has_permission_code
 from users.territorial_scope import is_territorial_user, user_can_access_territory
 
@@ -37,6 +52,42 @@ def _has_permission(user, permission_code: str) -> bool:
     return user_has_permission_code(user, permission_code)
 
 
+MUTACION_BLOQUEADA_FINALIZADO = (
+    "El expediente está finalizado. Solo Coordinación puede modificarlo."
+)
+
+
+def puede_reabrir_expediente(user):
+    return rol_celiaquia(user) == ROL_COORDINACION
+
+
+def tiene_permiso_finalizar_expediente(user, expediente):
+    rol = rol_celiaquia(user)
+    return rol == ROL_COORDINACION or (
+        rol == ROL_TECNICO
+        and expediente.asignaciones_tecnicos.filter(tecnico=user, activa=True).exists()
+    )
+
+
+def puede_finalizar_expediente(user, expediente):
+    return expediente.estado.nombre == ESTADO_CRUCE_FINALIZADO and (
+        tiene_permiso_finalizar_expediente(user, expediente)
+    )
+
+
+def bloquear_expediente(expediente_id):
+    """Relee el estado con lock de fila; invocar dentro de la escritura atómica."""
+    return get_object_or_404(Expediente.objects.select_for_update(), pk=expediente_id)
+
+
+def exigir_expediente_modificable(user, expediente):
+    """El cierre no otorga permisos nuevos a Coordinación."""
+    if expediente.estado.nombre == ESTADO_FINALIZADO and not puede_reabrir_expediente(
+        user
+    ):
+        raise PermissionDenied(MUTACION_BLOQUEADA_FINALIZADO)
+
+
 def _legajo_in_territorial_scope(user, expediente, legajo):
     if not is_territorial_user(user):
         return False
@@ -48,6 +99,39 @@ def _legajo_in_territorial_scope(user, expediente, legajo):
         localidad_id=getattr(ciudadano, "localidad_id", None),
         owner=getattr(expediente, "usuario_provincia", None),
     )
+
+
+_ESTADOS_DATOS_ANTES_DE_ENVIO = {"CREADO", "PROCESADO", "EN_ESPERA"}
+_ESTADOS_DATOS_EN_NACION = {
+    "CONFIRMACION_DE_ENVIO",
+    "RECEPCIONADO",
+    "ASIGNADO",
+    "PROCESO_DE_CRUCE",
+    "CRUCE_FINALIZADO",
+    "PAGO_ABIERTO",
+    "PAGO_CERRADO",
+}
+
+
+def error_edicion_datos_legajo(user, expediente, legajo=None):
+    """Permiso de edición de datos; no concede permisos de archivos ni revisión."""
+    rol = rol_celiaquia(user)
+    estado = expediente.estado.nombre
+    if rol == ROL_COORDINACION:
+        return None
+    if rol == ROL_PROVINCIA and is_territorial_user(user):
+        if estado not in _ESTADOS_DATOS_ANTES_DE_ENVIO:
+            return "No puede editar legajos después de enviar el expediente."
+        fuera_de_alcance = legajo is not None and not _legajo_in_territorial_scope(
+            user, expediente, legajo
+        )
+        return "Fuera de alcance territorial." if fuera_de_alcance else None
+    if rol == ROL_TECNICO:
+        if estado == ESTADO_FINALIZADO:
+            return MUTACION_BLOQUEADA_FINALIZADO
+        if estado in _ESTADOS_DATOS_EN_NACION and tecnico_asignado(expediente, user):
+            return None
+    return "Permiso denegado."
 
 
 def _expediente_fully_in_territorial_scope(user, expediente, legajo=None):
@@ -110,7 +194,7 @@ def can_edit_legajo_files(user, expediente, legajo=None):
 
     # Técnico: debe estar asignado
     if is_tec and not (is_admin or is_coord):
-        if not expediente.asignaciones_tecnicos.filter(tecnico=user).exists():
+        if not tecnico_asignado(expediente, user):
             raise PermissionDenied("No sos el técnico asignado a este expediente.")
 
     return True
@@ -203,7 +287,7 @@ def can_review_legajo(user, expediente):
 
     # Técnico: debe estar asignado
     if is_tec and not (is_admin or is_coord):
-        if not expediente.asignaciones_tecnicos.filter(tecnico=user).exists():
+        if not tecnico_asignado(expediente, user):
             raise PermissionDenied("No sos el técnico asignado a este expediente.")
 
     return True
@@ -278,7 +362,7 @@ def exigir_acceso_nacion_a_comentarios(user, legajo):
     es_tecnico = _has_permission(user, ROLE_TECNICO_PERMISSION)
 
     if es_tecnico and not (es_admin or es_coord):
-        if not legajo.expediente.asignaciones_tecnicos.filter(tecnico=user).exists():
+        if not tecnico_asignado(legajo.expediente, user):
             raise PermissionDenied("No sos el técnico asignado a este expediente.")
 
     return True

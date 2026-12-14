@@ -21,14 +21,17 @@ from django.core.exceptions import ObjectDoesNotExist, ValidationError, Permissi
 from django.conf import settings
 from django.utils.decorators import method_decorator
 from django.contrib.auth.models import User
-from django.db.models import Q, Count, OuterRef, Subquery, F, CharField
+from django.db.models import Q, Count, OuterRef, Subquery, F, CharField, Prefetch
 from django.db.models.functions import Coalesce
 from django.core.paginator import Paginator
 from iam.services import user_has_permission_code
 
+from celiaquia import novedades
 from celiaquia.mensajes import texto_de_error
 from celiaquia.forms import ExpedienteForm, ConfirmarEnvioForm
 from celiaquia.models import (
+    ESTADO_FINALIZADO,
+    ESTADOS_POST_CRUCE,
     AsignacionTecnico,
     EstadoLegajo,
     Expediente,
@@ -41,10 +44,11 @@ from celiaquia.models import (
     TipoSubsanacion,
 )
 from ciudadanos.models import Ciudadano
+from celiaquia.services.asignacion_service import AsignacionService
 from celiaquia.services.ciudadano_service import CiudadanoService
 from celiaquia.services.expediente_service import (
+    ESTADOS_PARA_ASIGNAR_TECNICO,
     ExpedienteService,
-    _set_estado,
 )
 from celiaquia.services.importacion_service import (
     ImportacionService,
@@ -63,7 +67,13 @@ from celiaquia.comentarios_tecnicos import (
     TipoDocumentoComentario,
     catalogo_serializable as catalogo_comentarios_tecnicos,
 )
-from celiaquia.permissions import can_delete_legajo
+from celiaquia.permissions import (
+    can_delete_legajo,
+    error_edicion_datos_legajo,
+    puede_finalizar_expediente,
+    puede_reabrir_expediente,
+)
+from celiaquia.scope import scope_expedientes
 from celiaquia.services.comentarios_tecnicos_service import ComentariosTecnicosService
 from celiaquia.services.cruce_service import CruceService
 from celiaquia.services.cupo_service import CupoService, CupoNoConfigurado
@@ -95,7 +105,11 @@ from core.models import Nacionalidad, Provincia, Localidad
 from core.services.advanced_filters import AdvancedFilterEngine
 from core.soft_delete.preview import build_delete_preview
 from core.soft_delete.view_helpers import is_soft_deletable_instance
-from celiaquia.scope import apply_provincial_expediente_scope
+from celiaquia.scope import (
+    apply_provincial_expediente_scope,
+    expedientes_asignados,
+    tecnico_asignado,
+)
 from users.territorial_scope import (
     apply_territorial_scope,
     build_territorial_scope_q,
@@ -248,7 +262,7 @@ def _puede_descargar_excel_masivo(user, expediente) -> bool:
     ):
         return True
 
-    return expediente.asignaciones_tecnicos.filter(tecnico=user).exists()
+    return tecnico_asignado(expediente, user)
 
 
 def _get_nacionalidad_argentina():
@@ -375,6 +389,16 @@ class LocalidadesLookupView(View):
         return JsonResponse(data, safe=False)
 
 
+def _prefetch_tecnicos_activos():
+    return Prefetch(
+        "asignaciones_tecnicos",
+        queryset=AsignacionTecnico.objects.filter(activa=True).select_related(
+            "tecnico"
+        ),
+        to_attr="asignaciones_activas",
+    )
+
+
 class ExpedienteListView(ListView):
     model = Expediente
     template_name = "celiaquia/expediente_list.html"
@@ -393,7 +417,7 @@ class ExpedienteListView(ListView):
                 "excel_masivo_cargado_por",
                 "excel_masivo_procesado_por",
             )
-            .prefetch_related("asignaciones_tecnicos__tecnico")
+            .prefetch_related(_prefetch_tecnicos_activos())
             .annotate(
                 legajos_subsanar_count=Coalesce(
                     Subquery(
@@ -473,11 +497,7 @@ class ExpedienteListView(ListView):
         elif _user_has_permission(user, ROLE_COORDINADOR_CELIAQUIA_PERMISSION):
             qs = qs.order_by("-fecha_creacion")
         elif _user_has_permission(user, ROLE_TECNICO_CELIAQUIA_PERMISSION):
-            qs = (
-                qs.filter(asignaciones_tecnicos__tecnico=user)
-                .distinct()
-                .order_by("-fecha_creacion")
-            )
+            qs = expedientes_asignados(qs, user).order_by("-fecha_creacion")
         else:
             qs = qs.filter(usuario_provincia=user).order_by("-fecha_creacion")
 
@@ -511,7 +531,7 @@ class ExpedienteListView(ListView):
         if filtros_q is not None:
             qs = qs.filter(filtros_q).distinct()
 
-        return qs
+        return novedades.anotar_novedades(qs, user)
 
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)
@@ -712,10 +732,13 @@ class ExpedientePreviewExcelView(View):
         max_rows = _parse_limit(raw_limit, default=None, max_cap=5000)
 
         try:
-            preview = ImportacionService.preview_excel(archivo, max_rows=max_rows)
-            return JsonResponse(preview)
+            archivo = ExpedienteForm.base_fields["excel_masivo"].clean(archivo)
+            preview = ExpedienteService.previsualizar_alta(
+                archivo, request.user, max_rows=max_rows
+            )
+            return JsonResponse(preview, headers={"Cache-Control": "private, no-store"})
         except ValidationError as e:
-            return JsonResponse({"error": str(e)}, status=400)
+            return JsonResponse({"error": " ".join(e.messages)}, status=400)
         except Exception:
             tb = traceback.format_exc()
             logger.error("PREVIEW error:\n%s", tb)
@@ -742,12 +765,20 @@ class ExpedienteCreateView(CreateView):
         return ctx
 
     def form_valid(self, form):
-        expediente = ExpedienteService.create_expediente(
-            usuario_provincia=self.request.user,
-            datos_metadatos=form.cleaned_data,
-            excel_masivo=form.cleaned_data["excel_masivo"],
+        try:
+            expediente, resultado = ExpedienteService.crear_y_procesar_excel(
+                self.request.user,
+                form.cleaned_data,
+                form.cleaned_data["excel_masivo"],
+                self.request.POST.get("preview_token", ""),
+            )
+        except ValidationError as exc:
+            form.add_error("excel_masivo", exc)
+            return self.form_invalid(form)
+        messages.success(
+            self.request,
+            f"Expediente creado. Legajos cargados: {resultado['creados']}.",
         )
-        messages.success(self.request, "Expediente creado correctamente.")
         return redirect("expediente_detail", pk=expediente.pk)
 
 
@@ -769,7 +800,7 @@ class ExpedienteDetailView(DetailView):
         ).prefetch_related(
             "expediente_ciudadanos__ciudadano",
             "expediente_ciudadanos__estado",
-            "asignaciones_tecnicos__tecnico",
+            _prefetch_tecnicos_activos(),
         )
         if _is_admin(user):
             return base
@@ -778,7 +809,7 @@ class ExpedienteDetailView(DetailView):
         if _user_has_permission(user, ROLE_COORDINADOR_CELIAQUIA_PERMISSION):
             return base
         if _user_has_permission(user, ROLE_TECNICO_CELIAQUIA_PERMISSION):
-            return base.filter(asignaciones_tecnicos__tecnico=user)
+            return expedientes_asignados(base, user)
         return base.filter(usuario_provincia=user)
 
     def get_context_data(self, **kwargs):
@@ -787,6 +818,7 @@ class ExpedienteDetailView(DetailView):
         ctx = super().get_context_data(**kwargs)
         expediente = self.object
         user = self.request.user
+        ctx["novedades_pendientes"] = novedades.ids_pendientes(expediente, user)
         is_admin = _is_admin(user)
         is_coord = _user_has_permission(user, ROLE_COORDINADOR_CELIAQUIA_PERMISSION)
         is_tecnico = _user_has_permission(user, ROLE_TECNICO_CELIAQUIA_PERMISSION)
@@ -794,14 +826,28 @@ class ExpedienteDetailView(DetailView):
         ctx["is_tecnico_celiaquia"] = is_tecnico
         ctx["is_admin_celiaquia"] = is_admin
         ctx["is_coord_celiaquia"] = is_coord
+        ctx["puede_gestionar_equipo"] = (
+            is_admin or is_coord
+        ) and expediente.estado.nombre in ESTADOS_PARA_ASIGNAR_TECNICO
         ctx["is_provincial_celiaquia"] = _is_provincial(user)
         ctx["can_manage_tecnicos_celiaquia"] = is_admin or is_coord
-        ctx["can_manage_registros_erroneos"] = can_manage_registros_erroneos
+        finalizado = expediente.estado.nombre == ESTADO_FINALIZADO
+        puede_reabrir = puede_reabrir_expediente(user)
+        ctx["expediente_finalizado"] = finalizado
+        ctx["expediente_bloqueado"] = finalizado and not puede_reabrir
+        ctx["puede_finalizar"] = puede_finalizar_expediente(user, expediente)
+        ctx["puede_reabrir"] = finalizado and puede_reabrir
+        ctx["puede_editar_datos_legajos"] = not error_edicion_datos_legajo(
+            user, expediente
+        )
+        ctx["can_manage_registros_erroneos"] = (
+            can_manage_registros_erroneos and not ctx["expediente_bloqueado"]
+        )
         ctx["can_manage_excel_masivo_audit"] = _can_manage_excel_masivo_audit(user)
         ctx["can_download_excel_masivo"] = _can_download_excel_masivo(user)
         ctx["can_download_nomina_aprobados"] = bool(
             (is_admin or is_coord or is_tecnico)
-            and expediente.estado.nombre == "CRUCE_FINALIZADO"
+            and expediente.estado.nombre in ESTADOS_POST_CRUCE
             and PadronFinalService.hay_aprobados(expediente)
         )
 
@@ -956,6 +1002,16 @@ class ExpedienteDetailView(DetailView):
             # Historial completo de subsanaciones (usa el prefetch del queryset).
             historial_subsanaciones = list(legajo.subsanaciones.all())
             legajo.subsanaciones_historial = historial_subsanaciones
+            legajo.motivo_renaper_visible = legajo.subsanacion_renaper_motivo or (
+                legajo.subsanacion_motivo
+                if legajo.subsanacion_tipo == "RENAPER" or not historial_subsanaciones
+                else ""
+            )
+            legajo.renaper_tipo_historico = (
+                legajo.subsanacion_tipo_display
+                if not historial_subsanaciones and not legajo.subsanacion_renaper_motivo
+                else ""
+            )
             legajo.subsanacion_activa = None
             legajo.subsanacion_tiene_evidencia = False
             legajo.subsanacion_obs_dom_id = f"subs-obs-{legajo.pk}"
@@ -963,8 +1019,12 @@ class ExpedienteDetailView(DetailView):
             if (
                 legajo.revision_tecnico == RevisionTecnico.SUBSANAR
                 and historial_subsanaciones
+                and SubsanacionService.es_tecnica_vigente(
+                    legajo, historial_subsanaciones[0]
+                )
             ):
                 legajo.subsanacion_activa = historial_subsanaciones[0]
+                legajo.subsanaciones_historial = historial_subsanaciones[1:]
                 legajo.subsanacion_tiene_evidencia = SubsanacionService.tiene_evidencia(
                     legajo
                 )
@@ -1297,6 +1357,37 @@ class ExpedienteDetailView(DetailView):
         return ctx
 
 
+class ExpedienteFinalizacionView(View):
+    reapertura = False
+
+    def post(self, request, pk):
+        expediente = get_object_or_404(
+            scope_expedientes(Expediente.objects.all(), request.user), pk=pk
+        )
+        try:
+            if self.reapertura:
+                ExpedienteService.reabrir(
+                    expediente.pk, request.user, request.POST.get("motivo")
+                )
+                mensaje = "Expediente reabierto."
+            else:
+                ExpedienteService.finalizar(expediente.pk, request.user)
+                mensaje = "Expediente finalizado."
+        except (PermissionDenied, ValidationError) as exc:
+            error = exc.messages[0] if isinstance(exc, ValidationError) else str(exc)
+            if _is_ajax(request):
+                status = 403 if isinstance(exc, PermissionDenied) else 400
+                return JsonResponse({"success": False, "error": error}, status=status)
+            if isinstance(exc, PermissionDenied):
+                raise
+            messages.error(request, error)
+        else:
+            if _is_ajax(request):
+                return JsonResponse({"success": True, "message": mensaje})
+            messages.success(request, mensaje)
+        return redirect("expediente_detail", pk=pk)
+
+
 class ExpedienteImportView(View):
     def post(self, request, pk):
         user = self.request.user
@@ -1487,20 +1578,14 @@ class AsignarTecnicoView(View):
         tecnico_qs = _tecnicos_queryset()
         tecnico = get_object_or_404(tecnico_qs, pk=tecnico_id)
 
-        estado_actual = expediente.estado.nombre
-        if estado_actual not in ("RECEPCIONADO", "ASIGNADO"):
+        try:
+            ExpedienteService.asignar_tecnico(expediente, tecnico, user)
+        except ValidationError:
             msg = "Primero debe recepcionar el expediente."
             if _is_ajax(request):
                 return JsonResponse({"success": False, "error": msg}, status=400)
             messages.error(request, msg)
             return redirect("expediente_detail", pk=pk)
-
-        AsignacionTecnico.objects.get_or_create(
-            expediente=expediente,
-            tecnico=tecnico,
-        )
-
-        _set_estado(expediente, "ASIGNADO", user)
 
         if _is_ajax(request):
             return JsonResponse(
@@ -1526,25 +1611,25 @@ class AsignarTecnicoView(View):
             )
 
         expediente = get_object_or_404(Expediente, pk=pk)
-        tecnico_id = request.GET.get("tecnico_id")
+        tecnico_id = request.GET.get("tecnico_id", "")
 
-        if not tecnico_id:
+        try:
+            tecnico_id = int(tecnico_id)
+        except (TypeError, ValueError):
             return JsonResponse(
                 {"success": False, "error": "ID de técnico requerido."}, status=400
             )
 
         try:
-            asignacion = AsignacionTecnico.objects.get(
-                expediente=expediente, tecnico_id=tecnico_id
-            )
             get_data = getattr(request, "GET", {})
             post_data = getattr(request, "POST", {})
             preview_enabled = str(
                 get_data.get("preview") or post_data.get("preview") or ""
+            ) in {"1", "true", "True"}
+            asignacion = AsignacionService.desasignar_tecnico(
+                expediente, tecnico_id, preview=preview_enabled
             )
-            if preview_enabled in {"1", "true", "True"} and is_soft_deletable_instance(
-                asignacion
-            ):
+            if preview_enabled:
                 return JsonResponse(
                     {
                         "success": True,
@@ -1552,16 +1637,16 @@ class AsignarTecnicoView(View):
                     }
                 )
 
-            if is_soft_deletable_instance(asignacion):
-                asignacion.delete(user=user, cascade=True)
-            else:
-                asignacion.delete()
             return JsonResponse(
                 {"success": True, "message": "Técnico removido correctamente."}
             )
         except AsignacionTecnico.DoesNotExist:
             return JsonResponse(
                 {"success": False, "error": "Asignación no encontrada."}, status=404
+            )
+        except ValidationError as exc:
+            return JsonResponse(
+                {"success": False, "error": exc.messages[0]}, status=400
             )
 
 
@@ -1588,8 +1673,11 @@ class SubirCruceExcelView(View):
     def post(self, request, pk):
         user = self.request.user
 
+        gestion_nacional = _is_admin(user) or _user_has_permission(
+            user, ROLE_COORDINADOR_CELIAQUIA_PERMISSION
+        )
         if not (
-            _is_admin(user)
+            gestion_nacional
             or _user_has_permission(user, ROLE_TECNICO_CELIAQUIA_PERMISSION)
         ):
             return JsonResponse(
@@ -1598,19 +1686,14 @@ class SubirCruceExcelView(View):
 
         expediente = get_object_or_404(Expediente, pk=pk)
 
-        if not _is_admin(user):
-            # Usar prefetch para evitar query adicional
-            tecnicos_ids = [
-                t.tecnico_id for t in expediente.asignaciones_tecnicos.all()
-            ]
-            if user.id not in tecnicos_ids:
-                return JsonResponse(
-                    {
-                        "success": False,
-                        "error": "No sos un técnico asignado a este expediente.",
-                    },
-                    status=403,
-                )
+        if not gestion_nacional and not tecnico_asignado(expediente, user):
+            return JsonResponse(
+                {
+                    "success": False,
+                    "error": "No sos un técnico asignado a este expediente.",
+                },
+                status=403,
+            )
 
         archivo = request.FILES.get("archivo")
         if not archivo:

@@ -20,12 +20,15 @@ import time
 from datetime import datetime
 
 from django.conf import settings
+from django.db import transaction
 from django.core.exceptions import ValidationError
 from django.utils import timezone
 
 from core.models import Provincia
 from core.services.renaper import consultar_datos_renaper
 
+from celiaquia import novedades
+from celiaquia.models import TipoNovedad
 from celiaquia.models import ExpedienteCiudadano
 from celiaquia.permissions import (
     MENSAJE_REVISION_ANTES_DE_ASIGNADO,
@@ -33,6 +36,7 @@ from celiaquia.permissions import (
     expediente_en_revision,
 )
 from celiaquia.scope import (
+    tecnico_asignado,
     ROLE_COORDINADOR_CELIAQUIA_PERMISSION,
     ROLE_TECNICO_CELIAQUIA_PERMISSION,
     is_admin,
@@ -450,6 +454,7 @@ def puede_validar(usuario) -> bool:
     )
 
 
+@transaction.atomic
 def guardar_estado(legajo, estado: str, usuario, comentario: str = "") -> str:
     """Guarda el resultado de la validacion: 1 acepta, 2 rechaza, 3 subsana.
 
@@ -484,17 +489,20 @@ def guardar_estado(legajo, estado: str, usuario, comentario: str = "") -> str:
 
     if estado == "3" and comentario:
         legajo.subsanacion_motivo = comentario
+        legajo.subsanacion_renaper_motivo = comentario
         legajo.subsanacion_tipo = "RENAPER"
         legajo.revision_tecnico = "SUBSANAR"
         legajo.save(
             update_fields=[
                 "estado_validacion_renaper",
                 "subsanacion_motivo",
+                "subsanacion_renaper_motivo",
                 "subsanacion_tipo",
                 "revision_tecnico",
                 "modificado_en",
             ]
         )
+        novedades.registrar(legajo.expediente_id, TipoNovedad.SUBSANACION_PEDIDA)
     elif estado == "2":
         LegajoService.rechazar_por_renaper(legajo, usuario)
     else:
@@ -537,8 +545,7 @@ def consultar(legajo, usuario) -> tuple[dict, int]:
             _has_permission(user, ROLE_TECNICO_CELIAQUIA_PERMISSION)
             and not user.is_superuser
         ):
-            asignaciones = legajo.expediente.asignaciones_tecnicos.filter(tecnico=user)
-            if not asignaciones.exists():
+            if not tecnico_asignado(legajo.expediente, user):
                 logger.warning(
                     "renaper.validation.unauthorized",
                     extra={

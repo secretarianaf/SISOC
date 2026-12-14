@@ -75,6 +75,44 @@
 {% endblock %}
 
 {% block content %}
+    <div class="card mb-3">
+        <div class="card-body py-2 px-3">
+            <div class="d-flex flex-wrap gap-4">
+                <div>
+                    <small class="text-muted d-block">Tipo de lote</small>
+                    <span class="fw-semibold">{{ batch.get_tipo_lote_display }}</span>
+                </div>
+                <div>
+                    <small class="text-muted d-block">Período</small>
+                    <span class="fw-semibold">
+                        {{ batch.periodo|default:"Sin información" }}
+                        {% if batch.periodo %}
+                            {% if batch.periodo.cerrado %}
+                                <span class="badge bg-secondary ms-1">Cerrado</span>
+                            {% else %}
+                                <span class="badge bg-success ms-1">Abierto</span>
+                            {% endif %}
+                        {% endif %}
+                    </span>
+                </div>
+                {% if batch.es_complementario %}
+                    <div>
+                        <small class="text-muted d-block">Principal asociada</small>
+                        {% if batch.lote_principal %}
+                            <a href="{% url 'importarexpediente_detail' batch.lote_principal_id %}"
+                               class="fw-semibold">{{ batch.lote_principal.numero_expediente_pago|default:batch.lote_principal.archivo }}</a>
+                        {% else %}
+                            <span class="fw-semibold">Sin principal</span>
+                        {% endif %}
+                    </div>
+                    <div>
+                        <small class="text-muted d-block">Motivo</small>
+                        <span class="fw-semibold">{{ batch.motivo_complementario|default:"Sin información" }}</span>
+                    </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
     <div class="d-flex flex-wrap gap-3 mb-4">
         <div class="card mb-0" style="border-left: 4px solid #198754;">
             <div class="card-body py-2 px-3">

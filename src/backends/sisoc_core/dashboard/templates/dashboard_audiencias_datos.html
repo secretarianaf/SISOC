@@ -18,10 +18,10 @@
     <div class="comedor-list-container adm-tab">
         <div class="adm-explica">
             <p>
-                <strong>Una audiencia es un grupo de personas que ven los mismos tableros.</strong> Se le asignan los tableros una vez y después solo se suman o se quitan personas.
+                <strong>Una audiencia es un grupo de usuarios que ven los mismos tableros.</strong> Se le asignan los tableros una vez y después solo se suman o se quitan usuarios.
             </p>
             <p>
-                Conviene cuando varias personas necesitan el mismo acceso (por ejemplo, los referentes de una región). Lo que da una audiencia se suma a lo que cada persona ya tiene, y no cambia los roles de SISOC.
+                Conviene cuando varios usuarios necesitan el mismo acceso (por ejemplo, los referentes de una región). Lo que da una audiencia se suma a lo que cada usuario ya tiene, y no cambia los roles de SISOC.
             </p>
         </div>
         <section class="card" aria-labelledby="e-tit">
@@ -42,7 +42,7 @@
                         <div class="row">
                             <div class="col-12 col-lg-6">{{ formulario.nombre|as_crispy_field }}</div>
                         </div>
-                        <p class="adm-sub">Después elegís sus tableros y sumás personas.</p>
+                        <p class="adm-sub">Después elegís sus tableros y sumás usuarios.</p>
                         <div class="search-actions">
                             <button type="submit" class="btn btn-primary">Crear audiencia</button>
                         </div>
@@ -54,7 +54,7 @@
                             <thead>
                                 <tr>
                                     <th scope="col">Audiencia</th>
-                                    <th scope="col">Personas</th>
+                                    <th scope="col">Usuarios</th>
                                     <th scope="col">Tableros que da</th>
                                     <th scope="col">
                                         <span class="visually-hidden">Acciones</span>
@@ -92,7 +92,7 @@
                     {% include "dashboard_adm_paginado.html" with pagina=audiencias rotulo="audiencias" %}
                 {% else %}
                     <p class="adm-vacio mb-0">
-                        Todavía no hay audiencias. Creá una cuando haya varias personas que necesiten el mismo acceso.
+                        Todavía no hay audiencias. Creá una cuando haya varios usuarios que necesiten el mismo acceso.
                     </p>
                 {% endif %}
             </div>

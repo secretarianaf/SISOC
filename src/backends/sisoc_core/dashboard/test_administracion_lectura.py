@@ -99,6 +99,11 @@ def test_catalogo_cuenta_personas_sin_repetir_y_agrupa_como_el_menu(
     assert "Becas" in html and "Enlaces directos del menú" in html
     assert html.count('class="adm-grupo"') == 2
     assert "sin-accesos" in html.split(f'data-tablero="{vacio.pk}"', 1)[1][:600]
+    # "Nadie" también lleva a la ficha del tablero, para dar el primer acceso
+    fila_vacia = html.split(f'data-tablero="{vacio.pk}"', 1)[1].split("</tr>", 1)[0]
+    assert reverse("dashboard_accesos_tablero", args=[vacio.pk]) in fila_vacia
+    assert ">Nadie</a>" in fila_vacia
+    assert 'aria-label="Nadie tiene acceso a Vacío: gestionar accesos"' in fila_vacia
 
 
 def test_catalogo_guarda_y_avisa(cliente_datos, progresar):
@@ -139,6 +144,8 @@ def test_personas_busca_por_nombre_apellido_y_email(cliente_datos, progresar):
     assert nombres(q="u", tablero=progresar.pk) == ["u3"]
     assert nombres(q="u", situacion="sin") == ["u1", "u2"]
     assert nombres(q="u", situacion="con") == ["u3"]
+    html = cliente.get(url, {"q": "ana"}).content.decode()
+    assert 'aria-label="Páginas de usuarios"' in html
 
 
 # ---------------------------------------------------------------- D · una persona
@@ -449,6 +456,10 @@ def test_audiencia_edita_y_quita_tableros_sin_tocar_personas(cliente_datos, prog
         audiencia=audiencia, tablero=progresar, tipo="nacional"
     )
     url = reverse("dashboard_audiencia_detalle", args=[audiencia.pk])
+    html = cliente.get(url).content.decode()
+    assert 'aria-label="Páginas de usuarios"' in html
+    assert 'aria-label="Páginas de tableros"' in html
+
     respuesta = cliente.post(
         url,
         {

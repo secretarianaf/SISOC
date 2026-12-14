@@ -1587,6 +1587,7 @@ class RendicionMensualDetailSerializer(RendicionMensualListSerializer):
     )
     documentacion = serializers.SerializerMethodField()
     modelos = serializers.SerializerMethodField()
+    presentacion_habilitada = serializers.SerializerMethodField()
     reglas_datos_generales = serializers.SerializerMethodField()
 
     class Meta(RendicionMensualListSerializer.Meta):
@@ -1595,7 +1596,11 @@ class RendicionMensualDetailSerializer(RendicionMensualListSerializer):
             "documentacion",
             "modelos",
             "reglas_datos_generales",
+            "presentacion_habilitada",
         )
+
+    def get_presentacion_habilitada(self, obj) -> bool:
+        return RendicionCuentaMensualService.presentacion_mobile_habilitada(obj)
 
     def get_reglas_datos_generales(self, obj):
         convenios = list(RendicionCuentaMensualService.CONVENIOS_VALIDOS)

@@ -201,7 +201,7 @@ def editar_alcance(request, tablero, alcance, *, usuario=None, audiencia=None):
     acceso a ese tablero. Devuelve ``(altas, bajas)``.
     """
     if (usuario is None) == (audiencia is None):
-        raise ValueError("Indique una persona o una audiencia.")
+        raise ValueError("Indique un usuario o una audiencia.")
     with transaction.atomic():
         if usuario is not None:
             get_user_model().objects.select_for_update().get(pk=usuario.pk)
@@ -233,7 +233,7 @@ def editar_alcance(request, tablero, alcance, *, usuario=None, audiencia=None):
 def quitar_tablero(tablero, *, usuario=None, audiencia=None):
     """Quita todo lo propio del sujeto en ``tablero``, de a una. Devuelve cuántas."""
     if (usuario is None) == (audiencia is None):
-        raise ValueError("Indique una persona o una audiencia.")
+        raise ValueError("Indique un usuario o una audiencia.")
     with transaction.atomic():
         if usuario is not None:
             get_user_model().objects.select_for_update().get(pk=usuario.pk)

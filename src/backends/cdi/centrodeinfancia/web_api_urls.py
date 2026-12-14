@@ -22,6 +22,8 @@ from centrodeinfancia.web_api_formulario_calidad import (
 )
 from centrodeinfancia.web_api_legajo import (
     CentroDetalleWebView,
+    centro_dias_apertura_corregir_web,
+    centro_dias_apertura_web,
     centro_estado_web,
     trabajador_eliminar_web,
     usuario_estado_web,
@@ -75,6 +77,16 @@ urlpatterns = [
         "centros/<int:pk>/estado/",
         centro_estado_web,
         name="centrodeinfancia_web_centro_estado",
+    ),
+    path(
+        "centros/<int:pk>/dias-apertura/",
+        centro_dias_apertura_web,
+        name="centrodeinfancia_web_centro_dias_apertura",
+    ),
+    path(
+        "centros/<int:pk>/dias-apertura/corregir/",
+        centro_dias_apertura_corregir_web,
+        name="centrodeinfancia_web_centro_dias_apertura_corregir",
     ),
     path(
         "centros/<int:pk>/trabajadores/<int:trabajador_id>/eliminar/",

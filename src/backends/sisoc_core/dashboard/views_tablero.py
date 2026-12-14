@@ -106,7 +106,7 @@ class AccesosTableroView(EquipoDatosMixin, TemplateView):
             request,
             f"Se creó la audiencia {audiencia.nombre}. Ya está elegida abajo: "
             "elegí qué parte de los datos y tocá «Dárselo a la audiencia». "
-            "Las personas se le suman desde la audiencia.",
+            "Los usuarios se le suman desde la audiencia.",
         )
         return redirect(
             reverse("dashboard_accesos_tablero", args=[tablero.pk])

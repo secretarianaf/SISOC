@@ -70,7 +70,7 @@ def mensaje_edicion(altas, bajas, nombre_tablero):
 def mensaje_lote(creadas, existentes, personas=None):
     para = ""
     if personas:
-        para = " para 1 persona" if personas == 1 else f" para {personas} personas"
+        para = " para 1 usuario" if personas == 1 else f" para {personas} usuarios"
     if not creadas:
         return "No se agregó nada: " + (
             "la asignación ya estaba."
@@ -102,7 +102,7 @@ class BuscarUsuariosDatosView(EquipoDatosMixin, TemplateView):
             situacion = ""
         usuarios = buscar_personas(busqueda, tablero_id, situacion)
         pagina = paginar(
-            self.request, usuarios, param="page", singular="persona", plural="personas"
+            self.request, usuarios, param="page", singular="usuario", plural="usuarios"
         )
         pagina.object_list = resumir_personas(pagina.object_list)
         context.update(

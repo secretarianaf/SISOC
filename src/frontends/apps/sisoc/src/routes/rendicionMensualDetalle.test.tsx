@@ -40,6 +40,7 @@ const detalle = (over: Partial<RendicionDetalleData> = {}, rendicion: Record<str
     { codigo: "extracto_bancario", label: "Extracto Bancario", required: true, historial_plano: false, solicitud_faltante: null, archivos: [] },
   ],
   resumenes: [],
+  estados_revision: [],
   urls: { volver: `${PREFIX}/listado/`, update: `${PREFIX}/editar/5/`, auditoria: `${PREFIX}/auditoria/5/`, pdf_solicitar: `${DETALLE}descargar-pdf/solicitar/`, pdf_estado: `${DETALLE}descargar-pdf/estado/` },
   messages: [],
   ...over,
@@ -173,6 +174,34 @@ describe("Rendición mensual detail route", () => {
     expect(finalizar.getAttribute("enctype")).toBe("multipart/form-data");
     expect(finalizar.querySelector<HTMLInputElement>("input[type=file]")?.name).toBe("documento_regularizacion");
     expect(screen.getByText("Acta Complementaria").tagName).toBe("LABEL");
+  });
+
+  it("shows the review-state selector posting the native estado_revision (#2728)", async () => {
+    const estados = [
+      { valor: "revision_documentacion:pendiente", etiqueta: "Revisión Territorial pendiente" },
+      { valor: "revision_auditoria:en_curso", etiqueta: "Revisión para Carga en curso" },
+    ];
+    serve(detalle({ capabilities: capabilities({ mostrar_acciones_proceso: true }), estados_revision: estados }));
+    setup();
+    const select = await screen.findByLabelText<HTMLSelectElement>("Modificar estado de la rendición");
+    expect(select.name).toBe("estado_revision");
+    expect(select.required).toBe(true);
+    expect(Array.from(select.options).map((o) => [o.value, o.text])).toEqual([
+      ["", "Seleccionar estado"],
+      ["revision_documentacion:pendiente", "Revisión Territorial pendiente"],
+      ["revision_auditoria:en_curso", "Revisión para Carga en curso"],
+    ]);
+    const form = select.closest("form")!;
+    expect(form.getAttribute("method")).toBe("post");
+    expect(form.getAttribute("action")).toBeNull();
+    expect(form.querySelector<HTMLInputElement>("[name=csrfmiddlewaretoken]")?.value).toBe("synthetic-csrf-token");
+    expect(within(form).getByRole("button", { name: "Modificar estado" })).toBeTruthy();
+    cleanup();
+    serve(detalle({ capabilities: capabilities({ mostrar_acciones_proceso: true, puede_revision_territorial: true }) }));
+    setup();
+    await screen.findByText("Acciones del proceso");
+    expect(screen.queryByLabelText("Modificar estado de la rendición")).toBeNull();
+    expect(detalleValid({ ...detalle(), estados_revision: undefined })).toBe(false);
   });
 
   it("shows the audit card with the acta links and the included rendiciones", async () => {

@@ -2,7 +2,7 @@
 Módulo centralizado para validaciones de permisos en celiaquia.
 """
 
-from django.core.exceptions import PermissionDenied
+from django.core.exceptions import PermissionDenied, ValidationError
 from celiaquia.models import RevisionTecnico, Subsanacion, SubsanacionEstado
 from iam.services import user_has_permission_code
 from users.territorial_scope import is_territorial_user, user_can_access_territory
@@ -10,6 +10,27 @@ from users.territorial_scope import is_territorial_user, user_can_access_territo
 ROLE_COORDINADOR_PERMISSION = "auth.role_coordinadorceliaquia"
 ROLE_TECNICO_PERMISSION = "auth.role_tecnicoceliaquia"
 ROLE_PROVINCIA_PERMISSION = "auth.role_provinciaceliaquia"
+
+# N2.1: la revision de Nacion (aprobar, rechazar, subsanar, RENAPER, comentarios
+# tecnicos) empieza cuando el expediente tiene un tecnico asignado.
+ESTADOS_REVISION_NACION = frozenset(
+    {"ASIGNADO", "PROCESO_DE_CRUCE", "CRUCE_FINALIZADO"}
+)
+MENSAJE_REVISION_ANTES_DE_ASIGNADO = (
+    "La revisión empieza cuando el expediente tiene un técnico asignado."
+)
+
+
+def expediente_en_revision(expediente) -> bool:
+    estado = getattr(getattr(expediente, "estado", None), "nombre", None)
+    return estado in ESTADOS_REVISION_NACION
+
+
+def exigir_expediente_en_revision(expediente) -> None:
+    """Levanta `ValidationError` si el expediente todavia no tiene tecnico asignado."""
+
+    if not expediente_en_revision(expediente):
+        raise ValidationError(MENSAJE_REVISION_ANTES_DE_ASIGNADO)
 
 
 def _has_permission(user, permission_code: str) -> bool:

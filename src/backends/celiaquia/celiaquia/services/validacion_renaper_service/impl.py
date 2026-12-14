@@ -27,6 +27,11 @@ from core.models import Provincia
 from core.services.renaper import consultar_datos_renaper
 
 from celiaquia.models import ExpedienteCiudadano
+from celiaquia.permissions import (
+    MENSAJE_REVISION_ANTES_DE_ASIGNADO,
+    exigir_expediente_en_revision,
+    expediente_en_revision,
+)
 from celiaquia.scope import (
     ROLE_COORDINADOR_CELIAQUIA_PERMISSION,
     ROLE_TECNICO_CELIAQUIA_PERMISSION,
@@ -474,6 +479,7 @@ def guardar_estado(legajo, estado: str, usuario, comentario: str = "") -> str:
         )
         raise ValidationError("Estado de validación inválido")
 
+    exigir_expediente_en_revision(legajo.expediente)
     legajo.estado_validacion_renaper = int(estado)
 
     if estado == "3" and comentario:
@@ -549,6 +555,8 @@ def consultar(legajo, usuario) -> tuple[dict, int]:
                         "error": "No sos el técnico asignado a este expediente.",
                     }
                 ), 403
+        if not expediente_en_revision(legajo.expediente):
+            return {"success": False, "error": MENSAJE_REVISION_ANTES_DE_ASIGNADO}, 400
         ciudadano = legajo.ciudadano
 
         if not ciudadano:

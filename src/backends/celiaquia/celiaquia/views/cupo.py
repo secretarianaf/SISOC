@@ -11,6 +11,7 @@ from django.utils.decorators import method_decorator
 from django.core.exceptions import ValidationError
 
 from core.models import Provincia
+from celiaquia.mensajes import texto_de_error
 from celiaquia.models import (
     CupoMovimiento,
     ProvinciaCupo,
@@ -282,7 +283,9 @@ class CupoReactivarLegajoView(_BaseAccionLegajo):
         try:
             legajo = self._get_legajo_validado(provincia_id, legajo_id)
         except ValidationError as ve:
-            return JsonResponse({"success": False, "message": str(ve)}, status=400)
+            return JsonResponse(
+                {"success": False, "message": texto_de_error(ve)}, status=400
+            )
 
         try:
             ok = CupoService.reactivar_slot(

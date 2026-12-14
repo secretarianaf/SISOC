@@ -219,7 +219,9 @@ def test_la_provincia_no_recepciona(client, territorio):
 def test_coordinacion_aprueba_un_legajo(client, territorio):
     owner = _provincial("prov_rev", territorio[0])
     coord = _coordinador("coord_rev")
-    _, legajo = _expediente_con_legajo(owner, territorio, "30111777", "REV")
+    _, legajo = _expediente_con_legajo(
+        owner, territorio, "30111777", "REV", estado="ASIGNADO"
+    )
     client.force_login(coord)
 
     response = client.post(
@@ -822,7 +824,9 @@ def test_un_error_de_renaper_sale_como_400_y_no_como_200(client, territorio):
 
 def test_guardar_validacion_renaper_subsanar_deja_el_motivo(client, territorio):
     owner = _provincial("prov_renaper_4", territorio[0])
-    _, legajo = _expediente_con_legajo(owner, territorio, "40000023", "REN4")
+    _, legajo = _expediente_con_legajo(
+        owner, territorio, "40000023", "REN4", estado="ASIGNADO"
+    )
     client.force_login(_coordinador("coord_renaper_4"))
 
     response = client.post(

@@ -537,9 +537,10 @@ def test_subir_cruce_excel_and_revisar_legajo_branches(mocker):
 
     revisar = module.RevisarLegajoView()
     expediente = SimpleNamespace(
+        estado=SimpleNamespace(nombre="ASIGNADO"),
         asignaciones_tecnicos=SimpleNamespace(
             all=lambda: [SimpleNamespace(tecnico_id=1)]
-        )
+        ),
     )
     leg = SimpleNamespace(
         pk=3,
@@ -802,9 +803,10 @@ def test_subir_cruce_view_validation_error_and_get_not_allowed(mocker):
 def test_revisar_legajo_invalid_and_eliminar_paths(mocker):
     view = module.RevisarLegajoView()
     expediente = SimpleNamespace(
+        estado=SimpleNamespace(nombre="ASIGNADO"),
         asignaciones_tecnicos=SimpleNamespace(
             all=lambda: [SimpleNamespace(tecnico_id=1)]
-        )
+        ),
     )
     leg = SimpleNamespace(
         pk=3,

@@ -32,7 +32,7 @@ const STYLES = `.ed{max-width:1400px;margin:auto;padding:1rem;font-family:system
 .ed-scroll{overflow-x:auto;max-width:100%}.ed table{width:100%;border-collapse:collapse}.ed td,.ed th{padding:.55rem;text-align:left;border-bottom:1px solid #d5dbe2;vertical-align:top}
 .ed-chip{display:inline-block;padding:.1rem .45rem;margin:.1rem;border-radius:999px;background:#e7ebf0;font-size:.82rem}.ed-tone-success{background:#d6f0de}.ed-tone-warning{background:#fff0bf}.ed-tone-info{background:#d9e9fa}.ed-tone-danger,.ed-alertchip{background:#fbd5d5}
 .ed-state-aprobado{background:#d6f0de}.ed-state-rechazado{background:#fbd5d5}.ed-state-subsanar{background:#fff0bf}.ed-state-subsanado{background:#d3eef2}
-.ed-legajo-subsanar{border-left:4px solid #ffc107}.ed-legajo-subsanado{border-left:4px solid #17a2b8}.ed-legajo-aprobado{border-left:4px solid #28a745}.ed-legajo-rechazado{border-left:4px solid #dc3545}
+
 .ed-detail{background:#f6f8fa;padding:.75rem;border-radius:6px}.ed-detail-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:1rem}
 .ed-box{padding:.5rem .75rem;border:1px solid #d5dbe2;border-radius:6px;margin:.35rem 0}.ed-ok{color:#1e7a3c}.ed-pending{color:#8a5a00}.ed-file{margin-bottom:.6rem}.ed-list{list-style:none;padding:0}.ed-card{border:1px solid #d5dbe2;border-radius:6px;padding:.5rem;margin:.35rem 0}.ed-internal{background:#eceff2}
 .ed-toolbar{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:.35rem;margin-top:.5rem}.ed-child{padding-left:1.25rem}.ed-pre{white-space:pre-line}
@@ -264,7 +264,7 @@ export function ExpedienteDetalleScreen() {
       {data.legajos.length === 0 ? <p>No hay legajos cargados.</p> : <div className="ed-scroll" tabIndex={0} role="region" aria-label="Legajos del expediente"><table>
         <thead><tr><th scope="col">ID</th><th scope="col">Beneficiario</th><th scope="col">Estado</th><th scope="col" className="ed-hide-sm">Archivos</th><th scope="col" className="ed-hide-sm">Observaciones</th><th scope="col">Acciones</th></tr></thead>
         <tbody>{legajos.map((leg) => <Fragment key={leg.id}>
-          <tr className={`ed-legajo-${leg.estado.toLowerCase()}`}>
+          <tr>
             <td>#{leg.id}</td>
             <td><div className={leg.es_hijo ? "ed-child" : undefined}>
               <strong>{leg.es_hijo && "└─ "}<span aria-hidden="true">{ICONOS[leg.icono]} </span>{leg.nombre} {leg.apellido}</strong>

@@ -34,6 +34,12 @@ type Fila = Record<string, string>;
 /** Los campos de fecha se muestran y se editan en DD/MM/YYYY. */
 const esFecha = (campo: string) => campo.startsWith("fecha_");
 
+const OBLIGATORIOS_RESPONSABLE = [
+  "apellido_responsable", "nombre_responsable", "documento_responsable",
+  "fecha_nacimiento_responsable", "sexo_responsable", "nacionalidad_responsable",
+  "municipio_responsable", "localidad_responsable",
+];
+
 /**
  * `datos_raw` es la fila cruda del Excel: sus claves son las columnas.
  *
@@ -43,8 +49,11 @@ const esFecha = (campo: string) => campo.startsWith("fecha_");
  */
 const filaDe = (registro: RegistroErroneo): Fila => {
   const crudo = (registro.datos_raw ?? {}) as Record<string, unknown>;
+  const campos = Object.keys(crudo);
+  if (campos.length === 0) return {};
   return Object.fromEntries(
-    Object.entries(crudo).map(([k, v]) => {
+    [...new Set([...campos, ...OBLIGATORIOS_RESPONSABLE])].map((k) => {
+      const v = crudo[k];
       const texto = v == null ? "" : String(v);
       return [k, esFecha(k) ? normalizarFechaEditable(texto) : texto];
     }),
@@ -55,6 +64,9 @@ const ETIQUETAS_EDITOR: Record<string, string> = {
   municipio: "Municipio (ID)",
   localidad: "Localidad (ID)",
   documento: "Documento (CUIL)",
+  documento_responsable: "CUIL responsable",
+  nacionalidad_responsable: "Nacionalidad responsable",
+  municipio_responsable: "Municipio responsable",
 };
 
 /** Columnas obligatorias del beneficiario (el responsable se completa entero o no se carga). */
@@ -72,39 +84,24 @@ const OBLIGATORIOS = new Set([
   "codigo_postal",
 ]);
 
-const etiqueta = (campo: string) => {
+const etiqueta = (campo: string, responsableRequerido: boolean) => {
   const base = ETIQUETAS_EDITOR[campo] ?? etiquetaDeCampo(campo);
-  return OBLIGATORIOS.has(campo) ? `${base} *` : base;
+  const requerido = OBLIGATORIOS.has(campo)
+    || (responsableRequerido && OBLIGATORIOS_RESPONSABLE.includes(campo));
+  return requerido ? `${base} *` : base;
 };
 
-/**
- * Editor de una fila con error.
- *
- * Se editan las columnas que trae `datos_raw`, no una lista fija: asi la
- * pantalla sirve para cualquier Excel y no hay que mantener del lado del front
- * la lista de campos que acepta el back.
- */
-/**
- * Campos que el back guarda como **id**, no como texto.
- *
- * El Excel trae "F", "ARGENTINA" o codigos de otro sistema, y por eso falla la
- * importacion con "municipio 40 no encontrado". Con un input de texto no hay
- * forma de corregirlo: nadie conoce el id interno. Van como desplegable, igual
- * que en la pantalla Django.
- */
+/** Catálogos para corregir filas sin conocer los IDs internos. */
 const CAMPOS_CATALOGO = [
   "sexo",
   "nacionalidad",
   "municipio",
   "localidad",
   "sexo_responsable",
+  "nacionalidad_responsable",
+  "municipio_responsable",
 ];
 
-/**
- * La localidad del responsable no tiene municipio propio: el validador lo
- * deriva de la localidad elegida. Asi que hay que ofrecer toda la provincia,
- * que llega a 2.699 opciones. Con buscador, no con un desplegable largo.
- */
 const CAMPO_LOCALIDAD_RESPONSABLE = "localidad_responsable";
 
 function ModalEdicion({
@@ -147,9 +144,17 @@ function ModalEdicion({
     staleTime: Infinity,
   });
 
-  const localidadesProvincia = useQuery({
-    queryKey: ["localidades-provincia", expedienteId],
-    queryFn: () => api.expedientes.localidades(expedienteId),
+  const municipioResponsableId = Number(valores.municipio_responsable);
+  const municipioResponsableValido = (municipios.data ?? []).some(
+    (m) => m.id === municipioResponsableId,
+  );
+  const localidadesResponsable = useQuery({
+    queryKey: ["localidades-responsable", expedienteId, municipioResponsableValido ? municipioResponsableId : null],
+    queryFn: () =>
+      api.expedientes.localidades(
+        expedienteId,
+        municipioResponsableValido ? { municipio: municipioResponsableId } : undefined,
+      ),
     enabled: CAMPO_LOCALIDAD_RESPONSABLE in valores,
     staleTime: Infinity,
   });
@@ -160,6 +165,8 @@ function ModalEdicion({
       nacionalidad: catalogos.data?.nacionalidades ?? [],
       municipio: municipios.data ?? [],
       sexo_responsable: catalogos.data?.sexos ?? [],
+      nacionalidad_responsable: catalogos.data?.nacionalidades ?? [],
+      municipio_responsable: municipios.data ?? [],
       localidad: (localidades.data ?? []).map((l) => ({
         id: l.localidad_id,
         nombre: l.localidad_nombre,
@@ -198,9 +205,17 @@ function ModalEdicion({
       [campo]: valor,
       // Cambiar de municipio invalida la localidad elegida.
       ...(campo === "municipio" ? { localidad: "" } : {}),
+      ...(campo === "municipio_responsable" && !(localidadesResponsable.data ?? []).some(
+        (localidad) => String(localidad.localidad_id) === previo.localidad_responsable
+          && String(localidad.municipio_id) === valor,
+      ) ? { localidad_responsable: "" } : {}),
     }));
 
 
+  const responsableRequerido =
+    Object.entries(valores).some(([campo, valor]) =>
+      campo.endsWith("_responsable") && Boolean(valor.trim())
+    ) || (registro.mensaje_error ?? "").includes("debe tener un responsable");
   const persona = personaDeRegistro(registro);
   const erroresPorCampo = useMemo(
     () => new Map(erroresDeRegistro(registro).map((e) => [e.campo, e.texto])),
@@ -248,7 +263,10 @@ function ModalEdicion({
             const enLista = lista.some((o) => String(o.id) === valorActual);
 
             if (campo === CAMPO_LOCALIDAD_RESPONSABLE) {
-              const lista = localidadesProvincia.data ?? [];
+              const lista = (localidadesResponsable.data ?? []).filter(
+                (localidad) => !municipioResponsableValido
+                  || localidad.municipio_id === municipioResponsableId,
+              );
               const elegida =
                 lista.find((l) => String(l.localidad_id) === valorActual) ?? null;
               return (
@@ -271,7 +289,7 @@ function ModalEdicion({
                       <TextField
                         {...params}
                         size="small"
-                        label={etiqueta(campo)}
+                        label={etiqueta(campo, responsableRequerido)}
                         error={enError.has(campo)}
                         helperText={
                           valorActual && !elegida
@@ -291,7 +309,7 @@ function ModalEdicion({
                   fullWidth
                   size="small"
                   select={esCatalogo}
-                  label={etiqueta(campo)}
+                  label={etiqueta(campo, responsableRequerido)}
                   value={esCatalogo && !enLista ? "" : valorActual}
                   error={enError.has(campo)}
                   disabled={campo === "localidad" && !municipioValido}

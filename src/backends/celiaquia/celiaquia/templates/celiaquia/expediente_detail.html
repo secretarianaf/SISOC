@@ -680,7 +680,7 @@
                                                 <div class="list-divider"></div>
                                                 <!-- Acciones -->
                                                 {% if leg.revision_tecnico == 'PENDIENTE' or leg.revision_tecnico == 'SUBSANADO' %}
-                                                    {% if is_coord and expediente.estado.nombre in 'EN_ESPERA,ASIGNADO,PROCESO_DE_CRUCE' or is_tec and expediente.estado.nombre in 'EN_ESPERA,ASIGNADO,PROCESO_DE_CRUCE' %}
+                                                    {% if is_coord and expediente.estado.nombre in 'ASIGNADO,PROCESO_DE_CRUCE,CRUCE_FINALIZADO' or is_tec and expediente.estado.nombre in 'ASIGNADO,PROCESO_DE_CRUCE,CRUCE_FINALIZADO' %}
                                                         <div class="d-flex justify-content-end mt-2">
                                                             <div class="btn-toolbar flex-wrap"
                                                                  role="toolbar"
@@ -899,7 +899,7 @@
                                 <div class="list-divider"></div>
                                 <!-- Acciones -->
                                 {% if leg.revision_tecnico == 'PENDIENTE' or leg.revision_tecnico == 'SUBSANADO' %}
-                                    {% if is_coord and expediente.estado.nombre in 'EN_ESPERA,ASIGNADO,PROCESO_DE_CRUCE' or is_tec and expediente.estado.nombre in 'EN_ESPERA,ASIGNADO,PROCESO_DE_CRUCE' %}
+                                    {% if is_coord and expediente.estado.nombre in 'ASIGNADO,PROCESO_DE_CRUCE,CRUCE_FINALIZADO' or is_tec and expediente.estado.nombre in 'ASIGNADO,PROCESO_DE_CRUCE,CRUCE_FINALIZADO' %}
                                         <div class="d-flex justify-content-end mt-2">
                                             <div class="btn-toolbar flex-wrap"
                                                  role="toolbar"
@@ -1343,6 +1343,44 @@
                                                             </select>
                                                         </div>
                                                         <div class="col-md-4">
+                                                            <label class="form-label" for="nacionalidad-responsable-{{ registro.pk }}">
+                                                                Nacionalidad Responsable
+                                                                {% if registro.responsable_requerido %}*{% endif %}
+                                                            </label>
+                                                            <select class="form-select{% if 'nacionalidad_responsable' in registro.invalid_fields %} field-error-soft{% endif %}"
+                                                                    id="nacionalidad-responsable-{{ registro.pk }}"
+                                                                    name="nacionalidad_responsable"
+                                                                    {% if 'nacionalidad_responsable' in registro.invalid_fields %}aria-invalid="true"{% endif %}
+                                                                    {% if registro.responsable_requerido %}required{% endif %}>
+                                                                <option value="">Seleccionar...</option>
+                                                                {% for nacionalidad in nacionalidades %}
+                                                                    <option value="{{ nacionalidad.id }}"
+                                                                            {% if registro.datos_raw.nacionalidad_responsable|stringformat:"s" == nacionalidad.id|stringformat:"s" or registro.datos_raw.nacionalidad_responsable|lower == nacionalidad.nacionalidad|lower %}selected{% endif %}>
+                                                                        {{ nacionalidad.nacionalidad }}
+                                                                    </option>
+                                                                {% endfor %}
+                                                            </select>
+                                                        </div>
+                                                        <div class="col-md-4">
+                                                            <label class="form-label" for="municipio-responsable-{{ registro.pk }}">
+                                                                Municipio Responsable
+                                                                {% if registro.responsable_requerido %}*{% endif %}
+                                                            </label>
+                                                            <select class="form-select{% if 'municipio_responsable' in registro.invalid_fields %} field-error-soft{% endif %}"
+                                                                    id="municipio-responsable-{{ registro.pk }}"
+                                                                    name="municipio_responsable"
+                                                                    {% if 'municipio_responsable' in registro.invalid_fields %}aria-invalid="true"{% endif %}
+                                                                    {% if registro.responsable_requerido %}required{% endif %}>
+                                                                <option value="">Seleccionar...</option>
+                                                                {% for mun in municipios %}
+                                                                    <option value="{{ mun.id }}"
+                                                                            {% if registro.datos_raw.municipio_responsable|stringformat:"s" == mun.id|stringformat:"s" or registro.datos_raw.municipio_responsable|lower == mun.nombre|lower %}selected{% endif %}>
+                                                                        {{ mun.nombre }}
+                                                                    </option>
+                                                                {% endfor %}
+                                                            </select>
+                                                        </div>
+                                                        <div class="col-md-4">
                                                             <label class="form-label">Teléfono Responsable</label>
                                                             <input type="text"
                                                                    class="form-control{% if 'telefono_responsable' in registro.invalid_fields %} field-error-soft{% endif %}"
@@ -1359,16 +1397,12 @@
                                                                    {% if 'email_responsable' in registro.invalid_fields %}aria-invalid="true"{% endif %} />
                                                         </div>
                                                         <div class="col-md-6">
-                                                            <label class="form-label">
-                                                                Domicilio Responsable
-                                                                {% if registro.responsable_requerido %}*{% endif %}
-                                                            </label>
+                                                            <label class="form-label">Domicilio Responsable</label>
                                                             <input type="text"
                                                                    class="form-control{% if 'domicilio_responsable' in registro.invalid_fields %} field-error-soft{% endif %}"
                                                                    name="domicilio_responsable"
                                                                    value="{{ registro.datos_raw.domicilio_responsable|default:'' }}"
-                                                                   {% if 'domicilio_responsable' in registro.invalid_fields %}aria-invalid="true"{% endif %}
-                                                                   {% if registro.responsable_requerido %}required{% endif %} />
+                                                                   {% if 'domicilio_responsable' in registro.invalid_fields %}aria-invalid="true"{% endif %} />
                                                         </div>
                                                         <div class="col-md-6">
                                                             <label class="form-label">

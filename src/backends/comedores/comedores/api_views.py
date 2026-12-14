@@ -4,9 +4,11 @@ import calendar
 import logging
 import re
 import subprocess
+from contextvars import copy_context
 from datetime import date, time
 from pathlib import Path
 
+from auditlog.context import auditlog_value, set_actor
 from django.apps import apps
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.files.base import ContentFile
@@ -29,6 +31,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
 from admisiones.models.admisiones import InformeTecnico
+from audittrail.context import audit_context
 from comedores.api_serializers import (
     APROBADAS_FIELDS,
     ComedorDetailSerializer,
@@ -1952,11 +1955,25 @@ class ComedorDetailViewSet(
         if not rendicion:
             raise Http404("Rendición no encontrada.")
 
+        def presentar_con_actor():
+            # django-auditlog 3.2 no restaura el contexto al salir de set_actor.
+            # La copia conserva el contexto del middleware al terminar la vista.
+            contexto = auditlog_value.get({})
+            with (
+                set_actor(
+                    request.user,
+                    remote_addr=contexto.get("remote_addr"),
+                    remote_port=contexto.get("remote_port"),
+                ),
+                audit_context(actor=request.user),
+            ):
+                RendicionCuentaMensualService.presentar_rendicion_mobile(
+                    rendicion,
+                    actor=request.user,
+                )
+
         try:
-            RendicionCuentaMensualService.presentar_rendicion_mobile(
-                rendicion,
-                actor=request.user,
-            )
+            copy_context().run(presentar_con_actor)
         except ValidationError as exc:
             return Response(
                 {"detail": self._format_validation_error(exc)},

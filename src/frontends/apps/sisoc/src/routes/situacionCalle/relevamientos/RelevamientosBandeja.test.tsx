@@ -153,9 +153,9 @@ describe("Bandeja de relevamientos", () => {
   });
 
   it("notifies the flash and ignores the server messages when a flash exists", async () => {
-    setFlash({ message: "Relevamiento Operativo 9 eliminado con sus 3 casos. Está en la papelera.", severity: "success" });
+    setFlash({ message: "Relevamiento Operativo 9 eliminado con sus 3 casos. Está en la papelera", severity: "success" });
     setup("", lista({ messages: [{ message: "Mensaje del servidor", level: "success" }] }));
-    expect(await screen.findByText("Relevamiento Operativo 9 eliminado con sus 3 casos. Está en la papelera.")).toBeTruthy();
+    expect(await screen.findByText("Relevamiento Operativo 9 eliminado con sus 3 casos. Está en la papelera")).toBeTruthy();
     expect(screen.queryByText("Mensaje del servidor")).toBeNull();
   });
 

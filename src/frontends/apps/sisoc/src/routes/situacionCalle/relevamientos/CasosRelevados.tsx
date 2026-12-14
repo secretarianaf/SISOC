@@ -14,7 +14,7 @@ import { DataTable, EMPTY_VALUE, StateChip, type DataTableColumn } from "@sisoc/
 
 /** Cases card of the Relevamiento detail (`Sisoc/Caso row`, #3060). Filters run client side over the loaded cases. */
 export type CasoRelevado = {
-  id: string; codigo: string; persona: string; persona_texto: string; estado: string; estado_display: string;
+  id: string; codigo: string; persona_texto: string; estado: string; estado_display: string;
   es_formulario_menores: boolean; sin_entrevista_por_franja: boolean; relevador: string | null; cargado_completo: string; url: string;
 };
 

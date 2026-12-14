@@ -14,8 +14,8 @@ import { takeFlash } from "./flash";
 
 /**
  * Read-only ficha of one case (`Sisoc/Caso`, #3060). Data: `/api/web/dispositivos/datacalle/casos/<uuid>/`.
- * RN-15: it renders only `secciones`; `respuestas` and `persona_entrevistada_etiqueta` can carry group
- * information and are never shown.
+ * RN-15: it renders only `secciones`; `respuestas` can carry group information and is never shown. The API
+ * does not send the group member label ("(persona N)").
  */
 const API = "web/dispositivos/datacalle/casos/";
 
@@ -25,7 +25,7 @@ type Seccion = { id: "inicio" | "persona" | "trayectoria"; titulo: string; items
 export type CasoData = {
   id: string; titulo: string; estado: string; estado_display: string; origen_display: string; relevador: string | null;
   fecha_inicio: string; variante_etiqueta: string; es_formulario_menores: boolean; sin_entrevista_por_franja: boolean;
-  persona_entrevistada_etiqueta: string; respuestas: Pagina[]; breadcrumb: Breadcrumbs; messages: CdfMessage[];
+  respuestas: Pagina[]; breadcrumb: Breadcrumbs; messages: CdfMessage[];
   relevamiento: { id: string; denominacion: string; url: string }; es_version_anterior: boolean; secciones: Seccion[];
 };
 
@@ -35,7 +35,7 @@ const seccionValid = (s: unknown): s is Seccion => record(s) && ["inicio", "pers
   text(s.titulo) && Array.isArray(s.items) && s.items.every(itemValid);
 
 export function casoValid(v: unknown): v is CasoData {
-  return record(v) && ["id", "titulo", "estado", "estado_display", "origen_display", "fecha_inicio", "variante_etiqueta", "persona_entrevistada_etiqueta"].every((k) => text(v[k])) &&
+  return record(v) && ["id", "titulo", "estado", "estado_display", "origen_display", "fecha_inicio", "variante_etiqueta"].every((k) => text(v[k])) &&
     nullableText(v.relevador) && typeof v.es_formulario_menores === "boolean" && typeof v.sin_entrevista_por_franja === "boolean" &&
     Array.isArray(v.respuestas) && v.respuestas.every(paginaValid) && breadcrumbValid(v.breadcrumb) && messagesValid(v.messages) &&
     record(v.relevamiento) && text(v.relevamiento.id) && text(v.relevamiento.denominacion) && internal(v.relevamiento.url) &&

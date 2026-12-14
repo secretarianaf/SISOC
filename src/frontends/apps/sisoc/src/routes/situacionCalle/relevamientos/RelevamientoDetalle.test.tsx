@@ -18,7 +18,7 @@ const API = "web/dispositivos/datacalle/relevamientos/";
 const FICHA = `/datacalle/relevamientos/${ID}/`;
 const session = { user: { username: "u", display_name: "U", avatar_initial: "U", role_label: "R" }, navigation: [], footer_version_label: "v" };
 const caso = (n: number, over: Record<string, unknown> = {}) => ({
-  id: `c${n}`, codigo: `AB${n}`, persona: "Persona 1 (persona 2)", persona_texto: "Varón de 18 a 59 años", estado: "completa", estado_display: "Completa",
+  id: `c${n}`, codigo: `AB${n}`, persona_texto: "Varón de 18 a 59 años", estado: "completa", estado_display: "Completa",
   es_formulario_menores: false, sin_entrevista_por_franja: false, relevador: "Ana Campo", cargado_completo: "16/09/2026 10:51", url: `/datacalle/casos/c${n}/`, ...over,
 });
 const ficha = (over: Record<string, unknown> = {}) => ({

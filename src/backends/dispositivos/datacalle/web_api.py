@@ -247,8 +247,6 @@ def _caso(caso):
     return {
         "id": str(caso.pk),
         "codigo": caso.codigo_entrevistado,
-        "persona": caso.persona_entrevistada_etiqueta,
-        "lugar": caso.lugar_hallazgo,
         "sin_entrevista_por_franja": caso.sin_entrevista_por_franja,
         "estado": caso.estado,
         "estado_display": str(caso.get_estado_display()),
@@ -599,6 +597,8 @@ class CasoDetailWebView(DataCalleWebView):
 
     Only what the native ficha shows: no raw ``respuestas``, case GPS or
     ``grupo_id`` (sensitive data of people in street situation, minors too).
+    RN-15: no ``persona_entrevistada_etiqueta`` either; it names the group
+    member asked for consent ("(persona N)").
     """
 
     permission_classes = [WebGatePermission, VIEW_ENCUESTA]
@@ -630,9 +630,6 @@ class CasoDetailWebView(DataCalleWebView):
                 "variante_etiqueta": str(caso.variante_etiqueta or ""),
                 "es_formulario_menores": caso.es_formulario_menores,
                 "sin_entrevista_por_franja": caso.sin_entrevista_por_franja,
-                "persona_entrevistada_etiqueta": str(
-                    caso.persona_entrevistada_etiqueta or ""
-                ),
                 "respuestas": _respuestas(paginas),
                 "breadcrumb": [
                     {"text": item["text"], "url": item.get("url")}

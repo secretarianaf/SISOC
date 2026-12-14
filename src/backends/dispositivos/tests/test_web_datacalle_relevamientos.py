@@ -421,8 +421,6 @@ def test_detail_projects_the_native_page(web, geo, equipo, admin):
     assert primero == {
         "id": primero["id"],
         "codigo": "C51",
-        "persona": "",
-        "lugar": "",
         "sin_entrevista_por_franja": False,
         "estado": "completa",
         "estado_display": "Completa",

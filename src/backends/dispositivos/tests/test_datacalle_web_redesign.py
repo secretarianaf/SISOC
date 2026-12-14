@@ -17,7 +17,7 @@ from core.models import Localidad, Municipio, Provincia
 from datacalle.models import Encuesta, Relevamiento
 from datacalle.services import es_clave_privada_rn15, persona_entrevistada_texto
 from dispositivos.models import Dispositivo
-from users.models import ProfileTerritorialScope
+from users.models import ProfileTerritorialScope, RelevadorCalleProvincia
 
 ROOT = "/api/web/dispositivos/datacalle/"
 LIST = ROOT + "relevamientos/"
@@ -86,6 +86,27 @@ def _caso(relevamiento, **extra):
     return Encuesta.objects.create(**datos)
 
 
+def _dispositivo(provincia, **extra):
+    datos = {
+        "nombre_institucion": "Hogar Norte",
+        "tipo_gestion": "estatal",
+        "cuit_institucion": "20123456789",
+        "provincia": provincia,
+        "municipio": Municipio.objects.create(nombre="Capital", provincia=provincia),
+        "calle": "Calle",
+        "altura": "1",
+        "telefono_prefijo": "221",
+        "telefono_numero": "1",
+        "responsable_nombre_completo": "Ana",
+        "responsable_dni": "12345678",
+        "tipo_dispositivo": "refugio",
+        "modalidad_funcionamiento": "permanente",
+        "capacidad_total_plazas": "0_15",
+    }
+    datos.update(extra)
+    return Dispositivo.objects.create(**datos)
+
+
 def test_list_flags_a_provincial_user_without_province(cba):
     _relevamiento(cba)
     provincial = _user("sin_provincia")
@@ -124,23 +145,7 @@ def test_list_rows_carry_place_area_and_period(cba, web):
 
 
 def test_detail_summary_counts_groups_and_last_sync(cba, web):
-    municipio = Municipio.objects.create(nombre="Capital", provincia=cba)
-    dispositivo = Dispositivo.objects.create(
-        nombre_institucion="Hogar Norte",
-        tipo_gestion="estatal",
-        cuit_institucion="20123456789",
-        provincia=cba,
-        municipio=municipio,
-        calle="Calle",
-        altura="1",
-        telefono_prefijo="221",
-        telefono_numero="1",
-        responsable_nombre_completo="Ana",
-        responsable_dni="12345678",
-        tipo_dispositivo="refugio",
-        modalidad_funcionamiento="permanente",
-        capacidad_total_plazas="0_15",
-    )
+    dispositivo = _dispositivo(cba)
     relevamiento = _relevamiento(cba, dispositivo=dispositivo)
     _caso(relevamiento, es_cabecera_grupo=True, personas_observadas=3)
     _caso(relevamiento, es_cabecera_grupo=True, personas_observadas=2)
@@ -297,10 +302,7 @@ def test_case_hides_location_group_and_consent_target_rn15(cba, web):
 
     respuesta = web.get(f"{CASOS}{caso.pk}/")
     cuerpo = respuesta.json()
-    # ``persona_entrevistada_etiqueta`` is a pre-existing top-level key that the
-    # native ficha and its tests pin; it still carries the consent target
-    # ("Mujer"), so it is left out of the scan (reported to the planner).
-    cuerpo.pop("persona_entrevistada_etiqueta")
+    # The whole body is scanned: the consent target can leak through any key.
     texto = json.dumps(cuerpo, ensure_ascii=False)
 
     assert respuesta.status_code == 200
@@ -319,11 +321,58 @@ def test_case_hides_location_group_and_consent_target_rn15(cba, web):
         "Ubicación",
         "Grupo observado",
         "vínculos",
+        "persona_entrevistada_etiqueta",
+        "(persona",
+        caso.persona_entrevistada_etiqueta,
+        persona_entrevistada_texto(caso.persona_entrevistada),
     ):
         assert prohibido not in texto, prohibido
     todas = [i for s in cuerpo["secciones"] for i in s["items"]]
     assert len(todas) == 1
     assert [i["valor"] for i in todas] == ["Sí"]
+
+
+def test_detail_cases_hide_group_label_and_place_rn15(cba, web):
+    relevamiento = _relevamiento(cba)
+    _caso(
+        relevamiento,
+        persona_entrevistada="r18a29_mujer#2",
+        lugar_hallazgo="espacio_publico",
+    )
+
+    casos = web.get(f"{LIST}{relevamiento.pk}/").json()["casos"]
+
+    assert len(casos) == 1
+    assert "persona" not in casos[0]
+    assert "lugar" not in casos[0]
+    assert "(persona" not in json.dumps(casos, ensure_ascii=False)
+    assert casos[0]["persona_texto"] == "Mujer de 18 a 29 años"
+
+
+def test_create_rejects_a_device_in_baja_rn18(cba, web):
+    entrevistador = _user("entrevistadora", first_name="Ana", last_name="Campo")
+    entrevistador.profile.es_relevador_calle = True
+    entrevistador.profile.datacalle_rol = "entrevistador"
+    entrevistador.profile.save()
+    RelevadorCalleProvincia.objects.create(profile=entrevistador.profile, provincia=cba)
+    baja = _dispositivo(cba, estado=Dispositivo.Estado.BAJA)
+
+    respuesta = web.post(
+        f"{LIST}crear/",
+        {
+            "denominacion": "Operativo en refugio",
+            "provincia": cba.id,
+            "fase": Relevamiento.Fase.DISPOSITIVO_ALOJAMIENTO,
+            "dispositivo": baja.id,
+            "fecha_inicio": "2026-09-15",
+            "fecha_fin": "2026-09-17",
+            "equipo": [entrevistador.id],
+        },
+    )
+
+    assert respuesta.status_code == 400
+    assert "dispositivo" in respuesta.json()["errors"]
+    assert not Relevamiento.objects.exists()
 
 
 def test_rn15_private_keys_by_name_type_and_coordinate_id():

@@ -6,7 +6,7 @@ import { CasosRelevados, type CasoRelevado } from "./CasosRelevados";
 afterEach(cleanup);
 
 const caso = (n: number, over: Partial<CasoRelevado> = {}): CasoRelevado => ({
-  id: `c${n}`, codigo: `AB${n}`, persona: `Persona ${n} (persona 2)`, persona_texto: "Varón de 18 a 59 años", estado: "completa", estado_display: "Completa",
+  id: `c${n}`, codigo: `AB${n}`, persona_texto: "Varón de 18 a 59 años", estado: "completa", estado_display: "Completa",
   es_formulario_menores: false, sin_entrevista_por_franja: false, relevador: "Ana Campo", cargado_completo: "16/09/2026 10:51", url: `/datacalle/casos/c${n}/`, ...over,
 });
 const CASOS = [

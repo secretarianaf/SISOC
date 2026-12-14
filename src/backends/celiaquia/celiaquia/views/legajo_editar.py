@@ -55,7 +55,7 @@ class EditarLegajoView(View):
         if error:
             return JsonResponse({"success": False, "error": error}, status=403)
         datos = {
-            campo: request.POST.get(campo, "")
+            campo: request.POST.get(campo, "").strip()
             for campo in (
                 "apellido",
                 "nombre",
@@ -68,15 +68,12 @@ class EditarLegajoView(View):
                 "calle",
                 "altura",
                 "codigo_postal",
-                "municipio",
                 "localidad",
             )
         }
         try:
             with transaction.atomic():
-                ciudadano = actualizar_datos_legajo(
-                    legajo, datos, usuario=request.user
-                )
+                ciudadano = actualizar_datos_legajo(legajo, datos, usuario=request.user)
         except ValidationError as exc:
             mensajes = getattr(exc, "messages", None)
             mensaje = " ".join(str(m) for m in mensajes) if mensajes else str(exc)

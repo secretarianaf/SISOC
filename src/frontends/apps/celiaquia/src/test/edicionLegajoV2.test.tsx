@@ -90,3 +90,17 @@ describe("Edición de datos de legajo en v2", () => {
     await waitFor(() => expect(m.localidades).toHaveBeenCalledWith(5, { municipio: 3 }));
   });
 });
+it("cancelar descarta el borrador al volver a abrir el editor", async () => {
+  renderizar(true);
+  fireEvent.click(screen.getByRole("button", { name: "Editar datos" }));
+  let dialogo = await screen.findByRole("dialog");
+  await waitFor(() => expect(within(dialogo).getByRole("textbox", { name: "Apellido" })).toHaveValue("Acosta"));
+  fireEvent.change(within(dialogo).getByRole("textbox", { name: "Apellido" }), { target: { value: "Borrador cancelado" } });
+  fireEvent.click(within(dialogo).getByRole("button", { name: "Cancelar" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  fireEvent.click(screen.getByRole("button", { name: "Editar datos" }));
+  dialogo = await screen.findByRole("dialog");
+  await waitFor(() => expect(m.datos).toHaveBeenCalledTimes(2));
+  await waitFor(() => expect(within(dialogo).getByRole("textbox", { name: "Apellido" })).toHaveValue("Acosta"));
+  expect(m.actualizar).not.toHaveBeenCalled();
+});

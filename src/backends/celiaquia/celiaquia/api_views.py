@@ -278,7 +278,9 @@ class _EscrituraExpedienteAtomica:
     def dispatch(self, request, *args, **kwargs):
         if request.method in {"POST", "PUT", "PATCH", "DELETE"}:
             with transaction.atomic():
-                response = super().dispatch(request, *args, **kwargs)  # pylint: disable=no-member
+                response = super().dispatch(
+                    request, *args, **kwargs
+                )  # pylint: disable=no-member
                 if getattr(response, "exception", False):
                     transaction.set_rollback(True)
                 return response
@@ -286,12 +288,24 @@ class _EscrituraExpedienteAtomica:
 
     def get_object(self):
         obj = super().get_object()  # pylint: disable=no-member
-        if self.request.method in {"POST", "PUT", "PATCH", "DELETE"} and (  # pylint: disable=no-member
-            self.action not in {"finalizar", "reabrir", "leer_novedades"}  # pylint: disable=no-member
+        if self.request.method in {
+            "POST",
+            "PUT",
+            "PATCH",
+            "DELETE",
+        } and (  # pylint: disable=no-member
+            self.action
+            not in {
+                "finalizar",
+                "reabrir",
+                "leer_novedades",
+            }  # pylint: disable=no-member
         ):
             expediente_id = obj.pk if isinstance(obj, Expediente) else obj.expediente_id
             expediente = bloquear_expediente(expediente_id)
-            exigir_expediente_modificable(self.request.user, expediente)  # pylint: disable=no-member
+            exigir_expediente_modificable(
+                self.request.user, expediente
+            )  # pylint: disable=no-member
             # El objeto proviene de un queryset con anotaciones para el serializer,
             # pero cualquier validación debe ver el estado posterior al lock.
             if isinstance(obj, Expediente):

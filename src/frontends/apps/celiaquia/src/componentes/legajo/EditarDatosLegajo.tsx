@@ -57,6 +57,7 @@ export function EditarDatosLegajo({
     queryKey: ["celiaquia", "legajo", legajoId, "datos-editables"],
     queryFn: () => api.legajos.datos(legajoId),
     enabled: abierto && autorizado,
+    refetchOnWindowFocus: false,
   });
   const catalogos = useQuery({
     queryKey: ["celiaquia", "expediente", expedienteId, "catalogos-edicion-legajo"],
@@ -109,6 +110,10 @@ export function EditarDatosLegajo({
 
   if (!autorizado) return null;
 
+  const abrir = () => {
+    setValores(datos.data ? valoresIniciales(datos.data) : VACIO);
+    setAbierto(true);
+  };
   const cambiar = (campo: keyof Valores, valor: string) => {
     setValores((actual) => ({
       ...actual,
@@ -129,7 +134,7 @@ export function EditarDatosLegajo({
 
   return (
     <>
-      <Button variant="outlined" onClick={() => setAbierto(true)}>
+      <Button variant="outlined" onClick={abrir}>
         Editar datos
       </Button>
       <Dialog

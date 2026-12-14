@@ -31,8 +31,12 @@ def territorio():
 @pytest.fixture
 def otro_territorio():
     provincia = Provincia.objects.create(nombre="Otra provincia v2")
-    municipio = Municipio.objects.create(nombre="Otro municipio v2", provincia=provincia)
-    localidad = Localidad.objects.create(nombre="Otra localidad v2", municipio=municipio)
+    municipio = Municipio.objects.create(
+        nombre="Otro municipio v2", provincia=provincia
+    )
+    localidad = Localidad.objects.create(
+        nombre="Otra localidad v2", municipio=municipio
+    )
     return provincia, municipio, localidad
 
 
@@ -106,7 +110,9 @@ def test_put_actualiza_datos_y_rechaza_territorio_externo_sin_escritura(
     assert legajo.ciudadano.apellido == "Acosta"
     assert legajo.ciudadano.calle is None
 
-    payload.update({"localidad": otro_territorio[2].pk, "municipio": otro_territorio[1].pk})
+    payload.update(
+        {"localidad": otro_territorio[2].pk, "municipio": otro_territorio[1].pk}
+    )
     rechazado = client.put(
         _url(legajo), data=json.dumps(payload), content_type="application/json"
     )
@@ -125,9 +131,12 @@ def test_coordinacion_edita_finalizado_y_tecnico_no_asignado_no_obtiene_datos(
     client.force_login(_coordinador("coord_v2_final"))
     datos = _datos(legajo)
     datos["nombre"] = "Mariela"
-    assert client.put(
-        _url(legajo), data=json.dumps(datos), content_type="application/json"
-    ).status_code == 200
+    assert (
+        client.put(
+            _url(legajo), data=json.dumps(datos), content_type="application/json"
+        ).status_code
+        == 200
+    )
 
     tecnico = _tecnico("tecnico_v2_sin_asignacion")
     client.force_login(tecnico)
@@ -140,7 +149,9 @@ def test_tecnico_asignado_puede_editar_despues_del_envio(client, territorio):
         owner, territorio, 20123456786, "V2-TEC", estado="ASIGNADO"
     )
     tecnico = _tecnico("tecnico_v2_asignado")
-    AsignacionTecnico.objects.create(expediente=expediente, tecnico=tecnico, activa=True)
+    AsignacionTecnico.objects.create(
+        expediente=expediente, tecnico=tecnico, activa=True
+    )
     client.force_login(tecnico)
 
     detalle = client.get(reverse("celiaquia-legajo-detail", args=[legajo.pk]))
@@ -217,3 +228,36 @@ def test_provincia_no_puede_mover_el_domicilio_fuera_de_su_alcance_subprovincial
     assert respuesta_nativa.status_code == 400
     legajo.ciudadano.refresh_from_db()
     assert legajo.ciudadano.localidad_id == territorio[2].pk
+
+
+@pytest.mark.parametrize(
+    ("campo", "mensaje"),
+    [
+        ("apellido", "Apellido, nombre y documento son obligatorios."),
+        ("fecha_nacimiento", "Fecha de nacimiento es obligatoria."),
+        ("sexo", "Sexo es obligatorio."),
+        ("nacionalidad", "Nacionalidad es obligatoria."),
+        ("localidad", "Municipio y Localidad son obligatorios."),
+    ],
+)
+def test_el_editor_nativo_conserva_mensajes_y_no_guarda_con_campos_vacios(
+    client, territorio, campo, mensaje
+):
+    owner = _provincial("prov_editor_nativo", territorio[0])
+    expediente, legajo = _expediente_con_legajo(
+        owner, territorio, 20123456789, "NATIVO", estado="EN_ESPERA"
+    )
+    client.force_login(owner)
+    payload = _datos(legajo)
+    payload["nombre"] = "No se debe guardar"
+    payload[campo] = ""
+    original = legajo.ciudadano.nombre
+
+    respuesta = client.post(
+        reverse("legajo_editar", args=[expediente.pk, legajo.pk]), payload
+    )
+
+    assert respuesta.status_code == 400
+    assert respuesta.json() == {"success": False, "error": mensaje}
+    legajo.ciudadano.refresh_from_db()
+    assert legajo.ciudadano.nombre == original

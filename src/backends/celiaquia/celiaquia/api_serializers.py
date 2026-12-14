@@ -7,6 +7,7 @@ a `User` que no deben salir de la aplicacion. Los campos se listan a mano.
 Los serializers son de lectura: las escrituras pasan por
 `celiaquia/services/`, donde vive la maquina de estados.
 """
+
 # pylint: disable=too-many-lines
 
 from django.core.validators import FileExtensionValidator
@@ -662,7 +663,9 @@ class EditarDatosLegajoSerializer(_EntradaSerializer):
     email = serializers.EmailField(allow_blank=True, allow_null=True)
     calle = serializers.CharField(max_length=255, allow_blank=True, allow_null=True)
     altura = serializers.CharField(max_length=10, allow_blank=True, allow_null=True)
-    codigo_postal = serializers.CharField(max_length=12, allow_blank=True, allow_null=True)
+    codigo_postal = serializers.CharField(
+        max_length=12, allow_blank=True, allow_null=True
+    )
     municipio = serializers.IntegerField(min_value=1)
     localidad = serializers.IntegerField(min_value=1)
 

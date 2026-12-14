@@ -36,6 +36,7 @@ from importarexpediente.periodos import (
     EXPEDIENTE_DUPLICADO,
     comedores_del_periodo,
     errores_de_fila,
+    motivo_no_deshacer_importacion,
     motivo_rechazo_lote,
     numeros_en_conflicto,
     obtener_periodo,
@@ -57,7 +58,6 @@ from importarexpediente.services import (
     extract_numero_expediente_pago,
     extract_periodo_pago,
     friendly_error_message,
-    motivo_no_deshacer_importacion,
     parse_import_file,
     validar_columnas_convenio,
 )

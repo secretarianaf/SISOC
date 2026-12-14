@@ -140,6 +140,51 @@ def motivo_rechazo_lote(tipo_lote, periodo, lote_principal=None, lote=None):
     return _motivo_principal(periodo, lote)
 
 
+def _ultimo_lote_deshacible():
+    """Ultimo lote importado que guardo los estados previos de los comedores."""
+    return (
+        ArchivosImportados.objects.filter(
+            importacion_completada=True,
+            fecha_importacion__isnull=False,
+        )
+        .order_by("-fecha_importacion", "-id")
+        .first()
+    )
+
+
+def motivo_no_deshacer_importacion(batch):
+    """Explica por que no se puede deshacer la importacion del lote, o None si se puede."""
+    if not batch.importacion_completada:
+        return "Este lote todavía no fue importado."
+    if batch.fecha_importacion is None:
+        return (
+            "Este lote se importó antes de que el sistema guardara cómo "
+            "estaban los comedores, por eso no se puede deshacer."
+        )
+    if (
+        batch.tipo_lote == TIPO_LOTE_PRINCIPAL
+        and batch.complementarios.filter(importacion_completada=True).exists()
+    ):
+        return (
+            "Esta principal tiene complementarios importados. Primero deshacé "
+            "sus complementarios."
+        )
+    ultimo = _ultimo_lote_deshacible()
+    if ultimo is not None and ultimo.pk != batch.pk:
+        return (
+            "Solo se puede deshacer el último lote importado. "
+            "Primero deshacé los lotes importados después de este."
+        )
+    if batch.tipo_lote == TIPO_LOTE_PRINCIPAL and motivo_rechazo_lote(
+        batch.tipo_lote, batch.periodo, lote=batch
+    ):
+        return (
+            "No se puede deshacer esta principal porque no se podría volver a "
+            "importar con las reglas de período actuales."
+        )
+    return None
+
+
 def comedores_del_periodo(periodo, excluir_lote=None):
     """Comedores que ya figuran en algún lote importado del período."""
     if periodo is None:

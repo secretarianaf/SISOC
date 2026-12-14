@@ -9,8 +9,8 @@ Reglas del área:
   corrige un mes ya cargado, con un motivo obligatorio.
 - Solo se puede cargar el mes anterior y el mes en curso; nunca un mes futuro.
 - Solo los meses en que el CDI abre (``meses_funcionamiento``). Si el CDI no
-  tiene cargados sus meses de funcionamiento, se habilitan los dos meses de la
-  ventana y el legajo avisa que faltan.
+  tiene cargados sus meses de funcionamiento, el legajo avisa que faltan y
+  no habilita nuevas declaraciones.
 
 Para un mes, cada CDI queda en uno de cuatro valores (``estados_del_mes``):
 ``si``, ``no``, ``pendiente`` (se puede cargar y todavía no se cargó) o
@@ -59,6 +59,7 @@ YA_CARGADO = (
 FUERA_DE_VENTANA = "Solo se puede cargar el mes anterior o el mes en curso."
 MES_CERRADO = "El CDI no funciona en {mes} según sus meses de funcionamiento."
 ANTES_DEL_INICIO = "El mes elegido es anterior al inicio de actividades del CDI."
+SIN_CALENDARIO = "El CDI no tiene cargados sus meses de funcionamiento."
 SIN_CARGAR = "{mes} no tiene respuesta cargada: no hay nada para corregir."
 SIN_MOTIVO = "Indicá el motivo de la corrección."
 MISMO_VALOR = "{mes} ya tiene la respuesta «{valor}»."
@@ -127,7 +128,7 @@ def _motivo_no_habilitado(centro, periodo):
     if centro.fecha_inicio and periodo < centro.fecha_inicio.replace(day=1):
         return ANTES_DEL_INICIO
     if sin_meses_funcionamiento(centro):
-        return None
+        return SIN_CALENDARIO
     clave = NOMBRES_MESES[periodo.month - 1][0]
     if clave not in centro.meses_funcionamiento:
         return MES_CERRADO.format(mes=NOMBRES_MESES[periodo.month - 1][1].lower())

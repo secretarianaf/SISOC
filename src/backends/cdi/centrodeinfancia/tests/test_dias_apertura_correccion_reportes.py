@@ -274,6 +274,8 @@ def test_estados_del_mes_distingue_los_cuatro_valores(provincia, referente):
     _cargar(si, _mes(-1), True, referente)
     _cargar(no, _mes(-1), False, referente)
 
+    sin_calendario = cdi("Sin calendario", [])
+
     estados = estados_del_mes(CentroDeInfancia.objects.all(), _mes(-1))
 
     assert estados == {
@@ -281,6 +283,7 @@ def test_estados_del_mes_distingue_los_cuatro_valores(provincia, referente):
         no.pk: "no",
         pendiente.pk: "pendiente",
         cerrado.pk: "sin_dato",
+        sin_calendario.pk: "sin_dato",
     }
     # Fuera de la ventana de carga un mes sin respuesta ya no está pendiente.
     viejo = estados_del_mes(CentroDeInfancia.objects.all(), _mes(-6))

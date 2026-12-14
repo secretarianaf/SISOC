@@ -108,12 +108,14 @@ def test_no_se_carga_un_mes_en_que_el_cdi_no_funciona(centro, actor):
     assert _declarar(actor, centro, _mes()).periodo == _mes()
 
 
-def test_sin_meses_de_funcionamiento_se_habilita_la_ventana(centro, actor):
+def test_sin_meses_de_funcionamiento_no_se_puede_declarar(centro, actor):
     centro.meses_funcionamiento = []
     centro.save(update_fields=["meses_funcionamiento"])
 
-    assert meses_pendientes(centro) == [_mes(-1), _mes()]
-    assert _declarar(actor, centro, _mes(-1)).periodo == _mes(-1)
+    assert meses_pendientes(centro) == []
+    with pytest.raises(ValidationError, match="no tiene cargados sus meses"):
+        _declarar(actor, centro, _mes(-1))
+    assert historial_dias_apertura(centro).count() == 0
 
 
 def test_no_se_carga_un_mes_anterior_al_inicio_de_actividades(centro, actor):
@@ -195,7 +197,9 @@ def test_el_resumen_trae_ultimo_historial_y_pendientes(centro, actor):
 def test_el_historial_va_del_mes_mas_reciente_al_mas_antiguo(centro, actor):
     _declarar(actor, centro, _mes())
     _declarar(actor, centro, _mes(-1), "no")
-    otro_centro = CentroDeInfancia.objects.create(nombre="Otro CDI")
+    otro_centro = CentroDeInfancia.objects.create(
+        nombre="Otro CDI", meses_funcionamiento=TODOS_LOS_MESES
+    )
     _declarar(actor, otro_centro, _mes())
 
     assert [r.periodo for r in historial_dias_apertura(centro)] == [

@@ -388,6 +388,7 @@ def test_la_api_del_legajo_avisa_si_faltan_los_meses_de_funcionamiento(centro):
     )
 
     assert data["centro"]["dias_apertura"]["sin_meses_funcionamiento"] is True
+    assert data["centro"]["dias_apertura"]["pendientes"] == []
 
 
 def test_el_legajo_muestra_el_ultimo_mes_pendiente_y_el_boton_solo_a_quien_carga(

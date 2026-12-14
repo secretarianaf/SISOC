@@ -22,11 +22,11 @@ La pantalla React está en `src/frontends/apps/sisoc/src/routes/cdiCentroDetalle
 - Cada mes se carga una sola vez. Después no se edita.
 - Responder «No» no pide ningún dato más.
 - Sin ninguna respuesta, el legajo muestra «Sin dato». Mientras falte cargar un mes habilitado, muestra «Pendiente».
-- Si el CDI no tiene meses de funcionamiento cargados, se habilitan los dos meses y el modal lo avisa.
+- Si el CDI no tiene meses de funcionamiento cargados, el modal explica cómo completarlos y no habilita nuevas declaraciones. El listado y el Excel muestran «Sin dato» para meses sin respuesta; el historial existente se conserva.
 
 ### Corrección
 
-Un mes ya cargado se puede corregir con un motivo obligatorio. El historial del legajo y el Excel muestran la corrección.
+Un mes ya cargado no se puede editar mediante la carga ordinaria. SIMEPI Administrador tiene una acción separada y auditada para corregirlo con un motivo obligatorio. El historial del legajo y el Excel muestran la corrección.
 
 ### Permisos
 
@@ -62,3 +62,5 @@ En local, después de traer `development`:
 - La suite completa de backend no se corrió en local; la corre CI.
 
 - Revisión del XLSX: 57 pruebas de corrección y reportes pasaron en Docker local. Las regresiones verifican el tipo y el valor del motivo, y que una descarga con roles mixtos limite solo los datos de apertura. No verifica despliegue ni aceptación funcional.
+
+- Regla de calendario: las pruebas de servicio y API fallaron antes del cambio porque ofrecían dos meses sin calendario. Después, pasaron las 104 pruebas focalizadas de servicio, permisos, legajo y reportes en Docker con SQLite. En Orca se verificó el legajo clásico con datos sintéticos: el modal abre por teclado, muestra el aviso y no ofrece mes ni confirmación, en escritorio y a 390 px. No se repitió el recorrido React en navegador para este ajuste; el contrato JSON conserva la forma y la regresión existente de React cubre la lista vacía.

@@ -16,6 +16,7 @@ el instrumento vigente, que ya describe el pasado.
 """
 
 import json
+import re
 from functools import lru_cache
 from pathlib import Path
 
@@ -182,6 +183,70 @@ def persona_entrevistada_legible(valor):
     """
     campo = _campos_por_id().get("personaEntrevistada") or {}
     return etiqueta_de_celda(valor, campo.get("matriz"))
+
+
+# RN-15 (privacidad de la ficha web del caso): ubicación, composición del grupo,
+# vínculos, primer caso del grupo y "a quién se le pidió el consentimiento" no
+# se muestran en la web. Son las claves que lo identifican por nombre.
+CLAVES_PRIVADAS_RN15 = frozenset(
+    {
+        "grupoId",
+        "esCabeceraGrupo",
+        "ubicacionGrupo",
+        "grupoObservado",
+        "personaEntrevistada",
+        "grupoFamiliar",
+    }
+)
+TIPOS_PRIVADOS_RN15 = frozenset({"geo", "matrizGrupo", "celdaGrupo", "grupoFamiliar"})
+_FRAGMENTOS_PRIVADOS_RN15 = ("lat", "lon", "gps", "ubicacion")
+
+
+def es_clave_privada_rn15(clave):
+    """Si una respuesta no puede salir en la ficha web del caso (RN-15).
+
+    Es privada por nombre (``CLAVES_PRIVADAS_RN15``), por tipo del instrumento
+    (geo, matrices y celdas de grupo, composición familiar) o porque el id
+    nombra una coordenada o ubicación (``lat``, ``lon``, ``gps``,
+    ``ubicacion``, sin distinguir mayúsculas).
+    """
+    texto = str(clave)
+    if texto in CLAVES_PRIVADAS_RN15:
+        return True
+    campo = _campos_por_id().get(texto) or {}
+    if campo.get("tipo") in TIPOS_PRIVADOS_RN15:
+        return True
+    minuscula = texto.lower()
+    return any(fragmento in minuscula for fragmento in _FRAGMENTOS_PRIVADOS_RN15)
+
+
+_RANGO_EDAD = re.compile(r"^r(\d+)a(\d+)$")
+_EDAD_MINIMA = re.compile(r"^r(\d+)mas$")
+
+
+def persona_entrevistada_texto(valor):
+    """Persona observada en lenguaje llano: ``r14a17_varon#1`` -> ``Varón de 14 a 17 años``.
+
+    Se arma con la fila (franja) y la columna (género) de la celda. Si no se
+    puede derivar (valor vacío, franja o género desconocidos, como
+    ``noSeObserva``) devuelve la etiqueta del catálogo para no ocultar el dato.
+    """
+    if valor in (None, ""):
+        return ""
+    celda = str(valor).partition(SEPARADOR_PERSONA)[0]
+    fila, separador, columna = celda.partition(SEPARADOR_CELDA)
+    rango, minima = _RANGO_EDAD.match(fila), _EDAD_MINIMA.match(fila)
+    if rango:
+        edad = f"de {rango.group(1)} a {rango.group(2)} años"
+    elif minima:
+        edad = f"de {minima.group(1)} años o más"
+    else:
+        return persona_entrevistada_legible(valor)
+    matriz = (_campos_por_id().get("personaEntrevistada") or {}).get("matriz") or {}
+    genero = etiqueta_de_codigo(matriz.get("columnas"), columna) if separador else ""
+    if genero in ("", columna) or columna == "noSeObserva":
+        return f"Persona {edad}"
+    return f"{genero} {edad}"
 
 
 def _matriz_legible(campo, valor):

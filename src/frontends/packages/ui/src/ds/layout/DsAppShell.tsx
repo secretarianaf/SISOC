@@ -21,6 +21,14 @@ export type DsAppShellProps = {
   brandLogo?: string;
   /** Enlace superior del sidebar; `null` lo oculta. */
   modulesLink?: DsSidebarProps["modulesLink"];
+  /** Navegación de documento en los links del menú, para hosts sin routing de cliente. */
+  reloadDocument?: boolean;
+  /** Contenido del header a la derecha, antes del avatar. */
+  headerActions?: ReactNode;
+  /** Destino del logo del header. */
+  brandHref?: string;
+  /** Si se pasa, el menú de usuario suma "Mi cuenta" con este destino. */
+  accountHref?: string;
   children: ReactNode;
 };
 
@@ -33,6 +41,10 @@ export function DsAppShell({
   logoutAction,
   brandLogo,
   modulesLink,
+  reloadDocument,
+  headerActions,
+  brandHref,
+  accountHref,
   children,
 }: DsAppShellProps) {
   const theme = useTheme();
@@ -69,6 +81,9 @@ export function DsAppShell({
         moduleName={moduleName}
         user={user}
         brandLogo={brandLogo}
+        brandHref={brandHref}
+        accountHref={accountHref}
+        actions={headerActions}
         onMenuClick={desktop ? undefined : () => setDrawerOpen(true)}
       />
       <DsSidebar
@@ -79,6 +94,7 @@ export function DsAppShell({
         onLogout={onLogout}
         logoutAction={logoutAction}
         modulesLink={modulesLink}
+        reloadDocument={reloadDocument}
       />
       <Box
         component="main"

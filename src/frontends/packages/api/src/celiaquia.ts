@@ -8,6 +8,8 @@ import type {
   ComentarioLegajo,
   CupoMovimiento,
   DocumentoLegajo,
+  DatosEditablesLegajo,
+  EditarDatosLegajo,
   Expediente,
   FilaCupoProvincia,
   HistorialEstado,
@@ -322,6 +324,16 @@ export const celiaquiaApi = (http: AxiosInstance) => ({
   legajos: {
     /** Un legajo por id, acotado a los expedientes que el usuario puede ver. */
     obtener: (id: number) => http.get<LegajoDetalle>(`legajos/${id}/`).then((r) => r.data),
+
+    /** Datos personales actuales, servidos solo si el backend autoriza editar. */
+    datos: (id: number) =>
+      http.get<DatosEditablesLegajo>(`legajos/${id}/datos/`).then((r) => r.data),
+
+    /** Reemplaza el formulario completo; evita que omitir opcionales los borre. */
+    actualizarDatos: (id: number, datos: EditarDatosLegajo) =>
+      http
+        .put<DatosEditablesLegajo>(`legajos/${id}/datos/`, datos)
+        .then((r) => r.data),
 
     listar: (params?: {
       expediente?: number;

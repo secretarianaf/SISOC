@@ -1720,6 +1720,59 @@ paths:
               schema:
                 $ref: '#/components/schemas/Legajo'
           description: ''
+  /api/celiaquia/legajos/{id}/datos/:
+    get:
+      operationId: legajos_datos_retrieve
+      description: Lee o actualiza el formulario completo de datos editables.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: Un valor de entero único que identifique este Expediente Ciudadano.
+        required: true
+      tags:
+      - legajos
+      security:
+      - tokenAuth: []
+      - cookieAuth: []
+      - ApiKeyAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DatosEditablesLegajo'
+          description: ''
+    put:
+      operationId: legajos_datos_update
+      description: Lee o actualiza el formulario completo de datos editables.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: Un valor de entero único que identifique este Expediente Ciudadano.
+        required: true
+      tags:
+      - legajos
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EditarDatosLegajo'
+        required: true
+      security:
+      - tokenAuth: []
+      - cookieAuth: []
+      - ApiKeyAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DatosEditablesLegajo'
+          description: ''
   /api/celiaquia/legajos/{id}/documentos/:
     get:
       operationId: legajos_documentos_list
@@ -2725,6 +2778,58 @@ components:
       - provincia
       - tipo
       - usuario
+    DatosEditablesLegajo:
+      type: object
+      description: Proyección REST tolerante a legajos históricos con campos aún vacíos.
+      properties:
+        apellido:
+          type: string
+        nombre:
+          type: string
+        documento:
+          type: string
+          nullable: true
+        fecha_nacimiento:
+          type: string
+          format: date
+          nullable: true
+        sexo:
+          type: integer
+          nullable: true
+        nacionalidad:
+          type: integer
+          nullable: true
+        telefono:
+          type: string
+          nullable: true
+        email:
+          type: string
+          format: email
+          nullable: true
+        calle:
+          type: string
+          nullable: true
+        altura:
+          type: string
+          nullable: true
+        codigo_postal:
+          type: string
+          nullable: true
+        municipio:
+          type: integer
+          nullable: true
+        localidad:
+          type: integer
+          nullable: true
+      required:
+      - altura
+      - apellido
+      - calle
+      - codigo_postal
+      - documento
+      - email
+      - nombre
+      - telefono
     DocumentoLegajo:
       type: object
       properties:
@@ -2758,6 +2863,69 @@ components:
       - legajo_id
       - tipo_documento
       - usuario_carga
+    EditarDatosLegajo:
+      type: object
+      description: Contrato completo de lectura/escritura para datos editables del
+        legajo.
+      properties:
+        apellido:
+          type: string
+          maxLength: 255
+        nombre:
+          type: string
+          maxLength: 255
+        documento:
+          type: string
+          maxLength: 20
+        fecha_nacimiento:
+          type: string
+          format: date
+        sexo:
+          type: integer
+          minimum: 1
+        nacionalidad:
+          type: integer
+          minimum: 1
+        telefono:
+          type: string
+          nullable: true
+          maxLength: 50
+        email:
+          type: string
+          format: email
+          nullable: true
+        calle:
+          type: string
+          nullable: true
+          maxLength: 255
+        altura:
+          type: string
+          nullable: true
+          maxLength: 10
+        codigo_postal:
+          type: string
+          nullable: true
+          maxLength: 12
+        municipio:
+          type: integer
+          minimum: 1
+        localidad:
+          type: integer
+          minimum: 1
+      required:
+      - altura
+      - apellido
+      - calle
+      - codigo_postal
+      - documento
+      - email
+      - fecha_nacimiento
+      - localidad
+      - municipio
+      - nacionalidad
+      - nombre
+      - sexo
+      - telefono
     EstadoCupoEnum:
       enum:
       - NO_EVAL
@@ -3105,6 +3273,12 @@ components:
       - validos
     LeerNovedades:
       type: object
+      description: |-
+        Base de los serializers de solo entrada: no persisten nada.
+
+        Las escrituras de este modulo pasan siempre por `celiaquia/services/`, asi
+        que `create`/`update` no deben existir. Se centraliza el rechazo para no
+        repetirlo en cada serializer.
       properties:
         ids:
           type: array
@@ -3294,6 +3468,9 @@ components:
           type: string
           nullable: true
           readOnly: true
+        puede_editar_datos:
+          type: boolean
+          readOnly: true
       required:
       - archivos
       - ciudadano
@@ -3304,6 +3481,7 @@ components:
       - expediente_id
       - id
       - modificado_en
+      - puede_editar_datos
       - puede_responder_subsanacion_renaper
       - subsanacion_renaper_archivo
       - subsanacion_renaper_comentario

@@ -33,6 +33,7 @@ from rest_framework import status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 from rest_framework.parsers import FormParser, MultiPartParser
+from rest_framework.parsers import JSONParser
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -55,6 +56,8 @@ from celiaquia.api_serializers import (
     AsignarTecnicoSerializer,
     ConfigurarCupoSerializer,
     CrearLegajosSerializer,
+    EditarDatosLegajoSerializer,
+    DatosEditablesLegajoSerializer,
     CrearPagoSerializer,
     CupoMovimientoSerializer,
     DocumentoLegajoSerializer,
@@ -117,6 +120,12 @@ from celiaquia.models import (
     Subsanacion,
     TipoCruce,
     TipoDocumento,
+)
+from celiaquia.permissions import error_edicion_datos_legajo
+from celiaquia.services.legajo_datos import (
+    actualizar_datos_legajo,
+    datos_editables_legajo,
+    nacionalidad_argentina,
 )
 from celiaquia.scope import (
     is_admin,
@@ -269,20 +278,20 @@ class _EscrituraExpedienteAtomica:
     def dispatch(self, request, *args, **kwargs):
         if request.method in {"POST", "PUT", "PATCH", "DELETE"}:
             with transaction.atomic():
-                response = super().dispatch(request, *args, **kwargs)
+                response = super().dispatch(request, *args, **kwargs)  # pylint: disable=no-member
                 if getattr(response, "exception", False):
                     transaction.set_rollback(True)
                 return response
-        return super().dispatch(request, *args, **kwargs)
+        return super().dispatch(request, *args, **kwargs)  # pylint: disable=no-member
 
     def get_object(self):
-        obj = super().get_object()
-        if self.request.method in {"POST", "PUT", "PATCH", "DELETE"} and (
-            self.action not in {"finalizar", "reabrir", "leer_novedades"}
+        obj = super().get_object()  # pylint: disable=no-member
+        if self.request.method in {"POST", "PUT", "PATCH", "DELETE"} and (  # pylint: disable=no-member
+            self.action not in {"finalizar", "reabrir", "leer_novedades"}  # pylint: disable=no-member
         ):
             expediente_id = obj.pk if isinstance(obj, Expediente) else obj.expediente_id
             expediente = bloquear_expediente(expediente_id)
-            exigir_expediente_modificable(self.request.user, expediente)
+            exigir_expediente_modificable(self.request.user, expediente)  # pylint: disable=no-member
             # El objeto proviene de un queryset con anotaciones para el serializer,
             # pero cualquier validación debe ver el estado posterior al lock.
             if isinstance(obj, Expediente):
@@ -1185,6 +1194,8 @@ class LegajoViewSet(_EscrituraExpedienteAtomica, viewsets.ReadOnlyModelViewSet):
     queryset = ExpedienteCiudadano.objects.none()
 
     def get_serializer_class(self):
+        if self.action == "datos":
+            return EditarDatosLegajoSerializer
         if self.action == "retrieve":
             return LegajoDetalleSerializer
         return LegajoSerializer
@@ -1219,6 +1230,54 @@ class LegajoViewSet(_EscrituraExpedienteAtomica, viewsets.ReadOnlyModelViewSet):
     )
     def list(self, request, *args, **kwargs):
         return super().list(request, *args, **kwargs)
+
+    @extend_schema(
+        methods=["GET"],
+        request=None,
+        responses=DatosEditablesLegajoSerializer,
+    )
+    @extend_schema(
+        methods=["PUT"],
+        request=EditarDatosLegajoSerializer,
+        responses=DatosEditablesLegajoSerializer,
+    )
+    @action(
+        detail=True,
+        methods=["get", "put"],
+        url_path="datos",
+        parser_classes=[JSONParser],
+    )
+    def datos(self, request, pk=None):
+        """Lee o actualiza el formulario completo de datos editables."""
+        legajo = self.get_object()
+        error = error_edicion_datos_legajo(request.user, legajo.expediente, legajo)
+        if error:
+            raise PermissionDenied(error)
+        if request.method == "GET":
+            datos = datos_editables_legajo(legajo, nacionalidad_argentina())
+            for campo in (
+                "fecha_nacimiento",
+                "sexo",
+                "nacionalidad",
+                "municipio",
+                "localidad",
+            ):
+                datos[campo] = datos[campo] or None
+            return Response(DatosEditablesLegajoSerializer(instance=datos).data)
+
+        entrada = EditarDatosLegajoSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        try:
+            actualizar_datos_legajo(
+                legajo,
+                entrada.validated_data,
+                usuario=request.user,
+                exigir_municipio=True,
+            )
+        except DjangoValidationError as exc:
+            raise ValidationError(exc.messages) from exc
+        salida = datos_editables_legajo(legajo)
+        return Response(DatosEditablesLegajoSerializer(instance=salida).data)
 
     @extend_schema(request=None, responses=None)
     @action(detail=True, methods=["post"], url_path="validar-renaper")

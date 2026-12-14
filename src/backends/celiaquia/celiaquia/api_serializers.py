@@ -7,6 +7,7 @@ a `User` que no deben salir de la aplicacion. Los campos se listan a mano.
 Los serializers son de lectura: las escrituras pasan por
 `celiaquia/services/`, donde vive la maquina de estados.
 """
+# pylint: disable=too-many-lines
 
 from django.core.validators import FileExtensionValidator
 from drf_spectacular.types import OpenApiTypes
@@ -90,10 +91,6 @@ class TipoDocumentoSerializer(serializers.ModelSerializer):
 
 
 # --- Expediente ------------------------------------------------------------
-
-
-class LeerNovedadesSerializer(serializers.Serializer):
-    ids = serializers.ListField(child=serializers.IntegerField(min_value=1))
 
 
 class ExpedienteSerializer(serializers.ModelSerializer):
@@ -368,6 +365,7 @@ class LegajoDetalleSerializer(LegajoSerializer):
     puede_responder_subsanacion_renaper = serializers.SerializerMethodField()
     tiene_subsanacion_tecnica_activa = serializers.SerializerMethodField()
     subsanacion_tecnica_motivo = serializers.SerializerMethodField()
+    puede_editar_datos = serializers.SerializerMethodField()
     subsanacion_renaper_comentario = serializers.CharField(
         allow_blank=True, allow_null=True, read_only=True
     )
@@ -381,7 +379,17 @@ class LegajoDetalleSerializer(LegajoSerializer):
             "puede_responder_subsanacion_renaper",
             "tiene_subsanacion_tecnica_activa",
             "subsanacion_tecnica_motivo",
+            "puede_editar_datos",
         ]
+
+    @extend_schema_field(OpenApiTypes.BOOL)
+    def get_puede_editar_datos(self, obj) -> bool:
+        request = self.context.get("request")
+        if request is None:
+            return False
+        from celiaquia.permissions import error_edicion_datos_legajo
+
+        return error_edicion_datos_legajo(request.user, obj.expediente, obj) is None
 
     @extend_schema_field(serializers.CharField(allow_null=True))
     def get_subsanacion_renaper_motivo(self, obj) -> str | None:
@@ -635,6 +643,48 @@ class _EntradaSerializer(serializers.Serializer):
 
     def update(self, instance, validated_data):
         raise serializers.ValidationError("Serializer de solo entrada.")
+
+
+class LeerNovedadesSerializer(_EntradaSerializer):
+    ids = serializers.ListField(child=serializers.IntegerField(min_value=1))
+
+
+class EditarDatosLegajoSerializer(_EntradaSerializer):
+    """Contrato completo de lectura/escritura para datos editables del legajo."""
+
+    apellido = serializers.CharField(max_length=255)
+    nombre = serializers.CharField(max_length=255)
+    documento = serializers.CharField(max_length=20)
+    fecha_nacimiento = serializers.DateField(format="%Y-%m-%d")
+    sexo = serializers.IntegerField(min_value=1)
+    nacionalidad = serializers.IntegerField(min_value=1)
+    telefono = serializers.CharField(max_length=50, allow_blank=True, allow_null=True)
+    email = serializers.EmailField(allow_blank=True, allow_null=True)
+    calle = serializers.CharField(max_length=255, allow_blank=True, allow_null=True)
+    altura = serializers.CharField(max_length=10, allow_blank=True, allow_null=True)
+    codigo_postal = serializers.CharField(max_length=12, allow_blank=True, allow_null=True)
+    municipio = serializers.IntegerField(min_value=1)
+    localidad = serializers.IntegerField(min_value=1)
+
+
+class DatosEditablesLegajoSerializer(_EntradaSerializer):
+    """Proyección REST tolerante a legajos históricos con campos aún vacíos."""
+
+    apellido = serializers.CharField(allow_blank=True)
+    nombre = serializers.CharField(allow_blank=True)
+    documento = serializers.CharField(allow_blank=True, allow_null=True)
+    fecha_nacimiento = serializers.DateField(
+        format="%Y-%m-%d", allow_null=True, required=False
+    )
+    sexo = serializers.IntegerField(allow_null=True, required=False)
+    nacionalidad = serializers.IntegerField(allow_null=True, required=False)
+    telefono = serializers.CharField(allow_blank=True, allow_null=True)
+    email = serializers.EmailField(allow_blank=True, allow_null=True)
+    calle = serializers.CharField(allow_blank=True, allow_null=True)
+    altura = serializers.CharField(allow_blank=True, allow_null=True)
+    codigo_postal = serializers.CharField(allow_blank=True, allow_null=True)
+    municipio = serializers.IntegerField(allow_null=True, required=False)
+    localidad = serializers.IntegerField(allow_null=True, required=False)
 
 
 #: Los mismos que `ExpedienteForm.excel_masivo`: solo .xlsx y con tope de tamaño.

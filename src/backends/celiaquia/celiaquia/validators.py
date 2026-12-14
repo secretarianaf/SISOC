@@ -98,3 +98,19 @@ def validar_archivos_complementarios(archivos):
         validar_archivo_complementario(archivo)
 
     return archivos
+
+
+CUIL_LONGITUD = 11
+
+
+def validar_cuil_importacion(valor, campo_nombre="CUIL"):
+    """Valida que el CUIL/CUIT tenga exactamente 11 digitos."""
+    doc_str = str(valor or "").strip()
+    if not doc_str or not doc_str.isdigit():
+        raise ValidationError(f"{campo_nombre} debe contener solo digitos")
+    if len(doc_str) != CUIL_LONGITUD:
+        raise ValidationError(
+            f"El CUIL ingresado es invalido: debe tener {CUIL_LONGITUD} digitos "
+            f"(se ingresaron {len(doc_str)})"
+        )
+    return doc_str

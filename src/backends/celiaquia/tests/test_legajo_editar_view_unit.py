@@ -133,28 +133,12 @@ def test_post_validation_error_and_internal_error(mocker):
 
     # error interno al guardar
     legajo2 = _build_legajo()
-    legajo2.ciudadano.save = lambda: (_ for _ in ()).throw(RuntimeError("boom"))
     mocker.patch(
         "celiaquia.views.legajo_editar.get_object_or_404", side_effect=[exp, legajo2]
     )
     mocker.patch(
-        "celiaquia.views.legajo_editar.Sexo.objects.get",
-        return_value=SimpleNamespace(id=1),
-    )
-    mocker.patch(
-        "celiaquia.views.legajo_editar.Nacionalidad.objects.get",
-        return_value=SimpleNamespace(id=2),
-    )
-    mocker.patch(
-        "core.models.Municipio.objects.get", return_value=SimpleNamespace(id=3)
-    )
-    localidad_manager = mocker.Mock()
-    localidad_manager.get.return_value = SimpleNamespace(
-        id=4, municipio=SimpleNamespace(id=3)
-    )
-    mocker.patch(
-        "celiaquia.views.legajo_editar.Localidad.objects.select_related",
-        return_value=localidad_manager,
+        "celiaquia.views.legajo_editar.actualizar_datos_legajo",
+        side_effect=RuntimeError("boom"),
     )
 
     req_err = SimpleNamespace(
@@ -183,13 +167,6 @@ def test_post_success(mocker):
     view = module.EditarLegajoView()
     exp = SimpleNamespace(estado=SimpleNamespace(nombre="CREADO"))
     legajo = _build_legajo()
-    saved = {"ok": False}
-
-    def _save():
-        saved["ok"] = True
-
-    legajo.ciudadano.save = _save
-
     mocker.patch(
         "celiaquia.views.legajo_editar.get_object_or_404", side_effect=[exp, legajo]
     )
@@ -201,24 +178,9 @@ def test_post_success(mocker):
         "celiaquia.views.legajo_editar._get_nacionalidad_argentina",
         return_value=SimpleNamespace(id=7, nacionalidad="Argentina"),
     )
-    mocker.patch(
-        "celiaquia.views.legajo_editar.Sexo.objects.get",
-        return_value=SimpleNamespace(id=1),
-    )
-    mocker.patch(
-        "celiaquia.views.legajo_editar.Nacionalidad.objects.get",
-        return_value=SimpleNamespace(id=2),
-    )
-    mocker.patch(
-        "core.models.Municipio.objects.get", return_value=SimpleNamespace(id=3)
-    )
-    localidad_manager = mocker.Mock()
-    localidad_manager.get.return_value = SimpleNamespace(
-        id=4, municipio=SimpleNamespace(id=3)
-    )
-    mocker.patch(
-        "celiaquia.views.legajo_editar.Localidad.objects.select_related",
-        return_value=localidad_manager,
+    actualizar = mocker.patch(
+        "celiaquia.views.legajo_editar.actualizar_datos_legajo",
+        return_value=legajo.ciudadano,
     )
 
     req = SimpleNamespace(
@@ -244,4 +206,7 @@ def test_post_success(mocker):
     body = json.loads(out.content)
     assert out.status_code == 200
     assert body["success"] is True
-    assert saved["ok"] is True
+    actualizar.assert_called_once()
+    assert actualizar.call_args.args[0] is legajo
+    assert actualizar.call_args.args[1]["localidad"] == "4"
+    assert actualizar.call_args.kwargs["usuario"] is req.user

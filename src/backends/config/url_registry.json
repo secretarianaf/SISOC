@@ -1350,6 +1350,11 @@
   "regex": "^api/celiaquia/legajos/(?P<pk>[^/.]+)/comentarios/tecnico/$"
  },
  {
+  "name": "celiaquia-legajo-datos",
+  "namespace": "",
+  "regex": "^api/celiaquia/legajos/(?P<pk>[^/.]+)/datos/$"
+ },
+ {
   "name": "celiaquia-legajo-detail",
   "namespace": "",
   "regex": "^api/celiaquia/legajos/(?P<pk>[^/.]+)/$"

@@ -1044,6 +1044,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/celiaquia/legajos/{id}/datos/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Lee o actualiza el formulario completo de datos editables. */
+        get: operations["legajos_datos_retrieve"];
+        /** @description Lee o actualiza el formulario completo de datos editables. */
+        put: operations["legajos_datos_update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/celiaquia/legajos/{id}/documentos/": {
         parameters: {
             query?: never;
@@ -1620,6 +1638,24 @@ export interface components {
             /** Format: date-time */
             readonly creado_en: string;
         };
+        /** @description Proyección REST tolerante a legajos históricos con campos aún vacíos. */
+        DatosEditablesLegajo: {
+            apellido: string;
+            nombre: string;
+            documento: string | null;
+            /** Format: date */
+            fecha_nacimiento?: string | null;
+            sexo?: number | null;
+            nacionalidad?: number | null;
+            telefono: string | null;
+            /** Format: email */
+            email: string | null;
+            calle: string | null;
+            altura: string | null;
+            codigo_postal: string | null;
+            municipio?: number | null;
+            localidad?: number | null;
+        };
         DocumentoLegajo: {
             readonly id: number;
             readonly legajo_id: number;
@@ -1630,6 +1666,24 @@ export interface components {
             readonly usuario_carga: components["schemas"]["UsuarioResumen"];
             /** Format: date-time */
             readonly fecha_carga: string;
+        };
+        /** @description Contrato completo de lectura/escritura para datos editables del legajo. */
+        EditarDatosLegajo: {
+            apellido: string;
+            nombre: string;
+            documento: string;
+            /** Format: date */
+            fecha_nacimiento: string;
+            sexo: number;
+            nacionalidad: number;
+            telefono: string | null;
+            /** Format: email */
+            email: string | null;
+            calle: string | null;
+            altura: string | null;
+            codigo_postal: string | null;
+            municipio: number;
+            localidad: number;
         };
         /**
          * @description * `NO_EVAL` - No evaluado
@@ -1780,6 +1834,13 @@ export interface components {
                 [key: string]: unknown;
             }[];
         };
+        /**
+         * @description Base de los serializers de solo entrada: no persisten nada.
+         *
+         *     Las escrituras de este modulo pasan siempre por `celiaquia/services/`, asi
+         *     que `create`/`update` no deben existir. Se centraliza el rechazo para no
+         *     repetirlo en cada serializer.
+         */
         LeerNovedades: {
             ids: number[];
         };
@@ -1849,6 +1910,7 @@ export interface components {
             readonly puede_responder_subsanacion_renaper: boolean;
             readonly tiene_subsanacion_tecnica_activa: boolean;
             readonly subsanacion_tecnica_motivo: string | null;
+            readonly puede_editar_datos: boolean;
         };
         /** @description Localidad con su municipio y provincia, para los selectores del alta. */
         LocalidadLookup: {
@@ -3916,6 +3978,54 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Legajo"];
+                };
+            };
+        };
+    };
+    legajos_datos_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Un valor de entero único que identifique este Expediente Ciudadano. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DatosEditablesLegajo"];
+                };
+            };
+        };
+    };
+    legajos_datos_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Un valor de entero único que identifique este Expediente Ciudadano. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EditarDatosLegajo"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DatosEditablesLegajo"];
                 };
             };
         };

@@ -204,6 +204,7 @@ def test_datos_y_envio_conservan_404_y_410_sin_datos_personales(persona):
 
 
 @pytest.mark.django_db
+@pytest.mark.usefixtures("catalogo_incumplimiento_ddjj")
 def test_envio_valido_con_csrf_persiste_por_presentar_ddjj(persona, tmp_path):
     nueva = Provincia.objects.create(nombre="Provincia nueva")
     municipio = Municipio.objects.create(nombre="Municipio nuevo", provincia=nueva)
@@ -234,6 +235,8 @@ def test_envio_valido_con_csrf_persiste_por_presentar_ddjj(persona, tmp_path):
     assert "no-store" in respuesta["Cache-Control"]
     invitacion.refresh_from_db()
     persona.refresh_from_db()
+    assert persona.estado.nombre == "Suspendido"
+    assert persona.avisos.get().descripcion == "No cumplió DDJJ"
     assert invitacion.utilizada is not None
     assert declaracion.invitacion_id == invitacion.pk
     assert declaracion.version == 1
@@ -264,6 +267,9 @@ def test_envio_valido_con_csrf_persiste_por_presentar_ddjj(persona, tmp_path):
         HTTP_X_CSRFTOKEN=client.cookies["csrftoken"].value,
     )
     assert second.status_code == 410
+    assert client.get(_rutas(invitacion)["canonica"]).status_code == 410
+    assert client.get(_rutas(invitacion)["municipios"]).status_code == 410
+    assert client.get(_rutas(invitacion)["datos"]).status_code == 410
     assert PasDeclaracionJurada.objects.count() == 1
 
 
@@ -469,6 +475,9 @@ def test_ddjj_fallback_nativo_sin_activacion_o_sin_build(
         formulario = client.get(_rutas(invitacion)["canonica"])
         assert formulario.status_code == 200
         assert b"pas-ddjj-form" in formulario.content
+        assert "no-store" in formulario["Cache-Control"]
+        assert "private" in formulario["Cache-Control"]
+        assert formulario["Referrer-Policy"] == "same-origin"
         confirmacion = client.get(reverse("pas_ddjj_confirmacion"))
         assert confirmacion.status_code == 200
         assert asset.encode() not in confirmacion.content
@@ -534,6 +543,7 @@ def test_entrada_react_sirve_index_solo_con_invitacion_disponible(
     assert respuesta.status_code == 200
     assert respuesta["Content-Type"] == "text/html; charset=utf-8"
     assert "no-store" in respuesta["Cache-Control"]
+    assert respuesta["Referrer-Policy"] == "same-origin"
     assert asset.encode() in respuesta.content
     assert b"/v2/pas/assets/" not in respuesta.content
     assert b"no-se-reenvia" not in respuesta.content
@@ -585,6 +595,10 @@ def test_entrada_react_delega_404_410_y_post_en_la_vista_nativa(
         )
     assert valido.status_code == 302
     assert valido["Location"] == reverse("pas_ddjj_confirmacion")
+    repetido = client.post(
+        _rutas(invitacion)["envio"], _envio(persona.provincia, persona.municipio)
+    )
+    assert repetido.status_code == 410
     assert PasDeclaracionJurada.objects.count() == 1
 
 

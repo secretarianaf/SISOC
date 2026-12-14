@@ -168,6 +168,20 @@ def _plazas(dispositivo):
     return str(dispositivo.get_capacidad_total_plazas_display())
 
 
+def _tipo_gestion(dispositivo):
+    """Gestión label; "Otra" shows the free text when it was loaded."""
+    otra = (dispositivo.tipo_gestion_otra or "").strip()
+    if dispositivo.tipo_gestion == Dispositivo.TipoGestion.OTRA and otra:
+        return otra
+    return str(dispositivo.get_tipo_gestion_display())
+
+
+def _domicilio(dispositivo):
+    """ "Calle altura" of the row, or ``None`` when neither part was loaded."""
+    domicilio = f"{dispositivo.calle} {dispositivo.altura}".strip()
+    return domicilio or None
+
+
 def _estado(dispositivo):
     return {
         "estado": dispositivo.estado,
@@ -202,6 +216,11 @@ def _fila(dispositivo):
         "tipo_dispositivo_display": str(dispositivo.get_tipo_dispositivo_display()),
         "provincia": rendered(dispositivo.provincia),
         "municipio": rendered(dispositivo.municipio),
+        "tipo_gestion_display": _tipo_gestion(dispositivo),
+        "modalidad_funcionamiento_display": str(
+            dispositivo.get_modalidad_funcionamiento_display()
+        ),
+        "domicilio": _domicilio(dispositivo),
         "plazas": _plazas(dispositivo),
         **_estado(dispositivo),
         **estado_de_baja(dispositivo),
@@ -326,6 +345,7 @@ class DispositivoDetailWebView(DispositivosWebView):
                     ),
                     "plazas": _plazas(dispositivo),
                 },
+                "domicilio": _domicilio(dispositivo),
                 **_estado(dispositivo),
                 "fecha_baja": (
                     date_filter(timezone.localtime(dispositivo.fecha_baja), "d/m/Y")

@@ -6,6 +6,8 @@ import { geography } from "./dispositivoForm";
 import { navigation } from "./cdfFrame";
 import { readyContext, setViewport } from "./testFixtures";
 
+const SECTIONS = ["Identificación", "Características", "Población", "Ingreso", "Servicios", "Registro", "Infraestructura", "Articulación", "Documentos"];
+
 const { webGet, webPost } = vi.hoisted(() => ({ webGet: vi.fn(), webPost: vi.fn() }));
 vi.mock("@sisoc/api", () => ({
   crearCliente: vi.fn(() => ({ get: webGet, post: webPost })),
@@ -96,6 +98,21 @@ const input = (name: string) => document.getElementById(`id_${name}`) as HTMLInp
 const type = (name: string, value: string) => fireEvent.change(input(name), { target: { value } });
 const wrapper = (name: string) => document.getElementById(`wrapper-${name}`) as HTMLElement;
 const posted = () => webPost.mock.calls[0][1] as FormData;
+const tab = (name: string) => screen.getByRole("tab", { name });
+const progress = () => Array.from(screen.getByRole("status", { name: "Progreso" }).children).map((line) => line.textContent);
+const fileInput = (i: number) => document.querySelectorAll<HTMLInputElement>("[data-testid='file-field-input']")[i];
+const pdf = () => new File(["%PDF"], "plan.pdf", { type: "application/pdf" });
+const rejected = (over: Record<string, unknown> = {}, fieldOver: Record<string, Record<string, unknown>> = {}) => ({ status: 400, data: form({ has_errors: true, ...over }, fieldOver) });
+const error = (message: string) => ({ errors: [{ message, code: "invalid" }] });
+const idle = (): void => undefined;
+
+/** Wide viewports (>= 1440px) get standard tabs; below that the tabs scroll. */
+function setWidth(wide: boolean) {
+  vi.stubGlobal("matchMedia", vi.fn((query: string) => ({
+    matches: wide && query.includes("min-width:1440px"), media: query, addEventListener: idle, removeEventListener: idle, addListener: idle, removeListener: idle, dispatchEvent: idle, onchange: null,
+  })));
+}
+const opened = () => screen.findByRole("heading", { name: "1. Identificación" });
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -107,6 +124,7 @@ afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+  window.history.replaceState({}, "", "/");
 });
 
 describe("Dispositivos form", () => {
@@ -118,123 +136,166 @@ describe("Dispositivos form", () => {
     }
   });
 
-  it("loads the form from the matching endpoint and draws the nine sections with the progress", async () => {
+  it("loads the form from the matching endpoint with the header, the nine tabs and the actions", async () => {
     serve(form());
     setup();
-    await screen.findByRole("heading", { name: "Identificación del dispositivo" });
+    await opened();
     expect(webGet).toHaveBeenCalledWith("web/dispositivos/crear/", expect.anything());
     await waitFor(() => expect(document.title).toBe("SISOC - Nuevo dispositivo"));
-    expect(document.querySelectorAll(".section-card")).toHaveLength(9);
-    expect(screen.getByText("Progreso del Formulario")).toBeTruthy();
-    expect(document.getElementById("completedSections")?.textContent).toBe("0");
-    expect(document.getElementById("status-identificacion")?.textContent).toBe(" Sin completar");
-    expect(document.querySelector("label[for='id_nombre_institucion'] .asteriskField")).toBeTruthy();
+    expect(screen.getByRole("heading", { level: 1, name: "Agregar dispositivo" })).toBeTruthy();
+    expect(screen.getByText("Situación de calle · los campos con * son obligatorios")).toBeTruthy();
+    expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(SECTIONS);
+    expect(screen.getByText("Contanos qué institución gestiona el dispositivo, dónde está y quién es responsable.")).toBeTruthy();
+    expect(screen.getByText("INSTITUCIÓN", { exact: false, selector: "h3" })).toBeTruthy();
+    expect(screen.getByLabelText(/Nombre completo de la institución/).hasAttribute("required")).toBe(true);
     expect(input("cuit_institucion").getAttribute("maxlength")).toBe("11");
-    expect(document.getElementById("id_cuit_institucion_helptext")?.textContent).toBe("Debe ingresar los 11 dígitos sin puntos ni guiones");
+    expect(screen.getByText("Debe ingresar los 11 dígitos sin puntos ni guiones")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Guardar dispositivo" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Cancelar" }).getAttribute("href")).toBe("/dispositivos/");
+    expect(document.getElementById("dispositivoForm")?.hasAttribute("novalidate")).toBe(true);
   });
 
-  it("loads the edit form of the device and shows the saved documents", async () => {
-    serve(form({ is_edit: true, urls: { ...form().urls, saved_location: "/dispositivos/7/ubicacion/" } }, { nombre_institucion: { value: "Hogar" } },
+  it("uses standard tabs from 1440 px and scrollable tabs below", async () => {
+    setWidth(true);
+    serve(form());
+    setup();
+    await opened();
+    expect(document.querySelector(".MuiTabs-fixed")).toBeTruthy();
+    expect(document.querySelector(".MuiTabs-scrollableX")).toBeNull();
+    cleanup();
+    setWidth(false);
+    setup();
+    await opened();
+    expect(document.querySelector(".MuiTabs-scrollableX")).toBeTruthy();
+  });
+
+  it("labels every tab and panel for assistive technology", async () => {
+    serve(form());
+    setup();
+    await opened();
+    for (const [i, name] of SECTIONS.entries()) {
+      const t = tab(name);
+      const panel = document.getElementById(t.getAttribute("aria-controls") as string) as HTMLElement;
+      expect(panel.getAttribute("role")).toBe("tabpanel");
+      expect(panel.getAttribute("aria-labelledby")).toBe(t.id);
+      expect(panel.hidden).toBe(i !== 0);
+    }
+    expect(tab("Identificación").getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("switches panels and still posts the values typed in the panels that are not showing", async () => {
+    serve(form());
+    webPost.mockResolvedValue({ status: 200, data: { ok: true, redirect: "/dispositivos/7/" } });
+    vi.spyOn(navigation, "assign").mockImplementation(idle);
+    setup();
+    await opened();
+    type("nombre_institucion", "Hogar");
+    fireEvent.click(tab("Servicios"));
+    expect(screen.getByRole("heading", { name: "5. Servicios" })).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "1. Identificación" })).toBeNull();
+    expect(input("nombre_institucion").value).toBe("Hogar");
+    fireEvent.click(document.getElementById("id_servicios_brindados_0") as HTMLInputElement);
+    fireEvent.click(tab("Identificación"));
+    fireEvent.click(screen.getByRole("button", { name: "Guardar dispositivo" }));
+    await waitFor(() => expect(webPost).toHaveBeenCalledTimes(1));
+    expect(posted().get("nombre_institucion")).toBe("Hogar");
+    expect(posted().getAll("servicios_brindados")).toEqual(["uno"]);
+  });
+
+  it("loads the edit form of the device, with the saved documents and its legajo as the way out", async () => {
+    serve(form({ is_edit: true, breadcrumb: [{ text: "Dispositivos", url: "/dispositivos/" }, { text: "Hogar", url: "/dispositivos/7" }, { text: "Editar", url: null }] },
+      { nombre_institucion: { value: "Hogar" } },
       { saved: { documentacion_dispositivo: { full_name: "dispositivos/documentacion/x.pdf", label: "x.pdf", url: "/media/x.pdf", pdf: true } } }));
     setup("/dispositivos/7/editar");
-    await screen.findByRole("heading", { name: "Identificación del dispositivo" });
+    await opened();
     expect(webGet).toHaveBeenCalledWith("web/dispositivos/7/editar/", expect.anything());
+    expect(screen.getByRole("heading", { level: 1, name: "Editar dispositivo" })).toBeTruthy();
     expect(input("nombre_institucion").value).toBe("Hogar");
-    expect(document.querySelector(".doc-file-name")?.textContent).toBe("x.pdf");
-    expect(document.querySelector(".btn-subir-doc")?.textContent).toContain("Cambiar");
-    expect(document.querySelector("[data-pin-editor]")?.getAttribute("data-location-url")).toBe("/dispositivos/7/ubicacion/");
+    fireEvent.click(tab("Documentos"));
+    expect(screen.getByRole("link", { name: "x.pdf" }).getAttribute("href")).toBe("/media/x.pdf");
+    expect(screen.getByRole("link", { name: "Cancelar" }).getAttribute("href")).toBe("/dispositivos/7");
   });
 
-  it("collapses a section from its header with the mouse and the keyboard", async () => {
+  it("shows the Progreso card with the pending sections and refreshes it only on a tab change", async () => {
     serve(form());
     setup();
-    const header = (await screen.findByRole("heading", { name: "Servicios brindados" })).closest(".section-header") as HTMLElement;
-    const body = document.getElementById("section-servicios") as HTMLElement;
-    expect(header.getAttribute("aria-expanded")).toBe("true");
-    fireEvent.click(header);
-    expect(header.getAttribute("aria-expanded")).toBe("false");
-    expect(body.classList.contains("show")).toBe(false);
-    fireEvent.keyDown(header, { key: "Enter" });
-    expect(body.classList.contains("show")).toBe(true);
-    fireEvent.keyDown(header, { key: " " });
-    expect(header.getAttribute("aria-expanded")).toBe("false");
-  });
-
-  it("completes a section as its fields are filled and counts the completed ones", async () => {
-    serve(form());
-    setup();
-    await screen.findByRole("heading", { name: "Identificación del dispositivo" });
+    await opened();
+    expect(screen.getByRole("heading", { name: "Progreso" })).toBeTruthy();
+    expect(progress()).toEqual([
+      "Obligatorias pendientes: Identificación y Características.",
+      "Opcionales sin completar: Población, Ingreso, Servicios, Registro, Infraestructura, Articulación y Documentos.",
+    ]);
     type("nombre_institucion", "Hogar");
-    await waitFor(() => expect(document.getElementById("status-identificacion")?.textContent).toBe(" Incompleta"));
-    type("tipo_gestion", "estatal");
-    fireEvent.change(input("provincia"), { target: { value: "1" } });
-    await waitFor(() => expect(document.getElementById("status-identificacion")?.textContent).toBe(" Completada"));
-    expect(document.getElementById("completedSections")?.textContent).toBe("1");
-    expect(document.getElementById("progressBarFill")?.style.width).toBe(`${(1 / 9) * 100}%`);
+    fireEvent.click(document.getElementById("id_poblacion_destinataria_0") as HTMLInputElement);
+    expect(progress()[0]).toBe("Obligatorias pendientes: Identificación y Características.");
+    expect(progress()).toHaveLength(2);
+    fireEvent.click(tab("Población"));
+    expect(progress()).toEqual([
+      "Obligatorias pendientes: Identificación y Características.",
+      "Opcionales sin completar: Ingreso, Servicios, Registro, Infraestructura, Articulación y Documentos.",
+    ]);
+  });
+
+  it("announces that the nine sections are complete when every rule holds", async () => {
+    serve(form({}, {
+      nombre_institucion: { value: "Hogar" }, tipo_gestion: { value: "estatal" }, cuit_institucion: { value: "20123456789" }, calle: { value: "Calle" }, altura: { value: "1" },
+      provincia: { value: "1" }, municipio: { value: "5", choices: [empty, { value: "5", label: "La Plata" }] }, telefono_prefijo: { value: "221" }, telefono_numero: { value: "123" },
+      responsable_nombre_completo: { value: "Ana" }, responsable_dni: { value: "123" }, tipo_dispositivo: { value: "refugio" }, modalidad_funcionamiento: { value: "permanente" },
+      capacidad_total_plazas: { value: "0_15" }, observaciones_adicionales: { value: "x" },
+    }, { checked: Object.fromEntries(MULTIPLES.map((m) => [m, ["uno"]])) }));
+    setup();
+    await opened();
+    expect(progress()).toEqual(["Las 9 secciones están completas."]);
   });
 
   it("shows the 'otro' fields only for their trigger and clears the text when it stops showing", async () => {
     serve(form());
     setup();
-    await screen.findByRole("heading", { name: "Identificación del dispositivo" });
-    expect(wrapper("tipo_gestion_otra").classList.contains("d-none")).toBe(true);
+    await opened();
+    expect(wrapper("tipo_gestion_otra").hidden).toBe(true);
     type("tipo_gestion", "otra");
-    await waitFor(() => expect(wrapper("tipo_gestion_otra").classList.contains("d-none")).toBe(false));
+    await waitFor(() => expect(wrapper("tipo_gestion_otra").hidden).toBe(false));
     type("tipo_gestion_otra", "Cooperativa");
     type("tipo_gestion", "estatal");
-    await waitFor(() => expect(wrapper("tipo_gestion_otra").classList.contains("d-none")).toBe(true));
+    await waitFor(() => expect(wrapper("tipo_gestion_otra").hidden).toBe(true));
     expect(input("tipo_gestion_otra").value).toBe("");
 
-    expect(wrapper("modalidad_ingreso_otro").classList.contains("d-none")).toBe(true);
+    expect(wrapper("modalidad_ingreso_otro").hidden).toBe(true);
     fireEvent.click(document.getElementById("id_modalidad_ingreso_1") as HTMLInputElement);
-    await waitFor(() => expect(wrapper("modalidad_ingreso_otro").classList.contains("d-none")).toBe(false));
+    await waitFor(() => expect(wrapper("modalidad_ingreso_otro").hidden).toBe(false));
     type("modalidad_ingreso_otro", "Por red");
     fireEvent.click(document.getElementById("id_modalidad_ingreso_1") as HTMLInputElement);
-    await waitFor(() => expect(wrapper("modalidad_ingreso_otro").classList.contains("d-none")).toBe(true));
+    await waitFor(() => expect(wrapper("modalidad_ingreso_otro").hidden).toBe(true));
     expect(input("modalidad_ingreso_otro").value).toBe("");
 
-    expect(document.getElementById("actividades-detalle")?.classList.contains("d-none")).toBe(true);
+    expect(document.getElementById("actividades-detalle")?.hidden).toBe(true);
     type("ofrece_actividades_formativas", "si");
-    await waitFor(() => expect(document.getElementById("actividades-detalle")?.classList.contains("d-none")).toBe(false));
+    await waitFor(() => expect(document.getElementById("actividades-detalle")?.hidden).toBe(false));
     type("registra_informacion_personas", "si");
-    await waitFor(() => expect(document.getElementById("registro-detalle")?.classList.contains("d-none")).toBe(false));
+    await waitFor(() => expect(document.getElementById("registro-detalle")?.hidden).toBe(false));
   });
 
   it("starts with the 'otro' fields the server drew as visible", async () => {
     serve(form({}, { tipo_dispositivo: { value: "otro" } }, { checked: { poblacion_destinataria: ["otro"] } }));
     setup();
-    await screen.findByRole("heading", { name: "Identificación del dispositivo" });
-    expect(wrapper("tipo_dispositivo_otro").classList.contains("d-none")).toBe(false);
-    expect(wrapper("poblacion_destinataria_otro").classList.contains("d-none")).toBe(false);
+    await opened();
+    expect(wrapper("tipo_dispositivo_otro").hidden).toBe(false);
+    expect(wrapper("poblacion_destinataria_otro").hidden).toBe(false);
   });
 
   it("keeps only digits in the numeric inputs", async () => {
     serve(form());
     setup();
-    await screen.findByRole("heading", { name: "Identificación del dispositivo" });
+    await opened();
     fireEvent.input(input("cuit_institucion"), { target: { value: "20-12a" } });
     expect(input("cuit_institucion").value).toBe("2012");
-  });
-
-  it("marks a required field valid or invalid when it loses the focus", async () => {
-    serve(form());
-    setup();
-    await screen.findByRole("heading", { name: "Identificación del dispositivo" });
-    const col = input("nombre_institucion").closest(".col-md-4") as HTMLElement;
-    fireEvent.blur(input("nombre_institucion"));
-    expect(col.classList.contains("invalid")).toBe(true);
-    type("nombre_institucion", "Hogar");
-    fireEvent.input(input("nombre_institucion"), { target: { value: "Hogar" } });
-    expect(col.classList.contains("valid")).toBe(true);
-    expect(col.classList.contains("invalid")).toBe(false);
   });
 
   it("reloads the municipios of a province and clears the dependent lists", async () => {
     serve(form({}, { localidad: { choices: [empty, { value: "9", label: "Tolosa" }] } }));
     geography.load = vi.fn(() => Promise.resolve([{ id: 5, nombre: "La Plata" }]));
     setup();
-    await screen.findByRole("heading", { name: "Identificación del dispositivo" });
+    await opened();
     fireEvent.change(input("provincia"), { target: { value: "1" } });
     await waitFor(() => expect(Array.from(input("municipio").querySelectorAll("option")).map((o) => o.textContent)).toEqual(["---------", "La Plata"]));
     expect(geography.load).toHaveBeenCalledWith("/ajax/load-municipios/?provincia_id=1");
@@ -249,70 +310,65 @@ describe("Dispositivos form", () => {
     serve(form({}, { municipio: { choices: [empty, { value: "5", label: "La Plata" }] } }));
     geography.load = vi.fn(() => Promise.reject(new Error("x")));
     setup();
-    await screen.findByRole("heading", { name: "Identificación del dispositivo" });
+    await opened();
     fireEvent.change(input("municipio"), { target: { value: "5" } });
     await waitFor(() => expect(document.getElementById("dispositivo-mapa-estado")?.textContent).toBe("No se pudieron cargar las localidades. Volvé a seleccionar el municipio para reintentar."));
   });
 
-  it("previews the location from the coordinates or the address, and asks for what is missing", async () => {
+  it("previews the location in Google Maps from the coordinates or the address, and asks for what is missing", async () => {
     serve(form());
     setup();
-    await screen.findByRole("heading", { name: "Identificación del dispositivo" });
+    await opened();
     const estado = () => document.getElementById("dispositivo-mapa-estado")?.textContent;
-    const buscar = () => fireEvent.click(screen.getByRole("button", { name: "Previsualizar ubicación" }));
-    expect(estado()).toContain("Se priorizan latitud y longitud.");
-    buscar();
+    const ubicar = () => fireEvent.click(screen.getByRole("button", { name: "Ubicar en el mapa" }));
+    expect(estado()).toBe("Ubicá el dispositivo para ver el punto en la vista previa de Google Maps. Para corregirlo, cambiá la dirección o la latitud y la longitud.");
+    expect(document.getElementById("dispositivo-mapa")).toBeNull();
+    ubicar();
     expect(estado()).toBe("Completá provincia, municipio, calle y altura para previsualizar el domicilio.");
     type("latitud", "95");
     type("longitud", "-58");
-    buscar();
+    ubicar();
     expect(estado()).toBe("Completá ambas coordenadas válidas: latitud entre -90 y 90 y longitud entre -180 y 180.");
     type("latitud", "-34.9");
-    buscar();
+    ubicar();
     expect(estado()).toBe("Ubicación previsualizada. Guardá el dispositivo para confirmar los datos.");
     expect(document.getElementById("dispositivo-mapa")?.getAttribute("src")).toBe("https://www.google.com/maps?q=-34.9%2C-58&output=embed");
+    expect(document.querySelector("[data-pin-editor]")).toBeNull();
   });
 
-  it("adds document slots one at a time, previews a chosen file and marks a saved one for removal", async () => {
+  it("adds document slots one at a time, shows the chosen file and marks a saved one for removal", async () => {
     serve(form({}, {}, { saved: { documentacion_dispositivo: { full_name: "dispositivos/documentacion/x.pdf", label: "x.pdf", url: "/media/x.pdf", pdf: true } } }));
     setup();
-    await screen.findByRole("heading", { name: "Observaciones y documentación del dispositivo" });
-    const slots = () => Array.from(document.querySelectorAll(".doc-slot")).filter((s) => !s.classList.contains("d-none"));
+    await opened();
+    fireEvent.click(tab("Documentos"));
+    const slots = () => Array.from(document.querySelectorAll<HTMLElement>("[data-field]")).filter((s) => !s.hidden);
     expect(slots()).toHaveLength(1);
-    fireEvent.click(screen.getByRole("button", { name: "Añadir archivo" }));
-    expect(slots()).toHaveLength(2);
-    for (let i = 0; i < 3; i += 1) fireEvent.click(screen.getByRole("button", { name: "Añadir archivo" }));
+    for (let i = 0; i < 4; i += 1) fireEvent.click(screen.getByRole("button", { name: "Añadir archivo" }));
     expect(slots()).toHaveLength(5);
-    expect(document.getElementById("btn-add-doc")?.classList.contains("d-none")).toBe(true);
+    expect(screen.queryByRole("button", { name: "Añadir archivo" })).toBeNull();
 
-    const file = new File(["%PDF"], "plan.pdf", { type: "application/pdf" });
-    fireEvent.change(input("documentacion_dispositivo_adicional_1"), { target: { files: [file] } });
-    const preview = document.getElementById("preview-documentacion_dispositivo_adicional_1") as HTMLElement;
-    expect(preview.classList.contains("d-none")).toBe(false);
-    expect(preview.querySelector(".doc-preview-name")?.textContent).toBe("plan.pdf");
-    expect(preview.querySelector(".doc-preview-size")?.textContent).toBe("4 B");
-    fireEvent.click(preview.querySelector(".btn-quitar-preview") as HTMLElement);
-    expect(preview.classList.contains("d-none")).toBe(true);
+    fireEvent.change(fileInput(1), { target: { files: [pdf()] } });
+    expect(screen.getByDisplayValue("plan.pdf")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Quitar archivo" }));
+    expect(screen.queryByDisplayValue("plan.pdf")).toBeNull();
 
     const clear = document.getElementById("documentacion_dispositivo-clear_id") as HTMLInputElement;
-    const overlay = document.querySelector(".doc-eliminar-overlay") as HTMLElement;
-    fireEvent.click(document.querySelector(".btn-eliminar-doc") as HTMLElement);
-    expect(clear.checked).toBe(true);
-    expect(overlay.classList.contains("d-none")).toBe(false);
-    fireEvent.click(overlay);
     expect(clear.checked).toBe(false);
+    fireEvent.click(clear);
+    expect(clear.checked).toBe(true);
   });
 
   it("posts the native fields once as multipart and goes to the legajo", async () => {
     serve(form());
     webPost.mockResolvedValue({ status: 200, data: { ok: true, redirect: "/dispositivos/7/" } });
-    const assign = vi.spyOn(navigation, "assign").mockImplementation(() => undefined);
+    const assign = vi.spyOn(navigation, "assign").mockImplementation(idle);
     setup();
-    await screen.findByRole("heading", { name: "Identificación del dispositivo" });
+    await opened();
     type("nombre_institucion", "Hogar");
+    fireEvent.click(tab("Características"));
     fireEvent.click(document.getElementById("id_dias_atencion_0") as HTMLInputElement);
-    const file = new File(["%PDF"], "plan.pdf", { type: "application/pdf" });
-    fireEvent.change(input("documentacion_dispositivo"), { target: { files: [file] } });
+    fireEvent.click(tab("Documentos"));
+    fireEvent.change(fileInput(0), { target: { files: [pdf()] } });
     const send = screen.getByRole("button", { name: "Guardar dispositivo" });
     fireEvent.click(send);
     fireEvent.click(send);
@@ -322,33 +378,118 @@ describe("Dispositivos form", () => {
     expect(posted()).toBeInstanceOf(FormData);
     expect(posted().get("nombre_institucion")).toBe("Hogar");
     expect(posted().getAll("dias_atencion")).toEqual(["uno"]);
-    expect(posted().has("documentacion_dispositivo")).toBe(true);
+    expect((posted().get("documentacion_dispositivo") as File).name).toBe("plan.pdf");
     expect(posted().has("csrfmiddlewaretoken")).toBe(false);
   });
 
-  it("redraws a rejected form with its errors, the typed values and the page at the top", async () => {
+  it("redraws a rejected form with its errors, 'Revisá N campos', the first tab with errors, the typed values and the page at the top", async () => {
     serve(form());
-    webPost.mockResolvedValue({
-      status: 400,
-      data: form({ has_errors: true }, { nombre_institucion: { value: "", errors: [{ message: "Este campo es requerido.", code: "required" }] }, calle: { value: "Calle 1" } }),
-    });
+    webPost.mockResolvedValue(rejected({}, {
+      nombre_institucion: error("Este campo es requerido."), calle: { value: "Calle 1" }, tipo_dispositivo: error("Elegí una opción."),
+    }));
     setup();
-    await screen.findByRole("heading", { name: "Identificación del dispositivo" });
+    await opened();
+    type("calle", "Calle 1");
+    fireEvent.click(tab("Servicios"));
     fireEvent.click(screen.getByRole("button", { name: "Guardar dispositivo" }));
-    await screen.findByText("No se pudo guardar el formulario. Revisá los campos marcados.");
-    expect(document.getElementById("error_1_id_nombre_institucion")?.textContent).toBe("Este campo es requerido.");
+    expect(await screen.findByText("Revisá 2 campos")).toBeTruthy();
+    await waitFor(() => expect(tab("Identificación").getAttribute("aria-selected")).toBe("true"));
+    expect(screen.getByText("Este campo es requerido.")).toBeTruthy();
     expect(input("nombre_institucion").getAttribute("aria-invalid")).toBe("true");
-    expect(input("nombre_institucion").getAttribute("aria-describedby")).toBe("id_nombre_institucion_error");
     expect(input("calle").value).toBe("Calle 1");
     expect(window.scrollTo).toHaveBeenCalledWith(0, 0);
+    await waitFor(() => expect(progress()[0]).toBe("Con errores: Identificación y Características."));
     expect((screen.getByRole("button", { name: "Guardar dispositivo" }) as HTMLButtonElement).disabled).toBe(false);
   });
 
-  it("reports an unconfirmed result without resubmitting and a forbidden one as access error", async () => {
+  it("counts one field as 'Revisá 1 campo' and opens the tab of a field that is not in the first section", async () => {
+    serve(form());
+    webPost.mockResolvedValue(rejected({}, { tipo_dispositivo: error("Elegí una opción.") }));
+    setup();
+    await opened();
+    fireEvent.click(screen.getByRole("button", { name: "Guardar dispositivo" }));
+    expect(await screen.findByText("Revisá 1 campo")).toBeTruthy();
+    await waitFor(() => expect(tab("Características").getAttribute("aria-selected")).toBe("true"));
+    fireEvent.change(input("tipo_dispositivo"), { target: { value: "refugio" } });
+    await waitFor(() => expect(screen.queryByText("Revisá 1 campo")).toBeNull());
+  });
+
+  it("keeps the chosen documents when the save is rejected", async () => {
+    serve(form());
+    webPost.mockResolvedValue(rejected({}, { nombre_institucion: error("Este campo es requerido.") }));
+    setup();
+    await opened();
+    fireEvent.click(tab("Documentos"));
+    fireEvent.change(fileInput(0), { target: { files: [pdf()] } });
+    fireEvent.click(screen.getByRole("button", { name: "Guardar dispositivo" }));
+    await screen.findByText("Revisá 1 campo");
+    expect(screen.getByDisplayValue("plan.pdf")).toBeTruthy();
+    webPost.mockResolvedValue({ status: 200, data: { ok: true, redirect: "/dispositivos/7/" } });
+    vi.spyOn(navigation, "assign").mockImplementation(idle);
+    fireEvent.click(screen.getByRole("button", { name: "Guardar dispositivo" }));
+    await waitFor(() => expect(webPost).toHaveBeenCalledTimes(2));
+    expect((webPost.mock.calls[1][1] as FormData).get("documentacion_dispositivo")).toBeInstanceOf(File);
+  });
+
+  it("shows the CUIT message of the server under the field", async () => {
+    serve(form());
+    webPost.mockResolvedValue(rejected({}, { cuit_institucion: error("Tiene que tener 11 dígitos. Escribiste 9") }));
+    setup();
+    await opened();
+    type("cuit_institucion", "123456789");
+    fireEvent.click(screen.getByRole("button", { name: "Guardar dispositivo" }));
+    expect(await screen.findByText("Tiene que tener 11 dígitos. Escribiste 9")).toBeTruthy();
+    expect(input("cuit_institucion").getAttribute("aria-invalid")).toBe("true");
+    expect(input("cuit_institucion").value).toBe("123456789");
+  });
+
+  it("shows the messages of a rejected save as snackbars", async () => {
+    serve(form());
+    webPost.mockResolvedValue(rejected({ messages: [{ message: "No se pudo guardar el dispositivo.", level: "error" }] }, { nombre_institucion: error("Obligatorio.") }));
+    setup();
+    await opened();
+    fireEvent.click(screen.getByRole("button", { name: "Guardar dispositivo" }));
+    expect(await screen.findByText("No se pudo guardar el dispositivo.")).toBeTruthy();
+  });
+
+  it("from Planificar relevamiento shows the info alert, posts with ?origen=datacalle and follows the redirect", async () => {
+    serve(form());
+    const destino = "/datacalle/relevamientos/crear/?dispositivo_creado=Hogar";
+    webPost.mockResolvedValue({ status: 200, data: { ok: true, redirect: destino } });
+    const assign = vi.spyOn(navigation, "assign").mockImplementation(idle);
+    setup("/dispositivos/crear?origen=datacalle");
+    await opened();
+    expect(screen.getByText("Estás dando de alta un dispositivo desde Planificar relevamiento. Lo que cargaste en la planificación no se guardó: al guardar, volvés a Planificar relevamiento para cargarla de nuevo y elegir el dispositivo.")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Cancelar" }).getAttribute("href")).toBe("/datacalle/relevamientos/crear/");
+    fireEvent.click(screen.getByRole("button", { name: "Guardar dispositivo" }));
+    await waitFor(() => expect(assign).toHaveBeenCalledWith(destino));
+    expect(webPost.mock.calls[0][0]).toBe("web/dispositivos/crear/?origen=datacalle");
+  });
+
+  it("without the origin the create screen shows no info alert and posts to the plain endpoint", async () => {
+    serve(form());
+    webPost.mockResolvedValue({ status: 200, data: { ok: true, redirect: "/dispositivos/7/" } });
+    vi.spyOn(navigation, "assign").mockImplementation(idle);
+    setup();
+    await opened();
+    expect(screen.queryByText(/Estás dando de alta un dispositivo desde Planificar relevamiento/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Guardar dispositivo" }));
+    await waitFor(() => expect(webPost).toHaveBeenCalled());
+    expect(webPost.mock.calls[0][0]).toBe("web/dispositivos/crear/");
+  });
+
+  it("ignores the origin on the edit screen", async () => {
+    serve(form({ is_edit: true }));
+    setup("/dispositivos/7/editar?origen=datacalle");
+    await opened();
+    expect(screen.queryByText(/Estás dando de alta un dispositivo desde Planificar relevamiento/)).toBeNull();
+  });
+
+  it("reports an unconfirmed result without resubmitting", async () => {
     serve(form());
     webPost.mockRejectedValueOnce(new Error("network"));
     setup();
-    await screen.findByRole("heading", { name: "Identificación del dispositivo" });
+    await opened();
     fireEvent.click(screen.getByRole("button", { name: "Guardar dispositivo" }));
     await screen.findByText("No se pudo confirmar el resultado. Verificá el estado antes de reintentar.");
     expect(webPost).toHaveBeenCalledTimes(1);

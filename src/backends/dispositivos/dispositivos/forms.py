@@ -587,7 +587,7 @@ class DispositivoForm(forms.ModelForm):
             if ch.isdigit()
         )
         if len(cuit) != 11:
-            raise ValidationError("Ingrese un CUIT válido de 11 dígitos.")
+            raise ValidationError(f"Tiene que tener 11 dígitos. Escribiste {len(cuit)}")
         return cuit
 
     def clean_responsable_dni(self):

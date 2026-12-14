@@ -554,7 +554,9 @@ class DispositivoCreateView(LoginRequiredMixin, CreateView):
 
     def form_valid(self, form):
         self.object = save_dispositivo_from_form(form)
-        messages.success(self.request, "Dispositivo creado correctamente.")
+        messages.success(
+            self.request, f"Dispositivo {self.object.nombre_institucion} guardado"
+        )
         return HttpResponseRedirect(self.get_success_url())
 
     def get_success_url(self):
@@ -588,7 +590,9 @@ class DispositivoUpdateView(LoginRequiredMixin, UpdateView):
 
     def form_valid(self, form):
         self.object = save_dispositivo_from_form(form, instance=self.get_object())
-        messages.success(self.request, "Dispositivo actualizado correctamente.")
+        messages.success(
+            self.request, f"Dispositivo {self.object.nombre_institucion} guardado"
+        )
         return HttpResponseRedirect(self.get_success_url())
 
     def get_success_url(self):

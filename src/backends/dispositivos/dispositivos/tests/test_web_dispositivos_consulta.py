@@ -168,6 +168,9 @@ def test_list_projects_the_native_page(web, red):
         "tipo_dispositivo_display": red[18].get_tipo_dispositivo_display(),
         "provincia": "Buenos Aires",
         "municipio": "La Plata",
+        "tipo_gestion_display": "Estatal",
+        "modalidad_funcionamiento_display": "Permanente (todo el año)",
+        "domicilio": "Calle 18 100",
         "plazas": "0 a 15 plazas",
         "estado": "activo",
         "estado_display": "Activo",
@@ -183,6 +186,23 @@ def test_list_projects_the_native_page(web, red):
         },
     }
     assert data["filters_config"]["fields"][0]["name"] == "nombre_institucion"
+
+
+def test_list_row_gestion_otra_and_missing_domicilio(web, geo):
+    _dispositivo(
+        geo["pa"],
+        geo["ma"],
+        1,
+        tipo_gestion="otra",
+        tipo_gestion_otra="Cooperativa vecinal",
+        calle="",
+        altura="",
+    )
+
+    fila = web.get(LIST).json()["results"][0]
+
+    assert fila["tipo_gestion_display"] == "Cooperativa vecinal"
+    assert fila["domicilio"] is None
 
 
 def test_list_page_two_search_and_filters_match_the_native_view(web, red):
@@ -410,6 +430,14 @@ def test_detail_projects_the_native_legajo(web, geo, settings, tmp_path):
     assert archivo["kind"] == "file" and archivo["value"]["name"] == "acta.pdf"
     assert archivo["value"]["url"] == dispositivo.documentacion_dispositivo.url
     assert items["Documentación adicional 1"]["value"] is None
+
+
+def test_detail_projects_the_domicilio_of_the_row(web, geo):
+    cargado = _dispositivo(geo["pa"], geo["ma"], 7)
+    vacio = _dispositivo(geo["pa"], geo["ma"], 8, calle="", altura="")
+
+    assert web.get(f"{ROOT}{cargado.pk}/").json()["domicilio"] == "Calle 7 100"
+    assert web.get(f"{ROOT}{vacio.pk}/").json()["domicilio"] is None
 
 
 def test_detail_without_map_permission_has_no_map_query(red):

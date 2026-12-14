@@ -309,10 +309,10 @@ class Dispositivo(models.Model):
 
         if self.localidad_id and self.localidad.municipio_id != self.municipio_id:
             errors["localidad"] = "La localidad no pertenece al municipio seleccionado."
-        if (self.latitud is None) != (self.longitud is None):
-            errors["latitud" if self.latitud is None else "longitud"] = (
-                "Complete latitud y longitud, o deje ambas vacías."
-            )
+        if self.latitud is not None and self.longitud is None:
+            errors["longitud"] = "Cargá también la longitud, o borrá la latitud"
+        elif self.longitud is not None and self.latitud is None:
+            errors["latitud"] = "Cargá también la latitud, o borrá la longitud"
 
         if errors:
             raise ValidationError(errors)

@@ -34,7 +34,7 @@ const seguimiento = (over: Record<string, unknown> = {}, rev: Record<string, unk
 const pnud = (over: Record<string, unknown> = {}) => ({
   seguimiento: { id: 9, formulario: "siph", formulario_display: "FORM-SIPH", fecha_hora: "Sin fecha", tecnico: "Sin técnico", fecha_creacion: "5 Marzo 2026 10:00", ...review({ estado: "Pendiente Revisión", estado_badge: "bg-warning text-dark", origen: "app" }) },
   comedor: { id: 7, nombre: "Comedor <Uno>" }, encabezado_formulario: { linea: "Línea Tradicional", titulo: "Seguimiento SIPH" },
-  secciones: [{ titulo: "Funcionamiento", filas: [{ etiqueta: "Estado", tipo: "texto", valor: "Cerrado\nhoy" }, { etiqueta: "Fotos", tipo: "imagen", valor: "/media/f.png" },
+  secciones: [{ titulo: "Funcionamiento", filas: [{ etiqueta: "Datos del espacio", tipo: "subtitulo" }, { etiqueta: "Estado", tipo: "texto", valor: "Cerrado\nhoy" }, { etiqueta: "Fotos", tipo: "imagen", valor: "/media/f.png" },
     { etiqueta: "Personas", tipo: "tabla", columnas: ["Nombre", "Edad"], filas: [["Ana", "30"]] }] }],
   adjuntos: [], pdf_url: `${PNUD}/pdf`, capabilities: { review_relevamiento: false },
   urls: { comedores: "/comedores/listar", comedor: "/comedores/7", listado: "/comedores/7/relevamiento/listar", revision: `${PNUD}/revision`, revision_api: "/api/web/comedores/relevamientos/7/pnud/9/revision/" }, messages: [], ...over,
@@ -136,6 +136,7 @@ describe("Seguimientos route", () => {
     expect(screen.getByText("Cargado el", { exact: false }).querySelector("span")?.textContent).toBe("5 Marzo 2026 10:00");
     expect(screen.getByText("Línea Tradicional").className).toBe("fw-bold");
     expect(screen.getByRole("heading", { level: 3, name: "Funcionamiento" })).toBeTruthy();
+    expect(screen.getByRole("heading", { level: 4, name: "Datos del espacio" })).toBeTruthy();
     expect(screen.getByText("Estado").nextElementSibling?.innerHTML).toBe("Cerrado<br>hoy");
     expect(screen.getByAltText("Fotos").getAttribute("style")).toContain("max-width: 240px");
     expect(screen.getByText("Ana")).toBeTruthy();
@@ -162,6 +163,7 @@ describe("Seguimientos route", () => {
     expect(seguimientoValid(seguimiento({ prestaciones: [[1]] }))).toBe(false);
     expect(seguimientoValid(seguimiento({ urls: { ...seguimiento().urls, editar: "https://evil.example/" } }))).toBe(false);
     expect(pnudValid(pnud())).toBe(true);
+    expect(pnudValid(pnud({ secciones: [{ titulo: "Funcionamiento", filas: [{ etiqueta: "Datos del espacio", tipo: "subtitulo" }] }] }))).toBe(true);
     expect(pnudValid(pnud({ pdf_url: 3 }))).toBe(false);
   });
 });

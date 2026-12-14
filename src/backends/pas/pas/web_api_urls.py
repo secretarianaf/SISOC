@@ -17,7 +17,10 @@ from pas.web_api_informes import (
     PasInformeOpcionesWebView,
     PasInformePrevisualizarWebView,
 )
-from pas.web_api_titulares_import import PasTitularesImportWebView
+from pas.web_api_titulares_import import (
+    PasTitularesImportWebView,
+    PasTitularesPlantillaWebView,
+)
 from pas.web_api_persona_form import (
     PasPersonaCrearWebView,
     PasPersonaEditarWebView,
@@ -123,6 +126,11 @@ urlpatterns = [
         "titulares/importar/",
         PasTitularesImportWebView.as_view(),
         name="pas_web_titulares_importar",
+    ),
+    path(
+        "titulares/importar/plantilla/",
+        PasTitularesPlantillaWebView.as_view(),
+        name="pas_web_titulares_plantilla",
     ),
     path(
         "personas/opciones/",

@@ -1343,11 +1343,12 @@
                                                             </select>
                                                         </div>
                                                         <div class="col-md-4">
-                                                            <label class="form-label">
+                                                            <label class="form-label" for="nacionalidad-responsable-{{ registro.pk }}">
                                                                 Nacionalidad Responsable
                                                                 {% if registro.responsable_requerido %}*{% endif %}
                                                             </label>
                                                             <select class="form-select{% if 'nacionalidad_responsable' in registro.invalid_fields %} field-error-soft{% endif %}"
+                                                                    id="nacionalidad-responsable-{{ registro.pk }}"
                                                                     name="nacionalidad_responsable"
                                                                     {% if 'nacionalidad_responsable' in registro.invalid_fields %}aria-invalid="true"{% endif %}
                                                                     {% if registro.responsable_requerido %}required{% endif %}>
@@ -1361,11 +1362,12 @@
                                                             </select>
                                                         </div>
                                                         <div class="col-md-4">
-                                                            <label class="form-label">
+                                                            <label class="form-label" for="municipio-responsable-{{ registro.pk }}">
                                                                 Municipio Responsable
                                                                 {% if registro.responsable_requerido %}*{% endif %}
                                                             </label>
                                                             <select class="form-select{% if 'municipio_responsable' in registro.invalid_fields %} field-error-soft{% endif %}"
+                                                                    id="municipio-responsable-{{ registro.pk }}"
                                                                     name="municipio_responsable"
                                                                     {% if 'municipio_responsable' in registro.invalid_fields %}aria-invalid="true"{% endif %}
                                                                     {% if registro.responsable_requerido %}required{% endif %}>

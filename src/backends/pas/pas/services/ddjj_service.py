@@ -367,7 +367,8 @@ def presentar_ddjj(invitacion, form):
         texto_legal=" ".join(TEXTO_LEGAL_DDJJ.split()),
         archivo_pdf="pendiente",
     )
-    if _incumple_ddjj(declaracion):
+    # La baja es terminal; la presentación no cambia el estado ni sus avisos.
+    if _incumple_ddjj(declaracion) and persona.estado.nombre.casefold() != "baja":
         aviso = PasAviso.objects.get(codigo=CODIGO_AVISO_DDJJ_INCUMPLIDA)
         estado_suspendido = aviso.estados.get(nombre="Suspendido")
         aplicar_cambio_estado(persona, estado_suspendido, [aviso])

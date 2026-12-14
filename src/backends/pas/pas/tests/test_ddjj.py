@@ -15,6 +15,7 @@ from core.models import Municipio, Provincia
 from pas.forms import PasDeclaracionJuradaForm, separar_domicilio
 from pas.models import PasAviso, PasDeclaracionJurada, PasEstado, PasPersona
 from pas.services.ddjj_service import crear_invitacion, presentar_ddjj
+from pas.services.estado_service import aplicar_cambio_estado
 
 
 @pytest.fixture
@@ -178,6 +179,43 @@ def test_presentacion_evalua_estado_y_motivo(persona_ddjj, respuestas, suspende)
         assert persona_ddjj.estado == estado_original
         assert list(persona_ddjj.avisos.all()) == [aviso_original]
         assert not persona_ddjj.historial_estados.exists()
+
+
+@pytest.mark.django_db
+@pytest.mark.usefixtures("catalogo_incumplimiento_ddjj")
+def test_ddjj_incumplida_conserva_baja_y_sus_avisos(persona_ddjj, tmp_path):
+    invitacion = crear_invitacion(persona_ddjj)
+    baja, _ = PasEstado.objects.get_or_create(nombre="Baja")
+    aviso_baja = PasAviso.objects.create(codigo=991, descripcion="Aviso de baja")
+    persona_actual = PasPersona.objects.get(pk=persona_ddjj.pk)
+    aplicar_cambio_estado(persona_actual, baja, [aviso_baja])
+
+    form = PasDeclaracionJuradaForm(
+        datos_formulario(
+            persona_ddjj.provincia,
+            persona_ddjj.municipio,
+            gastos_bajo_limite_smvm="no",
+        ),
+        persona=persona_ddjj,
+    )
+    assert form.is_valid(), form.errors
+
+    with override_settings(MEDIA_ROOT=tmp_path):
+        declaracion = presentar_ddjj(invitacion, form)
+        assert declaracion.archivo_pdf.read().startswith(b"%PDF")
+
+    persona_ddjj.refresh_from_db()
+    declaracion.refresh_from_db()
+    invitacion.refresh_from_db()
+    assert persona_ddjj.estado == baja
+    assert list(persona_ddjj.avisos.all()) == [aviso_baja]
+    historial = persona_ddjj.historial_estados.get()
+    assert historial.estado_nuevo == baja
+    assert list(historial.avisos_nuevos.all()) == [aviso_baja]
+    assert persona_ddjj.domicilio == "Calle 123"
+    assert declaracion.finalizada
+    assert declaracion.gastos_bajo_limite_smvm is False
+    assert invitacion.utilizada
 
 
 @pytest.mark.django_db

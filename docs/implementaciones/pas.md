@@ -56,7 +56,9 @@ confirmación de los datos de Mi Argentina queda fuera de la evaluación.
 
 Si la DDJJ queda **OK**, la persona conserva su estado y sus avisos. Si queda
 **MAL**, PAS registra el cambio de estado a **Suspendido** con el aviso
-**No cumplió DDJJ** y conserva los avisos anteriores en el historial.
+**No cumplió DDJJ** y conserva los avisos anteriores en el historial. La
+excepción es un titular en **Baja**: si su invitación sigue vigente, PAS guarda
+la DDJJ y consume la invitación sin modificar el estado ni sus avisos.
 
 ## Cruces, formación y liquidación
 

@@ -9,6 +9,7 @@ from django.contrib.messages import constants as messages
 from django.utils.module_loading import import_string
 from dotenv import load_dotenv
 from config.backends import load_backends_registry
+from config.encuesta_cdi_settings import claves_turnstile_encuesta_cdi
 from config.runtime import is_running_tests
 
 # Cargar variables de entorno
@@ -605,18 +606,12 @@ else:
     SENTRY_REPLAY_ENABLED = False
     SENTRY_REPLAYS_SESSION_SAMPLE_RATE = 0.0
     SENTRY_REPLAYS_ON_ERROR_SAMPLE_RATE = 0.0
-# Encuesta de satisfacción de CDI (pública, sin login). Sin las claves de
-# Turnstile la encuesta no se abre. En DEBUG y en tests, si faltan, se usan las
-# claves de prueba oficiales de Cloudflare, que siempre aprueban: nunca en
-# producción.
-_TURNSTILE_PRUEBA_SITE_KEY = "1x00000000000000000000AA"
-_TURNSTILE_PRUEBA_SECRET_KEY = "1x0000000000000000000000000000000AA"
-ENCUESTA_CDI_TURNSTILE_SITE_KEY = os.getenv(
-    "ENCUESTA_CDI_TURNSTILE_SITE_KEY", ""
-).strip() or (_TURNSTILE_PRUEBA_SITE_KEY if DEBUG or RUNNING_TESTS else "")
-ENCUESTA_CDI_TURNSTILE_SECRET_KEY = os.getenv(
-    "ENCUESTA_CDI_TURNSTILE_SECRET_KEY", ""
-).strip() or (_TURNSTILE_PRUEBA_SECRET_KEY if DEBUG or RUNNING_TESTS else "")
+(
+    ENCUESTA_CDI_TURNSTILE_SITE_KEY,
+    ENCUESTA_CDI_TURNSTILE_SECRET_KEY,
+) = claves_turnstile_encuesta_cdi(
+    os.environ, permitir_claves_de_prueba=DEBUG or RUNNING_TESTS
+)
 # Clave del HMAC de la IP (fuera de la base). Vacía: se usa SECRET_KEY.
 ENCUESTA_CDI_IP_HMAC_KEY = os.getenv("ENCUESTA_CDI_IP_HMAC_KEY", "").strip()
 ENCUESTA_CDI_TOKEN_MINUTOS = max(1, _safe_int_env("ENCUESTA_CDI_TOKEN_MINUTOS", 60))

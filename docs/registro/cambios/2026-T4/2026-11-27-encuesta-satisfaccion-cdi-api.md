@@ -6,7 +6,7 @@ Segunda parte de la encuesta pública y anónima de satisfacción de familias de
 - `src/backends/cdi/centrodeinfancia/services_encuesta_satisfaccion.py`: emisión del token, selectores, salas por CDI, IP real y su hash, tipo de dispositivo, captcha, validación y registro del envío, rechazos y purga.
 - `src/backends/cdi/centrodeinfancia/views_encuesta_satisfaccion.py` y `src/backends/cdi/centrodeinfancia/encuesta_satisfaccion_urls.py`: cinco rutas bajo `centrodeinfancia/encuesta-satisfaccion/api/` (`iniciar`, `departamentos`, `centros`, `salas`, `enviar`). Se hizo como la DDJJ pública de PAS (`src/backends/pas/pas/web_ddjj.py`): fuera de `/api/web/`, que exige sesión, con cookie CSRF al abrir y respuestas `private, no-store`.
 - `src/backends/cdi/centrodeinfancia/management/commands/purgar_encuesta_satisfaccion_cdi.py`: purga diaria.
-- `src/backends/config/settings.py`: parámetros `ENCUESTA_CDI_*`.
+- `src/backends/config/settings.py`: parámetros `ENCUESTA_CDI_*`. La lectura de las claves de Turnstile está en `src/backends/config/encuesta_cdi_settings.py` para mantener `settings.py` dentro del límite de Pylint sin cambiar las variables, sus valores ni la condición de las claves de prueba.
 - `src/backends/config/url_registry.json`: regenerado con las cinco rutas.
 
 ## Comportamiento
@@ -39,6 +39,7 @@ Segunda parte de la encuesta pública y anónima de satisfacción de familias de
 - No hay límite de solicitudes por segundo propio de la aplicación (RNF-03): queda en nginx.
 
 ## Verificación
+- Extracción de la configuración de Turnstile: Black y Pylint en ambos archivos; 44 tests de la API en SQLite; comparación con la configuración anterior en 36 combinaciones sintéticas de DEBUG, ejecución de tests y variables presentes, ausentes o en blanco. No se usó el servicio externo para esta verificación.
 - `pytest src/backends/cdi/centrodeinfancia/tests/test_encuesta_satisfaccion_api.py`: 37 pasan (IP real y su hash, dispositivo, selectores, salas, abrir, cada caso de la tabla, CSRF, captcha sin la IP, purga y comando).
 - `pytest src/backends/kernel/tests/test_servicios_backends.py`: 12 pasan, incluido el arranque aislado del backend de CDI con sus rutas nuevas y el registro de URLs al día.
 - Suite completa del vertical CDI (`pytest src/backends/cdi -n 6`, sin el build React local): 1399 pasan; fallan los dos tests N+1 del admin de CDI, que fallan igual en local sobre `development`.

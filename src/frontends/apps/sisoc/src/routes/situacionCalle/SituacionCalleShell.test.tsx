@@ -31,7 +31,7 @@ const session = {
 const caso = {
   id: ID, titulo: "Caso AB12", estado: "completa", estado_display: "Completa", origen_display: "App", relevador: "Ana Campo",
   fecha_inicio: "16/09/2026 10:05", variante_etiqueta: "", es_formulario_menores: false, sin_entrevista_por_franja: false,
-  persona_entrevistada_etiqueta: "", respuestas: [], breadcrumb: [{ text: "Relevamientos", url: "/datacalle/relevamientos/" }], messages: [],
+  persona_entrevistada_etiqueta: "", respuestas: [], relevamiento: { id: "r1", denominacion: "Operativo invierno", url: "/datacalle/relevamientos/r1/" }, es_version_anterior: false, secciones: [], breadcrumb: [{ text: "Relevamientos", url: "/datacalle/relevamientos/" }], messages: [],
 };
 
 function serve(path: string, pageStatus = 200, sessionStatus = 200, sessionData: unknown = session) {

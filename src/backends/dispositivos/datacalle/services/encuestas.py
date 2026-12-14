@@ -6,7 +6,7 @@ reglas de negocio del upsert (D2.5 y D2.7).
 """
 
 from django.db import transaction
-from django.db.models import Q, Sum
+from django.db.models import Max, Q, Sum
 from django.utils import timezone
 
 from datacalle.models import Encuesta, Relevamiento
@@ -180,6 +180,7 @@ CAMPOS_LISTADO = (
     "lugar_hallazgo",
     "es_menor_de_edad",
     "realiza_entrevista",
+    "relevador",
 )
 
 
@@ -200,6 +201,7 @@ def get_encuestas_para_listado(relevamiento):
     """Queryset liviano para las tablas del backoffice: sin el JSON."""
     return (
         Encuesta.objects.filter(relevamiento=relevamiento)
+        .select_related("relevador")
         .only(*CAMPOS_LISTADO)
         .order_by("-fecha_inicio")
     )
@@ -242,6 +244,7 @@ def resumen_de_casos(relevamiento):
     )
     return {
         "casos": casos.count(),
+        "grupos": casos.filter(es_cabecera_grupo=True).count(),
         "personas_observadas": personas,
         "entrevistas": casos.filter(realiza_entrevista="si").count(),
         # "Rechazada" mezcla dos cosas: quien no quiso o no pudo responder y la
@@ -255,3 +258,10 @@ def resumen_de_casos(relevamiento):
             filtro_sin_entrevista_por_franja()
         ).count(),
     }
+
+
+def ultima_sincronizacion(relevamiento):
+    """Última vez que llegó o cambió un caso del operativo, o ``None`` sin casos."""
+    return get_encuestas_queryset(relevamiento).aggregate(ultima=Max("updated_at"))[
+        "ultima"
+    ]

@@ -31,7 +31,13 @@ from rest_framework.response import Response
 from core.decorators import _has_any_permissions
 from core.web_gate import WebGatePermission
 from datacalle.models import Relevamiento
-from datacalle.services import cerrar_relevamiento
+from datacalle.services import (
+    cerrar_relevamiento,
+    es_clave_privada_rn15,
+    persona_entrevistada_texto,
+    ultima_sincronizacion,
+    usuario_sin_provincia,
+)
 from datacalle.views import (
     EncuestaDetailView,
     RelevamientoCerrarView,
@@ -122,6 +128,15 @@ def _fila(relevamiento):
         "lugar": relevamiento.lugar,
         "modalidad_papel": relevamiento.modalidad_papel,
         "provincia": rendered(relevamiento.provincia),
+        "municipio": (
+            rendered(relevamiento.municipio) if relevamiento.municipio else None
+        ),
+        "localidades": [loc.nombre for loc in relevamiento.localidades.all()],
+        "area_operativa": relevamiento.area_operativa,
+        "periodo": {
+            "inicio": date_filter(relevamiento.fecha_inicio, "d/m/Y"),
+            "fin": date_filter(relevamiento.fecha_fin, "d/m/Y"),
+        },
         "zonas": relevamiento.zonas,
         "fecha_inicio": date_filter(relevamiento.fecha_inicio, "d/m/y"),
         "fecha_fin": date_filter(relevamiento.fecha_fin, "d/m/y"),
@@ -144,6 +159,7 @@ class RelevamientoListWebView(DataCalleWebView):
         page = context["page_obj"]
         return Response(
             {
+                "sin_provincia": usuario_sin_provincia(request.user),
                 "count": page.paginator.count,
                 "page": page.number,
                 "page_size": PAGE_SIZE,
@@ -189,11 +205,32 @@ def _integrante(user):
     }
 
 
+def _origen_cierre(relevamiento):
+    """``"app"`` if the operativo was closed from SISOC Mobile, else ``"web"``.
+
+    No field records the channel, and the web close (``cerrar_relevamiento``
+    without ``datos``) never stores field data, while the app close sends the
+    walk data: GPS, settlement observations or free-text note. So any of those
+    present means the app; a close without them counts as web.
+    """
+    de_campo = (
+        relevamiento.lat is not None
+        or relevamiento.lon is not None
+        or relevamiento.observacion_asentamiento
+        or relevamiento.otra_observacion
+    )
+    return "app" if de_campo else "web"
+
+
 def _cierre(relevamiento, observacion):
     if not relevamiento.fecha_cierre:
         return None
     return {
         "fecha": _datetime(relevamiento.fecha_cierre, "d/m/Y H:i"),
+        "fecha_dia": date_filter(
+            timezone.template_localtime(relevamiento.fecha_cierre), "d/m/Y"
+        ),
+        "origen": _origen_cierre(relevamiento),
         "por": _name(relevamiento.cerrado_por) if relevamiento.cerrado_por else None,
         # ``{% if relevamiento.lat %}``: a latitude of 0 shows as «—» (kept).
         "gps": (
@@ -217,6 +254,9 @@ def _caso(caso):
         "estado_display": str(caso.get_estado_display()),
         "es_formulario_menores": caso.es_formulario_menores,
         "cargado": _datetime(caso.fecha_inicio, "d/m/y H:i"),
+        "cargado_completo": _datetime(caso.fecha_inicio, "d/m/Y H:i"),
+        "relevador": _name(caso.relevador) if caso.relevador else None,
+        "persona_texto": persona_entrevistada_texto(caso.persona_entrevistada),
         # The native link is shown without checking ``view_encuesta`` (kept).
         "url": reverse("datacalle_casos_detalle", args=[caso.pk]),
     }
@@ -245,6 +285,16 @@ class RelevamientoDetailWebView(DataCalleWebView):
                 "fase": relevamiento.fase,
                 "fase_display": str(relevamiento.get_fase_display()),
                 "lugar": relevamiento.lugar,
+                "area_operativa": relevamiento.area_operativa,
+                "dispositivo": (
+                    relevamiento.dispositivo.nombre_institucion
+                    if relevamiento.dispositivo
+                    else None
+                ),
+                "sincronizado": _datetime(
+                    ultima_sincronizacion(relevamiento), "d/m/Y H:i"
+                )
+                or None,
                 "localidades": [loc.nombre for loc in relevamiento.localidades.all()],
                 "fecha_inicio": date_filter(relevamiento.fecha_inicio, "d/m/Y"),
                 "fecha_fin": date_filter(relevamiento.fecha_fin, "d/m/Y"),
@@ -487,21 +537,60 @@ class RelevadoresOpcionesWebView(DataCalleWebView):
 # --- DC02.01 case ficha (``encuesta_detail.html``) ---------------------------
 
 
+def _publicas(paginas):
+    """RN-15: drop the answers the web ficha never shows (location, group...)."""
+    visibles = []
+    for pagina in paginas:
+        items = [i for i in pagina["items"] if not es_clave_privada_rn15(i["clave"])]
+        if items:
+            visibles.append({**pagina, "items": items})
+    return visibles
+
+
+def _item(item):
+    return {
+        "etiqueta": str(item["etiqueta"]),
+        "valor": rendered(item["valor"]) if item["valor"] else "",
+        "historico": bool(item["historico"]),
+    }
+
+
 def _respuestas(paginas):
     """``respuestas_legibles`` as the ficha shows it: no raw key or value."""
     return [
         {
             "titulo": str(pagina["titulo"]),
-            "items": [
-                {
-                    "etiqueta": str(item["etiqueta"]),
-                    "valor": rendered(item["valor"]) if item["valor"] else "",
-                    "historico": bool(item["historico"]),
-                }
-                for item in pagina["items"]
-            ],
+            "items": [_item(item) for item in pagina["items"]],
         }
         for pagina in paginas
+    ]
+
+
+# Questionnaire pages -> the three sections of the redesigned ficha. Any other
+# page (older instruments, "Otros datos") falls in the last one.
+SECCIONES = (
+    ("inicio", "Inicio de la encuesta"),
+    ("persona", "La persona"),
+    ("trayectoria", "Trayectoria, ingresos y cierre"),
+)
+_SECCION_DE_PAGINA = {
+    "Identificación": "inicio",
+    "Grupo observado": "inicio",
+    "Consentimiento": "inicio",
+    "Identificación y vínculos": "persona",
+    "Datos personales y sociales": "persona",
+    "Situación familiar": "persona",
+}
+
+
+def _secciones(paginas):
+    items = {clave: [] for clave, _ in SECCIONES}
+    for pagina in paginas:
+        destino = _SECCION_DE_PAGINA.get(str(pagina["titulo"]), "trayectoria")
+        items[destino].extend(_item(item) for item in pagina["items"])
+    return [
+        {"id": clave, "titulo": titulo, "items": items[clave]}
+        for clave, titulo in SECCIONES
     ]
 
 
@@ -519,9 +608,19 @@ class CasoDetailWebView(DataCalleWebView):
         context = vista.get_context_data()
         caso = vista.object
         codigo = caso.codigo_entrevistado or str(caso.pk)
+        paginas = _publicas(context["respuestas"])
         return Response(
             {
                 "id": str(caso.pk),
+                "relevamiento": {
+                    "id": str(caso.relevamiento_id),
+                    "denominacion": caso.relevamiento.denominacion,
+                    "url": _detail_url(caso.relevamiento_id),
+                },
+                "es_version_anterior": any(
+                    item["historico"] for pagina in paginas for item in pagina["items"]
+                ),
+                "secciones": _secciones(paginas),
                 "titulo": f"Caso {codigo}",
                 "estado": caso.estado,
                 "estado_display": str(caso.get_estado_display()),
@@ -534,7 +633,7 @@ class CasoDetailWebView(DataCalleWebView):
                 "persona_entrevistada_etiqueta": str(
                     caso.persona_entrevistada_etiqueta or ""
                 ),
-                "respuestas": _respuestas(context["respuestas"]),
+                "respuestas": _respuestas(paginas),
                 "breadcrumb": [
                     {"text": item["text"], "url": item.get("url")}
                     for item in context["breadcrumb_items"]

@@ -35,6 +35,14 @@ def _provincia_ids_del_usuario(user):
     return get_full_province_scope_ids(user)
 
 
+def usuario_sin_provincia(user):
+    """Usuario provincial sin ninguna provincia configurada (no ve nada).
+
+    El alcance nacional (``None``) no cuenta: ve todo.
+    """
+    return _provincia_ids_del_usuario(user) == []
+
+
 def apply_relevamientos_scope(queryset, user):
     """Acota el queryset a la provincia del usuario.
 

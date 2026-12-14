@@ -46,12 +46,14 @@ from ciudadanos.services_renaper_validacion import (
 from core.decorators import permissions_any_required
 from core.models import Nacionalidad, Provincia, Sexo
 from core.security import safe_redirect
+from core.services.advanced_filters.payload import load_payload
 from core.services.column_preferences import build_columns_context_from_fields
 from core.soft_delete.view_helpers import SoftDeleteDeleteViewMixin
 from iam.services import user_has_permission_code
 from users.rate_limits import hit_rate_limit
 
 from centrodeinfancia.access import (
+    aplicar_visibilidad_dias_apertura_cdi,
     aplicar_scope_centros_cdi as _aplicar_scope_centros_cdi,
     es_auditor_simepi,
     es_egp_simepi,
@@ -399,18 +401,45 @@ class _AutomaticReferenteProvisioningMixin:
         return response
 
 
-def _anotar_dias_apertura_si_se_filtra(queryset, request):
-    """Filtro "Días de apertura" del listado (#3013).
+def aplicar_filtros_listado_cdi(queryset, request):
+    """Aplica filtros al alcance ya resuelto de la lista y su exportación."""
+    payload = load_payload(request.GET.get("filters")) or {}
+    items = payload.get("items")
+    if not isinstance(items, list):
+        return queryset
 
-    Solo calcula el estado del mes cuando el filtro lo pide, para no recorrer
-    todos los CDI en cada página del listado.
-    """
-    filtros = request.GET.get("filters") or ""
-    anterior, actual = meses_ventana()
-    for campo, periodo in zip(CAMPOS_DIAS_APERTURA, (anterior, actual)):
-        if campo in filtros:
-            queryset = anotar_dias_apertura(queryset, campo, periodo)
-    return queryset
+    dias, otros = [], []
+    for item in items:
+        if isinstance(item, dict):
+            grupo = dias if item.get("field") in CAMPOS_DIAS_APERTURA else otros
+            grupo.append(item)
+
+    logica = payload.get("logic")
+    filtro_dias = CENTRODEINFANCIA_ADVANCED_FILTER.build_q(
+        {"filters": {"logic": logica, "items": dias}}
+    )
+    filtro_otros = CENTRODEINFANCIA_ADVANCED_FILTER.build_q(
+        {"filters": {"logic": logica, "items": otros}}
+    )
+    if filtro_dias is None:
+        return queryset.filter(filtro_otros) if filtro_otros is not None else queryset
+
+    visibles = aplicar_visibilidad_dias_apertura_cdi(queryset, request.user)
+    campos = {item["field"] for item in dias}
+    for campo, periodo in zip(CAMPOS_DIAS_APERTURA, meses_ventana()):
+        if campo in campos:
+            visibles = anotar_dias_apertura(visibles, campo, periodo)
+    visibles = visibles.filter(filtro_dias)
+
+    if filtro_otros is None:
+        return visibles
+    if str(logica or "AND").upper() == "OR":
+        # Solo la rama de apertura requiere acceso al dato. Las condiciones
+        # sobre otros campos siguen buscando en el alcance de la lista.
+        return queryset.filter(
+            filtro_otros | Q(pk__in=visibles.order_by().values("pk"))
+        )
+    return visibles.filter(filtro_otros)
 
 
 class CentroDeInfanciaListView(LoginRequiredMixin, ListView):
@@ -428,13 +457,10 @@ class CentroDeInfanciaListView(LoginRequiredMixin, ListView):
             "localidad",
         ).annotate(tiene_nomina=Exists(nomina_subquery))
         queryset = _aplicar_scope_centros_cdi(queryset, self.request.user)
-        queryset = _anotar_dias_apertura_si_se_filtra(queryset, self.request)
         # Sin `distinct()`: todos los campos de `filter_config` son locales o FK
         # hacia adelante, asi que ninguna fila se duplica. En MySQL forzaria un
         # SELECT DISTINCT sobre todas las columnas y un COUNT por subconsulta.
-        queryset = CENTRODEINFANCIA_ADVANCED_FILTER.filter_queryset(
-            queryset, self.request
-        )
+        queryset = aplicar_filtros_listado_cdi(queryset, self.request)
         query = self.request.GET.get("busqueda", "").strip()
         if query:
             queryset = queryset.filter(

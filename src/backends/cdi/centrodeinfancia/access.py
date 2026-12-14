@@ -420,23 +420,34 @@ def puede_corregir_dias_apertura_cdi(user):
     return user.has_perm(PERMISO_CORREGIR_DIAS_APERTURA_CDI)
 
 
-def puede_ver_dias_apertura_cdi(user, centro):
-    """Quién ve los días de apertura de ``centro`` en el legajo (#3013).
+def ids_centros_dias_apertura_visibles(user):
+    """CDI cuyos días de apertura puede ver; None = todos dentro de su alcance.
 
-    Todo el que ve el legajo, salvo los trabajadores del CDI que no son
-    Director/a o coordinador/a ni Administrativo/a. Un trabajador que además es
-    SIMEPI, o referente de ese centro, lo ve.
+    Se conserva la regla del legajo: un trabajador con otra función solo puede
+    ver el dato en los CDI donde otro de sus roles lo autoriza.
     """
     if not user or not getattr(user, "is_authenticated", False):
-        return False
+        return set()
     if user.is_superuser:
-        return True
+        return None
     grupos = set(user.groups.values_list("name", flat=True))
     if UserGroups.CDI_TRABAJADOR not in grupos:
-        return True
+        return None
     if grupos & (GRUPOS_SIMEPI_VEN_TRABAJADORES | {UserGroups.SIMEPI_ANALISTA_DATOS}):
-        return True
-    return puede_ver_trabajadores_cdi(user, centro)
+        return None
+    return ids_centros_trabajadores_visibles(user)
+
+
+def puede_ver_dias_apertura_cdi(user, centro):
+    """Visibilidad del dato para un CDI ya acotado por alcance (#3013)."""
+    ids = ids_centros_dias_apertura_visibles(user)
+    return ids is None or centro.pk in ids
+
+
+def aplicar_visibilidad_dias_apertura_cdi(queryset, user):
+    """Acota a los CDI cuyo dato es visible sin reemplazar el alcance del queryset."""
+    ids = ids_centros_dias_apertura_visibles(user)
+    return queryset if ids is None else queryset.filter(pk__in=ids)
 
 
 def tiene_alcance_simepi_nacional(user):

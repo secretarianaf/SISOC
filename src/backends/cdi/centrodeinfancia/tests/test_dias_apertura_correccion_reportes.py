@@ -14,13 +14,19 @@ import openpyxl
 import pytest
 from auditlog.models import LogEntry
 from django.contrib.auth.models import Group, Permission, User
+from django.contrib.contenttypes.models import ContentType
 from django.contrib.messages import get_messages
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.test import Client, RequestFactory
 from django.urls import reverse
 from django.utils import timezone
 
-from centrodeinfancia.models import CentroDeInfancia, DiasAperturaCDI
+from centrodeinfancia.models import (
+    AccesoCDI,
+    CentroDeInfancia,
+    DiasAperturaCDI,
+    Trabajador,
+)
 from centrodeinfancia.services_dias_apertura import (
     NOMBRES_MESES,
     corregir_dias_apertura,
@@ -341,6 +347,25 @@ def test_el_excel_trae_el_mes_anterior_y_la_hoja_por_mes(
     )
 
 
+def test_el_excel_conserva_el_motivo_de_correccion_como_texto(centro, referente, admin):
+    _cargar(centro, _mes(-1), True, referente)
+    motivo = "#N/A"
+    corregir_dias_apertura(
+        actor=admin, centro=centro, periodo=_mes(-1), abrio_90="no", motivo=motivo
+    )
+
+    contenido = generar_reporte_cdi_xlsx(_usuario("dias-xlsx-texto", superuser=True))
+    libro = openpyxl.load_workbook(BytesIO(contenido), read_only=True)
+    try:
+        encabezados, fila = libro["Dias de apertura"].iter_rows()
+        columna = [celda.value for celda in encabezados].index("motivo_correccion")
+        motivo_exportado = fila[columna]
+        assert motivo_exportado.value == motivo
+        assert motivo_exportado.data_type == "s"
+    finally:
+        libro.close()
+
+
 def test_la_hoja_por_mes_respeta_el_alcance_del_usuario(centro, referente):
     ajeno = CentroDeInfancia.objects.create(
         nombre="CDI ajeno", provincia=Provincia.objects.create(nombre="Jujuy")
@@ -356,6 +381,44 @@ def test_la_hoja_por_mes_respeta_el_alcance_del_usuario(centro, referente):
 
     dias = hojas["Dias de apertura"]
     assert [fila[0] for fila in dias[1:]] == [centro.pk]
+
+
+def test_el_reporte_acota_solo_los_dias_de_apertura_segun_el_rol(centro, referente):
+    otro = CentroDeInfancia.objects.create(
+        nombre="CDI Cocina", provincia=centro.provincia
+    )
+    user = _usuario("dias-reporte-mixto", grupo=UserGroups.CDI_TRABAJADOR)
+    user.groups.add(_grupo_sembrado(UserGroups.CDI_REFERENTE_CENTRO))
+    AccesoCDI.objects.create(user=user, centro=centro)
+    Trabajador.objects.create(
+        centro=otro,
+        usuario=user,
+        nombre="Trabajador",
+        apellido="Prueba",
+        subcomponente="cdi",
+        funcion_cdi="cocina",
+    )
+    permiso, _ = Permission.objects.get_or_create(
+        content_type=ContentType.objects.get_for_model(Group),
+        codename="role_reportes_cdi",
+        defaults={"name": "Reportes CDI"},
+    )
+    user.user_permissions.add(permiso)
+    _cargar(centro, _mes(-1), True, referente)
+    _cargar(otro, _mes(-1), False, referente)
+
+    respuesta = _cliente(user).get(reverse("centrodeinfancia_reportes_descargar"))
+    assert respuesta.status_code == 200
+    hojas = _hojas(respuesta.content)
+
+    encabezados, *filas = hojas["CDI"]
+    columna_id = encabezados.index("id")
+    por_id = {fila[columna_id]: dict(zip(encabezados, fila)) for fila in filas}
+    assert set(por_id) == {centro.pk, otro.pk}
+    assert por_id[otro.pk]["nombre"] == "CDI Cocina"
+    assert por_id[centro.pk]["dias_apertura_mes_anterior"] == "si"
+    assert por_id[otro.pk].get("dias_apertura_mes_anterior") is None
+    assert [fila[0] for fila in hojas["Dias de apertura"][1:]] == [centro.pk]
 
 
 # ── Filtro del listado ──────────────────────────────────────────────────────

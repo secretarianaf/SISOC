@@ -44,7 +44,9 @@ Se agregan dos permisos, `cambiar_dias_apertura_centrodeinfancia` y `corregir_di
 
 - El listado suma los filtros «Días de apertura (mes anterior)» y «Días de apertura (mes en curso)». Son dos campos fijos porque el motor de filtros no combina mes y valor en una misma condición.
 - La hoja de CDI del Excel suma al final la columna `dias_apertura_mes_anterior`.
-- La hoja nueva «Dias de apertura» trae una fila por CDI y mes, con los datos de la corrección.
+- La hoja nueva «Dias de apertura» trae una fila por CDI y mes, con los datos de la corrección, solo para los centros cuyo dato de apertura puede ver el usuario.
+- En la hoja «CDI», la columna de días de apertura queda vacía cuando el usuario no puede ver ese dato. Los centros y demás columnas del reporte conservan su alcance.
+- El motivo de corrección se exporta como texto literal, sin que Excel lo interprete como fórmula o error.
 
 ### Compatibilidad
 
@@ -58,3 +60,5 @@ En local, después de traer `development`:
 - `vitest` sobre `cdiCentroDetalle`: 16 pruebas aprobadas. `tsc`, `eslint` y el build de `apps/sisoc`, sin errores.
 - `makemigrations --check`: sin cambios pendientes. `black` y `djlint`: sin cambios.
 - La suite completa de backend no se corrió en local; la corre CI.
+
+- Revisión del XLSX: 57 pruebas de corrección y reportes pasaron en Docker local. Las regresiones verifican el tipo y el valor del motivo, y que una descarga con roles mixtos limite solo los datos de apertura. No verifica despliegue ni aceptación funcional.

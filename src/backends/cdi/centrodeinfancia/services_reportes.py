@@ -16,10 +16,12 @@ from django.core.exceptions import FieldDoesNotExist
 from django.db.models import Count, Exists, OuterRef
 from django.utils import timezone
 from openpyxl import Workbook
+from openpyxl.cell import WriteOnlyCell
 from openpyxl.utils import get_column_letter
 
 from centrodeinfancia.access import (
     aplicar_scope_centros_cdi,
+    aplicar_visibilidad_dias_apertura_cdi,
     ids_centros_trabajadores_visibles,
     tiene_alcance_simepi_nacional,
 )
@@ -707,7 +709,8 @@ def _escribir_cdi(workbook, user, provincia_id=None):
     hoja = _abrir_hoja(workbook, "CDI", COLUMNAS_CDI)
     filas = 0
     centros = queryset_cdi(user, provincia_id)
-    dias_apertura = estados_del_mes(centros, meses_ventana()[0])
+    centros_con_dias = aplicar_visibilidad_dias_apertura_cdi(centros, user)
+    dias_apertura = estados_del_mes(centros_con_dias, meses_ventana()[0])
     for centro in centros:
         extra = {
             "horarios_funcionamiento": _horarios_funcionamiento(centro),
@@ -752,10 +755,11 @@ def _usuario_reporte(user):
 
 def _escribir_dias_apertura(workbook, user, provincia_id=None):
     hoja = _abrir_hoja(workbook, HOJA_DIAS_APERTURA, COLUMNAS_DIAS_APERTURA)
+    centros = aplicar_visibilidad_dias_apertura_cdi(
+        centros_en_alcance(user, provincia_id), user
+    )
     queryset = (
-        DiasAperturaCDI.objects.filter(
-            centro_id__in=centros_en_alcance(user, provincia_id).values("pk")
-        )
+        DiasAperturaCDI.objects.filter(centro_id__in=centros.values("pk"))
         .select_related(
             "centro", "centro__provincia", "registrado_por", "actualizado_por"
         )
@@ -764,6 +768,11 @@ def _escribir_dias_apertura(workbook, user, provincia_id=None):
     filas = 0
     for registro in queryset.iterator(chunk_size=CHUNK_SIZE):
         corregido = registro.fecha_correccion is not None
+        motivo = None
+        if registro.motivo_correccion:
+            motivo = WriteOnlyCell(hoja, value=registro.motivo_correccion)
+            # Conservar el texto sin que Excel lo interprete como fórmula o error.
+            motivo.data_type = "s"
         extra = {
             "periodo": f"{registro.periodo:%Y-%m}",
             "abrio_90": "si" if registro.abrio_90 else "no",
@@ -771,7 +780,7 @@ def _escribir_dias_apertura(workbook, user, provincia_id=None):
             "corregido_por": (
                 _usuario_reporte(registro.actualizado_por) if corregido else None
             ),
-            "motivo_correccion": registro.motivo_correccion or None,
+            "motivo_correccion": motivo,
         }
         hoja.append(_fila(registro, COLUMNAS_DIAS_APERTURA, RUTAS_DIAS_APERTURA, extra))
         filas += 1

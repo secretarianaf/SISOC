@@ -11,12 +11,12 @@ from centrodeinfancia.access import (
     aplicar_scope_centros_cdi,
     get_provincias_completas_egp_ids,
 )
-from centrodeinfancia.filter_config import CENTRODEINFANCIA_ADVANCED_FILTER
 from centrodeinfancia.models import CentroDeInfancia
 from centrodeinfancia.services_nomina_ninos_pdf import (
     NominaNinosPDFError,
     generar_nomina_ninos_pdf,
 )
+from centrodeinfancia.views import aplicar_filtros_listado_cdi
 from core.mixins import CSVExportMixin
 from core.models import Provincia
 from core.services.column_preferences import build_columns_context_from_fields
@@ -91,9 +91,7 @@ class CentroDeInfanciaExportView(LoginRequiredMixin, CSVExportMixin, View):
         # El listado migro a filtros combinables y `export_helper.js` reenvia
         # `?filters=`: el export tiene que aplicar el mismo motor o devuelve el
         # universo entero del scope aunque el usuario haya filtrado.
-        queryset = CENTRODEINFANCIA_ADVANCED_FILTER.filter_queryset(
-            queryset, self.request
-        )
+        queryset = aplicar_filtros_listado_cdi(queryset, self.request)
         query = self.request.GET.get("busqueda", "").strip()
         if query:
             queryset = queryset.filter(

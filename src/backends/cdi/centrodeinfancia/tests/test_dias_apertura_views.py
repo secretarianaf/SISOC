@@ -4,12 +4,15 @@ Se prueba como el Estado (``test_estado_centro.py``): permisos por grupo según
 la semilla, alcance por CDI, validaciones y el JSON del legajo React.
 """
 
+import csv
+import json
 import re
 from datetime import date
 from urllib.parse import urlencode
 
 import pytest
 from django.contrib.auth.models import Group, Permission, User
+from django.contrib.contenttypes.models import ContentType
 from django.contrib.messages import get_messages
 from django.test import Client
 from django.urls import reverse
@@ -446,3 +449,100 @@ def test_el_modal_nativo_ofrece_solo_los_meses_pendientes(centro):
     opciones = re.findall(r'<option value="(\d{4}-\d{2})">', select)
     assert opciones == [f"{_mes():%Y-%m}"]
     assert "Una vez confirmada, la respuesta no se puede modificar." in html
+
+
+def _filtros_apertura(campo, *, operador="eq", valor="si", logica="AND", extra=()):
+    return {
+        "filters": json.dumps(
+            {
+                "logic": logica,
+                "items": [{"field": campo, "op": operador, "value": valor}, *extra],
+            }
+        )
+    }
+
+
+def _nombres_listados(cliente, filtros=None):
+    respuesta = cliente.get(reverse("centrodeinfancia"), filtros or {})
+    assert respuesta.status_code == 200
+    return {centro.nombre for centro in respuesta.context["centros"]}
+
+
+def _nombres_exportados(cliente, filtros):
+    respuesta = cliente.get(reverse("centrodeinfancia_exportar"), filtros)
+    assert respuesta.status_code == 200
+    datos = b"".join(respuesta.streaming_content).decode("utf-8-sig")
+    return {
+        fila["Nombre"] for fila in csv.DictReader(datos.splitlines(), delimiter=";")
+    }
+
+
+def _cargar_apertura(centro, usuario, mes):
+    DiasAperturaCDI.objects.create(
+        centro=centro,
+        periodo=mes,
+        abrio_90=True,
+        registrado_por=usuario,
+        actualizado_por=usuario,
+    )
+
+
+@pytest.mark.parametrize("operador,valor", [("eq", "si"), ("ne", "no")])
+def test_listado_cdi_no_filtra_apertura_sin_visibilidad(centro, operador, valor):
+    usuario = _trabajador("dias-lista-cocina", centro, "cocina")
+    _cargar_apertura(centro, usuario, _mes())
+    cliente = _cliente(usuario)
+
+    assert _nombres_listados(cliente) == {centro.nombre}
+    filtros = _filtros_apertura(
+        "dias_apertura_mes_actual", operador=operador, valor=valor
+    )
+    assert _nombres_listados(cliente, filtros) == set()
+
+
+def test_listado_cdi_filtra_apertura_para_un_trabajador_autorizado(centro):
+    usuario = _trabajador("dias-lista-coord", centro, "director_coordinador")
+    _cargar_apertura(centro, usuario, _mes(-1))
+    cliente = _cliente(usuario)
+
+    assert _nombres_listados(
+        cliente, _filtros_apertura("dias_apertura_mes_anterior")
+    ) == {centro.nombre}
+
+
+@pytest.mark.parametrize("destino", [_nombres_listados, _nombres_exportados])
+def test_filtro_apertura_respeta_roles_mixtos_y_la_logica_de_la_lista(centro, destino):
+    visible = CentroDeInfancia.objects.create(
+        nombre="Centro como referente",
+        provincia=centro.provincia,
+        meses_funcionamiento=TODOS_LOS_MESES,
+    )
+    usuario = _trabajador("dias-lista-mixto", centro, "cocina")
+    usuario.groups.add(_grupo_sembrado(UserGroups.CDI_REFERENTE_CENTRO))
+    AccesoCDI.objects.create(user=usuario, centro=visible)
+    permiso, _ = Permission.objects.get_or_create(
+        content_type=ContentType.objects.get_for_model(Group),
+        codename="role_exportar_a_csv",
+        defaults={"name": "Exportar a CSV"},
+    )
+    usuario.user_permissions.add(permiso)
+    for centro_de_prueba in (centro, visible):
+        _cargar_apertura(centro_de_prueba, usuario, _mes())
+    cliente = _cliente(usuario)
+    campo = "dias_apertura_mes_actual"
+    adicional = ({"field": "nombre", "op": "eq", "value": centro.nombre},)
+
+    assert destino(cliente, _filtros_apertura(campo)) == {visible.nombre}
+    assert destino(cliente, _filtros_apertura(campo, logica="OR", extra=adicional)) == {
+        centro.nombre,
+        visible.nombre,
+    }
+    assert (
+        destino(cliente, _filtros_apertura(campo, logica="AND", extra=adicional))
+        == set()
+    )
+    # El motor combina con OR dos valores del mismo campo, incluso bajo AND.
+    mismos_campos = _filtros_apertura(
+        "nombre", valor=visible.nombre, logica="AND", extra=adicional
+    )
+    assert destino(cliente, mismos_campos) == {centro.nombre, visible.nombre}

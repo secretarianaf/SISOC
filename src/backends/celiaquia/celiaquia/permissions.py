@@ -12,7 +12,13 @@ from celiaquia.models import (
     Subsanacion,
     SubsanacionEstado,
 )
-from celiaquia.scope import ROL_COORDINACION, ROL_TECNICO, rol_celiaquia, tecnico_asignado
+from celiaquia.scope import (
+    ROL_COORDINACION,
+    ROL_PROVINCIA,
+    ROL_TECNICO,
+    rol_celiaquia,
+    tecnico_asignado,
+)
 from iam.services import user_has_permission_code
 from users.territorial_scope import is_territorial_user, user_can_access_territory
 
@@ -93,6 +99,40 @@ def _legajo_in_territorial_scope(user, expediente, legajo):
         localidad_id=getattr(ciudadano, "localidad_id", None),
         owner=getattr(expediente, "usuario_provincia", None),
     )
+
+
+_ESTADOS_DATOS_ANTES_DE_ENVIO = {"CREADO", "PROCESADO", "EN_ESPERA"}
+_ESTADOS_DATOS_EN_NACION = {
+    "CONFIRMACION_DE_ENVIO",
+    "RECEPCIONADO",
+    "ASIGNADO",
+    "PROCESO_DE_CRUCE",
+    "CRUCE_FINALIZADO",
+    "PAGO_ABIERTO",
+    "PAGO_CERRADO",
+}
+
+
+def error_edicion_datos_legajo(user, expediente, legajo=None):
+    """Permiso de edición de datos; no concede permisos de archivos ni revisión."""
+    rol = rol_celiaquia(user)
+    estado = expediente.estado.nombre
+    if rol == ROL_COORDINACION:
+        return None
+    if rol == ROL_PROVINCIA and is_territorial_user(user):
+        if estado not in _ESTADOS_DATOS_ANTES_DE_ENVIO:
+            return "No puede editar legajos después de enviar el expediente."
+        if legajo is not None and not _legajo_in_territorial_scope(
+            user, expediente, legajo
+        ):
+            return "Fuera de alcance territorial."
+        return None
+    if rol == ROL_TECNICO:
+        if estado == ESTADO_FINALIZADO:
+            return MUTACION_BLOQUEADA_FINALIZADO
+        if estado in _ESTADOS_DATOS_EN_NACION and tecnico_asignado(expediente, user):
+            return None
+    return "Permiso denegado."
 
 
 def _expediente_fully_in_territorial_scope(user, expediente, legajo=None):

@@ -63,12 +63,6 @@ def _build_legajo():
     return SimpleNamespace(pk=11, ciudadano=ciudadano)
 
 
-def test_helpers_user_group_admin_provincial():
-    assert module._is_admin(_user(superuser=True)) is True
-    assert module._is_provincial(_user(provincial=True)) is True
-    assert module._is_provincial(SimpleNamespace()) is False
-
-
 def test_get_permission_denied_paths(mocker):
     view = module.EditarLegajoView()
 
@@ -104,7 +98,7 @@ def test_get_success_returns_legajo_data(mocker):
     mocker.patch(
         "celiaquia.views.legajo_editar.get_object_or_404", side_effect=[exp, legajo]
     )
-    req = SimpleNamespace(user=_user(groups={"TecnicoCeliaquia"}))
+    req = SimpleNamespace(user=_user(groups={"CoordinadorCeliaquia"}))
 
     out = view.get(req, pk=1, legajo_id=2)
     body = json.loads(out.content)
@@ -131,7 +125,7 @@ def test_post_validation_error_and_internal_error(mocker):
 
     # faltan obligatorios
     req_bad = SimpleNamespace(
-        user=_user(groups={"TecnicoCeliaquia"}),
+        user=_user(groups={"CoordinadorCeliaquia"}),
         POST={"apellido": "", "nombre": "", "documento": ""},
     )
     out_bad = view.post(req_bad, pk=1, legajo_id=2)
@@ -164,7 +158,7 @@ def test_post_validation_error_and_internal_error(mocker):
     )
 
     req_err = SimpleNamespace(
-        user=_user(groups={"TecnicoCeliaquia"}),
+        user=_user(groups={"CoordinadorCeliaquia"}),
         POST={
             "apellido": "P",
             "nombre": "N",
@@ -228,7 +222,7 @@ def test_post_success(mocker):
     )
 
     req = SimpleNamespace(
-        user=_user(groups={"TecnicoCeliaquia"}),
+        user=_user(groups={"CoordinadorCeliaquia"}),
         POST={
             "apellido": "P",
             "nombre": "N",

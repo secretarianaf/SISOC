@@ -68,6 +68,7 @@ from celiaquia.comentarios_tecnicos import (
 )
 from celiaquia.permissions import (
     can_delete_legajo,
+    error_edicion_datos_legajo,
     puede_finalizar_expediente,
     puede_reabrir_expediente,
 )
@@ -834,6 +835,9 @@ class ExpedienteDetailView(DetailView):
         ctx["expediente_bloqueado"] = finalizado and not puede_reabrir
         ctx["puede_finalizar"] = puede_finalizar_expediente(user, expediente)
         ctx["puede_reabrir"] = finalizado and puede_reabrir
+        ctx["puede_editar_datos_legajos"] = not error_edicion_datos_legajo(
+            user, expediente
+        )
         ctx["can_manage_registros_erroneos"] = (
             can_manage_registros_erroneos and not ctx["expediente_bloqueado"]
         )

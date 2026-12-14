@@ -247,9 +247,7 @@ def _legajo(  # pylint: disable=too-many-locals
         "actions": {
             "editar": (
                 reverse("legajo_editar", args=[pk, legajo_pk])
-                if is_tec
-                or is_coord
-                or (is_prov and estado in {"CREADO", "PROCESADO", "EN_ESPERA"})
+                if ctx["puede_editar_datos_legajos"]
                 else None
             ),
             "eliminar": (

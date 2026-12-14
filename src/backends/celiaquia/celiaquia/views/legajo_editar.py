@@ -11,35 +11,9 @@ from django.db import transaction
 from celiaquia.models import Expediente, ExpedienteCiudadano
 from celiaquia.services.importacion_service import validar_cuil_importacion
 from core.models import Localidad, Nacionalidad, Sexo
-from iam.services import user_has_permission_code
-from users.territorial_scope import is_territorial_user, user_can_access_territory
+from celiaquia.permissions import error_edicion_datos_legajo
 
 logger = logging.getLogger("django")
-ROLE_COORDINADOR_CELIAQUIA_PERMISSION = "auth.role_coordinadorceliaquia"
-ROLE_TECNICO_CELIAQUIA_PERMISSION = "auth.role_tecnicoceliaquia"
-
-
-def _user_has_permission(user, permission_code: str) -> bool:
-    return user_has_permission_code(user, permission_code)
-
-
-def _is_admin(user) -> bool:
-    return user.is_authenticated and user.is_superuser
-
-
-def _is_provincial(user) -> bool:
-    return is_territorial_user(user)
-
-
-def _provincial_can_access_legajo(user, expediente, legajo) -> bool:
-    ciudadano = getattr(legajo, "ciudadano", None)
-    return user_can_access_territory(
-        user,
-        provincia_id=getattr(ciudadano, "provincia_id", None),
-        municipio_id=getattr(ciudadano, "municipio_id", None),
-        localidad_id=getattr(ciudadano, "localidad_id", None),
-        owner=getattr(expediente, "usuario_provincia", None),
-    )
 
 
 def _get_nacionalidad_argentina():
@@ -57,31 +31,9 @@ class EditarLegajoView(View):
             ExpedienteCiudadano, pk=legajo_id, expediente=expediente
         )
 
-        # Verificar permisos
-        if not (
-            _is_admin(user)
-            or _user_has_permission(user, ROLE_TECNICO_CELIAQUIA_PERMISSION)
-            or _user_has_permission(user, ROLE_COORDINADOR_CELIAQUIA_PERMISSION)
-        ):
-            if _is_provincial(user):
-                # Provincias solo pueden editar en ciertos estados
-                if expediente.estado.nombre not in ["CREADO", "PROCESADO", "EN_ESPERA"]:
-                    return JsonResponse(
-                        {
-                            "success": False,
-                            "error": "No puede editar legajos después de enviar el expediente.",
-                        },
-                        status=403,
-                    )
-                if not _provincial_can_access_legajo(user, expediente, legajo):
-                    return JsonResponse(
-                        {"success": False, "error": "Fuera de alcance territorial."},
-                        status=403,
-                    )
-            else:
-                return JsonResponse(
-                    {"success": False, "error": "Permiso denegado."}, status=403
-                )
+        error = error_edicion_datos_legajo(user, expediente, legajo)
+        if error:
+            return JsonResponse({"success": False, "error": error}, status=403)
 
         ciudadano = legajo.ciudadano
         nacionalidad_argentina = _get_nacionalidad_argentina()
@@ -132,31 +84,9 @@ class EditarLegajoView(View):
             ExpedienteCiudadano, pk=legajo_id, expediente=expediente
         )
 
-        # Verificar permisos
-        if not (
-            _is_admin(user)
-            or _user_has_permission(user, ROLE_TECNICO_CELIAQUIA_PERMISSION)
-            or _user_has_permission(user, ROLE_COORDINADOR_CELIAQUIA_PERMISSION)
-        ):
-            if _is_provincial(user):
-                # Provincias solo pueden editar en ciertos estados
-                if expediente.estado.nombre not in ["CREADO", "PROCESADO", "EN_ESPERA"]:
-                    return JsonResponse(
-                        {
-                            "success": False,
-                            "error": "No puede editar legajos después de enviar el expediente.",
-                        },
-                        status=403,
-                    )
-                if not _provincial_can_access_legajo(user, expediente, legajo):
-                    return JsonResponse(
-                        {"success": False, "error": "Fuera de alcance territorial."},
-                        status=403,
-                    )
-            else:
-                return JsonResponse(
-                    {"success": False, "error": "Permiso denegado."}, status=403
-                )
+        error = error_edicion_datos_legajo(user, expediente, legajo)
+        if error:
+            return JsonResponse({"success": False, "error": error}, status=403)
 
         try:
             with transaction.atomic():

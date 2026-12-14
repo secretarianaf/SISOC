@@ -1644,3 +1644,59 @@ def test_coordinacion_puede_subir_cruce_sin_asignacion_tecnica(client, territori
     assert response.status_code == 200
     procesar.assert_called_once()
     assert procesar.call_args.args[0].pk == expediente.pk
+
+
+@pytest.mark.parametrize(
+    ("rol", "estado", "asignado", "permitido"),
+    [
+        ("provincia", "EN_ESPERA", False, True),
+        ("provincia", "CONFIRMACION_DE_ENVIO", False, False),
+        ("tecnico", "EN_ESPERA", True, False),
+        ("tecnico", "ASIGNADO", False, False),
+        ("tecnico", "ASIGNADO", True, True),
+        ("tecnico", "FINALIZADO", True, False),
+        ("coordinacion", "CREADO", False, True),
+        ("coordinacion", "FINALIZADO", False, True),
+    ],
+)
+def test_edicion_datos_legajo_respeta_envio_y_equipo(
+    client, territorio, rol, estado, asignado, permitido
+):
+    from celiaquia.models import AsignacionTecnico
+    from core.models import Nacionalidad, Sexo
+
+    owner = _provincial("prov_edita_wanda", territorio[0])
+    expediente, legajo = _expediente_con_legajo(
+        owner, territorio, "30912915", "EDICION", estado=estado
+    )
+    if rol == "provincia":
+        usuario = owner
+    elif rol == "coordinacion":
+        usuario = _coordinador("coord_edita_wanda")
+    else:
+        usuario = _tecnico("tec_edita_wanda")
+        if asignado:
+            AsignacionTecnico.objects.create(expediente=expediente, tecnico=usuario)
+    client.force_login(usuario)
+    url = reverse("legajo_editar", args=[expediente.pk, legajo.pk])
+
+    lectura = client.get(url)
+    sexo, _ = Sexo.objects.get_or_create(sexo="Femenino")
+    nacionalidad, _ = Nacionalidad.objects.get_or_create(nacionalidad="Argentina")
+    escritura = client.post(
+        url,
+        {
+            "apellido": "Perez",
+            "nombre": "Elena",
+            "documento": "20123456783",
+            "fecha_nacimiento": "1990-01-01",
+            "sexo": sexo.pk,
+            "nacionalidad": nacionalidad.pk,
+            "localidad": territorio[2].pk,
+        },
+    )
+
+    assert lectura.status_code == (200 if permitido else 403)
+    assert escritura.status_code == (200 if permitido else 403), escritura.content
+    legajo.ciudadano.refresh_from_db()
+    assert legajo.ciudadano.nombre == ("Elena" if permitido else "Ana")

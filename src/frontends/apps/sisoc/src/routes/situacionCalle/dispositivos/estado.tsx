@@ -54,7 +54,9 @@ const LEVELS = ["success", "error", "info", "warning"];
  */
 export async function postCambioEstado(url: string): Promise<CambioEstadoResult> {
   try {
-    const { data, status } = await client.post(url, undefined, { validateStatus: () => true });
+    // The server sends absolute `/api/...` URLs; the client already has baseURL `/api`.
+    const path = url.startsWith("/api/") ? url.slice("/api/".length) : url;
+    const { data, status } = await client.post(path, undefined, { validateStatus: () => true });
     const body = record(data) ? data : {};
     if (status >= 200 && status < 300 && text(body.message)) {
       const level = LEVELS.includes(body.level as string) ? (body.level as CambioEstadoResult["level"]) : "success";

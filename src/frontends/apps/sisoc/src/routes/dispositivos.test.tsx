@@ -179,7 +179,7 @@ describe("Dispositivos list and legajo", () => {
     fireEvent.click(within(dialogo).getByRole("button", { name: "Dar de baja" }));
     expect(await screen.findByText("Dispositivo 2 dado de baja. Lo podés reactivar desde el listado o desde su legajo")).toBeTruthy();
     expect(webPost).toHaveBeenCalledTimes(1);
-    expect(webPost.mock.calls[0][0]).toBe("/api/web/dispositivos/2/dar-de-baja/");
+    expect(webPost.mock.calls[0][0]).toBe("web/dispositivos/2/dar-de-baja/");
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(webGet.mock.calls.filter(([u]) => u === "web/dispositivos/listado/").length).toBeGreaterThanOrEqual(2);
   });
@@ -191,7 +191,7 @@ describe("Dispositivos list and legajo", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Reactivar Dispositivo 6" }));
     expect(await screen.findByText("Dispositivo 6 reactivado: ya se puede elegir para operativos nuevos")).toBeTruthy();
     expect(screen.queryByRole("dialog")).toBeNull();
-    expect(webPost.mock.calls[0][0]).toBe("/api/web/dispositivos/6/reactivar/");
+    expect(webPost.mock.calls[0][0]).toBe("web/dispositivos/6/reactivar/");
     cleanup();
     serve({ "web/dispositivos/listado/": { data: lista({ results: [fila(7)] }) } });
     webPost.mockResolvedValueOnce({ status: 409, data: { detail: "x", motivo_baja_bloqueada: "Tiene operativos de DataCalle." } });
@@ -304,7 +304,7 @@ describe("Dispositivos list and legajo", () => {
     fireEvent.click(within(dialogo).getByRole("button", { name: "Dar de baja" }));
     expect(await screen.findByText("Refugio Siete dado de baja. Lo podés reactivar desde el listado o desde su legajo")).toBeTruthy();
     expect(webPost).toHaveBeenCalledTimes(1);
-    expect(webPost.mock.calls[0][0]).toBe("/api/web/dispositivos/7/dar-de-baja/");
+    expect(webPost.mock.calls[0][0]).toBe("web/dispositivos/7/dar-de-baja/");
     expect(await screen.findByText("Dado de baja el 14/12/2026. Conserva todos sus datos, pero no se puede elegir para operativos nuevos.")).toBeTruthy();
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
@@ -318,7 +318,7 @@ describe("Dispositivos list and legajo", () => {
     serve({ "web/dispositivos/7/": { data: ficha() } });
     fireEvent.click(screen.getByRole("button", { name: "Reactivar" }));
     expect(await screen.findByText("Refugio Siete reactivado: ya se puede elegir para operativos nuevos")).toBeTruthy();
-    expect(webPost.mock.calls[0][0]).toBe("/api/web/dispositivos/7/reactivar/");
+    expect(webPost.mock.calls[0][0]).toBe("web/dispositivos/7/reactivar/");
     expect(screen.queryByRole("dialog")).toBeNull();
     await waitFor(() => expect(screen.queryByRole("button", { name: "Reactivar" })).toBeNull());
     expect(screen.getByRole("button", { name: "Dar de baja" })).toBeTruthy();

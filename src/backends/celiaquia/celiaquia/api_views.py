@@ -68,6 +68,7 @@ from celiaquia.api_serializers import (
     LeerNovedadesSerializer,
     ExpedienteUpdateSerializer,
     LegajoSerializer,
+    LegajoDetalleSerializer,
     MotivoSerializer,
     OrganismoSerializer,
     PagoExpedienteSerializer,
@@ -85,6 +86,7 @@ from celiaquia.api_serializers import (
     CrearComentarioTecnicoSerializer,
     MotivoPreviewSerializer,
     ResponderSubsanacionSerializer,
+    ResponderSubsanacionRenaperSerializer,
     PreviewExcelResultadoSerializer,
     ReporteSerializer,
     ReprocesoResultadoSerializer,
@@ -1182,6 +1184,11 @@ class LegajoViewSet(_EscrituraExpedienteAtomica, viewsets.ReadOnlyModelViewSet):
     # Solo para que el schema derive el tipo del pk: get_queryset() manda.
     queryset = ExpedienteCiudadano.objects.none()
 
+    def get_serializer_class(self):
+        if self.action == "retrieve":
+            return LegajoDetalleSerializer
+        return LegajoSerializer
+
     def get_queryset(self):
         expedientes_visibles = scope_expedientes(
             Expediente.objects.all(), self.request.user
@@ -1378,6 +1385,36 @@ class LegajoViewSet(_EscrituraExpedienteAtomica, viewsets.ReadOnlyModelViewSet):
         except DjangoValidationError as exc:
             raise _traducir_error(exc) from exc
         return Response({"detalle": "Archivos de subsanación cargados correctamente."})
+
+    @extend_schema(
+        request=ResponderSubsanacionRenaperSerializer,
+        responses=AccionResultadoSerializer,
+    )
+    @action(
+        detail=True,
+        methods=["post"],
+        url_path="responder-renaper",
+        parser_classes=[MultiPartParser, FormParser],
+    )
+    def responder_renaper(self, request, pk=None):
+        """La provincia responde el pedido RENAPER sin cerrar otro pedido técnico."""
+        legajo = self.get_object()
+        entrada = ResponderSubsanacionRenaperSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        try:
+            SubsanacionService.responder_renaper(
+                legajo,
+                comentario=entrada.validated_data["comentario"],
+                archivo=entrada.validated_data.get("archivo"),
+                usuario=request.user,
+            )
+        except DjangoPermissionDenied as exc:
+            raise PermissionDenied(str(exc)) from exc
+        except DjangoValidationError as exc:
+            raise _traducir_error(exc) from exc
+        return Response(
+            {"detalle": "Respuesta a la subsanación de RENAPER enviada correctamente."}
+        )
 
     @extend_schema(responses=DocumentoLegajoSerializer(many=True))
     @action(detail=True, methods=["get"])

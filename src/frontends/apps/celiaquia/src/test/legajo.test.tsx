@@ -3,7 +3,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DsThemeProvider, SnackbarProvider } from "@sisoc/ui/ds";
-import type { Legajo } from "@sisoc/api";
+import type { Legajo, LegajoDetalle } from "@sisoc/api";
 
 /**
  * Página del legajo (`/expedientes/:id/legajos/:legajoId`): encabezado con Volver y las
@@ -18,6 +18,7 @@ const m = vi.hoisted(() => ({
   comentarios: vi.fn(),
   crearComentarioTecnico: vi.fn(),
   motivoPreview: vi.fn(),
+  responderRenaper: vi.fn(),
 }));
 
 vi.mock("../api", () => ({
@@ -30,6 +31,7 @@ vi.mock("../api", () => ({
       comentarios: m.comentarios,
       crearComentarioTecnico: m.crearComentarioTecnico,
       motivoPreview: m.motivoPreview,
+      responderSubsanacionRenaper: m.responderRenaper,
       validarRenaper: vi.fn(),
     },
   },
@@ -96,6 +98,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   m.revisar.mockResolvedValue({});
   m.crearComentarioTecnico.mockResolvedValue({});
+  m.responderRenaper.mockResolvedValue({ detalle: "Respuesta a la subsanación de RENAPER enviada correctamente." });
   m.comentarios.mockResolvedValue([
     {
       id: 1,
@@ -324,6 +327,66 @@ describe("Legajo a subsanar, vista de la provincia", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Cancelar" }));
 
     expect(await screen.findByText("Detalle del expediente")).toBeInTheDocument();
+  });
+});
+
+describe("Subsanación RENAPER independiente", () => {
+  it("muestra una tarjeta de identidad separada y responde sin ocultar la técnica pendiente", async () => {
+    preparar("provincia", "ASIGNADO", {
+      revision_tecnico: "SUBSANAR",
+      subsanacion_enviada_en: null,
+      estado_validacion_renaper: 3,
+      subsanacion_tipo: "RENAPER",
+      subsanacion_motivo: "Texto RENAPER heredado que no debe duplicarse como técnico",
+      subsanacion_renaper_motivo: "Motivo RENAPER",
+      subsanacion_renaper_comentario: null,
+      subsanacion_renaper_archivo: null,
+      puede_responder_subsanacion_renaper: true,
+      tiene_subsanacion_tecnica_activa: true,
+      subsanacion_tecnica_motivo: "Motivo técnico independiente",
+    } as Partial<LegajoDetalle>);
+    montar();
+    await screen.findByRole("heading", { level: 1, name: "Mariela Acosta" });
+
+    const identidad = screen.getByRole("region", { name: "Subsanación RENAPER" });
+    expect(within(identidad).getByText("Motivo RENAPER")).toBeInTheDocument();
+    expect(within(identidad).getByText("Respuesta de la provincia")).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Observaciones" })).toHaveTextContent("Motivo técnico independiente");
+    expect(screen.queryByText("Texto RENAPER heredado que no debe duplicarse como técnico")).toBeNull();
+    expect(screen.getByText(/Próximo paso/)).toBeInTheDocument();
+
+    fireEvent.change(within(identidad).getByRole("textbox", { name: "Comentario de respuesta" }), {
+      target: { value: "Respuesta a RENAPER" },
+    });
+    fireEvent.click(within(identidad).getByRole("button", { name: "Enviar respuesta" }));
+    await waitFor(() =>
+      expect(m.responderRenaper).toHaveBeenCalledWith(101, {
+        comentario: "Respuesta a RENAPER",
+        archivo: undefined,
+      }),
+    );
+  });
+
+  it("RENAPER solo no dibuja una solicitud técnica ni un siguiente paso técnico genérico", async () => {
+    preparar("provincia", "ASIGNADO", {
+      revision_tecnico: "SUBSANAR",
+      subsanacion_enviada_en: null,
+      estado_validacion_renaper: 3,
+      subsanacion_tipo: "RENAPER",
+      subsanacion_motivo: "Motivo RENAPER heredado",
+      subsanacion_renaper_motivo: "Motivo RENAPER",
+      subsanacion_renaper_comentario: null,
+      subsanacion_renaper_archivo: null,
+      puede_responder_subsanacion_renaper: true,
+      tiene_subsanacion_tecnica_activa: false,
+      subsanacion_tecnica_motivo: null,
+    } as Partial<LegajoDetalle>);
+    montar();
+
+    const identidad = await screen.findByRole("region", { name: "Subsanación RENAPER" });
+    expect(within(identidad).getByText("Motivo RENAPER")).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Observaciones" })).toBeNull();
+    expect(screen.queryByText(/Próximo paso/)).toBeNull();
   });
 });
 

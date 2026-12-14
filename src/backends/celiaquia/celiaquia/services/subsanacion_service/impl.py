@@ -53,6 +53,57 @@ class SubsanacionService:
         )
 
     @staticmethod
+    def puede_responder_renaper(usuario, legajo):
+        """Mismo permiso y alcance territorial que la vista nativa."""
+        from django.core.exceptions import PermissionDenied
+
+        from celiaquia.permissions import can_confirm_subsanacion
+
+        try:
+            can_confirm_subsanacion(usuario, legajo.expediente)
+        except PermissionDenied:
+            return False
+        return (
+            legajo.estado_validacion_renaper == 3
+            and legajo.revision_tecnico == RevisionTecnico.SUBSANAR
+        )
+
+    @staticmethod
+    @transaction.atomic
+    def responder_renaper(legajo, *, comentario, archivo=None, usuario=None):
+        """Guarda la respuesta RENAPER sin completar una subsanación técnica."""
+        from django.core.exceptions import ValidationError
+
+        from celiaquia import novedades
+        from celiaquia.models import TipoNovedad
+        from celiaquia.permissions import can_confirm_subsanacion
+
+        can_confirm_subsanacion(usuario, legajo.expediente)
+        if (
+            legajo.estado_validacion_renaper != 3
+            or legajo.revision_tecnico != RevisionTecnico.SUBSANAR
+        ):
+            raise ValidationError("El legajo no está en estado de subsanación")
+        comentario = (comentario or "").strip()
+        if not comentario:
+            raise ValidationError("El comentario es obligatorio")
+        if archivo:
+            validar_documento(archivo)
+
+        legajo.subsanacion_renaper_comentario = comentario
+        # Una respuesta RENAPER es independiente: una técnica activa continúa
+        # pendiente. Sin pedido técnico activo, la revisión técnica se completa.
+        if SubsanacionService.subsanacion_activa(legajo) is None:
+            legajo.revision_tecnico = RevisionTecnico.SUBSANADO
+        campos = ["subsanacion_renaper_comentario", "revision_tecnico", "modificado_en"]
+        if archivo:
+            legajo.subsanacion_renaper_archivo = archivo
+            campos.append("subsanacion_renaper_archivo")
+        legajo.save(update_fields=campos)
+        novedades.registrar(legajo.expediente_id, TipoNovedad.SUBSANACION_RESPONDIDA)
+        return legajo
+
+    @staticmethod
     def subsanacion_activa(legajo: ExpedienteCiudadano):
         """Devuelve la subsanación del ciclo actual del legajo (la más reciente),
         ya sea que esté pendiente de respuesta o ya respondida pero aún no

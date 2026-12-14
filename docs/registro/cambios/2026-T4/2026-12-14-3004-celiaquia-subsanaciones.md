@@ -4,6 +4,8 @@
 
 El detalle canónico y el detalle Django muestran cada pedido en su propia tarjeta. La técnica agrupa observaciones, archivos y confirmación para ese pedido; RENAPER presenta su motivo, comentario y adjunto por separado. El pedido técnico aparece una sola vez y, al confirmarse, pasa al historial sin perder sus observaciones ni archivos.
 
+El detalle REST v2 de legajo también proyecta por separado el motivo técnico vigente y el motivo, comentario y archivo RENAPER; esas propiedades no se agregan a la respuesta de bandeja. La provincia responde RENAPER mediante una acción multipart autenticada y limitada por el mismo guard territorial que usa la vista nativa. Comentario requerido; archivo opcional. Si el expediente conserva una subsanación técnica activa, responder RENAPER no la cierra ni cambia su revisión. Mientras RENAPER siga pendiente se permite corregir la respuesta existente; el archivo previo se conserva si no se adjunta otro y se reemplaza al adjuntar uno nuevo. No se incorporan rondas históricas RENAPER ni cambia su retención.
+
 La Provincia puede completar ambos pedidos en cualquier orden. El legajo sigue pendiente mientras alguno requiera respuesta; RENAPER no confirma los archivos técnicos, y la confirmación técnica —individual, masiva o mediante API— no responde RENAPER. Un pedido técnico confirmado no se reactiva al contestar RENAPER.
 
 ## Datos y compatibilidad

@@ -1083,6 +1083,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/celiaquia/legajos/{id}/responder-renaper/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description La provincia responde el pedido RENAPER sin cerrar otro pedido técnico. */
+        post: operations["legajos_responder_renaper_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/celiaquia/legajos/{id}/responder-subsanacion/": {
         parameters: {
             query?: never;
@@ -1796,6 +1813,43 @@ export interface components {
             /** Format: date-time */
             readonly modificado_en: string;
         };
+        /** @description Campos de respuesta RENAPER/técnica que solo requiere el detalle. */
+        LegajoDetalle: {
+            readonly id: number;
+            readonly expediente_id: number;
+            readonly ciudadano_id: number;
+            readonly ciudadano: string;
+            readonly documento: string;
+            readonly estado: string;
+            rol?: components["schemas"]["RolEnum"];
+            archivos_ok?: boolean;
+            readonly archivos: components["schemas"]["ArchivoLegajo"][];
+            cruce_ok?: boolean | null;
+            observacion_cruce?: string | null;
+            revision_tecnico?: components["schemas"]["RevisionTecnicoEnum"];
+            resultado_sintys?: components["schemas"]["ResultadoSintysEnum"];
+            estado_cupo?: components["schemas"]["EstadoCupoEnum"];
+            es_titular_activo?: boolean;
+            /** @description 0=no validado, 1=aceptado, 2=rechazado, 3=subsanar */
+            estado_validacion_renaper?: number;
+            subsanacion_tipo?: string | null;
+            subsanacion_motivo?: string | null;
+            /** Format: date-time */
+            subsanacion_solicitada_en?: string | null;
+            /** Format: date-time */
+            subsanacion_enviada_en?: string | null;
+            /** Format: date-time */
+            readonly creado_en: string;
+            /** Format: date-time */
+            readonly modificado_en: string;
+            readonly subsanacion_renaper_motivo: string | null;
+            readonly subsanacion_renaper_comentario: string | null;
+            /** Format: uri */
+            readonly subsanacion_renaper_archivo: string | null;
+            readonly puede_responder_subsanacion_renaper: boolean;
+            readonly tiene_subsanacion_tecnica_activa: boolean;
+            readonly subsanacion_tecnica_motivo: string | null;
+        };
         /** @description Localidad con su municipio y provincia, para los selectores del alta. */
         LocalidadLookup: {
             readonly localidad_id: number;
@@ -2295,6 +2349,12 @@ export interface components {
             archivos: string[];
             descripcion?: string;
             observacion_id?: number | null;
+        };
+        /** @description Respuesta provincial al pedido de corrección RENAPER. */
+        ResponderSubsanacionRenaper: {
+            comentario: string;
+            /** Format: uri */
+            archivo?: string;
         };
         /**
          * @description * `SIN_CRUCE` - Sin cruce
@@ -3754,7 +3814,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Legajo"];
+                    "application/json": components["schemas"]["LegajoDetalle"];
                 };
             };
         };
@@ -3903,6 +3963,33 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MotivoPreview"];
+                };
+            };
+        };
+    };
+    legajos_responder_renaper_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Un valor de entero único que identifique este Expediente Ciudadano. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["ResponderSubsanacionRenaper"];
+                "application/x-www-form-urlencoded": components["schemas"]["ResponderSubsanacionRenaper"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccionResultado"];
                 };
             };
         };

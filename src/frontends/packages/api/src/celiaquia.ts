@@ -14,6 +14,7 @@ import type {
   ImportacionResultado,
   LocalidadLookup,
   Legajo,
+  LegajoDetalle,
   MetricasCupo,
   MotivoPreview,
   OpcionCatalogo,
@@ -320,7 +321,7 @@ export const celiaquiaApi = (http: AxiosInstance) => ({
 
   legajos: {
     /** Un legajo por id, acotado a los expedientes que el usuario puede ver. */
-    obtener: (id: number) => http.get<Legajo>(`legajos/${id}/`).then((r) => r.data),
+    obtener: (id: number) => http.get<LegajoDetalle>(`legajos/${id}/`).then((r) => r.data),
 
     listar: (params?: {
       expediente?: number;
@@ -401,6 +402,19 @@ export const celiaquiaApi = (http: AxiosInstance) => ({
       http
         .post<Legajo>(`legajos/${id}/confirmar-subsanacion/`)
         .then((r) => r.data),
+
+    /** La respuesta de identidad no confirma la subsanación técnica. */
+    responderSubsanacionRenaper: (
+      id: number,
+      { comentario, archivo }: { comentario: string; archivo?: File },
+    ) => {
+      const form = new FormData();
+      form.append("comentario", comentario);
+      if (archivo) form.append("archivo", archivo);
+      return http
+        .post<AccionResultado>(`legajos/${id}/responder-renaper/`, form)
+        .then((r) => r.data);
+    },
 
     /** La provincia adjunta evidencia nueva para la subsanacion activa. */
     responderSubsanacion: (

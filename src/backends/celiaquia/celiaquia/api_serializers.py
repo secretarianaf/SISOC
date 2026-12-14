@@ -9,6 +9,7 @@ Los serializers son de lectura: las escrituras pasan por
 """
 
 from django.core.validators import FileExtensionValidator
+from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
@@ -357,6 +358,74 @@ class LegajoSerializer(serializers.ModelSerializer):
                 }
             )
         return salida
+
+
+class LegajoDetalleSerializer(LegajoSerializer):
+    """Campos de respuesta RENAPER/técnica que solo requiere el detalle."""
+
+    subsanacion_renaper_motivo = serializers.SerializerMethodField()
+    subsanacion_renaper_archivo = serializers.SerializerMethodField()
+    puede_responder_subsanacion_renaper = serializers.SerializerMethodField()
+    tiene_subsanacion_tecnica_activa = serializers.SerializerMethodField()
+    subsanacion_tecnica_motivo = serializers.SerializerMethodField()
+    subsanacion_renaper_comentario = serializers.CharField(
+        allow_blank=True, allow_null=True, read_only=True
+    )
+
+    class Meta(LegajoSerializer.Meta):
+        fields = [
+            *LegajoSerializer.Meta.fields,
+            "subsanacion_renaper_motivo",
+            "subsanacion_renaper_comentario",
+            "subsanacion_renaper_archivo",
+            "puede_responder_subsanacion_renaper",
+            "tiene_subsanacion_tecnica_activa",
+            "subsanacion_tecnica_motivo",
+        ]
+
+    @extend_schema_field(serializers.CharField(allow_null=True))
+    def get_subsanacion_renaper_motivo(self, obj) -> str | None:
+        return obj.subsanacion_renaper_motivo or (
+            obj.subsanacion_motivo if obj.subsanacion_tipo == "RENAPER" else None
+        )
+
+    @extend_schema_field(serializers.URLField(allow_null=True))
+    def get_subsanacion_renaper_archivo(self, obj) -> str | None:
+        archivo = obj.subsanacion_renaper_archivo
+        if not archivo:
+            return None
+        request = self.context.get("request")
+        return request.build_absolute_uri(archivo.url) if request else archivo.url
+
+    @extend_schema_field(OpenApiTypes.BOOL)
+    def get_puede_responder_subsanacion_renaper(self, obj) -> bool:
+        if obj.estado_validacion_renaper != 3 or obj.revision_tecnico != "SUBSANAR":
+            return False
+        from celiaquia.services.subsanacion_service import SubsanacionService
+
+        request = self.context.get("request")
+        return bool(
+            request and SubsanacionService.puede_responder_renaper(request.user, obj)
+        )
+
+    @extend_schema_field(OpenApiTypes.BOOL)
+    def get_tiene_subsanacion_tecnica_activa(self, obj) -> bool:
+        return self._subsanacion_tecnica_activa(obj) is not None
+
+    @extend_schema_field(serializers.CharField(allow_null=True))
+    def get_subsanacion_tecnica_motivo(self, obj) -> str | None:
+        subsanacion = self._subsanacion_tecnica_activa(obj)
+        if subsanacion is not None:
+            return subsanacion.motivo_general or ""
+        return obj.subsanacion_motivo if obj.subsanacion_tipo != "RENAPER" else None
+
+    def _subsanacion_tecnica_activa(self, obj):
+        cache = self.context.setdefault("subsanacion_tecnica_activa", {})
+        if obj.pk not in cache:
+            from celiaquia.services.subsanacion_service import SubsanacionService
+
+            cache[obj.pk] = SubsanacionService.subsanacion_activa(obj)
+        return cache[obj.pk]
 
 
 class DocumentoLegajoSerializer(serializers.ModelSerializer):
@@ -872,6 +941,13 @@ class ResponderSubsanacionSerializer(_EntradaSerializer):
     archivos = serializers.ListField(child=DocumentoFileField(), allow_empty=False)
     descripcion = serializers.CharField(required=False, allow_blank=True)
     observacion_id = serializers.IntegerField(required=False, allow_null=True)
+
+
+class ResponderSubsanacionRenaperSerializer(_EntradaSerializer):
+    """Respuesta provincial al pedido de corrección RENAPER."""
+
+    comentario = serializers.CharField(allow_blank=False, trim_whitespace=True)
+    archivo = DocumentoFileField(required=False)
 
 
 class ActualizarRegistroErroneoSerializer(_EntradaSerializer):

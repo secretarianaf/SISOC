@@ -47,6 +47,7 @@ export type EstadoLegajo = Schemas["EstadoLegajo"];
 export type Expediente = Schemas["Expediente"];
 export type ExpedienteCreate = Schemas["ExpedienteCreate"];
 export type Legajo = Schemas["Legajo"];
+export type LegajoDetalle = Schemas["LegajoDetalle"];
 export type DocumentoLegajo = Schemas["DocumentoLegajo"];
 export type ArchivoLegajo = Schemas["ArchivoLegajo"];
 export type Reporte = Schemas["Reporte"];

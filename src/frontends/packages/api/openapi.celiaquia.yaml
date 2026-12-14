@@ -1579,7 +1579,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Legajo'
+                $ref: '#/components/schemas/LegajoDetalle'
           description: ''
   /api/celiaquia/legajos/{id}/archivos/:
     post:
@@ -1777,6 +1777,40 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/MotivoPreview'
+          description: ''
+  /api/celiaquia/legajos/{id}/responder-renaper/:
+    post:
+      operationId: legajos_responder_renaper_create
+      description: La provincia responde el pedido RENAPER sin cerrar otro pedido
+        técnico.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: Un valor de entero único que identifique este Expediente Ciudadano.
+        required: true
+      tags:
+      - legajos
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ResponderSubsanacionRenaper'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ResponderSubsanacionRenaper'
+        required: true
+      security:
+      - tokenAuth: []
+      - cookieAuth: []
+      - ApiKeyAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccionResultado'
           description: ''
   /api/celiaquia/legajos/{id}/responder-subsanacion/:
     post:
@@ -3163,6 +3197,119 @@ components:
       - expediente_id
       - id
       - modificado_en
+    LegajoDetalle:
+      type: object
+      description: Campos de respuesta RENAPER/técnica que solo requiere el detalle.
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        expediente_id:
+          type: integer
+          readOnly: true
+        ciudadano_id:
+          type: integer
+          readOnly: true
+        ciudadano:
+          type: string
+          readOnly: true
+        documento:
+          type: string
+          readOnly: true
+        estado:
+          type: string
+          readOnly: true
+        rol:
+          $ref: '#/components/schemas/RolEnum'
+        archivos_ok:
+          type: boolean
+        archivos:
+          type: array
+          items:
+            $ref: '#/components/schemas/ArchivoLegajo'
+          readOnly: true
+        cruce_ok:
+          type: boolean
+          nullable: true
+        observacion_cruce:
+          type: string
+          nullable: true
+          maxLength: 255
+        revision_tecnico:
+          $ref: '#/components/schemas/RevisionTecnicoEnum'
+        resultado_sintys:
+          $ref: '#/components/schemas/ResultadoSintysEnum'
+        estado_cupo:
+          $ref: '#/components/schemas/EstadoCupoEnum'
+        es_titular_activo:
+          type: boolean
+        estado_validacion_renaper:
+          type: integer
+          maximum: 2147483647
+          minimum: -2147483648
+          description: 0=no validado, 1=aceptado, 2=rechazado, 3=subsanar
+        subsanacion_tipo:
+          type: string
+          nullable: true
+          maxLength: 50
+        subsanacion_motivo:
+          type: string
+          nullable: true
+        subsanacion_solicitada_en:
+          type: string
+          format: date-time
+          nullable: true
+        subsanacion_enviada_en:
+          type: string
+          format: date-time
+          nullable: true
+        creado_en:
+          type: string
+          format: date-time
+          readOnly: true
+        modificado_en:
+          type: string
+          format: date-time
+          readOnly: true
+        subsanacion_renaper_motivo:
+          type: string
+          nullable: true
+          readOnly: true
+        subsanacion_renaper_comentario:
+          type: string
+          readOnly: true
+          nullable: true
+        subsanacion_renaper_archivo:
+          type: string
+          format: uri
+          nullable: true
+          readOnly: true
+        puede_responder_subsanacion_renaper:
+          type: boolean
+          readOnly: true
+        tiene_subsanacion_tecnica_activa:
+          type: boolean
+          readOnly: true
+        subsanacion_tecnica_motivo:
+          type: string
+          nullable: true
+          readOnly: true
+      required:
+      - archivos
+      - ciudadano
+      - ciudadano_id
+      - creado_en
+      - documento
+      - estado
+      - expediente_id
+      - id
+      - modificado_en
+      - puede_responder_subsanacion_renaper
+      - subsanacion_renaper_archivo
+      - subsanacion_renaper_comentario
+      - subsanacion_renaper_motivo
+      - subsanacion_tecnica_motivo
+      - tiene_subsanacion_tecnica_activa
     LocalidadLookup:
       type: object
       description: Localidad con su municipio y provincia, para los selectores del
@@ -4109,6 +4256,17 @@ components:
           nullable: true
       required:
       - archivos
+    ResponderSubsanacionRenaper:
+      type: object
+      description: Respuesta provincial al pedido de corrección RENAPER.
+      properties:
+        comentario:
+          type: string
+        archivo:
+          type: string
+          format: uri
+      required:
+      - comentario
     ResultadoSintysEnum:
       enum:
       - SIN_CRUCE

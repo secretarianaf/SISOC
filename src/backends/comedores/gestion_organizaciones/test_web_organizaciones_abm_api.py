@@ -21,7 +21,9 @@ from gestion_organizaciones.models import ProgramaOrganizacion
 from organizaciones.models import (
     Organizacion,
     ProyectoOrganizacion,
+    RegionAbordajeComunitario,
     SubtipoEntidad,
+    SubzonaAbordajeComunitario,
     TipoEntidad,
 )
 
@@ -106,6 +108,70 @@ def test_form_projects_the_real_fields_options_and_values(web):
     valores = {c["name"]: c["value"] for c in editar["fields"]}
     assert (valores["nombre"], valores["cuit"]) == ("Existente", 20111111112)
     assert web.get(f"{API}999999/formulario/").status_code == 404
+
+
+def test_form_carries_region_catalogs_and_no_organization_region_field(web):
+    region = RegionAbordajeComunitario.objects.create(nombre="NOA")
+    subzona = SubzonaAbordajeComunitario.objects.create(nombre="Salta", region=region)
+    organizacion = Organizacion.objects.create(
+        nombre="Con región", region_abordaje=region, subzona_abordaje=subzona
+    )
+    proyecto = ProyectoOrganizacion.objects.create(
+        organizacion=organizacion,
+        codigo="PRY-1",
+        region_abordaje=region,
+        subzona_abordaje=subzona,
+    )
+
+    editar = web.get(f"{API}{organizacion.pk}/formulario/").json()["form"]
+
+    assert "region_abordaje" not in {c["name"] for c in editar["fields"]}
+    assert "subzona_abordaje" not in {c["name"] for c in editar["fields"]}
+    assert "subzonas" not in editar
+    datos = editar["data"]
+    assert datos["regiones"] == [{"id": region.pk, "nombre": "NOA"}]
+    assert datos["subzonas"] == [
+        {"id": subzona.pk, "nombre": "Salta", "region_id": region.pk}
+    ]
+    assert datos["region_anterior"] == {"region": region.pk, "subzona": subzona.pk}
+    assert datos["inactivos_region"] == {}
+    assert [(p["codigo"], p["region"], p["subzona"]) for p in datos["proyectos"]] == [
+        ("PRY-1", region.pk, subzona.pk)
+    ]
+    assert proyecto.pk == datos["proyectos"][0]["id"]
+
+
+def test_update_saves_the_region_and_subzona_of_each_project(web):
+    region = RegionAbordajeComunitario.objects.create(nombre="NOA")
+    subzona = SubzonaAbordajeComunitario.objects.create(nombre="Salta", region=region)
+    programa = Programas.objects.create(nombre="Abordaje comunitario - Línea Secos")
+    organizacion = Organizacion.objects.create(nombre="Para proyectos")
+    ProgramaOrganizacion.objects.create(organizacion=organizacion, programa=programa)
+
+    respuesta = web.post(
+        f"{API}{organizacion.pk}/editar/",
+        _datos(
+            programas=[str(programa.pk)],
+            proyectos_lineas=json.dumps(
+                [
+                    {
+                        "codigo": "PRY-1",
+                        "linea": programa.pk,
+                        "region": region.pk,
+                        "subzona": subzona.pk,
+                    },
+                    {"codigo": "PRY-2", "linea": programa.pk, "region": None},
+                ]
+            ),
+        ),
+    )
+
+    assert respuesta.status_code == 200
+    guardados = {
+        p.codigo: (p.region_abordaje_id, p.subzona_abordaje_id)
+        for p in organizacion.proyectos.all()
+    }
+    assert guardados == {"PRY-1": (region.pk, subzona.pk), "PRY-2": (None, None)}
 
 
 def test_create_runs_the_native_view_and_persists_every_part(web):

@@ -157,6 +157,37 @@ describe("requests de comentarios, subsanacion y lookups", () => {
     };
   };
 
+  it("la sesion pide el rol con un GET sin parametros", async () => {
+    const { llamadas, http } = clienteFalso();
+    await celiaquiaApi(http).sesion.obtener();
+
+    expect(llamadas).toEqual([
+      { metodo: "get", url: "sesion/", body: undefined, config: undefined },
+    ]);
+  });
+
+  it("conteos, exportar y el detalle de legajo pegan a sus endpoints", async () => {
+    const { llamadas, http } = clienteFalso();
+    const api = celiaquiaApi(http);
+    await api.expedientes.conteos({ numero_expediente: "EX" });
+    await api.expedientes.exportar({ estado: "ASIGNADO", id: 5 });
+    await api.legajos.obtener(18);
+    await api.reporte.exportar({ provincia: 2 });
+
+    expect(llamadas.map((l) => [l.metodo, l.url])).toEqual([
+      ["get", "expedientes/conteos/"],
+      ["get", "expedientes/exportar/"],
+      ["get", "legajos/18/"],
+      ["get", "reporte/exportar/"],
+    ]);
+    expect(llamadas[0].config).toEqual({ params: { numero_expediente: "EX" } });
+    expect(llamadas[1].config).toEqual({
+      params: { estado: "ASIGNADO", id: 5 },
+      responseType: "blob",
+    });
+    expect(llamadas[3].config).toEqual({ params: { provincia: 2 }, responseType: "blob" });
+  });
+
   it("el historial de comentarios pega al legajo", async () => {
     const { llamadas, http } = clienteFalso();
     await celiaquiaApi(http).legajos.comentarios(9);

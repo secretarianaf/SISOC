@@ -1,373 +1,186 @@
-import { Fragment, useMemo, useState } from "react";
-import Box from "@mui/material/Box";
-import Button from "@mui/material/Button";
-import ButtonGroup from "@mui/material/ButtonGroup";
-import Collapse from "@mui/material/Collapse";
-import Divider from "@mui/material/Divider";
-import Grid from "@mui/material/Grid";
-import IconButton from "@mui/material/IconButton";
-import Paper from "@mui/material/Paper";
-import Table from "@mui/material/Table";
-import TableBody from "@mui/material/TableBody";
-import TableCell from "@mui/material/TableCell";
-import TableContainer from "@mui/material/TableContainer";
-import TableHead from "@mui/material/TableHead";
-import TableRow from "@mui/material/TableRow";
-import Tooltip from "@mui/material/Tooltip";
+import { useMemo, useState } from "react";
+import Alert from "@mui/material/Alert";
+import Card from "@mui/material/Card";
+import InputAdornment from "@mui/material/InputAdornment";
+import Stack from "@mui/material/Stack";
+import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
 import DeleteIcon from "@mui/icons-material/Delete";
-import KeyboardArrowDownIcon from "@mui/icons-material/KeyboardArrowDown";
-import KeyboardArrowUpIcon from "@mui/icons-material/KeyboardArrowUp";
-import { SearchField, SectionCard, Stack, StateChip, formatearFecha, toneCupo, toneRevision, toneSintys } from "@sisoc/ui";
-import { ArchivosLegajo } from "./ArchivosLegajo";
-import { MotivoRevision, type MotivoElegido } from "./MotivoRevision";
-import { RespuestaSubsanacion } from "./RespuestaSubsanacion";
-import { ValidacionRenaper } from "./ValidacionRenaper";
+import SearchIcon from "@mui/icons-material/Search";
+import Visibility from "@mui/icons-material/Visibility";
+import { DataTable, RowAction, RowActions, StateChip } from "@sisoc/ui/ds";
+import type { DataTableColumn } from "@sisoc/ui/ds";
 import type { AccionRevision, Legajo } from "@sisoc/api";
-import { TablaCargando } from "./Estados";
-
-const etiquetaRevision: Record<string, string> = {
-  APROBADO: "Aprobado",
-  RECHAZADO: "Rechazado",
-  SUBSANAR: "Subsanar",
-  SUBSANADO: "Subsanado",
-  PENDIENTE: "Pendiente",
-};
-
-/** Un legajo ya resuelto no se vuelve a revisar: se corrige por otra via. */
-const esFinal = (revision: string) =>
-  revision === "APROBADO" || revision === "RECHAZADO";
+import type { MotivoElegido } from "./MotivoRevision";
+import { estadoRevision } from "../dominio/estados";
+import { puedeEliminarLegajo } from "../dominio/permisos";
+import type { Rol } from "../dominio/permisos";
+import {
+  archivosDeLegajo,
+  etiquetaRolLegajo,
+  formatearCuil,
+  observacionDeLegajo,
+  resumenLegajos,
+} from "./detalle/formato";
 
 export type RevisionPedida = {
   legajoId: number;
   accion: AccionRevision;
 } & Partial<MotivoElegido>;
 
-function FilaLegajo({
-  leg,
-  onRevisar,
-  deshabilitado,
-}: {
-  leg: Legajo;
-  onRevisar: (pedido: RevisionPedida) => void;
-  deshabilitado: boolean;
-}) {
-  const [abierto, setAbierto] = useState(false);
-  const [motivoDe, setMotivoDe] = useState<"SUBSANAR" | "RECHAZAR" | null>(
-    null,
-  );
-  // Una por apertura del dialogo: remontarlo lo deja sin seleccion previa.
-  const [apertura, setApertura] = useState(0);
-  const pedirMotivo = (accion: "SUBSANAR" | "RECHAZAR") => {
-    setApertura((n) => n + 1);
-    setMotivoDe(accion);
-  };
-  // El schema declara estos campos opcionales: el serializer los omite
-  // cuando el legajo todavia no fue evaluado.
-  const revision = leg.revision_tecnico ?? "PENDIENTE";
-  const estadoCupo = leg.estado_cupo ?? "SIN_ASIGNAR";
-  const tone = toneRevision(revision);
-  const bloqueado = deshabilitado || esFinal(revision);
-
-  const confirmarConMotivo = (motivo: MotivoElegido) => {
-    if (!motivoDe) return;
-    onRevisar({ legajoId: leg.id, accion: motivoDe, ...motivo });
-    setMotivoDe(null);
-  };
-
-  return (
-    <Fragment>
-      <TableRow
-        hover
-        sx={{
-          "& > td": { borderBottom: abierto ? "none" : undefined },
-          borderLeft: (t) =>
-            `${t.border.accent}px solid ${
-              tone === "neutral" ? t.palette.divider : t.palette[tone].main
-            }`,
-        }}
-      >
-        <TableCell>
-          <Typography variant="body2" color="text.secondary">
-            #{leg.id}
-          </Typography>
-        </TableCell>
-
-        <TableCell>
-          <Typography variant="subtitle1Medium" component="div">
-            {leg.ciudadano}
-          </Typography>
-          <Typography variant="caption" color="text.secondary">
-            CUIL: {leg.documento ?? "—"}
-          </Typography>
-        </TableCell>
-
-        <TableCell>
-          <StateChip
-            label={etiquetaRevision[revision] ?? revision}
-            tone={tone}
-          />
-        </TableCell>
-
-        <TableCell>
-          <Stack direction="row" spacing={0.5} flexWrap="wrap" useFlexGap>
-            <StateChip
-              label={`Sintys: ${leg.resultado_sintys ?? "—"}`}
-              tone={toneSintys(leg.resultado_sintys ?? "")}
-            />
-            <StateChip
-              label={`Cupo: ${estadoCupo}`}
-              tone={toneCupo(estadoCupo)}
-            />
-          </Stack>
-        </TableCell>
-
-        <TableCell>
-          {leg.subsanacion_motivo ? (
-            <Typography variant="body2">{leg.subsanacion_motivo}</Typography>
-          ) : (
-            <Typography variant="body2" color="text.secondary">
-              —
-            </Typography>
-          )}
-        </TableCell>
-
-        <TableCell align="right">
-          <Stack direction="row" spacing={0.5} justifyContent="flex-end">
-            <Tooltip title={abierto ? "Ocultar detalle" : "Ver detalle"}>
-              <IconButton size="small" onClick={() => setAbierto((v) => !v)}>
-                {abierto ? (
-                  <KeyboardArrowUpIcon fontSize="small" />
-                ) : (
-                  <KeyboardArrowDownIcon fontSize="small" />
-                )}
-              </IconButton>
-            </Tooltip>
-            <Tooltip title="Eliminar legajo">
-              <span>
-                <IconButton
-                  size="small"
-                  color="error"
-                  disabled={deshabilitado}
-                  onClick={() =>
-                    onRevisar({ legajoId: leg.id, accion: "ELIMINAR" })
-                  }
-                >
-                  <DeleteIcon fontSize="small" />
-                </IconButton>
-              </span>
-            </Tooltip>
-          </Stack>
-        </TableCell>
-      </TableRow>
-
-      <TableRow>
-        <TableCell colSpan={6} sx={{ p: 0, border: 0 }}>
-          <Collapse in={abierto} timeout="auto" unmountOnExit>
-            <Box sx={{ p: 2, bgcolor: "action.hover" }}>
-              <Grid container spacing={2}>
-                <Grid size={{ xs: 12, md: 6 }}>
-                  <Paper variant="outlined" sx={{ p: 2, height: "100%" }}>
-                    <Typography variant="captionBold" color="text.secondary">
-                      Datos del titular
-                    </Typography>
-                    <Stack spacing={0.5} sx={{ mt: 1 }}>
-                      <Typography variant="body2">
-                        {leg.ciudadano}
-                      </Typography>
-                      <Typography variant="body2" color="text.secondary">
-                        CUIL {leg.documento ?? "—"}
-                      </Typography>
-                      <Typography variant="body2" color="text.secondary">
-                        Alta {formatearFecha(leg.creado_en)}
-                      </Typography>
-                    </Stack>
-                    <Divider sx={{ my: 1.5 }} />
-                    <StateChip
-                      label={
-                        leg.es_titular_activo
-                          ? "Titular activo"
-                          : "No activo"
-                      }
-                      tone={leg.es_titular_activo ? "success" : "neutral"}
-                    />
-                  </Paper>
-                </Grid>
-
-                <Grid size={{ xs: 12 }}>
-                  <Paper variant="outlined" sx={{ p: 2 }}>
-                    <ArchivosLegajo
-                      legajoId={leg.id}
-                      expedienteId={leg.expediente_id}
-                      archivos={leg.archivos ?? []}
-                      deshabilitado={deshabilitado}
-                    />
-                    <Divider sx={{ my: 2 }} />
-                    <ValidacionRenaper
-                      legajoId={leg.id}
-                      expedienteId={leg.expediente_id}
-                      deshabilitado={deshabilitado}
-                    />
-                    {revision === "SUBSANAR" ? (
-                      <>
-                        <Divider sx={{ my: 2 }} />
-                        <RespuestaSubsanacion
-                          legajoId={leg.id}
-                          expedienteId={leg.expediente_id}
-                          motivo={leg.subsanacion_motivo}
-                          deshabilitado={deshabilitado}
-                        />
-                      </>
-                    ) : null}
-                  </Paper>
-                </Grid>
-
-                <Grid size={{ xs: 12, md: 6 }}>
-                  <Paper variant="outlined" sx={{ p: 2, height: "100%" }}>
-                    <Typography variant="captionBold" color="text.secondary">
-                      Revisión técnica
-                    </Typography>
-                    <Stack spacing={1.5} sx={{ mt: 1 }}>
-                      {esFinal(revision) ? (
-                        <Typography variant="body2" color="text.secondary">
-                          El legajo ya tiene evaluación final
-                          {` (${etiquetaRevision[revision]})`}. Se
-                          corrige desde la pantalla de corrección.
-                        </Typography>
-                      ) : (
-                        <ButtonGroup size="small" fullWidth disabled={bloqueado}>
-                          <Button
-                            color="success"
-                            onClick={() =>
-                              onRevisar({
-                                legajoId: leg.id,
-                                accion: "APROBAR",
-                              })
-                            }
-                          >
-                            Aprobar
-                          </Button>
-                          <Button
-                            color="warning"
-                            onClick={() => pedirMotivo("SUBSANAR")}
-                          >
-                            Subsanar
-                          </Button>
-                          <Button
-                            color="error"
-                            onClick={() => pedirMotivo("RECHAZAR")}
-                          >
-                            Rechazar
-                          </Button>
-                        </ButtonGroup>
-                      )}
-                    </Stack>
-                  </Paper>
-                </Grid>
-              </Grid>
-            </Box>
-          </Collapse>
-        </TableCell>
-      </TableRow>
-
-      <MotivoRevision
-        key={apertura}
-        legajoId={leg.id}
-        accion={motivoDe}
-        onCancelar={() => setMotivoDe(null)}
-        onConfirmar={confirmarConMotivo}
-      />
-    </Fragment>
-  );
-}
-
+/**
+ * Legajos del expediente (Sisoc/Legajo row): ID, persona con CUIL, rol, estado
+ * de la revisión técnica (D4), archivos y observación. El estado de las demás
+ * dimensiones se ve en la página del legajo.
+ */
 export function LegajosTable({
   legajos,
   cargando,
-  onRevisar,
-  revisando,
+  rol,
+  estado,
+  onVer,
+  onEliminar,
 }: {
   legajos: Legajo[];
   cargando: boolean;
-  onRevisar: (pedido: RevisionPedida) => void;
-  revisando: boolean;
+  rol: Rol;
+  estado: string;
+  onVer: (legajo: Legajo) => void;
+  onEliminar: (legajo: Legajo) => void;
 }) {
   const [q, setQ] = useState("");
+  const [pagina, setPagina] = useState(0);
+  const [porPagina, setPorPagina] = useState(10);
 
   const filas = useMemo(() => {
     const texto = q.trim().toLowerCase();
     if (!texto) return legajos;
-    return legajos.filter((l) =>
-      `${l.id} ${l.ciudadano} ${l.documento}`
-        .toLowerCase()
-        .includes(texto),
-    );
+    return legajos.filter((l) => `${l.id} ${l.ciudadano} ${l.documento}`.toLowerCase().includes(texto));
   }, [q, legajos]);
 
-  const aSubsanar = legajos.filter(
-    (l) => l.revision_tecnico === "SUBSANAR",
-  ).length;
+  // Una búsqueda nueva o menos filas no deben dejar la página fuera de rango.
+  const ultima = Math.max(0, Math.ceil(filas.length / porPagina) - 1);
+  const paginaActual = Math.min(pagina, ultima);
+  const visibles = filas.slice(paginaActual * porPagina, (paginaActual + 1) * porPagina);
+
+  const columnas: DataTableColumn<Legajo>[] = [
+    { id: "id", header: "ID", width: 72, render: (l) => `#${l.id}` },
+    {
+      id: "persona",
+      header: "Persona",
+      render: (l) => (
+        <Typography variant="subtitle1Medium" component="div">
+          {l.ciudadano}
+        </Typography>
+      ),
+      secondary: (l) => `CUIL ${formatearCuil(l.documento)}`,
+    },
+    { id: "rol", header: "Rol", width: 160, render: (l) => etiquetaRolLegajo(l.rol) },
+    {
+      id: "estado",
+      header: "Estado",
+      width: 140,
+      render: (l) => {
+        const visual = estadoRevision(l.revision_tecnico);
+        return <StateChip label={visual.label} color={visual.color} />;
+      },
+    },
+    { id: "archivos", header: "Archivos", width: 100, render: (l) => archivosDeLegajo(l) },
+    {
+      id: "observacion",
+      header: "Observación",
+      width: 240,
+      render: (l) => (
+        <Typography
+          variant="body2"
+          sx={{
+            maxWidth: 240,
+            display: "-webkit-box",
+            WebkitLineClamp: 2,
+            WebkitBoxOrient: "vertical",
+            overflow: "hidden",
+          }}
+        >
+          {observacionDeLegajo(l, rol)}
+        </Typography>
+      ),
+    },
+  ];
+
+  const sinLegajos = !cargando && legajos.length === 0;
 
   return (
-    <SectionCard
-      title={
-        <Stack direction="row" spacing={1} alignItems="center">
-          <span>Legajos</span>
-          <StateChip label={`${legajos.length} personas`} tone="primary" />
-          {aSubsanar > 0 ? (
-            <StateChip label={`${aSubsanar} a subsanar`} tone="warning" />
-          ) : null}
-        </Stack>
-      }
-      action={
-        <SearchField
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          placeholder="Buscar por ID, nombre, apellido o CUIL"
-        />
-      }
-      disableGutters
-    >
-      {cargando ? <TablaCargando /> : null}
-
-      {!cargando ? (
-        <TableContainer sx={{ overflowX: "auto" }}>
-          <Table sx={{ minWidth: 1068 }} size="small">
-            <TableHead>
-              <TableRow>
-                <TableCell width="8%">ID</TableCell>
-                <TableCell width="26%">Beneficiario</TableCell>
-                <TableCell width="14%">Estado</TableCell>
-                <TableCell width="20%">Cruce y cupo</TableCell>
-                <TableCell width="20%">Observaciones</TableCell>
-                <TableCell width="12%" align="right">
-                  Acciones
-                </TableCell>
-              </TableRow>
-            </TableHead>
-            <TableBody>
-              {filas.map((leg) => (
-                <FilaLegajo
-                  key={leg.id}
-                  leg={leg}
-                  onRevisar={onRevisar}
-                  deshabilitado={revisando}
+    <Card component="section" aria-labelledby="legajos-titulo">
+      <Stack spacing={2} sx={{ p: 2 }}>
+        <div>
+          <Typography id="legajos-titulo" variant="h6" component="h2">
+            Legajos
+          </Typography>
+          <Typography variant="caption" color="text.secondary" sx={{ display: "block" }}>
+            {sinLegajos ? "Sin legajos" : resumenLegajos(legajos, { estado, incompletos: estado === "EN_ESPERA" })}
+          </Typography>
+        </div>
+        {sinLegajos ? (
+          <Alert severity="info">Este expediente no tiene legajos cargados.</Alert>
+        ) : (
+          <TextField
+            size="small"
+            value={q}
+            onChange={(e) => {
+              setQ(e.target.value);
+              setPagina(0);
+            }}
+            placeholder="Buscá por ID, nombre o CUIL"
+            slotProps={{
+              htmlInput: { "aria-label": "Buscar legajos" },
+              input: {
+                startAdornment: (
+                  <InputAdornment position="start">
+                    <SearchIcon fontSize="small" />
+                  </InputAdornment>
+                ),
+              },
+            }}
+            sx={{ width: { xs: "100%", sm: 320 } }}
+          />
+        )}
+      </Stack>
+      {sinLegajos ? null : (
+        <DataTable
+          surface="none"
+          aria-label="Legajos del expediente"
+          columns={columnas}
+          rows={visibles}
+          getRowId={(l) => l.id}
+          loading={cargando}
+          minWidth={1000}
+          actionsWidth={92}
+          emptyMessage="No hay legajos que coincidan con la búsqueda."
+          pagination={{
+            page: paginaActual,
+            rowsPerPage: porPagina,
+            count: filas.length,
+            onPageChange: setPagina,
+            onRowsPerPageChange: (n) => {
+              setPorPagina(n);
+              setPagina(0);
+            },
+          }}
+          actions={(l) => (
+            <RowActions>
+              <RowAction label={`Ver legajo ${l.id}`} icon={<Visibility fontSize="small" />} onClick={() => onVer(l)} />
+              {puedeEliminarLegajo(rol, estado) ? (
+                <RowAction
+                  label={`Eliminar legajo ${l.id}`}
+                  icon={<DeleteIcon fontSize="small" />}
+                  color="error"
+                  onClick={() => onEliminar(l)}
                 />
-              ))}
-
-              {filas.length === 0 ? (
-                <TableRow>
-                  <TableCell colSpan={6} align="center" sx={{ py: 4 }}>
-                    <Typography variant="body2" color="text.secondary">
-                      No hay legajos que coincidan con la búsqueda.
-                    </Typography>
-                  </TableCell>
-                </TableRow>
               ) : null}
-            </TableBody>
-          </Table>
-        </TableContainer>
-      ) : null}
-    </SectionCard>
+            </RowActions>
+          )}
+        />
+      )}
+    </Card>
   );
 }

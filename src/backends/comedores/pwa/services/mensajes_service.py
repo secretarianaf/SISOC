@@ -22,12 +22,43 @@ from pwa.services.accesos import (
     get_accessible_comedor_ids,
     is_coordinador_equipo_tecnico_pwa,
 )
+from pwa.view_helpers import build_mensaje_espacio_summary
 
 MOBILE_RENDICION_PERMISSION_CODE = "rendicioncuentasmensual.manage_mobile_rendicion"
 RENDICION_MESSAGE_ACTION_MARKER = "[SISOC_ACCION]rendicion_detalle:"
 RENDICION_MESSAGE_ACTION_RE = re.compile(
     re.escape(RENDICION_MESSAGE_ACTION_MARKER) + r"(?P<rendicion_id>\d+)"
 )
+ACCION_MENSAJE_RE = re.compile(
+    r"\[SISOC_ACCION\](?P<action>[^\[]+)\[/SISOC_ACCION\]",
+    re.MULTILINE,
+)
+
+
+def parse_accion_mensaje(cuerpo) -> dict | None:
+    """Acción embebida en el cuerpo de un comunicado, como la expone la PWA."""
+    match = ACCION_MENSAJE_RE.search(str(cuerpo or ""))
+    if not match:
+        return None
+    action_type, separator, value = match.group("action").strip().partition(":")
+    if action_type != "rendicion_detalle" or not separator:
+        return None
+    try:
+        rendicion_id = int(value)
+    except (TypeError, ValueError):
+        return None
+    return {
+        "tipo": "rendicion_detalle",
+        "rendicion_id": rendicion_id,
+    }
+
+
+def _seccion_mensaje(subtipo) -> str:
+    if subtipo == SubtipoComunicado.INSTITUCIONAL:
+        return "general"
+    if subtipo == SubtipoComunicado.ORGANIZACIONES:
+        return "organizacion"
+    return "espacio"
 
 
 def _assert_user_has_comedor_access(*, user, comedor_id: int) -> None:
@@ -150,6 +181,160 @@ def list_mensajes_for_espacio(*, comedor_id: int, user):
         )
     )
     return _filter_out_finalized_rendicion_messages(items)
+
+
+def _visible_messages_for_espacios(*, comedor_ids, user, org_ids):
+    """Comunicados visibles en al menos uno de los espacios, con las reglas de
+    `_visible_messages_queryset` y `list_mensajes_for_espacio`."""
+    destinatarios_filter = (
+        Q(subtipo=SubtipoComunicado.INSTITUCIONAL)
+        | Q(subtipo=SubtipoComunicado.COMEDORES, para_todos_comedores=True)
+        | Q(subtipo=SubtipoComunicado.COMEDORES, comedores__id__in=comedor_ids)
+    )
+    if org_ids:
+        destinatarios_filter |= Q(
+            subtipo=SubtipoComunicado.ORGANIZACIONES,
+            organizaciones__id__in=org_ids,
+        )
+    queryset = (
+        Comunicado.objects.filter(
+            tipo=TipoComunicado.EXTERNO,
+            subtipo__in=(
+                SubtipoComunicado.INSTITUCIONAL,
+                SubtipoComunicado.COMEDORES,
+                SubtipoComunicado.ORGANIZACIONES,
+            ),
+            estado=EstadoComunicado.PUBLICADO,
+        )
+        .filter(
+            Q(fecha_vencimiento__isnull=True) | Q(fecha_vencimiento__gt=timezone.now())
+        )
+        .filter(destinatarios_filter)
+    )
+    if not (
+        is_coordinador_equipo_tecnico_pwa(user)
+        or user_has_permission_code(user, MOBILE_RENDICION_PERMISSION_CODE)
+    ):
+        queryset = queryset.exclude(cuerpo__contains=RENDICION_MESSAGE_ACTION_MARKER)
+    ids = set(queryset.values_list("id", flat=True))
+    comunicados = list(
+        Comunicado.objects.filter(id__in=ids)
+        .order_by()
+        .only("id", "subtipo", "para_todos_comedores", "cuerpo")
+    )
+    return _filter_out_finalized_rendicion_messages(comunicados)
+
+
+def _destinos_por_comunicado(*, comunicado_ids, comedor_ids, org_ids):
+    """Espacios y organizaciones del alcance a los que apunta cada comunicado."""
+    comedores = {}
+    for comunicado_id, comedor_id in Comunicado.comedores.through.objects.filter(
+        comunicado_id__in=comunicado_ids, comedor_id__in=comedor_ids
+    ).values_list("comunicado_id", "comedor_id"):
+        comedores.setdefault(comunicado_id, set()).add(comedor_id)
+    organizaciones = {}
+    if org_ids:
+        for comunicado_id, org_id in Comunicado.organizaciones.through.objects.filter(
+            comunicado_id__in=comunicado_ids, organizacion_id__in=org_ids
+        ).values_list("comunicado_id", "organizacion_id"):
+            organizaciones.setdefault(comunicado_id, set()).add(org_id)
+    return comedores, organizaciones
+
+
+def _lecturas_por_comunicado(*, user, comedor_ids, comunicado_ids):
+    """Lecturas del usuario en el mismo orden que el prefetch del listado."""
+    lecturas = {}
+    for comunicado_id, comedor_id, visto in (
+        LecturaMensajePWA.objects.filter(
+            user=user,
+            comedor_id__in=comedor_ids,
+            comunicado_id__in=comunicado_ids,
+        )
+        .order_by("-fecha_visto", "-id")
+        .values_list("comunicado_id", "comedor_id", "visto")
+    ):
+        lecturas.setdefault(comunicado_id, []).append((comedor_id, visto))
+    return lecturas
+
+
+def _items_de_comunicado(comunicado, contexto):
+    """(espacio, item) como lo serializa `MensajeEspacioPWASerializer` en cada
+    espacio donde el comunicado es visible."""
+    comedor_ids = contexto["comedor_ids"]
+    seccion = _seccion_mensaje(comunicado.subtipo)
+    # "Para todos" sólo aplica a comunicados de espacios, como en el listado.
+    if seccion == "general" or (
+        seccion == "espacio" and comunicado.para_todos_comedores
+    ):
+        destinos = comedor_ids
+    elif seccion == "organizacion":
+        orgs = contexto["destinos_organizaciones"].get(comunicado.id, set())
+        destinos = [
+            cid for cid in comedor_ids if contexto["org_by_comedor"].get(cid) in orgs
+        ]
+    else:
+        destinos = sorted(contexto["destinos_comedores"].get(comunicado.id, set()))
+    lecturas = contexto["lecturas"].get(comunicado.id, [])
+    accion = parse_accion_mensaje(comunicado.cuerpo)
+    for comedor_id in destinos:
+        if seccion == "espacio":
+            # Los mensajes de espacio se leen por espacio; el resto, una vez.
+            visto = next((v for cid, v in lecturas if cid == comedor_id), False)
+        else:
+            visto = lecturas[0][1] if lecturas else False
+        yield comedor_id, {
+            "id": comunicado.id,
+            "seccion": seccion,
+            "visto": bool(visto),
+            "accion": accion,
+        }
+
+
+def build_unread_summaries_by_espacio(*, user, comedor_ids) -> dict[int, dict]:
+    """Resumen de no leídos de varios espacios con una cantidad fija de queries.
+
+    Devuelve, por espacio, lo mismo que `build_mensaje_espacio_summary` sobre el
+    listado de `list_mensajes_for_espacio`. `comedor_ids` debe ser el alcance
+    completo del usuario (`get_accessible_comedor_ids`).
+    """
+    comedor_ids = sorted(set(comedor_ids))
+    if not comedor_ids:
+        return {}
+    org_by_comedor = dict(
+        Comedor.objects.filter(pk__in=comedor_ids).values_list("id", "organizacion_id")
+    )
+    user_org_ids = _get_user_organizacion_access_ids(user)
+    org_ids = {
+        org_id
+        for org_id in org_by_comedor.values()
+        if org_id and org_id in user_org_ids
+    }
+    comunicados = _visible_messages_for_espacios(
+        comedor_ids=comedor_ids, user=user, org_ids=org_ids
+    )
+    comunicado_ids = [comunicado.id for comunicado in comunicados]
+    destinos_comedores, destinos_organizaciones = _destinos_por_comunicado(
+        comunicado_ids=comunicado_ids, comedor_ids=comedor_ids, org_ids=org_ids
+    )
+    lecturas = _lecturas_por_comunicado(
+        user=user, comedor_ids=comedor_ids, comunicado_ids=comunicado_ids
+    )
+
+    contexto = {
+        "comedor_ids": comedor_ids,
+        "org_by_comedor": org_by_comedor,
+        "destinos_comedores": destinos_comedores,
+        "destinos_organizaciones": destinos_organizaciones,
+        "lecturas": lecturas,
+    }
+    items_by_comedor = {comedor_id: [] for comedor_id in comedor_ids}
+    for comunicado in comunicados:
+        for comedor_id, item in _items_de_comunicado(comunicado, contexto):
+            items_by_comedor[comedor_id].append(item)
+    return {
+        comedor_id: build_mensaje_espacio_summary(items)
+        for comedor_id, items in items_by_comedor.items()
+    }
 
 
 def get_mensaje_for_espacio(*, comedor_id: int, comunicado_id: int, user) -> Comunicado:

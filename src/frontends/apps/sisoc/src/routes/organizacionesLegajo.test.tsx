@@ -76,6 +76,15 @@ describe("Organizaciones legajo route", () => {
     expect(screen.getByText(/Vencido/).className).toContain("vencido");
   });
 
+  it("shows only two text columns in the organization data card", async () => {
+    serve(legajo());
+    open();
+    const heading = await screen.findByRole("heading", { name: /Datos de la Organización/ });
+    const content = heading.nextElementSibling!;
+    expect(Array.from(content.children, (column) => within(column as HTMLElement).queryAllByText(/^(Nombre|Provincia):$/).map((label) => label.textContent)))
+      .toEqual([["Nombre:"], ["Provincia:"]]);
+  });
+
   it("draws the program selector as a switch and the strip with the tabs", async () => {
     serve(legajo({
       selector: { kind: "switch", items: [{ id: 1, name: "Alimentar", color: "alco", active: false, url: "?programa=1" }, { id: 2, name: "Secos", color: "secos", active: true, url: "?programa=2" }] },
@@ -145,9 +154,7 @@ describe("Organizaciones legajo route", () => {
     serve(legajo({
       blocks: [
         { kind: "avales", can_manage: false, add_url: null, rows: [] },
-        { kind: "region", can_manage: false, edit_url: null, has_data: true, region: "R", subzona: "S", territorials: [] },
-        { kind: "proyectos", title: "Proyectos", color: "otro", can_manage: false, edit_url: null, total: 0, rows: [] },
-        { kind: "convenios", program: "Línea Secos", color: "secos", is_tradicional: false, can_manage: false, rows: [] },
+        { kind: "proyectos_convenio", title: "Proyectos y Convenio · Línea Secos", color: "secos", can_manage: false, edit_url: null, allows_convenio: true, is_tradicional: false, total: 0, rows: [], legacy_region: null, territorials_sin_proyecto: [] },
         { kind: "firmantes", title: "Firmantes · Secos", color: "secos", show_program: false, can_manage: false, add_url: null, rows: [] },
         { kind: "comedores", title: "Comedores Asociados · Secos", color: "secos", show_code: false, show_program: false, total: 0, rows: [] },
         { kind: "documentos", organization_id: 8, category: "Tipo documental", can_validate: false, can_send: false, rows: [] },
@@ -159,7 +166,7 @@ describe("Organizaciones legajo route", () => {
     await screen.findByText("No hay documentación configurada.");
     const titles = Array.from(document.querySelectorAll(".px-4 h5")).map((h) => h.textContent?.replace(/\s+/g, " ").trim());
     expect(titles).toEqual([
-      "Datos de la Organización Común a todos los programas", "Avales", "Datos de Región", "Proyectos 0 Total", "Datos de Convenio · Línea Secos", "Firmantes · Secos",
+      "Datos de la Organización Común a todos los programas", "Avales", "Proyectos y Convenio · Línea Secos 0 Total", "Firmantes · Secos",
       "Comedores Asociados · Secos 0 Total", "Documentación de la Organización", "Sin programa asignado Visible en cualquier programa", "Firmantes",
     ]);
     expect(screen.getByText(/Editalos para asignarles uno\./)).toBeTruthy();

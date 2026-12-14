@@ -301,6 +301,35 @@ def test_pnud_projects_the_native_sections_and_the_siph_pdf(web):
     assert set(data["encabezado_formulario"]) == {"linea", "titulo"}
 
 
+def test_pnud_v2_subtitle_is_preserved_without_a_value(web):
+    comedor = Comedor.objects.create(nombre="Comedor PNUD v2")
+    siph = _pnud(
+        comedor,
+        datos={
+            "version_formulario": 2,
+            "codigo_proyecto": "Proyecto sintético",
+            "codigo_externo": "ID-123",
+            "calle": "Calle sintética",
+        },
+    )
+
+    respuesta = web.get(f"{API}{comedor.pk}/pnud/{siph.pk}/")
+
+    assert respuesta.status_code == 200
+    filas = [
+        fila for seccion in respuesta.json()["secciones"] for fila in seccion["filas"]
+    ]
+    indice_subtitulo = next(
+        i for i, fila in enumerate(filas) if fila["tipo"] == "subtitulo"
+    )
+    assert "valor" not in filas[indice_subtitulo]
+    assert filas[indice_subtitulo + 1] == {
+        "etiqueta": "Calle",
+        "tipo": "texto",
+        "valor": "Calle sintética",
+    }
+
+
 def test_pnud_of_another_comedor_is_404(web):
     comedor = Comedor.objects.create(nombre="A")
     otro = Comedor.objects.create(nombre="B")

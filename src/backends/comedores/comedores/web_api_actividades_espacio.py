@@ -11,6 +11,12 @@ native ones. One schedule is one stored activity row: nothing here turns the
 schedules into an array. A native redirect becomes ``{"ok": true, "redirect":
 ...}``; a rejected request returns 400 with the bound form and writes nothing
 (creation and edition are atomic).
+
+The payload carries ``fields.nombre_fantasia`` and ``fields.cantidad_personas``
+(#2914) and ``schedule_groups``: the form's schedule groups as the native template
+renders them (one group is several checked days sharing one start and end time,
+with its own ``errors``). ``rows`` keeps the one-day-per-row projection that the
+earlier contract exposes.
 """
 
 from django.contrib import messages
@@ -69,6 +75,20 @@ def _filas_individuales(filas):
             }
 
 
+def _grupos(filas):
+    """Expone los grupos de horario del formulario tal como los pinta la plantilla."""
+    return [
+        {
+            "key": str(fila["key"]),
+            "dias": [str(dia) for dia in fila["values"]["dias"]],
+            "hora_inicio": str(fila["values"]["hora_inicio"]),
+            "hora_fin": str(fila["values"]["hora_fin"]),
+            "errors": {campo: str(error) for campo, error in fila["errors"].items()},
+        }
+        for fila in filas
+    ]
+
+
 def _pagina(contexto, request):
     form = contexto["form"]
     comedor = contexto["comedor"]
@@ -84,12 +104,19 @@ def _pagina(contexto, request):
     vigencia["min"] = None if minimo is None else str(minimo)
     responsable = _campo(form, "responsable_actividad", errores)
     responsable["max_length"] = form.fields["responsable_actividad"].max_length
+    nombre_fantasia = _campo(form, "nombre_fantasia", errores)
+    nombre_fantasia["max_length"] = form.fields["nombre_fantasia"].max_length
+    cantidad = _campo(form, "cantidad_personas", errores)
+    minimo_cantidad = form.fields["cantidad_personas"].widget.attrs.get("min")
+    cantidad["min"] = None if minimo_cantidad is None else str(minimo_cantidad)
     return {
         "comedor": comedor_ref(comedor),
         "edit_mode": bool(contexto["edit_mode"]),
         "fields": {
             "categoria": categoria,
             "catalogo_actividad": _campo(form, "catalogo_actividad", errores),
+            "nombre_fantasia": nombre_fantasia,
+            "cantidad_personas": cantidad,
             "vigencia_actividad_meses": vigencia,
             "responsable_actividad": responsable,
         },
@@ -111,6 +138,7 @@ def _pagina(contexto, request):
         ],
         "days": [{"id": dia.id, "nombre": dia.nombre} for dia in form.day_options],
         "rows": list(_filas_individuales(form.schedule_form_rows)),
+        "schedule_groups": _grupos(form.schedule_form_rows),
         "messages": _mensajes(request),
         "urls": {
             "comedor": reverse("comedor_detalle", args=[comedor.id]),

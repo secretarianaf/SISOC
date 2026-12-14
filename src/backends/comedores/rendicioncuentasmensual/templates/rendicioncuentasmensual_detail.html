@@ -41,8 +41,10 @@
                                class="btn btn-sm btn-warning">Editar Datos de Rendición</a>
                         {% endif %}
                         <div id="rendicion-download-action">
-                            {% if puede_descargar_pdf %}
-                                {% include "components/pdf_descarga_action.html" with rendicion=rendicion %}
+                            {% if pdf_es_previsualizacion %}
+                                {% include "components/pdf_descarga_action.html" with rendicion=rendicion etiqueta="Generar Previsualización de Documento" clase_boton="btn btn-sm btn-outline-success" nota="Previsualización: versión no definitiva. El documento final se obtiene al finalizar la revisión." %}
+                            {% elif puede_descargar_pdf %}
+                                {% include "components/pdf_descarga_action.html" with rendicion=rendicion etiqueta="Generar Descarga de Documento" %}
                             {% endif %}
                         </div>
                     </div>

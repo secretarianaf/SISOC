@@ -6,8 +6,9 @@ native ``ConvenioProyectoView`` itself (active project lookup, the
 success and sum-mismatch messages). Access is today's:
 ``organizaciones.view_organizacion`` on the route, no object scope (see
 ``docs/registro/decisiones/2026-11-10-2785-brechas-acceso-conservadas.md``).
-Decimals travel as text. The legajo "Datos de Convenio" summary
-(``legajo/convenios.html``) is delivered as a section (``web_api_secciones``).
+Decimals travel as text. The legajo "Proyectos y Convenio" card
+(``legajo/proyectos_convenio.html``) is delivered as a section (``web_api_legajo``)
+that reuses ``datos_convenio`` and ``_resumen``.
 """
 
 from django.template.defaultfilters import date as formato_fecha
@@ -24,7 +25,6 @@ from gestion_organizaciones.templatetags.organizaciones_tags import monto
 from gestion_organizaciones.views import ConvenioProyectoView
 from gestion_organizaciones.web_api import _pending_messages
 from gestion_organizaciones.web_api_abm import OrganizacionAbmAccess, _campo
-from gestion_organizaciones.web_api_secciones import seccion
 
 SIN_INFORMACION = "Sin información"
 COMPONENTES = (
@@ -68,46 +68,23 @@ def _texto(valor):
     return str(valor) if valor else SIN_INFORMACION
 
 
-@seccion("organizaciones/partials/legajo/convenios.html")
-def seccion_convenios(contexto):
-    """``legajo/convenios.html``: per project of the line, its convenio and sums."""
-    filas = []
-    for fila in contexto.get("convenios") or []:
-        convenio = fila["convenio"]
-        filas.append(
-            {
-                "project": {
-                    "id": fila["proyecto"].pk,
-                    "code": fila["proyecto"].codigo,
-                },
-                "convenio": convenio
-                and {
-                    "number": convenio.numero,
-                    "date": formato_fecha(convenio.fecha, "d/m/Y"),
-                    "months": convenio.meses,
-                    "total": str(monto(convenio.monto_total)),
-                    "components": [
-                        {
-                            "label": etiqueta,
-                            "amount": str(monto(getattr(convenio, nombre))),
-                        }
-                        for nombre, etiqueta in COMPONENTES
-                    ],
-                    "imprevistos": str(monto(convenio.imprevistos) or "-"),
-                },
-                "summary": _resumen(fila["resumen"]),
-                "url": reverse(
-                    "organizacion_proyecto_convenio", args=[fila["proyecto"].pk]
-                ),
-            }
-        )
+def datos_convenio(convenio):
+    """The convenio of a project as the legajo "Proyectos y Convenio" card shows it."""
+    if not convenio:
+        return None
     return {
-        "kind": "convenios",
-        "program": contexto["programa"].nombre,
-        "color": contexto.get("color") or "",
-        "is_tradicional": bool(contexto.get("es_linea_tradicional")),
-        "can_manage": bool(contexto.get("puede_gestionar_organizaciones")),
-        "rows": filas,
+        "number": convenio.numero,
+        "date": formato_fecha(convenio.fecha, "d/m/Y"),
+        "months": convenio.meses,
+        "total": str(monto(convenio.monto_total)),
+        "components": [
+            {
+                "label": etiqueta,
+                "amount": str(monto(getattr(convenio, nombre))),
+            }
+            for nombre, etiqueta in COMPONENTES
+        ],
+        "imprevistos": str(monto(convenio.imprevistos) or "-"),
     }
 
 
@@ -145,13 +122,16 @@ class ConvenioWebView(APIView):
         organizacion = proyecto.organizacion
         linea = proyecto.linea.programa
         return {
-            "project": {"id": proyecto.pk, "code": proyecto.codigo},
+            "project": {
+                "id": proyecto.pk,
+                "code": proyecto.codigo,
+                "region": _texto(proyecto.region_abordaje),
+                "subzone": _texto(proyecto.subzona_abordaje),
+            },
             "organization": {
                 "id": organizacion.pk,
                 "name": organizacion.nombre,
                 "cuit": _texto(organizacion.cuit),
-                "region": _texto(organizacion.region_abordaje),
-                "subzone": _texto(organizacion.subzona_abordaje),
             },
             "line": str(linea),
             "is_tradicional": form.permite_imprevistos,

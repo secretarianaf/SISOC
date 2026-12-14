@@ -133,6 +133,11 @@ gh pr create --draft --base main --head homologacion \
 
 Los cuatro markers van primero y exactos: el orquestador los lee con regex.
 
+El check `release_quality` (`.github/workflows/tests.yml`) exige estas nueve
+secciones `## ` con el título exacto y texto adentro; si falta una, falla
+`deploy_guard` y el orquestador no arma el release. Si el workflow cambia, vale
+su lista. Las secciones extra (expediente, saneamiento) pueden ir al final.
+
 ```markdown
 <!-- release-automation: scheduled -->
 <!-- release-date: AAAA-MM-DD -->
@@ -142,19 +147,40 @@ Los cuatro markers van primero y exactos: el orquestador los lee con regex.
 > **No mergear a mano.** El día del deploy se arma con
 > `gh workflow run release-orchestrator.yml -f release_pr=<este PR>`.
 
-## Resumen
+## Resumen ejecutivo
 
 Release AAAA-MM-DD. Snapshot `<sha homologacion>` sobre `main` `<sha main>`: N PRs.
+- #N <título> (<autor>).
 
-## Qué entra a producción
+## Impacto por módulos
 
 ### <Módulo>
 - #N <título>: <qué cambia para quien usa el sistema> (en HML desde AAAA-MM-DD).
 
-## En HML hace menos de 7 días
-- #N ... o "Ninguno".
+## Riesgos bloqueantes
 
-## Operaciones
+Ninguno, o cada uno con su motivo. Lo que entró a HML hace menos de 7 días va
+acá o en no bloqueantes, con la confirmación explícita de incluirlo.
+
+## Riesgos no bloqueantes
+
+- ...
+
+## Pruebas ejecutadas y resultado
+
+- CI de la punta de `homologacion` y deploy a HML: run y resultado.
+- Pruebas de cada PR relevante.
+
+## Compatibilidad hacia atrás
+
+- Migraciones, datos existentes, APIs que consumen los satélites.
+
+## Supuestos explícitos
+
+- `homologacion` no recibe merges hasta que salga el release.
+- ...
+
+## Rollback / consideraciones operativas
 
 **Antes del merge**
 - [ ] ...
@@ -162,13 +188,27 @@ Release AAAA-MM-DD. Snapshot `<sha homologacion>` sobre `main` `<sha main>`: N P
 **Después del deploy**
 - [ ] ...
 
-## Riesgos y rollback
-- Tag de rollback `AAAA.MM.DD-stable` sobre el `main` actual `<sha>`; lo crea el orquestador.
-- Migraciones irreversibles o de datos: ...
+Rollback: tag `AAAA.MM.DD-stable` sobre el `main` actual `<sha>`, creado por el orquestador.
+Migraciones irreversibles o de datos: ...
+
+## Recomendación final GO/NO-GO con justificación
+
+**GO** o **NO-GO**, en una o dos líneas, con sus condiciones.
+
+## Expediente coordinado de SISOC y satélites
+
+...
 
 ## Saneamiento previo
 - #N chore(sync): ...
 ```
+
+`release_quality` lee el body del evento que lo disparó y el workflow no escucha
+`edited`: editar el body no lo vuelve a correr, y un rerun usa el body viejo.
+Después de corregirlo, cerrar y reabrir el PR (`gh pr close <n> && gh pr reopen <n>`);
+sigue en draft. Los checks requeridos por el orquestador (`deploy_guard`,
+`architecture_imports`, `gitleaks`, `sync_pr_artifacts`) que quedaron
+`cancelled` en el push a `homologacion` se relanzan con `gh run rerun <id> --failed`.
 
 ### Otra promoción autorizada del mismo día
 

@@ -7,15 +7,15 @@ import type { RouteDefinition } from "./types";
 
 /**
  * O01 `convenio_proyecto_form.html` (alta/edición de los Datos de Convenio de
- * un proyecto) and the "Datos de Convenio" summary of the legajo
- * (`legajo/convenios.html`). The API runs the native `ConvenioProyectoView`;
+ * un proyecto) and the convenio body of the legajo "Proyectos y Convenio" card
+ * (`legajo/proyectos_convenio.html`, see `organizacionLegajoDatos.tsx`). The API runs the native `ConvenioProyectoView`;
  * amounts travel as text and React only adds up cents for the on-screen hint,
  * exactly as the native script does.
  */
 type Resumen = { suma: string; total: string; diferencia: string; coincide: boolean };
 export type ConvenioData = {
-  project: { id: number; code: string };
-  organization: { id: number; name: string; cuit: string; region: string; subzone: string };
+  project: { id: number; code: string; region: string; subzone: string };
+  organization: { id: number; name: string; cuit: string };
   line: string; is_tradicional: boolean; exists: boolean;
   form: { fields: Field[]; components: string[]; non_field_errors: string[] };
   summary: Resumen | null; urls: { cancel: string }; messages: Message[];
@@ -146,8 +146,8 @@ function ConvenioContent({ initial, messages }: { initial: ConvenioData; message
             </div>
             <div className="col-md-6">
               <div className="convenio-dato"><strong>Línea:</strong><span>{initial.line}</span></div>
-              <div className="convenio-dato"><strong>Región:</strong><span>{organization.region}</span></div>
-              <div className="convenio-dato"><strong>Subzona:</strong><span>{organization.subzone}</span></div>
+              <div className="convenio-dato"><strong>Región:</strong><span>{project.region}</span></div>
+              <div className="convenio-dato"><strong>Subzona/Aglomerado:</strong><span>{project.subzone}</span></div>
             </div>
           </div>
           <form method="post" id="convenioProyectoForm" noValidate onSubmit={submit}>
@@ -200,71 +200,45 @@ export default function OrganizacionConvenio({ id }: { id: number }) {
   }));
 }
 
-// --- legajo section (`legajo/convenios.html`) -------------------------------------------
+// --- convenio body of the legajo card (`legajo/proyectos_convenio.html`) ------------------
 
-type Fila = {
-  project: { id: number; code: string };
-  convenio: { number: string; date: string; months: number; total: string; components: { label: string; amount: string }[]; imprevistos: string } | null;
-  summary: Resumen | null; url: string;
-};
-export type ConveniosSection = { kind: "convenios"; program: string; color: string; is_tradicional: boolean; can_manage: boolean; rows: Fila[] };
+export type ConvenioResumen = Resumen;
+export type ConvenioLegajo = { number: string; date: string; months: number; total: string; components: { label: string; amount: string }[]; imprevistos: string };
 
-export const conveniosSectionValid = (v: unknown): v is ConveniosSection =>
-  record(v) && v.kind === "convenios" && text(v.program) && text(v.color) && Array.isArray(v.rows) &&
-  v.rows.every((r) => record(r) && record(r.project) && internal(r.url) && (r.convenio === null || record(r.convenio)));
+export const convenioLegajoValid = (v: unknown): v is ConvenioLegajo =>
+  record(v) && text(v.number) && text(v.date) && typeof v.months === "number" && text(v.total) && text(v.imprevistos) &&
+  Array.isArray(v.components) && v.components.every((c) => record(c) && text(c.label) && text(c.amount));
 
-export function ConveniosSection({ section }: { section: ConveniosSection }) {
+export const resumenValid = (v: unknown): v is Resumen =>
+  record(v) && text(v.suma) && text(v.total) && text(v.diferencia) && typeof v.coincide === "boolean";
+
+/** The data of a loaded convenio: general data, components, sum check and the Imprevistos note. */
+export function ConvenioDatos({ convenio, summary, tradicional }: { convenio: ConvenioLegajo; summary: Resumen; tradicional: boolean }) {
   return (
-    <div className={`tabla-legajo card-programa card-${section.color}`}>
-      <div className="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-1">
-        <h5 className="mb-0">Datos de Convenio · {section.program}</h5>
-        <span className="chip-legajo">Solo proyectos de esta línea</span>
+    <>
+      <div className="convenio-generales">
+        <div><span className="etiqueta">N° de convenio</span><strong>{convenio.number}</strong></div>
+        <div><span className="etiqueta">Fecha</span><strong>{convenio.date}</strong></div>
+        <div><span className="etiqueta">Meses</span><strong>{convenio.months}</strong></div>
+        <div><span className="etiqueta">Monto total</span><strong>{convenio.total}</strong></div>
       </div>
-      <p className="nota-legajo mb-3">Un convenio por cada proyecto de la línea.</p>
-      {section.rows.map(({ project, convenio, summary, url }) => (
-        <details className="convenio-paquete" key={project.id}>
-          <summary>
-            <span className="badge rounded-pill bg-primary px-3 py-2">{project.code}</span>
-            {convenio ? (
-              <>
-                <span className="ms-2">Convenio {convenio.number}</span>
-                {summary?.coincide ? <span className="badge-status vigente ms-auto">Cargado</span> : <span className="badge-status por-vencer ms-auto">Revisar montos</span>}
-              </>
-            ) : <span className="badge badge-pendiente ms-auto">Sin cargar</span>}
-          </summary>
-          <div className="convenio-cuerpo">
-            {convenio && summary ? (
-              <>
-                <div className="convenio-generales">
-                  <div><span className="etiqueta">N° de convenio</span><strong>{convenio.number}</strong></div>
-                  <div><span className="etiqueta">Fecha</span><strong>{convenio.date}</strong></div>
-                  <div><span className="etiqueta">Meses</span><strong>{convenio.months}</strong></div>
-                  <div><span className="etiqueta">Monto total</span><strong>{convenio.total}</strong></div>
-                </div>
-                <h6 className="titulo-dorado mt-3 mb-1">Componentes del convenio</h6>
-                <table className="table table-sm mb-0">
-                  <thead><tr><th>Componente</th><th className="text-end">Monto</th></tr></thead>
-                  <tbody>
-                    {convenio.components.map((c) => <tr key={c.label}><td>{c.label}</td><td className="text-end">{c.amount}</td></tr>)}
-                    {section.is_tradicional && <tr><td>Imprevistos</td><td className="text-end">{convenio.imprevistos}</td></tr>}
-                  </tbody>
-                  <tfoot><tr><th>Suma de componentes</th><th className="text-end">{summary.suma}</th></tr></tfoot>
-                </table>
-                {summary.coincide ? <p className="texto-ok mt-2 mb-0">✔ La suma de componentes coincide con el monto total del convenio.</p> : (
-                  <div className="aviso-legajo mt-2" role="status">
-                    <strong>La suma de componentes no coincide con el monto total del convenio.</strong>
-                    {" "}Suma: {summary.suma} · Monto total: {summary.total} · Diferencia: {summary.diferencia}.
-                  </div>
-                )}
-                {!section.is_tradicional && <p className="nota-legajo mt-2 mb-0">Imprevistos no aplica: es solo para Línea Tradicional.</p>}
-              </>
-            ) : <p className="texto-vacio mb-0">El proyecto todavía no tiene convenio cargado.</p>}
-            {section.can_manage && <a href={url} className="btn btn-success btn-sm mt-3">{convenio ? "Editar convenio" : "Cargar convenio"}</a>}
-          </div>
-        </details>
-      ))}
-      {section.rows.length === 0 && <p className="texto-vacio mb-0">No hay proyectos en esta línea.</p>}
-    </div>
+      <h6 className="titulo-dorado mt-3 mb-1">Componentes del convenio</h6>
+      <table className="table table-sm mb-0">
+        <thead><tr><th>Componente</th><th className="text-end">Monto</th></tr></thead>
+        <tbody>
+          {convenio.components.map((c) => <tr key={c.label}><td>{c.label}</td><td className="text-end">{c.amount}</td></tr>)}
+          {tradicional && <tr><td>Imprevistos</td><td className="text-end">{convenio.imprevistos}</td></tr>}
+        </tbody>
+        <tfoot><tr><th>Suma de componentes</th><th className="text-end">{summary.suma}</th></tr></tfoot>
+      </table>
+      {summary.coincide ? <p className="texto-ok mt-2 mb-0">✔ La suma de componentes coincide con el monto total del convenio.</p> : (
+        <div className="aviso-legajo mt-2" role="status">
+          <strong>La suma de componentes no coincide con el monto total del convenio.</strong>
+          {" "}Suma: {summary.suma} · Monto total: {summary.total} · Diferencia: {summary.diferencia}.
+        </div>
+      )}
+      {!tradicional && <p className="nota-legajo mt-2 mb-0">Imprevistos no aplica: es solo para Línea Tradicional.</p>}
+    </>
   );
 }
 

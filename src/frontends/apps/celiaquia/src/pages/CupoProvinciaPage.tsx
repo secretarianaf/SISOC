@@ -1,417 +1,271 @@
-import { useState } from "react";
-import { Link as RouterLink, useParams } from "react-router-dom";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMemo, useState } from "react";
+import { useParams } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
+import Alert from "@mui/material/Alert";
+import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
-import ButtonGroup from "@mui/material/ButtonGroup";
-import Dialog from "@mui/material/Dialog";
-import DialogActions from "@mui/material/DialogActions";
-import DialogContent from "@mui/material/DialogContent";
-import DialogTitle from "@mui/material/DialogTitle";
+import Card from "@mui/material/Card";
+import CardContent from "@mui/material/CardContent";
+import CircularProgress from "@mui/material/CircularProgress";
 import Grid from "@mui/material/Grid";
-import Table from "@mui/material/Table";
-import TableBody from "@mui/material/TableBody";
-import TableCell from "@mui/material/TableCell";
-import TableContainer from "@mui/material/TableContainer";
-import TableHead from "@mui/material/TableHead";
-import TableRow from "@mui/material/TableRow";
-import TextField from "@mui/material/TextField";
+import Tab from "@mui/material/Tab";
+import Tabs from "@mui/material/Tabs";
 import Typography from "@mui/material/Typography";
-import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import TuneIcon from "@mui/icons-material/Tune";
-import {
-  PageHeader,
-  SectionCard,
-  Stack,
-  StatCard,
-  StateChip,
-  toneCupo,
-  toneRevision,
-  toneSintys,
-} from "@sisoc/ui";
 import { mensajeDeError } from "@sisoc/api";
-import type { Legajo } from "@sisoc/api";
+import type { CupoMovimiento, Legajo } from "@sisoc/api";
+import { SectionHeader, StatCard, useNotify } from "@sisoc/ui/ds";
 import { api } from "../api";
-import { Aviso, Cargando, ErrorPanel, TablaCargando } from "../componentes/Estados";
+import { ConfigurarCupoDialog } from "../componentes/cupos/ConfigurarCupoDialog";
+import { EncabezadoCupos } from "../componentes/cupos/EncabezadoCupos";
+import { MotivoCupoDialog } from "../componentes/cupos/MotivoCupoDialog";
+import type { AccionCupo } from "../componentes/cupos/MotivoCupoDialog";
+import { TablaCupo, TablaMovimientos } from "../componentes/cupos/TablasCupo";
+import { puedeGestionarCupo } from "../dominio/permisos";
+import { useRol } from "../dominio/sesion";
 
-type AccionCupo = "baja" | "suspender" | "reactivar";
+type Pestana = "activos" | "suspension" | "espera" | "movimientos";
 
-function TablaTitulares({
-  titulo,
-  legajos,
-  cargando,
-  conAcciones,
-  onAccion,
-  ocupado,
-}: {
-  titulo: string;
-  legajos: Legajo[];
-  cargando: boolean;
-  conAcciones?: boolean;
-  onAccion?: (legajo: Legajo, accion: AccionCupo) => void;
-  ocupado?: boolean;
-}) {
-  return (
-    <SectionCard
-      title={titulo}
-      subheader={`${legajos.length} titulares`}
-      disableGutters
-    >
-      {cargando ? <TablaCargando filas={3} /> : null}
-      {!cargando ? (
-        <TableContainer sx={{ overflowX: "auto" }}>
-          <Table size="small" sx={{ minWidth: 798 }}>
-            <TableHead>
-              <TableRow>
-                <TableCell>CUIL</TableCell>
-                <TableCell>Ciudadano</TableCell>
-                <TableCell>Revisión</TableCell>
-                <TableCell>Resultado</TableCell>
-                <TableCell>Estado cupo</TableCell>
-                <TableCell>Activo</TableCell>
-                {conAcciones ? (
-                  <TableCell align="right">Acciones</TableCell>
-                ) : null}
-              </TableRow>
-            </TableHead>
-            <TableBody>
-              {legajos.map((l) => (
-                <TableRow key={l.id} hover>
-                  <TableCell>{l.documento}</TableCell>
-                  <TableCell>{l.ciudadano}</TableCell>
-                  <TableCell>
-                    <StateChip
-                      label={l.revision_tecnico ?? "PENDIENTE"}
-                      tone={toneRevision(l.revision_tecnico ?? "PENDIENTE")}
-                    />
-                  </TableCell>
-                  <TableCell>
-                    <StateChip
-                      label={l.resultado_sintys ?? "—"}
-                      tone={toneSintys(l.resultado_sintys ?? "")}
-                    />
-                  </TableCell>
-                  <TableCell>
-                    <StateChip
-                      label={l.estado_cupo ?? "SIN_ASIGNAR"}
-                      tone={toneCupo(l.estado_cupo ?? "SIN_ASIGNAR")}
-                    />
-                  </TableCell>
-                  <TableCell>
-                    <StateChip
-                      label={l.es_titular_activo ? "Sí" : "No"}
-                      tone={l.es_titular_activo ? "success" : "neutral"}
-                    />
-                  </TableCell>
-                  {conAcciones ? (
-                    <TableCell align="right">
-                      <ButtonGroup
-                        size="small"
-                        variant="outlined"
-                        disabled={ocupado}
-                      >
-                        {l.es_titular_activo ? (
-                          <Button
-                            color="warning"
-                            onClick={() => onAccion?.(l, "suspender")}
-                          >
-                            Suspender
-                          </Button>
-                        ) : (
-                          <Button
-                            color="success"
-                            onClick={() => onAccion?.(l, "reactivar")}
-                          >
-                            Reactivar
-                          </Button>
-                        )}
-                        <Button
-                          color="error"
-                          onClick={() => onAccion?.(l, "baja")}
-                        >
-                          Baja
-                        </Button>
-                      </ButtonGroup>
-                    </TableCell>
-                  ) : null}
-                </TableRow>
-              ))}
+const cantidad = (n: number, singular: string, plural: string) => `${n} ${n === 1 ? singular : plural}`;
 
-              {legajos.length === 0 ? (
-                <TableRow>
-                  <TableCell
-                    colSpan={conAcciones ? 8 : 7}
-                    align="center"
-                    sx={{ py: 4 }}
-                  >
-                    <Typography variant="body2" color="text.secondary">
-                      Sin titulares en esta lista.
-                    </Typography>
-                  </TableCell>
-                </TableRow>
-              ) : null}
-            </TableBody>
-          </Table>
-        </TableContainer>
-      ) : null}
-    </SectionCard>
-  );
-}
+/** Último movimiento (el más reciente) de la persona entre los `tipos` dados. */
+const ultimoMovimiento = (movs: CupoMovimiento[], legajoId: number, tipos: string[]) =>
+  movs
+    .filter((m) => m.legajo_id === legajoId && tipos.includes(m.tipo))
+    .sort((a, b) => b.creado_en.localeCompare(a.creado_en))[0];
 
+/**
+ * Dashboard de cupos de una provincia (`/cupos/:provinciaId`; el parámetro es el
+ * id del cupo). Select de provincia en el encabezado, "Cupo de {Provincia}" con
+ * las stat cards y una tarjeta "Personas en el cupo" con sus pestañas y los
+ * diálogos de Suspender, Dar de baja y Reactivar.
+ */
 export function CupoProvinciaPage() {
   const { provinciaId } = useParams();
   const cupoId = Number(provinciaId);
-  const queryClient = useQueryClient();
+  const valido = Number.isFinite(cupoId);
+  const notify = useNotify();
+  const rol = useRol();
+  const gestiona = puedeGestionarCupo(rol);
 
-  const [aviso, setAviso] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [modalConfig, setModalConfig] = useState(false);
-  const [total, setTotal] = useState("");
-  const [pendiente, setPendiente] = useState<{
-    legajo: Legajo;
-    accion: AccionCupo;
-  } | null>(null);
-  const [motivo, setMotivo] = useState("");
+  const [pestana, setPestana] = useState<Pestana>("activos");
+  const [pendiente, setPendiente] = useState<{ legajo: Legajo; accion: AccionCupo } | null>(null);
+  const [configurando, setConfigurando] = useState(false);
 
   const cupo = useQuery({
     queryKey: ["cupo", cupoId],
-    // Por id: el listado esta paginado y la provincia puede no estar en la
-    // primera pagina.
+    // Por id: el listado está paginado y la provincia puede no estar en la primera página.
     queryFn: () => api.cupos.obtener(cupoId),
-    enabled: Number.isFinite(cupoId),
+    enabled: valido,
   });
-
   const metricas = useQuery({
     queryKey: ["cupo", cupoId, "metricas"],
     queryFn: () => api.cupos.metricas(cupoId),
-    enabled: Number.isFinite(cupoId),
+    enabled: valido,
   });
-
   const ocupados = useQuery({
     queryKey: ["cupo", cupoId, "ocupados"],
     queryFn: () => api.cupos.ocupados(cupoId),
-    enabled: Number.isFinite(cupoId),
+    enabled: valido,
   });
-
   const suspendidos = useQuery({
     queryKey: ["cupo", cupoId, "suspendidos"],
     queryFn: () => api.cupos.suspendidos(cupoId),
-    enabled: Number.isFinite(cupoId),
+    enabled: valido,
+  });
+  const provinciaIdCupo = cupo.data?.provincia_id;
+  const movimientos = useQuery({
+    queryKey: ["cupo", cupoId, "movimientos", provinciaIdCupo],
+    queryFn: () => api.cupos.movimientos({ provincia: provinciaIdCupo }),
+    enabled: provinciaIdCupo !== undefined,
+  });
+  const todas = useQuery({
+    queryKey: ["cupos-dashboard"],
+    queryFn: () => api.cupos.dashboard(),
   });
 
-  const refrescar = () =>
-    queryClient.invalidateQueries({ queryKey: ["cupo", cupoId] });
+  const activos = ocupados.data ?? [];
+  const enSuspension = suspendidos.data ?? [];
+  const filasMov = movimientos.data?.results ?? [];
+  const porLegajo = useMemo(
+    () => new Map([...(ocupados.data ?? []), ...(suspendidos.data ?? [])].map((l) => [l.id, l])),
+    [ocupados.data, suspendidos.data],
+  );
 
-  const configurar = useMutation({
-    mutationFn: () =>
-      api.cupos.configurar(cupo.data!.provincia_id, Number(total)),
-    onSuccess: () => {
-      setAviso("Cupo configurado.");
-      setModalConfig(false);
-      queryClient.invalidateQueries({ queryKey: ["cupos"] });
-      refrescar();
-    },
-    onError: (e) => setError(mensajeDeError(e)),
-  });
-
-  const mover = useMutation({
-    mutationFn: ({ legajo, accion }: { legajo: Legajo; accion: AccionCupo }) => {
-      if (accion === "baja") return api.cupos.baja(legajo.id, motivo);
-      if (accion === "suspender") return api.cupos.suspender(legajo.id, motivo);
-      return api.cupos.reactivar(legajo.id, motivo);
-    },
-    onSuccess: (_d, variables) => {
-      setAviso(
-        variables.accion === "baja"
-          ? "Titular dado de baja."
-          : variables.accion === "suspender"
-            ? "Titular suspendido."
-            : "Titular reactivado.",
-      );
-      setPendiente(null);
-      setMotivo("");
-      refrescar();
-    },
-    onError: (e) => setError(mensajeDeError(e)),
-  });
-
-  if (cupo.isPending) return <Cargando />;
-  if (cupo.isError) return <ErrorPanel error={cupo.error} />;
-  if (!cupo.data) return <ErrorPanel error={new Error("Cupo inexistente.")} />;
+  if (cupo.isPending && valido) {
+    return (
+      <Box role="status" sx={{ display: "flex", justifyContent: "center", py: 6 }}>
+        <CircularProgress aria-label="Cargando" />
+      </Box>
+    );
+  }
+  if (!valido || cupo.isError || !cupo.data) {
+    return (
+      <Alert severity="error">
+        {cupo.isError ? mensajeDeError(cupo.error) : "Cupo inexistente."}
+      </Alert>
+    );
+  }
 
   const nombre = cupo.data.provincia;
-  // El schema lo declara opcional: el serializer lo omite si nunca se configuro.
   const sinConfigurar = cupo.data.total_asignado == null;
+  const m = metricas.data;
+  const lugares = (valor: number | undefined) => (valor === undefined ? "—" : valor.toLocaleString("es-AR"));
+  const deTotal = m ? `de ${lugares(m.total_asignado)}` : undefined;
+  const accionesActivos: AccionCupo[] = gestiona ? ["suspender", "baja"] : [];
+  const accionesSuspension: AccionCupo[] = gestiona ? ["reactivar", "baja"] : [];
+  const abrir = (legajo: Legajo, accion: AccionCupo) => setPendiente({ legajo, accion });
+  const totalMov = movimientos.data?.count ?? 0;
+  const desdeCupo = (l: Legajo) => ultimoMovimiento(filasMov, l.id, ["ALTA", "REACTIVACION"])?.creado_en;
+  const desdeSuspension = (l: Legajo) => ultimoMovimiento(filasMov, l.id, ["SUSPENDIDO"])?.creado_en;
+  const subtitulo: Record<Pestana, string> = {
+    activos: cantidad(activos.length, "persona con cupo activo", "personas con cupo activo"),
+    suspension: `${cantidad(enSuspension.length, "persona en suspensión", "personas en suspensión")}: no cobran, pero conservan su lugar.`,
+    espera: `${m ? `${cantidad(m.fuera, "persona", "personas")} ` : "Personas "}con legajo aprobado y coincidencia en SINTyS, sin lugar en el cupo.`,
+    movimientos: "Altas, suspensiones, reactivaciones y bajas, del más reciente al más antiguo.",
+  };
 
   return (
     <>
-      <PageHeader
-        title={nombre}
-        crumbs={[{ label: "Cupos", href: "/cupos" }, { label: nombre }]}
-        actions={
-          <>
-            <Button
-              size="small"
-              variant="text"
-              color="inherit"
-              startIcon={<ArrowBackIcon />}
-              component={RouterLink}
-              to="/cupos"
-            >
-              Volver
-            </Button>
-            <Button
-              size="small"
-              variant="contained"
-              startIcon={<TuneIcon />}
-              onClick={() => {
-                setTotal(String(cupo.data?.total_asignado ?? ""));
-                setModalConfig(true);
-              }}
-            >
+      <EncabezadoCupos
+        filas={todas.data ?? []}
+        provinciaId={cupo.data.provincia_id}
+        fallback={{ id: cupo.data.provincia_id, nombre }}
+      />
+
+      <SectionHeader
+        title={`Cupo de ${nombre}`}
+        subtitle="Usados incluye a las personas en suspensión: conservan su lugar."
+        action={
+          gestiona ? (
+            <Button variant="text" startIcon={<TuneIcon />} onClick={() => setConfigurando(true)}>
               Configurar cupo
             </Button>
-            <Button
-              size="small"
-              variant="outlined"
-              color="success"
-              component={RouterLink}
-              to={`/pagos/${cupo.data.provincia_id}`}
-            >
-              Expedientes de pago
-            </Button>
-          </>
+          ) : undefined
         }
       />
 
-      <Stack spacing={3}>
-        {sinConfigurar ? (
-          <ErrorPanel error={new Error("La provincia no tiene cupo configurado.")} />
-        ) : (
-          <Grid container spacing={2}>
-            <Grid size={{ xs: 12, sm: 6, lg: 3 }}>
-              <StatCard
-                label="Total asignado"
-                value={metricas.data?.total_asignado ?? "—"}
-                tone="primary"
-              />
-            </Grid>
-            <Grid size={{ xs: 12, sm: 6, lg: 3 }}>
-              <StatCard
-                label="Usados"
-                value={metricas.data?.usados ?? "—"}
-                tone="secondary"
-              />
-            </Grid>
-            <Grid size={{ xs: 12, sm: 6, lg: 3 }}>
-              <StatCard
-                label="Disponibles"
-                value={metricas.data?.disponibles ?? "—"}
-                tone="success"
-              />
-            </Grid>
-            <Grid size={{ xs: 12, sm: 6, lg: 3 }}>
-              <StatCard
-                label="Fuera de cupo"
-                value={metricas.data?.fuera ?? "—"}
-                tone="error"
-              />
-            </Grid>
+      {sinConfigurar ? (
+        <Alert severity="warning" sx={{ mb: 3 }}>
+          La provincia no tiene cupo configurado.
+        </Alert>
+      ) : (
+        <Grid container spacing={2} sx={{ mb: 3 }}>
+          <Grid size={{ xs: 12, sm: 6, lg: 3 }}>
+            <StatCard volanta="Total asignado" value={lugares(m?.total_asignado)} reference="lugares" color="primary" />
           </Grid>
-        )}
-
-        <TablaTitulares
-          titulo="Cupos ocupados (titulares activos)"
-          legajos={ocupados.data ?? []}
-          cargando={ocupados.isPending}
-          conAcciones
-          ocupado={mover.isPending}
-          onAccion={(legajo, accion) => setPendiente({ legajo, accion })}
-        />
-
-        <TablaTitulares
-          titulo="Suspendidos (cupo ocupado, no activos)"
-          legajos={suspendidos.data ?? []}
-          cargando={suspendidos.isPending}
-          conAcciones
-          ocupado={mover.isPending}
-          onAccion={(legajo, accion) => setPendiente({ legajo, accion })}
-        />
-      </Stack>
-
-      <Dialog
-        open={modalConfig}
-        onClose={() => setModalConfig(false)}
-        maxWidth="xs"
-        fullWidth
-      >
-        <DialogTitle>Configurar cupo para {nombre}</DialogTitle>
-        <DialogContent dividers>
-          <TextField
-            label="Total asignado"
-            type="number"
-            fullWidth
-            value={total}
-            onChange={(e) => setTotal(e.target.value)}
-            placeholder="Ej.: 500"
-          />
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setModalConfig(false)}>Cancelar</Button>
-          <Button
-            variant="contained"
-            disabled={configurar.isPending || total === ""}
-            onClick={() => configurar.mutate()}
-          >
-            Guardar
-          </Button>
-        </DialogActions>
-      </Dialog>
-
-      <Dialog
-        open={pendiente !== null}
-        onClose={() => setPendiente(null)}
-        maxWidth="xs"
-        fullWidth
-      >
-        <DialogTitle>
-          {pendiente?.accion === "baja"
-            ? "Dar de baja titular"
-            : pendiente?.accion === "suspender"
-              ? "Suspender titular"
-              : "Reactivar titular"}
-        </DialogTitle>
-        <DialogContent dividers>
-          <Stack spacing={2}>
-            <Typography variant="body2" color="text.secondary">
-              {pendiente
-                ? `${pendiente.legajo.ciudadano} · ${pendiente.legajo.documento}`
-                : ""}
-            </Typography>
-            <TextField
-              label="Motivo"
-              multiline
-              minRows={3}
-              fullWidth
-              value={motivo}
-              onChange={(e) => setMotivo(e.target.value)}
+          <Grid size={{ xs: 12, sm: 6, lg: 3 }}>
+            <StatCard volanta="Usados" value={lugares(m?.usados)} reference={deTotal} color="warning" />
+          </Grid>
+          <Grid size={{ xs: 12, sm: 6, lg: 3 }}>
+            <StatCard
+              volanta="Disponibles"
+              value={lugares(m?.disponibles)}
+              reference={deTotal}
+              color={m?.disponibles === 0 ? "error" : "success"}
             />
-          </Stack>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setPendiente(null)}>Cancelar</Button>
-          <Button
-            variant="contained"
-            color={pendiente?.accion === "baja" ? "error" : "warning"}
-            disabled={mover.isPending}
-            onClick={() => pendiente && mover.mutate(pendiente)}
-          >
-            Confirmar
-          </Button>
-        </DialogActions>
-      </Dialog>
+          </Grid>
+          <Grid size={{ xs: 12, sm: 6, lg: 3 }}>
+            <StatCard volanta="Fuera de cupo" value={lugares(m?.fuera)} reference="en lista de espera" color="warning" />
+          </Grid>
+        </Grid>
+      )}
 
-      <Aviso mensaje={aviso} onClose={() => setAviso(null)} />
-      <Aviso mensaje={error} severidad="error" onClose={() => setError(null)} />
+      <Card>
+        <CardContent>
+          <SectionHeader title="Personas en el cupo" subtitle={subtitulo[pestana]} />
+          <Tabs
+            value={pestana}
+            onChange={(_, valor: Pestana) => setPestana(valor)}
+            aria-label="Listas del cupo"
+            variant="scrollable"
+            scrollButtons="auto"
+            sx={{ mb: 2, borderBottom: 1, borderColor: "divider" }}
+          >
+            <Tab value="activos" label={`Con cupo activo (${activos.length})`} />
+            <Tab value="suspension" label={`En suspensión (${enSuspension.length})`} />
+            <Tab value="espera" label={`Lista de espera${m ? ` (${m.fuera})` : ""}`} />
+            <Tab value="movimientos" label="Movimientos" />
+          </Tabs>
+
+          {pestana === "activos" ? (
+            <TablaCupo
+              etiqueta="Personas con cupo activo"
+              filas={activos}
+              cargando={ocupados.isPending}
+              acciones={accionesActivos}
+              onAccion={abrir}
+              vacio="No hay personas con cupo activo."
+              desde={desdeCupo}
+              detalle={() => "—"}
+            />
+          ) : null}
+
+          {pestana === "suspension" ? (
+            <TablaCupo
+              etiqueta="Personas en suspensión"
+              filas={enSuspension}
+              cargando={suspendidos.isPending}
+              acciones={accionesSuspension}
+              onAccion={abrir}
+              vacio="No hay personas en suspensión."
+              desde={desdeSuspension}
+              detalle={(l) => ultimoMovimiento(filasMov, l.id, ["SUSPENDIDO"])?.motivo}
+            />
+          ) : null}
+
+          {pestana === "espera" ? (
+            <Box sx={{ display: "grid", gap: 2 }}>
+              <Alert severity="info">
+                Nadie pasa solo de la lista de espera al cupo: cuando se libera un lugar, hace falta un nuevo
+                cruce del expediente.
+              </Alert>
+              <Typography variant="body2" color="text.secondary">
+                El listado por persona todavía no está disponible en esta pantalla.
+              </Typography>
+            </Box>
+          ) : null}
+
+          {pestana === "movimientos" ? (
+            <>
+              <TablaMovimientos filas={filasMov} cargando={movimientos.isPending} personas={porLegajo} />
+              {totalMov > filasMov.length ? (
+                <Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 1 }}>
+                  Se muestran {filasMov.length} de {totalMov} movimientos.
+                </Typography>
+              ) : null}
+            </>
+          ) : null}
+        </CardContent>
+      </Card>
+
+      {pendiente ? (
+        <MotivoCupoDialog
+          accion={pendiente.accion}
+          legajo={pendiente.legajo}
+          desde={
+            pendiente.accion === "reactivar"
+              ? desdeSuspension(pendiente.legajo)
+              : desdeCupo(pendiente.legajo)
+          }
+          onClose={() => setPendiente(null)}
+          onHecho={(mensaje) => {
+            notify(mensaje);
+            setPendiente(null);
+          }}
+        />
+      ) : null}
+
+      {configurando ? (
+        <ConfigurarCupoDialog
+          provincia={cupo.data}
+          onClose={() => setConfigurando(false)}
+          onGuardado={() => {
+            notify(`Cupo de ${nombre} configurado`);
+            setConfigurando(false);
+          }}
+        />
+      ) : null}
     </>
   );
 }

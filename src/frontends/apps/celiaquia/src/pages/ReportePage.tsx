@@ -1,553 +1,246 @@
-import { useState, type FormEvent } from "react";
-import { useSearchParams } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import Alert from "@mui/material/Alert";
+import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
-import Chip from "@mui/material/Chip";
+import CircularProgress from "@mui/material/CircularProgress";
 import Grid from "@mui/material/Grid";
-import Link from "@mui/material/Link";
 import MenuItem from "@mui/material/MenuItem";
-import Paper from "@mui/material/Paper";
-import Table from "@mui/material/Table";
-import TableBody from "@mui/material/TableBody";
-import TableCell from "@mui/material/TableCell";
-import TableContainer from "@mui/material/TableContainer";
-import TableHead from "@mui/material/TableHead";
-import TablePagination from "@mui/material/TablePagination";
-import TableRow from "@mui/material/TableRow";
+import Stack from "@mui/material/Stack";
 import TextField from "@mui/material/TextField";
-import Typography from "@mui/material/Typography";
-import {
-  formatearFecha,
-  PageHeader,
-  SectionCard,
-  Stack,
-  StatCard,
-  StateChip,
-  type StateTone,
-} from "@sisoc/ui";
+import DashboardIcon from "@mui/icons-material/Dashboard";
+import DownloadIcon from "@mui/icons-material/Download";
+import { descargarBlob, mensajeDeError } from "@sisoc/api";
+import { PageHeader, SectionHeader, StatCard, useNotify } from "@sisoc/ui/ds";
 import { api } from "../api";
-import { Cargando, ErrorPanel } from "../componentes/Estados";
+import { GrupoBarras } from "../componentes/reporte/GrupoBarras";
+import { itemsBarra } from "../componentes/reporte/itemsBarra";
+import type { ItemBarra } from "../componentes/reporte/itemsBarra";
+import { nombreDeMes } from "../componentes/reporte/meses";
 
-/** Opciones de los filtros por estado, iguales a las de la pantalla Django. */
-const REVISION = ["PENDIENTE", "APROBADO", "RECHAZADO", "SUBSANAR", "SUBSANADO"];
-const SINTYS = ["SIN_CRUCE", "MATCH", "NO_MATCH"];
-const CUPO = ["NO_EVAL", "DENTRO", "FUERA"];
+/** Revisiones que el Figma agrupa en "En revisión". */
+const EN_REVISION = ["PENDIENTE", "SUBSANAR", "SUBSANADO"];
 
-type Filtros = {
-  provincia: string;
-  fecha_desde: string;
-  fecha_hasta: string;
-  expediente_numero: string;
-  documento_persona: string;
-  revision_tecnico: string;
-  resultado_sintys: string;
-  estado_cupo: string;
+/** Rótulos de "Aprobados por rol", por código del back (`clasificacion_aprobados`). */
+const ROLES: Record<string, string> = {
+  beneficiario: "Recibe la prestación",
+  doble_rol: "Recibe y es responsable",
+  responsable: "Solo responsable",
 };
+// Figma shows only these three; any other code the back sends (e.g. menor de edad) is left out.
 
-const VACIOS: Filtros = {
-  provincia: "",
-  fecha_desde: "",
-  fecha_hasta: "",
-  expediente_numero: "",
-  documento_persona: "",
-  revision_tecnico: "",
-  resultado_sintys: "",
-  estado_cupo: "",
-};
+const ANIOS = 5;
+const TOP_PROVINCIAS = 6;
 
-const tonoRevision = (valor: string) =>
-  valor === "APROBADO"
-    ? "success"
-    : valor === "RECHAZADO"
-      ? "error"
-      : valor === "SUBSANAR"
-        ? "warning"
-        : "neutral";
-
-function tonoRol(tone?: string): StateTone {
-  if (tone === "success" || tone === "primary" || tone === "warning") return tone;
-  return tone === "accent" ? "info" : "neutral";
-}
-
-function FilaResumen({ label, count, percentage, subtitle, onSelect, selected }: {
-  label: string;
-  count: string;
-  percentage: string;
-  subtitle?: string;
-  onSelect?: () => void;
-  selected?: boolean;
-}) {
-  const contenido = <>
-    <Stack component="span" sx={{ textAlign: "left" }}>
-      <Typography component="span" variant="body2">{label}</Typography>
-      {subtitle ? <Typography component="span" variant="caption">{subtitle}</Typography> : null}
-    </Stack>
-    <Typography component="span" variant="subtitle1Medium">
-      {count} <Typography component="span" variant="caption">({percentage}%)</Typography>
-    </Typography>
-  </>;
-
-  if (!onSelect) return <Stack direction="row" justifyContent="space-between">{contenido}</Stack>;
-  return (
-    <Button
-      type="button"
-      variant={selected ? "contained" : "outlined"}
-      onClick={onSelect}
-      aria-label={label}
-      aria-pressed={selected}
-      sx={{ justifyContent: "space-between", textTransform: "none" }}
-    >
-      {contenido}
-    </Button>
-  );
-}
+const sinPorcentaje = (items: ItemBarra[]): ItemBarra[] => items.map(({ label, count }) => ({ label, count }));
 
 /**
- * Reporte de Celiaquía.
+ * Reporte por provincias (/v2). Resumen de Figma: selects de Provincia y Período,
+ * cuatro stat cards y tres grupos de barras. Los números los calcula
+ * `reporte_service` en el back, el mismo que usa la pantalla Django: acá solo se
+ * escala cada grupo a su máximo (y se suman las tres revisiones de "En revisión").
  *
- * Todos los números los calcula `reporte_service` en el back, el mismo que usa
- * la pantalla Django. Acá no se suma ni se promedia nada: las reglas de qué
- * cuenta como persona única o como dupla son de negocio y replicarlas daría dos
- * reportes que no cierran entre sí.
+ * La pantalla canónica (tema anterior) es `ReporteCanonicoPage`, montada por App.
  */
-export function ReportePage({ canonical = false }: { canonical?: boolean } = {}) {
-  return canonical ? <ReporteCanonico /> : <ReporteV2 />;
-}
-
-function ReporteV2() {
-  const [aplicados, setAplicados] = useState<Filtros>(VACIOS);
-  const [page, setPage] = useState(1);
-  return (
-    <ReporteContenido
-      aplicados={aplicados}
-      page={page}
-      setPage={setPage}
-      onFilters={(filtros) => { setAplicados(filtros); setPage(1); }}
-    />
-  );
-}
-
-function ReporteCanonico() {
-  const [params, setParams] = useSearchParams();
-  const filtros = { ...VACIOS };
-  for (const campo of Object.keys(filtros) as (keyof Filtros)[]) {
-    filtros[campo] = params.get(campo) ?? "";
-  }
-  const rawPage = (params.get("page") ?? "").trim();
-  const numero = /^[+-]?\d+$/.test(rawPage) ? Number(rawPage) : 1;
-  const page = Number.isSafeInteger(numero) ? numero : 1;
-
-  return (
-    <ReporteContenido
-      key={params.toString()}
-      canonical
-      aplicados={filtros}
-      page={page}
-      setPage={(nextPage) => setParams((prev) => {
-        const next = new URLSearchParams(prev);
-        next.set("page", String(nextPage));
-        return next;
-      })}
-      onFilters={(filtrosAplicados) => setParams(
-        Object.entries(filtrosAplicados).filter(([, valor]) => valor.trim() !== ""),
-      )}
-    />
-  );
-}
-
-type ReporteContenidoProps = {
-  aplicados: Filtros;
-  page: number;
-  setPage: (page: number) => void;
-  onFilters: (filtros: Filtros) => void;
-  canonical?: boolean;
-};
-
-function ReporteContenido({ aplicados, page, setPage, onFilters, canonical }: ReporteContenidoProps) {
-  const [filtros, setFiltros] = useState<Filtros>(aplicados);
-  const [busquedaRapida, setBusquedaRapida] = useState("");
+export function ReportePage() {
+  const anioActual = new Date().getFullYear();
+  const notify = useNotify();
+  const [provincia, setProvincia] = useState("");
+  // El período arranca en el año en curso (Figma); "Todos" sigue disponible.
+  const [anio, setAnio] = useState(String(anioActual));
 
   const consulta = useQuery({
-    queryKey: ["reporte", aplicados, page],
+    queryKey: ["reporte", provincia, anio],
     queryFn: () =>
       api.reporte.obtener({
-        ...Object.fromEntries(
-          Object.entries(aplicados).filter(([, v]) => v !== ""),
-        ),
-        provincia: aplicados.provincia ? Number(aplicados.provincia) : undefined,
-        page,
+        provincia: provincia ? Number(provincia) : undefined,
+        fecha_desde: anio ? `${anio}-01-01` : undefined,
+        fecha_hasta: anio ? `${anio}-12-31` : undefined,
+        page: 1,
       }),
+    // Al cambiar un select, se sigue mostrando el resumen anterior hasta que llega el nuevo.
+    placeholderData: (previo) => previo,
   });
 
-  const aplicar = () => onFilters(filtros);
-  const aplicarAcceso = (campo: keyof Filtros, valor: string) => onFilters({ ...filtros, [campo]: valor });
-
-  const limpiar = () => {
-    setFiltros(VACIOS);
-    onFilters(VACIOS);
-  };
-
-  if (consulta.isPending) return <Cargando />;
-  if (consulta.isError) return <ErrorPanel error={consulta.error} />;
-
   const r = consulta.data;
-  const termino = busquedaRapida.trim().toLowerCase();
-  const casosVisibles = canonical && termino
-    ? r.casos.filter((caso) => [
-        caso.ciudadano, caso.documento, caso.expediente_numero || `#${caso.expediente_id}`,
-        caso.provincia, caso.revision_tecnico, caso.resultado_sintys, caso.estado_cupo,
-        caso.archivos_ok ? "Completa" : "Incompleta", formatearFecha(caso.creado_en),
-        caso.clasificacion_label, caso.integra_dupla ? "Dupla" : "",
-      ].join(" ").toLowerCase().includes(termino))
-    : r.casos;
 
-  const ranking = canonical ? r.expedientes_por_provincia.slice(0, 8) : r.expedientes_por_provincia;
+  const exportar = useMutation({
+    mutationFn: async () =>
+      descargarBlob(
+        await api.reporte.exportar({
+          provincia: provincia ? Number(provincia) : undefined,
+          fecha_desde: anio ? `${anio}-01-01` : undefined,
+          fecha_hasta: anio ? `${anio}-12-31` : undefined,
+        }),
+        "reporte-celiaquia.xlsx",
+      ),
+    onError: (e) => notify(mensajeDeError(e), { severity: "error" }),
+  });
+
+  const filtros = (
+    <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
+      {r && !r.es_usuario_provincial ? (
+        <TextField
+          select
+          size="small"
+          label="Provincia"
+          value={provincia}
+          onChange={(e) => setProvincia(e.target.value)}
+          sx={{ minWidth: 200 }}
+          slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}
+        >
+          <MenuItem value="">Todas</MenuItem>
+          {r.provincias.map((p) => (
+            <MenuItem key={String(p.id)} value={String(p.id)}>
+              {String(p.nombre)}
+            </MenuItem>
+          ))}
+        </TextField>
+      ) : null}
+      <TextField
+        select
+        size="small"
+        label="Período"
+        value={anio}
+        onChange={(e) => setAnio(e.target.value)}
+        sx={{ minWidth: 140 }}
+        slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}
+      >
+        <MenuItem value="">Todos</MenuItem>
+        {Array.from({ length: ANIOS }, (_, i) => String(anioActual - i)).map((a) => (
+          <MenuItem key={a} value={a}>
+            {a}
+          </MenuItem>
+        ))}
+      </TextField>
+    </Stack>
+  );
+
+  const encabezado = (
+    <PageHeader
+      title="Reporte por provincias"
+      subtitle="Celiaquía · legajos de todas las provincias"
+      icon={<DashboardIcon />}
+      backTo="/expedientes"
+      status={filtros}
+      actions={
+        <Button
+          variant="text"
+          startIcon={<DownloadIcon />}
+          disabled={exportar.isPending}
+          onClick={() => exportar.mutate()}
+        >
+          Exportar
+        </Button>
+      }
+    />
+  );
+
+  if (consulta.isPending) {
+    return (
+      <Box role="status" sx={{ display: "flex", justifyContent: "center", py: 6 }}>
+        <CircularProgress aria-label="Cargando" />
+      </Box>
+    );
+  }
+  if (consulta.isError || !r) {
+    return <Alert severity="error">{mensajeDeError(consulta.error)}</Alert>;
+  }
+
+  const numero = (n: number) => n.toLocaleString("es-AR");
+  const validacion = itemsBarra(r.resumen_validacion, ["label"]);
+  const codigos = r.resumen_validacion as { code?: unknown }[];
+  const aprobados = r.resumen_validacion.findIndex((f) => f.code === "APROBADO");
+  const enRevision = codigos.reduce(
+    (suma, f, i) => (EN_REVISION.includes(String(f.code)) ? suma + validacion[i].count : suma),
+    0,
+  );
+  const porProvincia = sinPorcentaje(
+    itemsBarra(r.expedientes_por_provincia, ["nombre", "label", "provincia"]),
+  )
+    .sort((a, b) => b.count - a.count)
+    .slice(0, TOP_PROVINCIAS);
+  const clasif = r.clasificacion_aprobados as { items?: Record<string, unknown>[] };
+  const porRol = sinPorcentaje(
+    (clasif.items ?? [])
+      .filter((fila) => String(fila.code) in ROLES)
+      .map((fila) => {
+        const [item] = itemsBarra([fila], ["label"]);
+        return { ...item, label: ROLES[String(fila.code)] };
+      }),
+  );
+  const porMes = sinPorcentaje(itemsBarra(r.tendencia_mensual, ["label", "mes"])).map((i) => ({
+    ...i,
+    label: nombreDeMes(i.label),
+  }));
+  const porcentajeAprobados = aprobados >= 0 ? validacion[aprobados].percentage : undefined;
 
   return (
     <>
-      <PageHeader
-        title="Reporte de Celiaquía"
-        crumbs={canonical ? [] : [{ label: "Expedientes", href: "/expedientes" }, { label: "Reporte" }]}
-        actions={canonical ? <Button component="a" href="/">Volver a SISOC</Button> : undefined}
-      />
+      {encabezado}
+
+      <SectionHeader title="Resumen" subtitle={anio ? `Legajos de todas las provincias en ${anio}.` : "Legajos de todas las provincias."} />
 
       <Stack spacing={3}>
-        <SectionCard title="Filtros">
-          <Grid
-            component={canonical ? "form" : "div"}
-            container
-            spacing={2}
-            onSubmit={(event: FormEvent<HTMLFormElement>) => { event.preventDefault(); aplicar(); }}
-          >
-            {!r.es_usuario_provincial ? (
-              <Grid size={{ xs: 12, sm: 6, md: 3 }}>
-                <TextField
-                  select
-                  fullWidth
-                  size="small"
-                  label="Provincia"
-                  value={filtros.provincia}
-                  onChange={(e) =>
-                    setFiltros({ ...filtros, provincia: e.target.value })
-                  }
-                >
-                  <MenuItem value="">Todas</MenuItem>
-                  {r.provincias.map((p) => (
-                    <MenuItem key={String(p.id)} value={String(p.id)}>
-                      {String(p.nombre)}
-                    </MenuItem>
-                  ))}
-                </TextField>
-              </Grid>
-            ) : null}
-            {(
-              [
-                ["fecha_desde", "Desde", "date"],
-                ["fecha_hasta", "Hasta", "date"],
-                ["expediente_numero", "Expediente", "text"],
-                ["documento_persona", "Documento", "text"],
-              ] as const
-            ).map(([campo, label, tipo]) => (
-              <Grid key={campo} size={{ xs: 12, sm: 6, md: 3 }}>
-                <TextField
-                  fullWidth
-                  size="small"
-                  type={tipo}
-                  label={label}
-                  slotProps={{ inputLabel: { shrink: true } }}
-                  value={filtros[campo]}
-                  onChange={(e) =>
-                    setFiltros({ ...filtros, [campo]: e.target.value })
-                  }
-                />
-              </Grid>
-            ))}
-            {(
-              [
-                ["revision_tecnico", "Revisión técnica", REVISION],
-                ["resultado_sintys", "Sintys", SINTYS],
-                ["estado_cupo", "Cupo", CUPO],
-              ] as const
-            ).map(([campo, label, opciones]) => (
-              <Grid key={campo} size={{ xs: 12, sm: 6, md: 3 }}>
-                <TextField
-                  select
-                  fullWidth
-                  size="small"
-                  label={label}
-                  value={filtros[campo]}
-                  onChange={(e) =>
-                    setFiltros({ ...filtros, [campo]: e.target.value })
-                  }
-                >
-                  <MenuItem value="">Todos</MenuItem>
-                  {opciones.map((o) => (
-                    <MenuItem key={o} value={o}>
-                      {o.replace(/_/g, " ")}
-                    </MenuItem>
-                  ))}
-                </TextField>
-              </Grid>
-            ))}
-            <Grid size={{ xs: 12 }}>
-              <Stack direction="row" spacing={1}>
-                <Button
-                  variant="contained"
-                  type={canonical ? "submit" : "button"}
-                  onClick={canonical ? undefined : aplicar}
-                >
-                  Aplicar
-                </Button>
-                <Button type="button" onClick={limpiar}>Limpiar</Button>
-              </Stack>
-            </Grid>
-          </Grid>
-
-          {r.filtros_activos.length > 0 ? (
-            <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap sx={{ mt: 2 }}>
-              {r.filtros_activos.map((f, i) => (
-                <Chip
-                  key={`${String(f.label)}-${i}`}
-                  size="small"
-                  label={`${String(f.label)}: ${String(f.value ?? f.valor ?? "")}`}
-                />
-              ))}
-            </Stack>
-          ) : null}
-        </SectionCard>
-
         <Grid container spacing={2}>
           <Grid size={{ xs: 12, sm: 6, md: 3 }}>
-            <StatCard label="Casos" value={r.total_casos} />
-          </Grid>
-          <Grid size={{ xs: 12, sm: 6, md: 3 }}>
             <StatCard
-              label="Documentación completa"
-              value={r.casos_documentos_ok}
-              hint={`${r.porcentaje_documentos_ok}%`}
-              tone="success"
+              volanta="Legajos"
+              value={numero(r.total_casos)}
+              reference={`en ${cantidadProvincias(r.expedientes_por_provincia.length)}`}
+              color="primary"
             />
           </Grid>
           <Grid size={{ xs: 12, sm: 6, md: 3 }}>
             <StatCard
-              label="Documentación incompleta"
-              value={r.casos_documentos_incompletos}
-              hint={`${r.porcentaje_documentos_incompletos}%`}
-              tone="warning"
+              volanta="Aprobados"
+              value={aprobados >= 0 ? numero(validacion[aprobados].count) : "—"}
+              reference={porcentajeAprobados === undefined ? undefined : `${porcentajeAprobados} % del total`}
+              color="success"
             />
           </Grid>
           <Grid size={{ xs: 12, sm: 6, md: 3 }}>
-            <StatCard label="Con comentarios" value={r.casos_con_comentarios} />
+            <StatCard
+              volanta="En revisión"
+              value={numero(enRevision)}
+              reference="pendientes y en subsanación"
+              color="warning"
+            />
+          </Grid>
+          <Grid size={{ xs: 12, sm: 6, md: 3 }}>
+            <StatCard
+              volanta="Documentación completa"
+              value={`${r.porcentaje_documentos_ok} %`}
+              reference="de los legajos"
+              color="warning"
+            />
           </Grid>
         </Grid>
 
         <Grid container spacing={2}>
-          {(
-            [
-              ["Revisión técnica", r.resumen_validacion, "revision_tecnico"],
-              ["Cruce Sintys", r.resumen_sintys, "resultado_sintys"],
-              ["Cupo", r.resumen_cupo, "estado_cupo"],
-            ] as const
-          ).map(([titulo, items, campo]) => (
-            <Grid key={titulo} size={{ xs: 12, md: 4 }}>
-              <SectionCard title={titulo}>
-                <Stack spacing={1}>
-                  {items.map((it, i) => {
-                    const code = typeof it.code === "string" ? it.code : "";
-                    return (
-                      <FilaResumen
-                        key={`${String(it.label)}-${i}`}
-                        label={String(it.label)}
-                        count={String(it.count)}
-                        percentage={String(it.percentage ?? it.porcentaje ?? 0)}
-                        onSelect={canonical && code ? () => aplicarAcceso(campo, code) : undefined}
-                        selected={aplicados[campo] === code}
-                      />
-                    );
-                  })}
-                </Stack>
-              </SectionCard>
-            </Grid>
-          ))}
-        </Grid>
-
-        <SectionCard
-          title="Aprobados"
-          subheader={`Total: ${String(r.clasificacion_aprobados.total ?? 0)}`}
-        >
-          <Stack spacing={1}>
-            {((r.clasificacion_aprobados.items ?? []) as Record<string, unknown>[]).map(
-              (it, i) => (
-                <Stack
-                  key={`${String(it.code)}-${i}`}
-                  direction="row"
-                  justifyContent="space-between"
-                >
-                  <Typography variant="body2">{String(it.label)}</Typography>
-                  <Typography variant="subtitle1Medium">
-                    {String(it.count)}{" "}
-                    <Typography component="span" variant="caption" color="text.secondary">
-                      ({String(it.percentage ?? 0)}%)
-                    </Typography>
-                  </Typography>
-                </Stack>
-              ),
-            )}
-          </Stack>
-        </SectionCard>
-
-        <Grid container spacing={2}>
           <Grid size={{ xs: 12, md: 6 }}>
-            <SectionCard title="Tendencia mensual">
-              <Stack spacing={0.5}>
-                {r.tendencia_mensual.map((t, i) => (
-                  <Stack
-                    key={`${String(t.label ?? t.mes)}-${i}`}
-                    direction="row"
-                    justifyContent="space-between"
-                  >
-                    <Typography variant="body2">
-                      {String(t.label ?? t.mes ?? "")}
-                    </Typography>
-                    <Typography variant="body2">{String(t.count ?? 0)}</Typography>
-                  </Stack>
-                ))}
-                {r.tendencia_mensual.length === 0 ? (
-                  <Typography variant="body2" color="text.secondary">
-                    Sin datos para el período.
-                  </Typography>
-                ) : null}
-              </Stack>
-            </SectionCard>
+            <GrupoBarras
+              titulo="Legajos por provincia"
+              subtitulo="Las 6 provincias con más legajos."
+              items={porProvincia}
+              vacio="Sin datos."
+            />
           </Grid>
           <Grid size={{ xs: 12, md: 6 }}>
-            <SectionCard title="Expedientes por provincia">
-              <Stack spacing={0.5}>
-                {ranking.map((p, i) => {
-                  const label = String(p.nombre ?? p.label ?? p.provincia ?? "");
-                  const provinciaId = p.provincia_id;
-                  const permiteFiltrar = canonical && !r.es_usuario_provincial
-                    && typeof provinciaId === "number" && provinciaId > 0;
-                  return (
-                    <FilaResumen
-                      key={`${label}-${i}`}
-                      label={label}
-                      subtitle={canonical ? `${String(p.expedientes ?? 0)} expedientes` : undefined}
-                      count={String(p.casos ?? p.count ?? 0)}
-                      percentage={String(p.share ?? p.percentage ?? 0)}
-                      onSelect={permiteFiltrar ? () => aplicarAcceso("provincia", String(provinciaId)) : undefined}
-                      selected={aplicados.provincia === String(provinciaId)}
-                    />
-                  );
-                })}
-                {r.expedientes_por_provincia.length === 0 ? (
-                  <Typography variant="body2" color="text.secondary">
-                    Sin datos.
-                  </Typography>
-                ) : null}
-              </Stack>
-            </SectionCard>
+            <GrupoBarras
+              titulo="Aprobados por rol"
+              subtitulo="Las personas solo responsables no ocupan cupo."
+              items={porRol}
+              vacio="Sin personas aprobadas."
+            />
+          </Grid>
+          <Grid size={{ xs: 12 }}>
+            <GrupoBarras titulo="Actividad mensual" subtitulo="Legajos creados por mes." items={porMes} />
           </Grid>
         </Grid>
-
-        <SectionCard title="Detalle" disableGutters>
-          {canonical ? (
-            <Stack spacing={1} sx={{ p: 2 }}>
-              <TextField
-                type="search"
-                label="Buscar en esta página"
-                placeholder="Filtrar filas visibles"
-                size="small"
-                value={busquedaRapida}
-                onChange={(e) => setBusquedaRapida(e.target.value)}
-              />
-              <Typography variant="caption" role="status" aria-label="Resultados de la búsqueda rápida">
-                {casosVisibles.length} {casosVisibles.length === 1 ? "registro visible" : "registros visibles"} en esta página
-              </Typography>
-            </Stack>
-          ) : null}
-          <TableContainer component={Paper} variant="outlined" sx={{ overflowX: "auto" }}>
-            <Table size="small" sx={{ minWidth: 980 }}>
-              <TableHead>
-                <TableRow>
-                  <TableCell>Persona</TableCell>
-                  <TableCell>Expediente</TableCell>
-                  <TableCell>Provincia</TableCell>
-                  {canonical ? <TableCell>Rol</TableCell> : null}
-                  <TableCell>Revisión</TableCell>
-                  <TableCell>Sintys</TableCell>
-                  <TableCell>Cupo</TableCell>
-                  <TableCell>Documentación</TableCell>
-                  <TableCell>Alta</TableCell>
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {casosVisibles.map((c) => (
-                  <TableRow key={c.id} hover>
-                    <TableCell>
-                      <Typography variant="body2">{c.ciudadano}</Typography>
-                      <Typography variant="caption" color="text.secondary">
-                        {canonical && c.expediente_id !== null && c.documento
-                          ? <Link href={`/celiaquia/expedientes/${c.expediente_id}/`}>{c.documento}</Link>
-                          : c.documento}
-                      </Typography>
-                    </TableCell>
-                    <TableCell>{c.expediente_numero || `#${c.expediente_id}`}</TableCell>
-                    <TableCell>{c.provincia}</TableCell>
-                    {canonical ? (
-                      <TableCell>
-                        <Stack direction="row" spacing={1}>
-                          <StateChip label={c.clasificacion_label ?? "-"} tone={tonoRol(c.clasificacion_tone)} />
-                          {c.integra_dupla === true ? (
-                            <StateChip label="Dupla" tone="info" title="Hijo aprobado asociado a un responsable aprobado" />
-                          ) : null}
-                        </Stack>
-                      </TableCell>
-                    ) : null}
-                    <TableCell>
-                      <StateChip
-                        label={c.revision_tecnico}
-                        tone={tonoRevision(c.revision_tecnico)}
-                      />
-                    </TableCell>
-                    <TableCell>{c.resultado_sintys}</TableCell>
-                    <TableCell>{c.estado_cupo}</TableCell>
-                    <TableCell>
-                      <StateChip
-                        label={c.archivos_ok ? "Completa" : "Incompleta"}
-                        tone={c.archivos_ok ? "success" : "warning"}
-                      />
-                    </TableCell>
-                    <TableCell>{formatearFecha(c.creado_en)}</TableCell>
-                  </TableRow>
-                ))}
-                {casosVisibles.length === 0 ? (
-                  <TableRow>
-                    <TableCell colSpan={canonical ? 9 : 8}>
-                      <Typography variant="body2" color="text.secondary">
-                        {r.casos.length === 0
-                          ? "No hay casos para los filtros aplicados."
-                          : "No hay filas que coincidan en esta página."}
-                      </Typography>
-                    </TableCell>
-                  </TableRow>
-                ) : null}
-              </TableBody>
-            </Table>
-          </TableContainer>
-          <TablePagination
-            component="div"
-            count={r.total_casos}
-            page={Math.max(0, r.page - 1)}
-            rowsPerPage={r.page_size}
-            rowsPerPageOptions={[r.page_size]}
-            onPageChange={(_, p) => setPage(p + 1)}
-            labelDisplayedRows={() =>
-              `${r.detalle_desde}–${r.detalle_hasta} de ${r.total_casos}`
-            }
-          />
-        </SectionCard>
       </Stack>
     </>
   );
 }
+
+const cantidadProvincias = (n: number) => `${n} ${n === 1 ? "provincia" : "provincias"}`;

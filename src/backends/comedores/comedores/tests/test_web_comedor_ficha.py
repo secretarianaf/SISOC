@@ -461,3 +461,42 @@ def test_accordion_values_are_plain_text_not_html_escaped(lector):
 
     assert datos["Nombre del espacio comunitario"] == 'A&B "Norte" <b>x</b>'
     assert datos["Calle"] == "O'Higgins & Sarmiento"
+
+
+def test_pnud_activities_expose_the_fantasy_name_people_and_the_delete_link(comedor):
+    from core.models import Dia
+    from pwa.models import ActividadEspacioPWA, CatalogoActividadPWA
+
+    comedor.programa = Programas.objects.create(nombre="Programa PNUD ficha")
+    comedor.save()
+    catalogo = CatalogoActividadPWA.objects.create(
+        categoria="Cat ficha", actividad="Taller ficha", activo=True
+    )
+    dia = Dia.objects.create(nombre="Lunes ficha")
+    activa = ActividadEspacioPWA.objects.create(
+        comedor=comedor,
+        catalogo_actividad=catalogo,
+        dia_actividad=dia,
+        nombre_fantasia="Los Pibes",
+        cantidad_personas=12,
+        activo=True,
+    )
+    inactiva = ActividadEspacioPWA.objects.create(
+        comedor=comedor, catalogo_actividad=catalogo, dia_actividad=dia, activo=False
+    )
+    gestor = _client("gestor_ficha", "view_comedor", "manage_colaboradores_pwa")
+
+    panel = _acordeon(gestor, comedor)["relevamientos"]
+    filas = {a["id"]: a for a in panel["actividades"]}
+
+    assert filas[activa.pk]["nombre_fantasia"] == "Los Pibes"
+    assert filas[activa.pk]["cantidad_personas"] == "12"
+    assert filas[activa.pk]["editar"]
+    assert filas[activa.pk]["eliminar"].startswith("/")
+    assert filas[inactiva.pk]["nombre_fantasia"] == ""
+    assert filas[inactiva.pk]["cantidad_personas"] == "-"
+    assert filas[inactiva.pk]["editar"] is None
+    assert filas[inactiva.pk]["eliminar"].startswith("/")
+    solo_lectura = _client("lector_ficha_2", "view_comedor")
+    sin_permiso = _acordeon(solo_lectura, comedor)["relevamientos"]["actividades"]
+    assert all(a["eliminar"] is None and a["editar"] is None for a in sin_permiso)

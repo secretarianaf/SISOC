@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { MemoryRouter, useLocation, useNavigate } from "react-router-dom";
 import { afterEach, expect, it, vi } from "vitest";
 import { ThemeProvider } from "@sisoc/ui";
+import { SnackbarProvider } from "@sisoc/ui/ds";
 import { api } from "./api";
 import { ReportePage } from "./pages/ReportePage";
 import { App } from "./App";
@@ -28,10 +29,12 @@ function show(path: string, pending = true) {
   return render(
     <QueryClientProvider client={new QueryClient()}>
       <ThemeProvider>
-        <MemoryRouter initialEntries={[path]}>
-          {path.startsWith("/reporter-provincias/") ? <App canonicalReport /> : <ReportePage />}
-          <Location />
-        </MemoryRouter>
+        <SnackbarProvider>
+          <MemoryRouter initialEntries={[path]}>
+            {path.startsWith("/reporter-provincias/") ? <App canonicalReport /> : <ReportePage />}
+            <Location />
+          </MemoryRouter>
+        </SnackbarProvider>
       </ThemeProvider>
     </QueryClientProvider>,
   );
@@ -44,10 +47,11 @@ it("reabre un enlace canónico con sus filtros y la página guardada", async () 
   }));
 });
 
-it("conserva el estado de entrada histórico de la pantalla V2", async () => {
+it("la pantalla V2 arranca con el año en curso como período", async () => {
   show("/v2/celiaquia/reporte");
+  const anio = new Date().getFullYear();
   await waitFor(() => expect(api.reporte.obtener).toHaveBeenCalledWith({
-    provincia: undefined, page: 1,
+    provincia: undefined, fecha_desde: `${anio}-01-01`, fecha_hasta: `${anio}-12-31`, page: 1,
   }));
 });
 

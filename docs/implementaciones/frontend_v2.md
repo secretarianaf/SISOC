@@ -177,6 +177,24 @@ Política de actualización:
 - El `main.tsx` de ejemplo de la skill se adapta con `import type { ReactNode }`.
   No se copia literal.
 
+### Nuevo DS SISOC (`@sisoc/ui/ds`, #3004)
+
+- Los módulos que migran al Nuevo DS SISOC importan de `@sisoc/ui/ds`:
+  `DsThemeProvider` (usa `getTheme(mode)` de `theme.ts` y la misma clave
+  `app.theme`), `DsAppShell` (header, sidebar de tres niveles con Cerrar sesión
+  al pie) y las composiciones del núcleo (`DataTable`, `StateChip`, `FilterBar`,
+  `FileField`, `NextStepAlert`, `ConfirmDialog`, `SnackbarProvider`, entre otras).
+- Es una entrada separada a propósito: varios nombres coinciden con los
+  componentes legacy de la raíz de `@sisoc/ui`, que siguen usando las pantallas
+  canónicas hasta que se migren. Un módulo migra cambiando su provider y su shell.
+- Documentación del DS: `src/frontends/packages/ui/docs/` (tema, núcleo,
+  `README-ds.md` para adoptar el shell y `README-componentes-ds.md` con el
+  catálogo). Cada módulo suma su archivo (Celiaquía:
+  `src/frontends/apps/celiaquia/docs/modulo-celiaquia.md`).
+- Primera adopción: `/v2/celiaquia/`. Ver
+  `docs/registro/cambios/2026-T4/2026-12-01-3004-celiaquia-nuevo-ds.md` y
+  `docs/registro/decisiones/2026-12-01-3004-nuevo-ds-reutilizable.md`.
+
 ## 5. Layout y navegación de `/v2/`
 
 - El layout (AppBar + Drawer) es **propio de `/v2/`**: vive en `@sisoc/ui` y no
@@ -808,6 +826,14 @@ que corre el `post()` nativo (mensajes y baja lógica en cascada incluidos). Reg
 `../registro/cambios/2026-T4/2026-11-10-2805-react-cdf-centros-consulta.md` y
 `../registro/cambios/2026-T4/2026-11-10-2805-react-cdf-centros-gestion.md`.
 
+La carga masiva de preinscriptos (`routes/cdfCargaMasiva.tsx`) lee
+`src/backends/cdf/centrodefamilia/web_api_carga_masiva.py` con el guard del rol
+`auth.role_cdf_carga_masiva`, no `view_centro`. Sus entradas viven en
+`src/backends/cdf/centrodefamilia/web_preview_carga_masiva.py`. Subir, confirmar,
+eliminar, deshacer, quitar y guardar fila siguen siendo POST nativos; RENAPER sigue
+siendo el endpoint JSON nativo. Registro:
+`../registro/cambios/2026-T4/2026-12-03-3024-react-cdf-carga-masiva.md`.
+
 ### Vertical remoto Dispositivos: listado, legajo y mapa
 
 El backend `dispositivos` publica `/api/web/dispositivos/`
@@ -1254,6 +1280,20 @@ distinto de éxito o error de validación se vuelve por GET a la URL canónica.
 Registro:
 `../registro/cambios/2026-T4/2026-11-06-2806-react-ddjj-publica.md`.
 
+### PAS back office independiente
+
+La aplicación `apps/pas-backoffice` se sirve en `/v2/pas/` mediante
+`front_pas`, con el mismo patrón Vite, nginx y proxy autenticado que INET
+y VPSL. Usa el layout institucional, el contexto de sesión web y las APIs
+`/api/web/pas/`. La app pública de DDJJ mantiene su entrada propia.
+Las pantallas siguen el Figma de PAS. Las composiciones `Sisoc/*` del módulo
+están en `src/frontends/apps/pas-backoffice/src/componentes.tsx`, y
+`/v2/pas/buscador` (`src/frontends/apps/pas-backoffice/src/Buscador.tsx`) es la
+versión v2 del Buscador PAS sobre `/api/web/pas/personas/`.
+
+Para el arranque y el alcance, ver el
+[registro de PAS independiente](../registro/cambios/2026-T4/2026-11-20-pas-react-independiente.md).
+
 ### PAS back office sobre G1: buscador, panel y áreas
 
 Las pantallas autenticadas de PAS van en `apps/sisoc` (marco oscuro con
@@ -1431,8 +1471,8 @@ encolados (el alta pasa por `InscripcionService.crear_inscripcion_oferta`). Ruta
 `vatInscripcionOfertaForm.tsx`. Registro: `../registro/cambios/2026-T4/2026-11-13-2785-react-vat-inscripcion-oferta.md`.
 
 Las inscripciones de comisión y el buscador por ciudadano (V03.02) usan `GET .../vat/inscripciones-persona/` y `.../<pk>/`, `GET` y
-`POST .../nueva/`, `.../<pk>/editar/` y `.../<pk>/eliminar/`, las acciones `POST .../<pk>/cambiar-estado/`, `cursos/<pk>/cambiar-estado/`,
-`cursos/comisiones/<pk>/cambiar-estado-lote/`, `rapida-comision/` y `cursos/rapida-comision/` (`web_api_inscripcion_persona.py` y
+`POST .../nueva/`, `.../<pk>/editar/` y `.../<pk>/eliminar/`, las acciones `POST .../<pk>/cambiar-estado/`, `/api/web/vat/inscripciones-persona/cursos/<pk>/cambiar-estado/`,
+`/api/web/vat/inscripciones-persona/cursos/comisiones/<pk>/cambiar-estado-lote/`, `rapida-comision/` y `/api/web/vat/inscripciones-persona/cursos/rapida-comision/` (`web_api_inscripcion_persona.py` y
 `web_api_inscripcion_acciones.py`) y `GET` y `POST .../vat/buscador-ciudadano/` (`web_api_buscador_ciudadano.py`): ejecutan las vistas
 nativas de `views/persona.py`, `oferta_institucional.py`, `curso.py` y `buscador_ciudadano.py` con el permiso y el alcance de cada ruta. Los
 POST de escritura devuelven `{"ok": true, "redirect": ...}` (el mensaje nativo queda encolado) o 400 con el formulario ligado; las

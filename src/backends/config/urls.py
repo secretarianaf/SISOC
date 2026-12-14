@@ -13,6 +13,7 @@ from core.legacy_redirects import redirecciones_legacy
 from core.react_activation import react_preview_patterns
 from core.url_registry import stub_urlpatterns
 from core.v2_frontend import frontend_v2
+from cursos.urls import api_urlpatterns as cursos_api_urlpatterns
 from usuarios.auth_views import (
     PasswordResetConfirmCustomView,
     SisocPasswordResetCompleteView,
@@ -94,6 +95,8 @@ urlpatterns = [
     path("api/users/", include("usuarios.api_urls")),
     path("api/renaper/", include("core.api_urls")),
     path("", include("encuestas.urls")),
+    path("cursos/", include("cursos.urls")),
+    path("api/cursos/", include(cursos_api_urlpatterns)),
 ]
 
 urlpatterns += dev_urlpatterns()

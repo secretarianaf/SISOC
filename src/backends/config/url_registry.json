@@ -695,6 +695,11 @@
   "regex": "^api/users/siis/admin\\-token/\\Z"
  },
  {
+  "name": "api-siis-password-reset-request",
+  "namespace": "",
+  "regex": "^api/users/siis/password\\-reset/request/\\Z"
+ },
+ {
   "name": "api-siis-user-create",
   "namespace": "",
   "regex": "^api/users/siis/\\Z"
@@ -1220,6 +1225,11 @@
   "regex": "^api/celiaquia/expedientes/(?P<pk>[^/.]+)/confirmar-envio/$"
  },
  {
+  "name": "celiaquia-expediente-conteos",
+  "namespace": "",
+  "regex": "^api/celiaquia/expedientes/conteos/$"
+ },
+ {
   "name": "celiaquia-expediente-crear-legajos",
   "namespace": "",
   "regex": "^api/celiaquia/expedientes/(?P<pk>[^/.]+)/crear-legajos/$"
@@ -1253,6 +1263,11 @@
   "name": "celiaquia-expediente-excel-masivo",
   "namespace": "",
   "regex": "^api/celiaquia/expedientes/(?P<pk>[^/.]+)/excel-masivo/$"
+ },
+ {
+  "name": "celiaquia-expediente-exportar",
+  "namespace": "",
+  "regex": "^api/celiaquia/expedientes/exportar/$"
  },
  {
   "name": "celiaquia-expediente-fuera-de-cupo",
@@ -1440,9 +1455,19 @@
   "regex": "^api/celiaquia/pagos/(?P<pk>[^/.]+)/procesar-respuesta/$"
  },
  {
+  "name": "celiaquia-reporte-exportar",
+  "namespace": "",
+  "regex": "^api/celiaquia/reporte/exportar/$"
+ },
+ {
   "name": "celiaquia-reporte-list",
   "namespace": "",
   "regex": "^api/celiaquia/reporte/$"
+ },
+ {
+  "name": "celiaquia-sesion",
+  "namespace": "",
+  "regex": "^api/celiaquia/sesion/\\Z"
  },
  {
   "name": "celiaquia-tipo-cruce-detail",
@@ -2625,6 +2650,16 @@
   "regex": "^celiaquia/cupos/provincia/(?P<provincia_id>[0-9]+)/\\Z"
  },
  {
+  "name": "cursos_api_catalogo",
+  "namespace": "",
+  "regex": "^api/cursos/\\Z"
+ },
+ {
+  "name": "cursos_api_detalle",
+  "namespace": "",
+  "regex": "^api/cursos/(?P<pk>[0-9]+)/\\Z"
+ },
+ {
   "name": "cursos_app_mobile_crear",
   "namespace": "",
   "regex": "^comedores/configuracion/cursos\\-app\\-mobile/crear/\\Z"
@@ -2665,9 +2700,54 @@
   "regex": "^api/web/comedores/cursos\\-app\\-mobile/\\Z"
  },
  {
+  "name": "cursos_crear",
+  "namespace": "",
+  "regex": "^cursos/programa/(?P<programa>[-a-zA-Z0-9_]+)/crear/\\Z"
+ },
+ {
+  "name": "cursos_descargar_pdf",
+  "namespace": "",
+  "regex": "^cursos/(?P<pk>[0-9]+)/materiales/(?P<material_id>[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/pdf/\\Z"
+ },
+ {
+  "name": "cursos_editar",
+  "namespace": "",
+  "regex": "^cursos/(?P<pk>[0-9]+)/editar/\\Z"
+ },
+ {
+  "name": "cursos_estado",
+  "namespace": "",
+  "regex": "^cursos/(?P<pk>[0-9]+)/estado/\\Z"
+ },
+ {
+  "name": "cursos_listar",
+  "namespace": "",
+  "regex": "^cursos/programa/(?P<programa>[-a-zA-Z0-9_]+)/\\Z"
+ },
+ {
+  "name": "cursos_previsualizar",
+  "namespace": "",
+  "regex": "^cursos/(?P<pk>[0-9]+)/previsualizar/\\Z"
+ },
+ {
+  "name": "cursos_programas",
+  "namespace": "",
+  "regex": "^cursos/\\Z"
+ },
+ {
+  "name": "cursos_publicar",
+  "namespace": "",
+  "regex": "^cursos/(?P<pk>[0-9]+)/publicar/\\Z"
+ },
+ {
   "name": "dashboard",
   "namespace": "",
   "regex": "^dashboard/centro\\-de\\-familia\\Z"
+ },
+ {
+  "name": "dashboard_accesos_tablero",
+  "namespace": "",
+  "regex": "^dashboard/administracion/datos/tableros/(?P<tablero_id>[0-9]+)/\\Z"
  },
  {
   "name": "dashboard_administracion_datos",
@@ -2680,9 +2760,19 @@
   "regex": "^interno/tableros/celiaquia/alcance/\\Z"
  },
  {
+  "name": "dashboard_alcance_tablero",
+  "namespace": "",
+  "regex": "^interno/tableros/(?P<codigo>[-a-zA-Z0-9_]+)/alcance/\\Z"
+ },
+ {
   "name": "dashboard_asignaciones_usuario",
   "namespace": "",
   "regex": "^dashboard/administracion/datos/usuarios/(?P<usuario_id>[0-9]+)/\\Z"
+ },
+ {
+  "name": "dashboard_asignar_usuarios_datos",
+  "namespace": "",
+  "regex": "^dashboard/administracion/datos/usuarios/asignar/\\Z"
  },
  {
   "name": "dashboard_audiencia_detalle",
@@ -2705,9 +2795,24 @@
   "regex": "^dashboard/administracion/datos/audiencias/(?P<audiencia_id>[0-9]+)/miembros/buscar/\\Z"
  },
  {
+  "name": "dashboard_buscar_personas_datos",
+  "namespace": "",
+  "regex": "^dashboard/administracion/datos/usuarios/buscar/\\Z"
+ },
+ {
   "name": "dashboard_buscar_usuarios_datos",
   "namespace": "",
   "regex": "^dashboard/administracion/datos/usuarios/\\Z"
+ },
+ {
+  "name": "dashboard_resolver_cdis_datos",
+  "namespace": "",
+  "regex": "^dashboard/administracion/datos/cdi/resolver/\\Z"
+ },
+ {
+  "name": "dashboard_resolver_usuarios_datos",
+  "namespace": "",
+  "regex": "^dashboard/administracion/datos/usuarios/resolver/\\Z"
  },
  {
   "name": "dashboard_seleccionar_cdis",
@@ -2778,6 +2883,11 @@
   "name": "datacalle_relevamientos_listar",
   "namespace": "",
   "regex": "^datacalle/relevamientos/\\Z"
+ },
+ {
+  "name": "datacalle_tablero",
+  "namespace": "",
+  "regex": "^datacalle/tablero/\\Z"
  },
  {
   "name": "descargar_archivo_importado",
@@ -4640,6 +4750,16 @@
   "regex": "^pas/liquidacion\\Z"
  },
  {
+  "name": "pas_liquidacion_descargar_nomina",
+  "namespace": "",
+  "regex": "^pas/liquidacion/descargar\\-nomina\\Z"
+ },
+ {
+  "name": "pas_liquidacion_preliquidacion_csv",
+  "namespace": "",
+  "regex": "^pas/liquidacion/preliquidacion\\.csv\\Z"
+ },
+ {
   "name": "pas_mesa_ayuda",
   "namespace": "",
   "regex": "^pas/mesa\\-ayuda\\Z"
@@ -4735,6 +4855,16 @@
   "regex": "^api/web/pas/formacion/personas/\\Z"
  },
  {
+  "name": "pas_web_incompatibilidad_confirmar",
+  "namespace": "",
+  "regex": "^api/web/pas/cruces/incompatibilidades/(?P<pk>[0-9]+)/confirmar/\\Z"
+ },
+ {
+  "name": "pas_web_incompatibilidad_modificar",
+  "namespace": "",
+  "regex": "^api/web/pas/cruces/incompatibilidades/(?P<pk>[0-9]+)/modificar/\\Z"
+ },
+ {
   "name": "pas_web_informe",
   "namespace": "",
   "regex": "^api/web/pas/informes/(?P<pk>[0-9]+)/\\Z"
@@ -4758,6 +4888,16 @@
   "name": "pas_web_informes_previsualizar",
   "namespace": "",
   "regex": "^api/web/pas/informes/previsualizar/\\Z"
+ },
+ {
+  "name": "pas_web_liquidacion_descargar_nomina",
+  "namespace": "",
+  "regex": "^api/web/pas/liquidacion/descargar\\-nomina/\\Z"
+ },
+ {
+  "name": "pas_web_liquidacion_preliquidacion_csv",
+  "namespace": "",
+  "regex": "^api/web/pas/liquidacion/preliquidacion\\-csv/\\Z"
  },
  {
   "name": "pas_web_panel",
@@ -4803,6 +4943,11 @@
   "name": "pas_web_titulares_importar",
   "namespace": "",
   "regex": "^api/web/pas/titulares/importar/\\Z"
+ },
+ {
+  "name": "pas_web_titulares_plantilla",
+  "namespace": "",
+  "regex": "^api/web/pas/titulares/importar/plantilla/\\Z"
  },
  {
   "name": "password_change",
@@ -4928,6 +5073,11 @@
   "name": "pwa-colaboradores-preview-dni",
   "namespace": "",
   "regex": "^api/pwa/espacios/(?P<comedor_id>[0-9]+)/colaboradores/preview\\-dni/\\Z"
+ },
+ {
+  "name": "pwa-espacios-resumen",
+  "namespace": "",
+  "regex": "^api/pwa/espacios/resumen/\\Z"
  },
  {
   "name": "pwa-formacion-cursos-list",
@@ -6833,6 +6983,26 @@
   "name": "web_cdf_buscar_responsable",
   "namespace": "",
   "regex": "^api/web/cdf/beneficiarios/buscar\\-responsable/\\Z"
+ },
+ {
+  "name": "web_cdf_carga_masiva_detail",
+  "namespace": "",
+  "regex": "^api/web/cdf/carga\\-masiva/(?P<pk>[0-9]+)/\\Z"
+ },
+ {
+  "name": "web_cdf_carga_masiva_ediciones",
+  "namespace": "",
+  "regex": "^api/web/cdf/carga\\-masiva/(?P<pk>[0-9]+)/ediciones/\\Z"
+ },
+ {
+  "name": "web_cdf_carga_masiva_fila",
+  "namespace": "",
+  "regex": "^api/web/cdf/carga\\-masiva/(?P<pk>[0-9]+)/filas/(?P<fila_id>[0-9]+)/\\Z"
+ },
+ {
+  "name": "web_cdf_carga_masiva_list",
+  "namespace": "",
+  "regex": "^api/web/cdf/carga\\-masiva/\\Z"
  },
  {
   "name": "web_cdf_centros_crear",

@@ -27,8 +27,8 @@ class MiembroIdForm(forms.Form):
 class MiembrosLoteForm(forms.Form):
     usuarios = forms.Field(
         widget=forms.SelectMultiple(attrs={"class": "select2"}),
-        label="Usuarios",
-        help_text="Escriba un nombre de usuario y seleccione uno o más resultados.",
+        label="Personas a sumar",
+        help_text="Escribí nombre, apellido, usuario o email y elegí uno o más resultados.",
     )
 
     def clean_usuarios(self):

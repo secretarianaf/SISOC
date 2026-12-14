@@ -31,6 +31,7 @@ const card = () => document.querySelector(".password-reset-content")!;
 
 beforeEach(() => {
   vi.resetAllMocks();
+  window.sessionStorage.clear();
   get.mockImplementation((url: string) => Promise.resolve({ data: url === "web/password/reset/" ? requestMetadata : confirmMetadata }));
 });
 afterEach(() => { cleanup(); });
@@ -230,5 +231,62 @@ describe("Password recovery confirmation", () => {
     render(<PasswordReset mode="confirm" uidb64="MQ" navigate={navigate} />);
     await screen.findByLabelText(/Contraseña nueva/);
     expect(document.querySelector("#id_new_password1_helptext")!.innerHTML).toBe("Texto");
+  });
+});
+
+describe("Password recovery for SIIS-only accounts", () => {
+  const SIIS_URL = "https://siis.example.gob.ar/ingresar";
+  const KEY = "sisoc.passwordReset.destino";
+  const SIIS_TEXT = "Ya podés ingresar en SIIS con tu nueva contraseña.";
+  const submitConfirm = async (data: unknown) => {
+    post.mockResolvedValue({ data });
+    render(<PasswordReset mode="confirm" uidb64="MQ" navigate={navigate} />);
+    await screen.findByLabelText(/Contraseña nueva/);
+    type("new_password1", "Synthetic-Reset-482!");
+    type("new_password2", "Synthetic-Reset-482!");
+    fireEvent.click(screen.getByRole("button", { name: "Guardar contraseña" }));
+    await vi.waitFor(() => expect(navigate).toHaveBeenCalledWith("/reset/done/"));
+    cleanup();
+  };
+
+  it("returns to SIIS with the server URL after the confirmation", async () => {
+    await submitConfirm({ ok: true, redirect: "/reset/done/", destino: { app: "siis", login_url: SIIS_URL } });
+    render(<PasswordReset mode="complete" navigate={navigate} />);
+    const siis = screen.getByRole("link", { name: "Volver a SIIS" });
+    expect(siis.getAttribute("href")).toBe(SIIS_URL);
+    expect(siis.className).toBe("btn password-reset-login-btn");
+    expect(card().querySelector("p.text-muted")!.textContent).toBe(SIIS_TEXT);
+    expect(screen.queryByRole("link", { name: "Volver al login" })).toBeNull();
+    await vi.waitFor(() => expect(window.sessionStorage.getItem(KEY)).toBeNull());
+  });
+
+  it("shows only the SIIS text when the server has no SIIS URL", async () => {
+    await submitConfirm({ ok: true, redirect: "/reset/done/", destino: { app: "siis", login_url: null } });
+    render(<PasswordReset mode="complete" navigate={navigate} />);
+    expect(card().querySelector("p.text-muted")!.textContent).toBe(SIIS_TEXT);
+    expect(card().querySelector("a")).toBeNull();
+  });
+
+  it.each(["javascript:alert(1)", "//evil.example/", "/login/", "ftp://siis.example.gob.ar/"])(
+    "never links a non-http(s) URL (%s)", async (url) => {
+      window.sessionStorage.setItem(KEY, JSON.stringify({ app: "siis", login_url: url }));
+      render(<PasswordReset mode="complete" navigate={navigate} />);
+      expect(card().querySelector("p.text-muted")!.textContent).toBe(SIIS_TEXT);
+      expect(card().querySelector("a")).toBeNull();
+    });
+
+  it("keeps the source complete page without a stored SIIS destination", () => {
+    window.sessionStorage.setItem(KEY, "not-json");
+    render(<PasswordReset mode="complete" navigate={navigate} />);
+    expect(screen.getByRole("link", { name: "Volver al login" }).getAttribute("href")).toBe("/login/");
+    expect(screen.queryByRole("link", { name: "Volver a SIIS" })).toBeNull();
+  });
+
+  it("clears a stale destination when the confirmation has none", async () => {
+    window.sessionStorage.setItem(KEY, JSON.stringify({ app: "siis", login_url: SIIS_URL }));
+    await submitConfirm({ ok: true, redirect: "/reset/done/" });
+    expect(window.sessionStorage.getItem(KEY)).toBeNull();
+    render(<PasswordReset mode="complete" navigate={navigate} />);
+    expect(screen.getByRole("link", { name: "Volver al login" })).toBeDefined();
   });
 });

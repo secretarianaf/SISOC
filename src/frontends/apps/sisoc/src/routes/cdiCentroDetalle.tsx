@@ -228,36 +228,43 @@ function EstadoCentroModal({ url, nombre, actual, close }: { url: string; nombre
     e.preventDefault();
     void send(url, new URLSearchParams({ estado }));
   }
+  // Rendered from the app header, outside the page body: the wrapper gives it the CDI modal look.
   return (
-    <NativeModal id="modalEstadoCentro" title="Estado del CDI" close={close} busy={busy} size=" modal-dialog-centered" controls="button:not([disabled]),input:not([disabled])">
-      <div className="modal-content">
-        <form method="post" id="centroEstadoForm" onSubmit={submit}>
-          <div className="modal-header">
-            <h5 className="modal-title" id="modalEstadoCentroLabel">Estado del CDI</h5>
-            <button type="button" className="btn-close btn-close-white" aria-label="Cerrar" onClick={close} />
-          </div>
-          <div className="modal-body">
-            <fieldset>
-              <legend className="form-label fs-6">Elegí el estado de «{nombre}»</legend>
-              {(Object.keys(ESTADOS_CDI) as EstadoCdi[]).map((valor) => (
-                <div className="form-check" key={valor}>
-                  <input className="form-check-input" type="radio" name="estado" id={`centroEstado-${valor}`} value={valor} required
-                    checked={estado === valor} onChange={() => setEstado(valor)} />
-                  <label className="form-check-label" htmlFor={`centroEstado-${valor}`}>{ESTADOS_CDI[valor][1]}</label>
+    <div className="cdf-page cdi-page position-absolute">
+      <NativeModal id="modalEstadoCentro" title="Estado del CDI" close={close} busy={busy} size=" modal-dialog-centered cdi-estado-modal" controls="button:not([disabled]),input:not([disabled])">
+        <div className="modal-content">
+          <form method="post" id="centroEstadoForm" onSubmit={submit}>
+            <div className="modal-header">
+              <h5 className="modal-title" id="modalEstadoCentroLabel">Estado del CDI</h5>
+              <button type="button" className="btn-close btn-close-white" aria-label="Cerrar" onClick={close} />
+            </div>
+            <div className="modal-body">
+              <fieldset>
+                <legend className="cdi-estado-legend">Elegí el estado de <strong>«{nombre}»</strong></legend>
+                <div className="cdi-estado-opciones">
+                  {(Object.keys(ESTADOS_CDI) as EstadoCdi[]).map((valor) => (
+                    <label className="cdi-estado-opcion" htmlFor={`centroEstado-${valor}`} key={valor}>
+                      <input className="form-check-input" type="radio" name="estado" id={`centroEstado-${valor}`} value={valor} required
+                        checked={estado === valor} onChange={() => setEstado(valor)} />
+                      <span className="cdi-estado-opcion__nombre">{ESTADOS_CDI[valor][1]}</span>
+                      <span className={`cdi-estado-dot cdi-estado-dot--${valor}`} aria-hidden="true" />
+                    </label>
+                  ))}
                 </div>
-              ))}
-            </fieldset>
-            <small className="text-muted d-block mt-2">
-              Un CDI en Pendiente o Baja no figura en los PDF descargables, ni él ni sus trabajadores ni su nómina. El cambio queda registrado en el historial.
-            </small>
-          </div>
-          <div className="modal-footer">
-            <button type="button" className="btn btn-secondary" onClick={close}>Cancelar</button>
-            <button type="submit" className="btn btn-primary" id="centroEstadoConfirmar" disabled={busy}>Confirmar</button>
-          </div>
-        </form>
-      </div>
-    </NativeModal>
+              </fieldset>
+              <p className="cdi-estado-nota mb-0">
+                <i className="bi bi-info-circle" aria-hidden="true" />
+                <span>Un CDI en Pendiente o Baja no figura en los PDF descargables, ni él ni sus trabajadores ni su nómina. El cambio queda registrado en el historial.</span>
+              </p>
+            </div>
+            <div className="modal-footer">
+              <button type="button" className="btn btn-secondary" onClick={close}>Cancelar</button>
+              <button type="submit" className="btn btn-primary" id="centroEstadoConfirmar" disabled={busy}>Confirmar</button>
+            </div>
+          </form>
+        </div>
+      </NativeModal>
+    </div>
   );
 }
 

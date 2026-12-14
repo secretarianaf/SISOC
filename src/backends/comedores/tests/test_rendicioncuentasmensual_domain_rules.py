@@ -1,4 +1,5 @@
 from datetime import date
+from hashlib import sha256
 from io import BytesIO
 from zipfile import ZipFile
 
@@ -187,10 +188,24 @@ def test_formulario_bancario_al_final_del_catalogo(linea):
 
 
 @pytest.mark.parametrize(
-    "linea", [DocumentacionAdjunta.LINEA_TRADICIONAL, DocumentacionAdjunta.LINEA_SECOS]
+    ("linea", "nombre", "huella"),
+    [
+        (
+            DocumentacionAdjunta.LINEA_SECOS,
+            "FORM.V.MS.-.CERTIF.PRESTAC.ALIM.1.xlsx",
+            "2e17b00794462b973f238e01bf6386a3e0984ef7bcf848d3b93ac66b39cefb10",
+        ),
+        (
+            DocumentacionAdjunta.LINEA_TRADICIONAL,
+            "FORM_V_CERTIF_ALIM.xlsx",
+            "7b3fb4539995e67d84efdbecb3cf6ebb3205c6e9079134975622ee15b1d4d3e9",
+        ),
+    ],
 )
 @pytest.mark.django_db
-def test_descarga_nuevo_modelo_formulario_v_alimentario(mocker, linea):
+def test_descarga_modelo_formulario_v_alimentario_segun_linea(
+    mocker, linea, nombre, huella
+):
     from comedores.api_views import ComedorDetailViewSet
 
     view = ComedorDetailViewSet()
@@ -204,8 +219,10 @@ def test_descarga_nuevo_modelo_formulario_v_alimentario(mocker, linea):
     )
     try:
         assert response.status_code == 200
-        assert 'filename="FORM_V_CERTIF_ALIM.xlsx"' in response["Content-Disposition"]
-        with ZipFile(BytesIO(b"".join(response.streaming_content))) as workbook:
+        assert f'filename="{nombre}"' in response["Content-Disposition"]
+        contenido = b"".join(response.streaming_content)
+        assert sha256(contenido).hexdigest() == huella
+        with ZipFile(BytesIO(contenido)) as workbook:
             assert workbook.testzip() is None
             assert "xl/workbook.xml" in workbook.namelist()
     finally:

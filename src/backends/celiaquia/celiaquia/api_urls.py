@@ -18,6 +18,7 @@ from celiaquia.api_views import (
     PagoExpedienteViewSet,
     ProvinciaCupoViewSet,
     ReporteViewSet,
+    SesionView,
     TipoCruceViewSet,
     TipoDocumentoViewSet,
 )
@@ -46,5 +47,6 @@ router.register(
 )
 
 urlpatterns = [
+    path("sesion/", SesionView.as_view(), name="celiaquia-sesion"),
     path("", include(router.urls)),
 ]

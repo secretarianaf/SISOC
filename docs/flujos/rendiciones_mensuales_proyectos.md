@@ -89,6 +89,16 @@ Territorial en curso o subsanado respeta el cupo de una rendición por proyecto.
 El permiso no se asigna a ningún grupo por defecto y no concede por sí solo
 acceso al listado ni al detalle: se suma a un permiso de acceso existente.
 
+### Previsualización del documento compilado (#2728)
+
+Con una Revisión Territorial o una Revisión para Carga en curso y todos los
+documentos vigentes marcados como validados, el detalle ofrece «Generar
+Previsualización de Documento»: el PDF consolidado con una portada
+«PREVISUALIZACIÓN» y el prefijo `PREVISUALIZACION-` en el nombre del archivo.
+La versión final se obtiene recién al finalizar la etapa, con «Generar Descarga
+de Documento», y reemplaza a la previsualización. La regla está en
+`RendicionCuentaMensualService.modo_descarga_pdf`.
+
 `Revisión para Carga` es solamente la denominación visible de la etapa cuyo
 valor persistido sigue siendo `revision_auditoria` (issue #2377). La constante
 `ETAPA_REVISION_AUDITORIA`, los nombres de permisos y los `value` de los filtros

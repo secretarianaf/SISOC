@@ -72,3 +72,14 @@ def validar_centros(request, ids):
     if datos["hay_mas"] or recibidos != frozenset(valores):
         raise ValidationError("Uno o más CDI no están activos o ya no existen.")
     return recibidos
+
+
+def centros_por_ids(request, ids):
+    """{id: nombre} de los CDI activos entre esos ids (los que no existen no vienen)."""
+    valores = list(dict.fromkeys(ids))
+    if not valores:
+        return {}
+    if len(valores) > 100 or any(not _id_valido(x) for x in valores):
+        raise ValidationError("Seleccione CDI válidos sin duplicados.")
+    datos = _consultar(request, {"ids": ",".join(str(x) for x in valores)}, 100)
+    return {centro["id"]: centro["nombre"] for centro in datos["centros"]}

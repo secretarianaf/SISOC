@@ -12,8 +12,11 @@ from datacalle.views import (
     RelevamientoListView,
     RelevamientoUpdateView,
 )
+from datacalle.views_tablero import tablero
 
 urlpatterns = [
+    # El permiso y el alcance los decide la vista (política del núcleo o anterior).
+    path("datacalle/tablero/", tablero, name="datacalle_tablero"),
     path(
         "datacalle/relevamientos/",
         permissions_any_required(["datacalle.view_relevamiento"])(

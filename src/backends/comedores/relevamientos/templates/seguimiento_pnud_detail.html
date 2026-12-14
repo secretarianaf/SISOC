@@ -34,7 +34,7 @@
           href="{% static 'custom/css/comedorRelevamiento.css' %}" />
     <div class="row justify-content-between d-print-none mx-1 mb-3">
         <div class="col-auto">
-            {% if seguimiento.formulario == "siph" %}
+            {% if seguimiento.formulario == "siph" or seguimiento.formulario == "acta_siph" %}
                 <a href="{% url 'seguimiento_pnud_pdf' comedor_pk=comedor.pk pk=seguimiento.pk %}"
                    class="btn btn-outline-secondary">Descargar PDF</a>
             {% endif %}

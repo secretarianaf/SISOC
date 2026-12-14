@@ -18,12 +18,16 @@ Ademas, cada ViewSet exige el permiso de modulo que piden las pantallas
 # modulo y de `ExpedienteViewSet` sigue a los 70 endpoints que expone.
 # pylint: disable=too-many-lines,too-many-public-methods
 
+import re
+from io import BytesIO
+
 from django.core.exceptions import PermissionDenied as DjangoPermissionDenied
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
-from django.db.models import Count
+from django.db.models import Count, Prefetch, Q
 from django.http import FileResponse, HttpResponse
 from django.shortcuts import get_object_or_404
+from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
@@ -31,11 +35,17 @@ from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
+from rest_framework.views import APIView
 
+from celiaquia.api_permissions import accesos_celiaquia
 from celiaquia.api_permissions import (
     TieneAccesoCupos,
     TieneAccesoExpedientes,
     TieneAccesoReporte,
+)
+from celiaquia.api_serializers_lectura import (
+    ExpedienteConteosSerializer,
+    SesionSerializer,
 )
 from celiaquia.api_serializers import (
     AccionResultadoSerializer,
@@ -86,6 +96,7 @@ from celiaquia.api_serializers import (
     UsuarioResumenSerializer,
 )
 from celiaquia.models import (
+    AsignacionTecnico,
     CupoMovimiento,
     EstadoExpediente,
     EstadoLegajo,
@@ -105,6 +116,8 @@ from celiaquia.scope import (
     is_coordinador,
     is_provincial,
     is_tecnico,
+    provincia_de_sesion,
+    rol_celiaquia,
     scope_expedientes,
     tecnicos_asignables,
 )
@@ -132,6 +145,7 @@ from celiaquia.services.legajo_service import LegajoService
 from celiaquia.services.padron_final_service import PadronFinalService
 from celiaquia.services.pago_service import PagoService
 from celiaquia.services.reporte_service import build_report_payload
+from celiaquia.services.exportacion_service import libro_bandeja, libro_reporte
 from celiaquia.services.revision_service import RevisionService
 from celiaquia.services.subsanacion_service import SubsanacionService
 from celiaquia.services import registros_erroneos_service, validacion_renaper_service
@@ -216,6 +230,27 @@ class TipoDocumentoViewSet(CeliaquiaCatalogoViewSet):
         return DocumentosService.obtener_tipos_documento_activos()
 
 
+XLSX_MEDIA_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+
+#: Legajos no dados de baja, para los Count sobre la relacion inversa.
+LEGAJO_VIGENTE = Q(expediente_ciudadanos__deleted_at__isnull=True)
+
+FILTROS_BANDEJA = [
+    OpenApiParameter("estado", str, description="Nombre exacto del estado."),
+    OpenApiParameter("numero_expediente", str, description="Coincidencia parcial."),
+    OpenApiParameter("id", int, description="ID exacto del expediente."),
+]
+
+
+def _respuesta_xlsx(contenido: bytes, nombre: str) -> FileResponse:
+    return FileResponse(
+        BytesIO(contenido),
+        as_attachment=True,
+        filename=nombre,
+        content_type=XLSX_MEDIA_TYPE,
+    )
+
+
 class ExpedienteViewSet(viewsets.ReadOnlyModelViewSet):
     """Expedientes visibles para el usuario, con sus transiciones de estado."""
 
@@ -224,34 +259,110 @@ class ExpedienteViewSet(viewsets.ReadOnlyModelViewSet):
     # Solo para que el schema derive el tipo del pk: get_queryset() manda.
     queryset = Expediente.objects.none()
 
-    def get_queryset(self):
-        queryset = (
-            Expediente.objects.select_related(
-                "estado", "usuario_provincia__profile__provincia"
-            )
-            .annotate(legajos_total_count=Count("expediente_ciudadanos", distinct=True))
-            .order_by("-fecha_creacion", "pk")
-        )
-        queryset = scope_expedientes(queryset, self.request.user)
+    def _visibles(self, *, filtrar_estado=True):
+        """Expedientes del alcance del usuario con los filtros de la bandeja.
 
-        estado = (self.request.query_params.get("estado") or "").strip()
-        if estado:
-            queryset = queryset.filter(estado__nombre__iexact=estado)
-        numero = (self.request.query_params.get("numero_expediente") or "").strip()
+        Listado, conteos y exportacion usan esta misma base: si divergieran,
+        un conteo o un Excel podrian incluir expedientes de otra provincia.
+        """
+
+        queryset = scope_expedientes(
+            Expediente.objects.order_by("-fecha_creacion", "pk"), self.request.user
+        )
+        params = self.request.query_params
+        if filtrar_estado:
+            estado = (params.get("estado") or "").strip()
+            if estado:
+                queryset = queryset.filter(estado__nombre__iexact=estado)
+        numero = (params.get("numero_expediente") or "").strip()
         if numero:
             queryset = queryset.filter(numero_expediente__icontains=numero)
+        expediente_id = (params.get("id") or "").strip()
+        if expediente_id:
+            # fullmatch ASCII: str.isdigit() acepta "²", que int() rechaza.
+            queryset = (
+                queryset.filter(pk=int(expediente_id))
+                if re.fullmatch(r"[0-9]+", expediente_id)
+                else queryset.none()
+            )
         return queryset
 
-    @extend_schema(
-        parameters=[
-            OpenApiParameter("estado", str, description="Nombre exacto del estado."),
-            OpenApiParameter(
-                "numero_expediente", str, description="Coincidencia parcial."
-            ),
-        ]
-    )
+    def get_queryset(self):
+        # Las anotaciones van sobre un pk__in del alcance: `scope_expedientes`
+        # une tablas y hace distinct, y contar encima de esos joins inflaria.
+        return (
+            Expediente.objects.filter(pk__in=self._visibles().values("pk"))
+            .select_related("estado", "usuario_provincia__profile__provincia")
+            .annotate(
+                # El JOIN de Count no pasa por el SoftDeleteManager: sin este
+                # filtro se contarian legajos dados de baja.
+                legajos_total_count=Count(
+                    "expediente_ciudadanos", filter=LEGAJO_VIGENTE, distinct=True
+                ),
+                legajos_a_subsanar_count=Count(
+                    "expediente_ciudadanos",
+                    filter=LEGAJO_VIGENTE
+                    & Q(expediente_ciudadanos__revision_tecnico="SUBSANAR"),
+                    distinct=True,
+                ),
+                legajos_subsanados_count=Count(
+                    "expediente_ciudadanos",
+                    filter=LEGAJO_VIGENTE
+                    & Q(expediente_ciudadanos__revision_tecnico="SUBSANADO"),
+                    distinct=True,
+                ),
+            )
+            .prefetch_related(
+                Prefetch(
+                    "asignaciones_tecnicos",
+                    queryset=AsignacionTecnico.objects.filter(
+                        activa=True
+                    ).select_related("tecnico"),
+                    to_attr="asignaciones_activas",
+                )
+            )
+            .order_by("-fecha_creacion", "pk")
+        )
+
+    @extend_schema(parameters=FILTROS_BANDEJA)
     def list(self, request, *args, **kwargs):
         return super().list(request, *args, **kwargs)
+
+    @extend_schema(
+        parameters=FILTROS_BANDEJA[1:],
+        responses=ExpedienteConteosSerializer,
+        description="Expedientes visibles por estado. Ignora el filtro `estado`.",
+    )
+    @action(detail=False, methods=["get"], url_path="conteos")
+    def conteos(self, request):
+        visibles = self._visibles(filtrar_estado=False).values("pk")
+        filas = (
+            Expediente.objects.filter(pk__in=visibles)
+            .values("estado__nombre")
+            .annotate(n=Count("pk"))
+        )
+        por_estado = {fila["estado__nombre"]: fila["n"] for fila in filas}
+        return Response(
+            ExpedienteConteosSerializer(
+                {"total": sum(por_estado.values()), "por_estado": por_estado}
+            ).data
+        )
+
+    @extend_schema(
+        parameters=FILTROS_BANDEJA,
+        responses={(200, XLSX_MEDIA_TYPE): OpenApiTypes.BINARY},
+        description="La bandeja filtrada, en Excel.",
+    )
+    @action(detail=False, methods=["get"], url_path="exportar")
+    def exportar(self, request):
+        filas = [
+            {
+                **ExpedienteSerializer(expediente).data,
+                "creacion": expediente.fecha_creacion.strftime("%d/%m/%Y"),
+            }
+            for expediente in self.get_queryset()
+        ]
+        return _respuesta_xlsx(libro_bandeja(filas), "expedientes.xlsx")
 
     # --- Sub-recursos ------------------------------------------------------
 
@@ -846,6 +957,29 @@ class ExpedienteViewSet(viewsets.ReadOnlyModelViewSet):
         return Response({"detail": "Tecnico desasignado."})
 
 
+class SesionView(APIView):
+    """Rol, nombre y provincia de quien usa el modulo (solo lectura).
+
+    Cualquier usuario con sesion la consulta: describe al propio usuario y no
+    abre datos del modulo. Los permisos de cada accion siguen en sus vistas.
+    """
+
+    permission_classes = [IsAuthenticated]
+    http_method_names = ["get", "head", "options"]
+
+    @extend_schema(responses=SesionSerializer)
+    def get(self, request):
+        user = request.user
+        data = {
+            "id": user.pk,
+            "nombre": user.get_full_name() or user.username,
+            "rol": rol_celiaquia(user),
+            "provincia": provincia_de_sesion(user),
+            "accesos": accesos_celiaquia(user),
+        }
+        return Response(SesionSerializer(data).data)
+
+
 class ReporteViewSet(viewsets.ViewSet):
     """Reporte de Celiaquia.
 
@@ -872,6 +1006,21 @@ class ReporteViewSet(viewsets.ViewSet):
     )
     def list(self, request):
         return Response(ReporteSerializer(build_report_payload(request)).data)
+
+    @extend_schema(
+        parameters=[
+            OpenApiParameter("provincia", int),
+            OpenApiParameter("fecha_desde", str),
+            OpenApiParameter("fecha_hasta", str),
+        ],
+        responses={(200, XLSX_MEDIA_TYPE): OpenApiTypes.BINARY},
+        description="Resumen del reporte en Excel: solo agregados, sin datos personales.",
+    )
+    @action(detail=False, methods=["get"], url_path="exportar")
+    def exportar(self, request):
+        return _respuesta_xlsx(
+            libro_reporte(build_report_payload(request)), "reporte-celiaquia.xlsx"
+        )
 
 
 class LegajoViewSet(viewsets.ReadOnlyModelViewSet):

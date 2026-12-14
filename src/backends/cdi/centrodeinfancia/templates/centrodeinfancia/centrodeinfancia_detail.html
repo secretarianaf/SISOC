@@ -901,7 +901,7 @@
                  tabindex="-1"
                  aria-labelledby="modalEstadoCentroLabel"
                  aria-hidden="true">
-                <div class="modal-dialog modal-dialog-centered">
+                <div class="modal-dialog modal-dialog-centered cdi-estado-modal">
                     <div class="modal-content">
                         <form method="post"
                               action="{% url 'centrodeinfancia_estado' centro.id %}"
@@ -916,23 +916,29 @@
                             </div>
                             <div class="modal-body">
                                 <fieldset>
-                                    <legend class="form-label fs-6">Elegí el estado de «{{ centro.nombre }}»</legend>
-                                    {% for valor, etiqueta in estados_cdi %}
-                                        <div class="form-check">
-                                            <input class="form-check-input"
-                                                   type="radio"
-                                                   name="estado"
-                                                   id="centroEstado-{{ valor }}"
-                                                   value="{{ valor }}"
-                                                   {% if centro.estado == valor %}checked{% endif %}
-                                                   required />
-                                            <label class="form-check-label" for="centroEstado-{{ valor }}">{{ etiqueta }}</label>
-                                        </div>
-                                    {% endfor %}
+                                    <legend class="cdi-estado-legend">
+                                        Elegí el estado de <strong>«{{ centro.nombre }}»</strong>
+                                    </legend>
+                                    <div class="cdi-estado-opciones">
+                                        {% for valor, etiqueta in estados_cdi %}
+                                            <label class="cdi-estado-opcion" for="centroEstado-{{ valor }}">
+                                                <input class="form-check-input"
+                                                       type="radio"
+                                                       name="estado"
+                                                       id="centroEstado-{{ valor }}"
+                                                       value="{{ valor }}"
+                                                       {% if centro.estado == valor %}checked{% endif %}
+                                                       required />
+                                                <span class="cdi-estado-opcion__nombre">{{ etiqueta }}</span>
+                                                <span class="cdi-estado-dot cdi-estado-dot--{{ valor }}" aria-hidden="true"></span>
+                                            </label>
+                                        {% endfor %}
+                                    </div>
                                 </fieldset>
-                                <small class="text-muted d-block mt-2">
-                                    Un CDI en Pendiente o Baja no figura en los PDF descargables, ni él ni sus trabajadores ni su nómina. El cambio queda registrado en el historial.
-                                </small>
+                                <p class="cdi-estado-nota mb-0">
+                                    <i class="bi bi-info-circle" aria-hidden="true"></i>
+                                    <span>Un CDI en Pendiente o Baja no figura en los PDF descargables, ni él ni sus trabajadores ni su nómina. El cambio queda registrado en el historial.</span>
+                                </p>
                             </div>
                             <div class="modal-footer">
                                 <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>

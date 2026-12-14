@@ -1,89 +1,188 @@
 {% extends "includes/main.html" %}
-{% load static crispy_forms_tags %}
-{% block title %}Asignaciones de {{ usuario_objetivo.username }}{% endblock %}
-{% block titulo-pagina %}Asignaciones de usuario{% endblock %}
+{% load static %}
+{% block title %}Accesos de {{ nombre_objetivo }}{% endblock %}
+{% block titulo-pagina %}
+    Accesos de {{ nombre_objetivo }}
+    {% include "dashboard_adm_guia_boton.html" %}
+{% endblock %}
 {% block breadcrumb %}
     <li class="breadcrumb-item">
         <a href="{% url 'dashboard_administracion_datos' %}">Administración de tableros</a>
     </li>
     <li class="breadcrumb-item">
-        <a href="{% url 'dashboard_buscar_usuarios_datos' %}">Buscar usuarios</a>
+        <a href="{% url 'dashboard_buscar_usuarios_datos' %}">Personas</a>
     </li>
-    <li class="breadcrumb-item active" aria-current="page">Asignaciones</li>
+    <li class="breadcrumb-item active" aria-current="page">{{ nombre_objetivo }}</li>
 {% endblock %}
 {% block content %}
     <link rel="stylesheet" href="{% static 'custom/css/listModerno.css' %}" />
     <link rel="stylesheet"
           href="{% static 'custom/css/comedorFormModerno.css' %}" />
-    <div class="comedor-list-container">
-        <section class="card mb-4" aria-labelledby="asignaciones-usuario-titulo">
-            <div class="card-header">
-                <h1 class="card-title" id="asignaciones-usuario-titulo">Asignaciones de {{ usuario_objetivo.username }}</h1>
+    <div class="comedor-list-container adm-tab">
+        <p class="adm-intro">
+            {{ usuario_objetivo.username }}
+            {% if usuario_objetivo.email %}· {{ usuario_objetivo.email }}{% endif %}
+            {% if not usuario_objetivo.is_active %}
+                <span class="adm-inactivo">Usuario inactivo: no ve nada hasta que lo activen</span>
+            {% endif %}
+        </p>
+        {% if error_operacion %}<div class="alert alert-danger" role="alert">{{ error_operacion }}</div>{% endif %}
+        {% if errores_legacy %}{{ errores_legacy }}{% endif %}
+        <section class="card mb-4" aria-labelledby="d-ve">
+            <div class="card-header adm-con-accion">
+                <h2 class="card-title" id="d-ve">Qué ve hoy</h2>
+                <button type="button"
+                        class="adm-sumar-btn"
+                        data-adm-sumar
+                        aria-expanded="false"
+                        aria-controls="d-dar-panel"
+                        {% if formulario.errors %}data-adm-reabrir{% endif %}>Sumar tablero</button>
             </div>
-            <div class="card-body p-4">
-                {% if error_operacion %}<div class="alert alert-danger" role="alert">{{ error_operacion }}</div>{% endif %}
-                {% if errores_legacy %}{{ errores_legacy }}{% endif %}
-                {% include "dashboard_formulario_lote.html" with formulario_lote=formulario %}
+            <div class="card-body">
+                <div class="adm-sumar-panel p-4" id="d-dar-panel" hidden>
+                    <p class="adm-sub mb-3">Para tableros que todavía no ve. Los que ya ve se cambian con el lápiz.</p>
+                    {% include "dashboard_formulario_lote.html" with formulario_lote=formulario titulo_tableros="Los que ya ve se cambian con el lápiz." boton="Sumar tablero" %}
+                </div>
+                <div class="table-responsive">
+                    <table class="table align-middle mb-0">
+                        <thead>
+                            <tr>
+                                <th scope="col">Tablero</th>
+                                <th scope="col">Ve</th>
+                                <th scope="col">Por qué</th>
+                                <th scope="col">Cómo se aplica</th>
+                                <th scope="col">
+                                    <span class="visually-hidden">Acciones</span>
+                                </th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for fila in filas %}
+                                <tr>
+                                    <th scope="row">
+                                        <span class="adm-nombre">{{ fila.tablero.nombre }}</span>
+                                        {% if fila.tablero.grupo_menu %}
+                                            <span class="adm-sub">{{ fila.tablero.grupo_menu }}
+                                                {% if fila.tablero.subgrupo_menu %}› {{ fila.tablero.subgrupo_menu }}{% endif %}
+                                            </span>
+                                        {% endif %}
+                                    </th>
+                                    <td {% if fila.apagado %}class="adm-apagado"{% endif %}>{{ fila.ve }}</td>
+                                    <td>
+                                        {% if fila.propias %}
+                                            Propia
+                                            {% if fila.propias.alcance != "Todo el país" %}({{ fila.propias.alcance }}){% endif %}
+                                        {% endif %}
+                                        {% for origen in fila.audiencias %}
+                                            <span {% if fila.propias or not forloop.first %}class="adm-sub"{% endif %}>Audiencia <a href="{% url 'dashboard_audiencia_detalle' origen.audiencia.pk %}">{{ origen.audiencia.nombre }}</a> ({{ origen.alcance }})</span>
+                                        {% endfor %}
+                                    </td>
+                                    <td>
+                                        <span class="adm-estado {{ fila.estado.clase }}">{{ fila.estado.texto }}</span>
+                                    </td>
+                                    <td class="adm-acciones">
+                                        {% if fila.propias %}
+                                            {% with e=fila.edicion %}
+                                                <button type="button"
+                                                        class="btn btn-sm adm-ico adm-ico-editar"
+                                                        data-bs-toggle="modal"
+                                                        data-bs-target="#editar-acceso"
+                                                        data-tablero="{{ fila.tablero.nombre }}"
+                                                        data-tablero-id="{{ fila.tablero.pk }}"
+                                                        data-titulo="Editar acceso a {{ fila.tablero.nombre }}"
+                                                        data-nacional="{% if e.nacional %}1{% endif %}"
+                                                        data-provincias="{{ e.provincias }}"
+                                                        data-cdis="{{ e.cdis }}"
+                                                        data-por-audiencia="{{ fila.nota_audiencias }}"
+                                                        title="Editar"
+                                                        aria-label="Editar acceso a {{ fila.tablero.nombre }}">
+                                                    <i class="fas fa-pen" aria-hidden="true"></i>
+                                                </button>
+                                            {% endwith %}
+                                            <form method="post" class="d-inline">
+                                                {% csrf_token %}
+                                                <input type="hidden" name="accion" value="quitar_tablero" />
+                                                <input type="hidden" name="tablero" value="{{ fila.tablero.pk }}" />
+                                                <button type="submit"
+                                                        class="btn btn-sm adm-ico adm-ico-quitar"
+                                                        data-adm-quitar="el acceso propio de {{ nombre_objetivo }} a {{ fila.tablero.nombre }} ({{ fila.propias.alcance }}){% if fila.audiencias %}. Sigue viéndolo por audiencia{% endif %}"
+                                                        title="Quitar"
+                                                        aria-label="Quitar el acceso propio a {{ fila.tablero.nombre }}">
+                                                    <i class="fas fa-trash-alt" aria-hidden="true"></i>
+                                                </button>
+                                            </form>
+                                        {% else %}
+                                            <span class="adm-sub">Se cambia en la audiencia</span>
+                                        {% endif %}
+                                    </td>
+                                </tr>
+                            {% empty %}
+                                <tr>
+                                    <td colspan="5" class="adm-apagado">Todavía no tiene acceso a ningún tablero. Usá “Sumar tablero”.</td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% include "dashboard_adm_paginado.html" with pagina=filas rotulo="tableros que ve" %}
             </div>
         </section>
-        <section class="card mb-4" aria-labelledby="asignaciones-individuales">
+        <section class="card" aria-labelledby="d-aud">
             <div class="card-header">
-                <h2 class="card-title h5" id="asignaciones-individuales">Asignaciones individuales</h2>
+                <h2 class="card-title h5" id="d-aud">Audiencias de las que forma parte</h2>
             </div>
-            <div class="card-body p-4">
-                <ul class="list-group">
-                    {% for concesion in individuales %}
-                        <li class="list-group-item">
-                            <div class="mb-2">
-                                {{ concesion.tablero.nombre }} — {{ concesion.get_tipo_display }}
-                                {% if concesion.provincia %}{{ concesion.provincia }}{% endif %}
-                                {% if concesion.cdi_id %}ID {{ concesion.cdi_id }}{% endif %}
-                                {% if concesion.politica_aplicada %}
-                                    — Política de alcance activa
-                                {% elif concesion.entrada_embed_habilitada %}
-                                    — Habilita la entrada en SISOC. El filtrado depende del proveedor.
-                                {% else %}
-                                    — Política de alcance no aplicada
-                                {% endif %}
-                            </div>
-                            <form method="post">
-                                {% csrf_token %}
-                                <input type="hidden" name="accion" value="revocar" />
-                                <input type="hidden" name="tablero" value="{{ concesion.tablero_id }}" />
-                                <input type="hidden" name="concesion" value="{{ concesion.pk }}" />
-                                <button type="submit" class="btn btn-outline-danger">Revocar esta asignación</button>
-                            </form>
-                        </li>
-                    {% empty %}
-                        <li class="list-group-item">No hay asignaciones individuales.</li>
-                    {% endfor %}
-                </ul>
+            <div class="card-body">
+                {% if audiencias.paginator.count %}
+                    <div class="table-responsive">
+                        <table class="table table-striped align-middle mb-0">
+                            <thead>
+                                <tr>
+                                    <th scope="col">Audiencia</th>
+                                    <th scope="col">Qué le da</th>
+                                    <th scope="col">
+                                        <span class="visually-hidden">Acciones</span>
+                                    </th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for audiencia in audiencias %}
+                                    <tr>
+                                        <th scope="row">
+                                            <a href="{% url 'dashboard_audiencia_detalle' audiencia.pk %}">{{ audiencia.nombre }}</a>
+                                        </th>
+                                        <td>
+                                            {% for item in audiencia.tableros_que_da %}
+                                                {% if not forloop.first %}·{% endif %}
+                                                {{ item.tablero.nombre }} ({{ item.alcance }})
+                                            {% empty %}
+                                                <span class="adm-apagado">Todavía no da ningún tablero</span>
+                                            {% endfor %}
+                                        </td>
+                                        <td>
+                                            <a class="btn btn-sm adm-ico adm-ico-gestionar"
+                                               href="{% url 'dashboard_audiencia_detalle' audiencia.pk %}"
+                                               title="Ver audiencia"
+                                               aria-label="Ver audiencia {{ audiencia.nombre }}"><i class="fas fa-cog" aria-hidden="true"></i></a>
+                                        </td>
+                                    </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                    {% include "dashboard_adm_paginado.html" with pagina=audiencias rotulo="sus audiencias" %}
+                {% else %}
+                    <p class="adm-vacio mb-0">No forma parte de ninguna audiencia.</p>
+                {% endif %}
             </div>
         </section>
-        <section class="card" aria-labelledby="asignaciones-audiencia">
-            <div class="card-header">
-                <h2 class="card-title h5" id="asignaciones-audiencia">Asignaciones por audiencia</h2>
-            </div>
-            <div class="card-body p-4">
-                <ul class="list-group">
-                    {% for concesion in audiencias %}
-                        <li class="list-group-item">
-                            {{ concesion.audiencia.nombre }} — {{ concesion.tablero.nombre }} — {{ concesion.get_tipo_display }}
-                            {% if concesion.provincia %}{{ concesion.provincia }}{% endif %}
-                            {% if concesion.cdi_id %}ID {{ concesion.cdi_id }}{% endif %}
-                            {% if concesion.politica_aplicada %}
-                                — Política de alcance activa
-                            {% elif concesion.entrada_embed_habilitada %}
-                                — Habilita la entrada en SISOC. El filtrado depende del proveedor.
-                            {% else %}
-                                — Política de alcance no aplicada
-                            {% endif %}
-                        </li>
-                    {% empty %}
-                        <li class="list-group-item">No hay asignaciones por audiencia.</li>
-                    {% endfor %}
-                </ul>
-            </div>
-        </section>
+        {% include "dashboard_adm_comun.html" %}
     </div>
+{% endblock %}
+{% block modals %}
+    {{ block.super }}
+    {% include "dashboard_adm_editar_acceso.html" with accion="editar" %}
+{% endblock %}
+{% block customJS %}
+    {{ block.super }}
+    <script src="{% static 'custom/js/administracion_tableros.js' %}"></script>
 {% endblock %}

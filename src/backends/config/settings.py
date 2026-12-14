@@ -213,6 +213,7 @@ CORE_APPS = [
     "dashboard.apps.DashboardConfig",
     "insumos",
     "encuestas",
+    "cursos",
 ]
 INSTALLED_APPS = SHARED_APPS + KERNEL_APPS + CORE_APPS
 
@@ -310,6 +311,10 @@ REACT_VERTICALES_ACTIVAS = parse_react_verticales(os.getenv("REACT_VERTICALES_AC
 # SISOC_REACT_BUILD_DIR (build de apps/sisoc) lo define el bloque de FRONTEND_V2.
 # Build de apps/pas, solo para la DDJJ pública.
 SISOC_REACT_PAS_BUILD_DIR = os.getenv("SISOC_REACT_PAS_BUILD_DIR", "")
+if DEBUG or os.getenv("FRONT_PAS_ORIGIN"):
+    FRONTEND_V2_UPSTREAMS["pas"] = (
+        os.getenv("FRONT_PAS_ORIGIN") or "http://front_pas:8080"
+    )
 # Backends por vertical que el core atiende como proxy (src/backends/kernel/core/backend_proxy.py).
 # Fuente única: src/backends/config/backends.json. settings_all.py lo vacía porque ahí cada
 # backend corre dentro del mismo proceso.
@@ -533,6 +538,22 @@ SPECTACULAR_SETTINGS = {
     },
     "SECURITY": [{"ApiKeyAuth": []}],
     "ENUM_NAME_OVERRIDES": {
+        # `rol` de la sesion de Celiaquia y `rol` del legajo: los dos tienen el
+        # campo `rol`, y ante el choque spectacular renombraria ambos (el
+        # contrato existente `RolEnum` pasaria a `LegajoRolEnum`). Van literales
+        # porque config no importa verticales; `test_api_sesion` verifica que
+        # coincidan con `celiaquia.scope.ROL_SESION_CHOICES` y
+        # `ExpedienteCiudadano.ROLE_CHOICES`.
+        "SesionRolEnum": [
+            ("provincia", "Provincia"),
+            ("coordinacion", "Coordinación"),
+            ("tecnico", "Equipo técnico"),
+        ],
+        "RolEnum": [
+            ("beneficiario", "Solo Beneficiario"),
+            ("responsable", "Solo Responsable"),
+            ("beneficiario_y_responsable", "Beneficiario y Responsable"),
+        ],
         "ActividadCentroEstadoEnum": [
             ("planificada", "Planificada"),
             ("en_curso", "En curso"),
@@ -551,6 +572,10 @@ if os.getenv("FRONTEND_V2_SCHEMA_ONLY") == "1":
 # Dominios / Integraciones
 DOMINIO = os.environ.get("DOMINIO", "localhost:8001")
 PWA_BASE_URL = os.environ.get("PWA_BASE_URL", "")
+# Login de SIIS para "Volver a SIIS" al terminar el recupero (#3015). Solo http(s).
+SIIS_LOGIN_URL = os.environ.get(
+    "SIIS_LOGIN_URL", "https://siis.politicassociales.gob.ar/login"
+).strip()
 
 # Kill-switch de la API server-to-server con la Ticketera (/api/ticketera/).
 # Default True: los endpoints operan igual que hoy. En False responden 503 con

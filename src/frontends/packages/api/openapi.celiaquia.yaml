@@ -451,6 +451,11 @@ paths:
           type: string
         description: Nombre exacto del estado.
       - in: query
+        name: id
+        schema:
+          type: integer
+        description: ID exacto del expediente.
+      - in: query
         name: numero_expediente
         schema:
           type: string
@@ -1247,6 +1252,68 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/CatalogosRegistroErroneo'
+          description: ''
+  /api/celiaquia/expedientes/conteos/:
+    get:
+      operationId: expedientes_conteos_retrieve
+      description: Expedientes visibles por estado. Ignora el filtro `estado`.
+      parameters:
+      - in: query
+        name: id
+        schema:
+          type: integer
+        description: ID exacto del expediente.
+      - in: query
+        name: numero_expediente
+        schema:
+          type: string
+        description: Coincidencia parcial.
+      tags:
+      - expedientes
+      security:
+      - tokenAuth: []
+      - cookieAuth: []
+      - ApiKeyAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExpedienteConteos'
+          description: ''
+  /api/celiaquia/expedientes/exportar/:
+    get:
+      operationId: expedientes_exportar_retrieve
+      description: La bandeja filtrada, en Excel.
+      parameters:
+      - in: query
+        name: estado
+        schema:
+          type: string
+        description: Nombre exacto del estado.
+      - in: query
+        name: id
+        schema:
+          type: integer
+        description: ID exacto del expediente.
+      - in: query
+        name: numero_expediente
+        schema:
+          type: string
+        description: Coincidencia parcial.
+      tags:
+      - expedientes
+      security:
+      - tokenAuth: []
+      - cookieAuth: []
+      - ApiKeyAuth: []
+      responses:
+        '200':
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema:
+                type: string
+                format: binary
           description: ''
   /api/celiaquia/expedientes/plantilla-excel/:
     get:
@@ -2056,6 +2123,58 @@ paths:
                 items:
                   $ref: '#/components/schemas/Reporte'
           description: ''
+  /api/celiaquia/reporte/exportar/:
+    get:
+      operationId: reporte_exportar_retrieve
+      description: 'Resumen del reporte en Excel: solo agregados, sin datos personales.'
+      parameters:
+      - in: query
+        name: fecha_desde
+        schema:
+          type: string
+      - in: query
+        name: fecha_hasta
+        schema:
+          type: string
+      - in: query
+        name: provincia
+        schema:
+          type: integer
+      tags:
+      - reporte
+      security:
+      - tokenAuth: []
+      - cookieAuth: []
+      - ApiKeyAuth: []
+      responses:
+        '200':
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema:
+                type: string
+                format: binary
+          description: ''
+  /api/celiaquia/sesion/:
+    get:
+      operationId: sesion_retrieve
+      description: |-
+        Rol, nombre y provincia de quien usa el modulo (solo lectura).
+
+        Cualquier usuario con sesion la consulta: describe al propio usuario y no
+        abre datos del modulo. Los permisos de cada accion siguen en sus vistas.
+      tags:
+      - sesion
+      security:
+      - tokenAuth: []
+      - cookieAuth: []
+      - ApiKeyAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Sesion'
+          description: ''
   /api/celiaquia/tipos-cruce/:
     get:
       operationId: tipos_cruce_list
@@ -2551,6 +2670,20 @@ components:
         legajos_total:
           type: integer
           readOnly: true
+        legajos_a_subsanar:
+          type: integer
+          description: Legajos con subsanacion pedida; lo anota el listado, el detalle
+            cuenta.
+          readOnly: true
+        legajos_subsanados:
+          type: integer
+          readOnly: true
+        equipo_tecnico:
+          type: array
+          items:
+            type: string
+          description: Nombres del equipo tecnico con asignacion activa.
+          readOnly: true
         fecha_creacion:
           type: string
           format: date-time
@@ -2564,13 +2697,30 @@ components:
           format: date-time
           nullable: true
       required:
+      - equipo_tecnico
       - estado
       - fecha_creacion
       - fecha_modificacion
       - id
+      - legajos_a_subsanar
+      - legajos_subsanados
       - legajos_total
       - provincia
       - usuario_provincia
+    ExpedienteConteos:
+      type: object
+      description: Cantidad de expedientes visibles por estado, para los chips de
+        la bandeja.
+      properties:
+        total:
+          type: integer
+        por_estado:
+          type: object
+          additionalProperties:
+            type: integer
+      required:
+      - por_estado
+      - total
     ExpedienteCreate:
       type: object
       description: Alta del expediente con su Excel masivo.
@@ -3772,6 +3922,70 @@ components:
         * `beneficiario` - Solo Beneficiario
         * `responsable` - Solo Responsable
         * `beneficiario_y_responsable` - Beneficiario y Responsable
+    Sesion:
+      type: object
+      description: |-
+        Quien mira el modulo: lo minimo para que el front dibuje por rol.
+
+        Nunca mail, permisos crudos ni credenciales. `rol` sigue la precedencia de
+        `scope.rol_celiaquia`; `provincia` solo se informa con una unica provincia.
+      properties:
+        id:
+          type: integer
+        nombre:
+          type: string
+        rol:
+          nullable: true
+          oneOf:
+          - $ref: '#/components/schemas/SesionRolEnum'
+          - $ref: '#/components/schemas/NullEnum'
+        provincia:
+          allOf:
+          - $ref: '#/components/schemas/SesionProvincia'
+          nullable: true
+        accesos:
+          $ref: '#/components/schemas/SesionAccesos'
+      required:
+      - accesos
+      - id
+      - nombre
+      - provincia
+      - rol
+    SesionAccesos:
+      type: object
+      description: 'Base de las respuestas de solo lectura: nunca crean ni actualizan.'
+      properties:
+        expedientes:
+          type: boolean
+        cupos:
+          type: boolean
+        reporte:
+          type: boolean
+      required:
+      - cupos
+      - expedientes
+      - reporte
+    SesionProvincia:
+      type: object
+      description: 'Base de las respuestas de solo lectura: nunca crean ni actualizan.'
+      properties:
+        id:
+          type: integer
+        nombre:
+          type: string
+      required:
+      - id
+      - nombre
+    SesionRolEnum:
+      enum:
+      - provincia
+      - coordinacion
+      - tecnico
+      type: string
+      description: |-
+        * `provincia` - Provincia
+        * `coordinacion` - Coordinación
+        * `tecnico` - Equipo técnico
     SolicitarSubsanacion:
       type: object
       properties:

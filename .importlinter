@@ -478,6 +478,7 @@ forbidden_modules =
 # arman fixtures de CDI: fuera del alcance runtime del contrato (ver cabecera).
 ignore_imports =
     dashboard.test_asignaciones_lote -> centrodeinfancia.models
+    dashboard.test_pegado_listas -> centrodeinfancia.models
     dashboard.test_selector_cdi -> centrodeinfancia.models
     dashboard.test_selector_cdi_ui -> centrodeinfancia.models
 

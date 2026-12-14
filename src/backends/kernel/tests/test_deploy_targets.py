@@ -154,9 +154,20 @@ _spec.loader.exec_module(deploy_targets)
             ["docker/frontends/Dockerfile", "docker/frontends/nginx.conf.template"],
             (
                 "selectivo",
-                ["front_celiaquia", "front_inet", "front_sisoc", "front_vpsl"],
+                [
+                    "front_celiaquia",
+                    "front_inet",
+                    "front_pas",
+                    "front_sisoc",
+                    "front_vpsl",
+                ],
                 False,
             ),
+        ),
+        # PAS v2 vive en apps/pas-backoffice y lo sirve front_pas.
+        (
+            ["src/frontends/apps/pas-backoffice/src/AccionesPas.tsx"],
+            ("selectivo", ["front_pas"], False),
         ),
     ],
 )

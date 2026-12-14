@@ -242,7 +242,7 @@ class DocumentacionAdjunta(SoftDeleteModelMixin, models.Model):
             {
                 "codigo": CATEGORIA_FORMULARIO_V_ALIMENTARIO,
                 "label": "Formulario V - Certificación de Prestaciones Alimentarias",
-                "filename": "FORM_V_CERTIF_ALIM.xlsx",
+                "filename": "FORM.V.MS.-.CERTIF.PRESTAC.ALIM.1.xlsx",
                 "order": 6,
             },
             {

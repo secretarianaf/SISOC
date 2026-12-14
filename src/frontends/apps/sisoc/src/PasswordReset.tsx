@@ -13,11 +13,46 @@ type Props = {
   navigate?: (destination: string) => void;
 };
 type Phase = "loading" | "ready" | "invalid" | "redirecting" | "unavailable";
+/** Final destination of a SIIS-only account; the URL only ever comes from the server confirmation. */
+type SiisDestination = { loginUrl: string | null };
 
 const client = crearCliente("/api");
 const REQUEST = "web/password/reset/";
 const navigateDocument = (destination: string) => window.location.assign(destination);
 const record = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object";
+// The confirmation navigates with a full document load, so router state would not survive it.
+const DESTINATION_KEY = "sisoc.passwordReset.destino";
+const SIIS_TEXT = "Ya podés ingresar en SIIS con tu nueva contraseña.";
+
+function httpUrl(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" || url.protocol === "http:" ? url.href : null;
+  } catch {
+    return null;
+  }
+}
+
+function siisDestination(value: unknown): SiisDestination | null {
+  return record(value) && value.app === "siis" ? { loginUrl: httpUrl(value.login_url) } : null;
+}
+
+function storeDestination(value: unknown) {
+  try {
+    if (siisDestination(value)) window.sessionStorage.setItem(DESTINATION_KEY, JSON.stringify(value));
+    else window.sessionStorage.removeItem(DESTINATION_KEY);
+  } catch { /* the SIIS return is optional; the source page remains */ }
+}
+
+function readDestination(): SiisDestination | null {
+  try {
+    const raw = window.sessionStorage.getItem(DESTINATION_KEY);
+    return raw ? siisDestination(JSON.parse(raw)) : null;
+  } catch {
+    return null;
+  }
+}
 const TITLES: Record<Mode, string> = {
   request: "Recuperar contraseña",
   done: "Correo enviado",
@@ -107,6 +142,13 @@ function PasswordResetPage({ mode, uidb64, navigate }: Required<Props>) {
   const [rejected, setRejected] = useState(false);
   const mounted = useRef(false);
   const submitting = useRef(false);
+  // Read once; the effect below consumes it so a reload shows the source page.
+  const [siis] = useState(() => (mode === "complete" ? readDestination() : null));
+
+  useEffect(() => {
+    if (mode !== "complete") return;
+    try { window.sessionStorage.removeItem(DESTINATION_KEY); } catch { /* nothing to consume */ }
+  }, [mode]);
 
   useLayoutEffect(() => {
     const oldClass = document.body.className;
@@ -179,6 +221,7 @@ function PasswordResetPage({ mode, uidb64, navigate }: Required<Props>) {
       clearPasswords();
       if (form === "confirm" && record(data) && data.validlink === false) { setPhase("invalid"); return; }
       if (!record(data) || data.ok !== true || safeInternalPath(data.redirect) !== expected) throw new Error("Unconfirmed recovery result");
+      if (form === "confirm") storeDestination(data.destino);
       setPhase("redirecting"); navigate(expected);
     } catch (error: unknown) {
       if (!mounted.current) return;
@@ -199,6 +242,11 @@ function PasswordResetPage({ mode, uidb64, navigate }: Required<Props>) {
     <h5 className="mb-3">Solicitud recibida</h5>
     <p className="text-muted mb-3">Si los datos son correctos, recibirás un enlace de recuperación al correo registrado.</p>
     {loginButton}
+  </>;
+  else if (mode === "complete" && siis) content = <>
+    <h5 className="mb-3">Contraseña actualizada</h5>
+    <p className="text-muted mb-3">{SIIS_TEXT}</p>
+    {siis.loginUrl && <div className="password-reset-actions"><a className="btn password-reset-login-btn" href={siis.loginUrl}>Volver a SIIS</a></div>}
   </>;
   else if (mode === "complete") content = <>
     <h5 className="mb-3">Contraseña actualizada</h5>

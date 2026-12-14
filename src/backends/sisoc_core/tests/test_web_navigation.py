@@ -437,6 +437,68 @@ def test_dynamic_dashboard_groups_keep_provider_order_and_ignore_active_flag(
 
 
 @pytest.mark.django_db
+def test_dashboard_subgroup_renders_third_level_in_both_menus(monkeypatch):
+    """Un subgrupo (``subgrupo_menu``) se dibuja igual en React y en el template."""
+    _set_sidebar_predicates(monkeypatch)
+    request = _request(_make_user())
+    provider_items = [
+        {
+            "tipo": "grupo",
+            "nombre": "Programa",
+            "activo": False,
+            "hijos": [
+                {
+                    "tipo": "grupo",
+                    "nombre": "Primera etapa",
+                    "activo": False,
+                    "hijos": [
+                        {
+                            "tipo": "single",
+                            "nombre": "General",
+                            "url": "/dashboard/general/",
+                            "activo": False,
+                        },
+                        {
+                            "tipo": "single",
+                            "nombre": "Provincia",
+                            "url": "/dashboard/provincia/",
+                            "activo": False,
+                        },
+                    ],
+                },
+                {
+                    "tipo": "single",
+                    "nombre": "Segunda etapa",
+                    "url": "/programa/tablero/",
+                    "activo": False,
+                },
+            ],
+        },
+    ]
+    from core.services import sidebar_items
+
+    monkeypatch.setattr(
+        sidebar_items,
+        "_proveedor_tableros",
+        lambda _context: provider_items,
+    )
+
+    navigation = build_web_navigation(request)
+    dashboard = next(item for item in navigation if item["id"] == "tableros")
+    programa = dashboard["children"][0]
+
+    assert [child["label"] for child in programa["children"]] == [
+        "Primera etapa",
+        "Segunda etapa",
+    ]
+    assert [child["href"] for child in programa["children"][0]["children"]] == [
+        "/dashboard/general/",
+        "/dashboard/provincia/",
+    ]
+    _assert_matches_legacy(request, monkeypatch, lambda _context: provider_items)
+
+
+@pytest.mark.django_db
 def test_missing_dashboard_provider_is_empty_but_provider_errors_propagate(
     monkeypatch,
 ):

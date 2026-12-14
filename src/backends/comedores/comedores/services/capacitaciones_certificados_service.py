@@ -40,17 +40,11 @@ def _normalize_label(value):
     return " ".join(text.lower().split())
 
 
-def _legacy_intervenciones_by_capacitacion(comedor):
+def _legacy_intervenciones_queryset():
     from intervenciones.models.intervenciones import Intervencion
 
-    labels_by_code = {
-        code: _normalize_label(label)
-        for code, label in CapacitacionComedorCertificado.CAPACITACION_CHOICES
-    }
-    result = {}
-    intervenciones = (
+    return (
         Intervencion.objects.filter(
-            comedor=comedor,
             deleted_at__isnull=True,
             tiene_documentacion=True,
             documentacion__isnull=False,
@@ -59,6 +53,15 @@ def _legacy_intervenciones_by_capacitacion(comedor):
         .select_related("subintervencion", "tipo_intervencion")
         .order_by("-fecha", "-id")
     )
+
+
+def _match_legacy_intervenciones(intervenciones):
+    """Primera intervención (ya ordenada) que documenta cada capacitación."""
+    labels_by_code = {
+        code: _normalize_label(label)
+        for code, label in CapacitacionComedorCertificado.CAPACITACION_CHOICES
+    }
+    result = {}
     for intervencion in intervenciones:
         sub_label = _normalize_label(
             getattr(intervencion.subintervencion, "nombre", "")
@@ -76,6 +79,12 @@ def _legacy_intervenciones_by_capacitacion(comedor):
             if label == sub_label or label in sub_label or sub_label in label:
                 result[code] = intervencion
     return result
+
+
+def _legacy_intervenciones_by_capacitacion(comedor):
+    return _match_legacy_intervenciones(
+        _legacy_intervenciones_queryset().filter(comedor=comedor)
+    )
 
 
 def ensure_capacitaciones_certificados(comedor):
@@ -113,6 +122,39 @@ def list_capacitaciones_certificados(comedor):
     order_map = _capacitacion_order_map()
     records.sort(key=lambda row: order_map.get(row.capacitacion, 999))
     return records
+
+
+def count_capacitaciones_rechazadas_by_comedor(comedor_ids) -> dict[int, int]:
+    """Cantidad de capacitaciones que `serialize_certificate` mostraría como
+    rechazadas, por espacio, sin crear registros y con queries acotadas."""
+    rechazadas = list(
+        CapacitacionComedorCertificado.objects.filter(
+            comedor_id__in=comedor_ids,
+            estado=CapacitacionComedorCertificado.ESTADO_RECHAZADO,
+        ).values_list("comedor_id", "capacitacion", "archivo")
+    )
+    sin_archivo_ids = {
+        comedor_id for comedor_id, _capacitacion, archivo in rechazadas if not archivo
+    }
+    intervenciones_por_comedor = {}
+    if sin_archivo_ids:
+        for intervencion in _legacy_intervenciones_queryset().filter(
+            comedor_id__in=sin_archivo_ids
+        ):
+            intervenciones_por_comedor.setdefault(intervencion.comedor_id, []).append(
+                intervencion
+            )
+    legacy_por_comedor = {
+        comedor_id: _match_legacy_intervenciones(intervenciones)
+        for comedor_id, intervenciones in intervenciones_por_comedor.items()
+    }
+    result = {}
+    for comedor_id, capacitacion, archivo in rechazadas:
+        # Sin archivo propio, una intervención histórica la muestra como presentada.
+        if not archivo and capacitacion in legacy_por_comedor.get(comedor_id, {}):
+            continue
+        result[comedor_id] = result.get(comedor_id, 0) + 1
+    return result
 
 
 def validate_certificate_file(archivo):

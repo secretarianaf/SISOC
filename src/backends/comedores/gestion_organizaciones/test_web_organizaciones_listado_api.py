@@ -257,6 +257,13 @@ def test_payload_carries_the_native_page_frame(web):
     assert "Exportar búsqueda" not in html
     names = [f["name"] for f in data["filters_config"]["fields"]]
     assert "nombre" in names and "codigo_de_proyecto" in names
+    campos = {f["name"]: f for f in data["filters_config"]["fields"]}
+    assert (campos["programa"]["label"], campos["programa"]["type"]) == (
+        "Programa",
+        "choice",
+    )
+    assert campos["region"]["label"] == "Región (Abordaje Comunitario)"
+    assert campos["subzona"]["label"] == "Subzona/Aglomerado (Abordaje Comunitario)"
     assert data["page"] == {
         "is_paginated": False,
         "number": 1,

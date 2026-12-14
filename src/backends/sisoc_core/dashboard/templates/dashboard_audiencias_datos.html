@@ -1,7 +1,10 @@
 {% extends "includes/main.html" %}
 {% load static crispy_forms_tags %}
 {% block title %}Audiencias de tableros{% endblock %}
-{% block titulo-pagina %}Audiencias de tableros{% endblock %}
+{% block titulo-pagina %}
+    Audiencias de tableros
+    {% include "dashboard_adm_guia_boton.html" %}
+{% endblock %}
 {% block breadcrumb %}
     <li class="breadcrumb-item">
         <a href="{% url 'dashboard_administracion_datos' %}">Administración de tableros</a>
@@ -12,74 +15,92 @@
     <link rel="stylesheet" href="{% static 'custom/css/listModerno.css' %}" />
     <link rel="stylesheet"
           href="{% static 'custom/css/comedorFormModerno.css' %}" />
-    <div class="comedor-list-container">
-        <button type="button"
-                id="abrir-audiencia"
-                class="btn btn-primary mb-3"
-                data-bs-toggle="modal"
-                data-bs-target="#crear-audiencia">Crear audiencia</button>
-        <div class="modal fade"
-             id="crear-audiencia"
-             tabindex="-1"
-             aria-labelledby="crear-audiencia-titulo"
-             aria-hidden="true">
-            <div class="modal-dialog">
-                <div class="modal-content">
-                    <div class="modal-header">
-                        <h1 class="modal-title" id="crear-audiencia-titulo">Crear audiencia</h1>
-                        <button type="button"
-                                class="btn-close"
-                                data-bs-dismiss="modal"
-                                aria-label="Cerrar"></button>
-                    </div>
-                    <div class="modal-body">
-                        <p>Las audiencias no modifican roles generales de SISOC.</p>
-                        <form method="post">
-                            {% csrf_token %}
-                            {{ formulario.non_field_errors }}
-                            <div class="row">
-                                <div class="col-12 col-lg-6">{{ formulario.nombre|as_crispy_field }}</div>
-                            </div>
-                            <div class="search-actions">
-                                <button type="submit" class="btn btn-primary">Crear audiencia</button>
-                            </div>
-                        </form>
-                    </div>
-                </div>
-            </div>
+    <div class="comedor-list-container adm-tab">
+        <div class="adm-explica">
+            <p>
+                <strong>Una audiencia es un grupo de personas que ven los mismos tableros.</strong> Se le asignan los tableros una vez y después solo se suman o se quitan personas.
+            </p>
+            <p>
+                Conviene cuando varias personas necesitan el mismo acceso (por ejemplo, los referentes de una región). Lo que da una audiencia se suma a lo que cada persona ya tiene, y no cambia los roles de SISOC.
+            </p>
         </div>
-        {% if formulario.errors %}<div class="alert alert-danger" role="alert">{{ formulario.errors }}</div>{% endif %}
-        <section class="card" aria-labelledby="audiencias-titulo">
-            <div class="card-header">
-                <h2 class="card-title" id="audiencias-titulo">Audiencias</h2>
+        <section class="card" aria-labelledby="e-tit">
+            <div class="card-header adm-con-accion">
+                <h2 class="card-title" id="e-tit">Audiencias</h2>
+                <button type="button"
+                        class="adm-sumar-btn"
+                        data-adm-sumar
+                        aria-expanded="false"
+                        aria-controls="e-crear-panel"
+                        {% if formulario.errors %}data-adm-reabrir{% endif %}>Crear audiencia</button>
             </div>
-            <div class="card-body p-4">
-                {% if audiencias %}
+            <div class="card-body">
+                <div class="adm-sumar-panel p-4" id="e-crear-panel" hidden>
+                    <form method="post" class="adm-form" data-adm-sin-guardar>
+                        {% csrf_token %}
+                        {{ formulario.non_field_errors }}
+                        <div class="row">
+                            <div class="col-12 col-lg-6">{{ formulario.nombre|as_crispy_field }}</div>
+                        </div>
+                        <p class="adm-sub">Después elegís sus tableros y sumás personas.</p>
+                        <div class="search-actions">
+                            <button type="submit" class="btn btn-primary">Crear audiencia</button>
+                        </div>
+                    </form>
+                </div>
+                {% if audiencias.paginator.count %}
                     <div class="table-responsive">
-                        <table class="table table-striped">
+                        <table class="table table-striped align-middle mb-0">
                             <thead>
                                 <tr>
-                                    <th scope="col">Nombre</th>
-                                    <th scope="col">Acciones</th>
+                                    <th scope="col">Audiencia</th>
+                                    <th scope="col">Personas</th>
+                                    <th scope="col">Tableros que da</th>
+                                    <th scope="col">
+                                        <span class="visually-hidden">Acciones</span>
+                                    </th>
                                 </tr>
                             </thead>
                             <tbody>
                                 {% for audiencia in audiencias %}
                                     <tr>
-                                        <td>{{ audiencia.nombre }}</td>
-                                        <td>
+                                        <th scope="row">
                                             <a href="{% url 'dashboard_audiencia_detalle' audiencia.pk %}"
-                                               aria-label="Gestionar audiencia {{ audiencia.nombre }}">Gestionar audiencia</a>
+                                               class="adm-nombre">{{ audiencia.nombre }}</a>
+                                        </th>
+                                        <td {% if not audiencia.n_personas %}class="adm-apagado"{% endif %}>{{ audiencia.n_personas }}</td>
+                                        {% if audiencia.tableros_que_da %}
+                                            <td>
+                                                {% for item in audiencia.tableros_que_da %}
+                                                    {{ item.tablero.nombre }} <span class="adm-sub">{{ item.alcance }}</span>
+                                                {% endfor %}
+                                            </td>
+                                        {% else %}
+                                            <td class="adm-apagado">Ningún tablero todavía</td>
+                                        {% endif %}
+                                        <td>
+                                            <a class="btn btn-sm adm-ico adm-ico-gestionar"
+                                               href="{% url 'dashboard_audiencia_detalle' audiencia.pk %}"
+                                               title="Gestionar"
+                                               aria-label="Gestionar audiencia {{ audiencia.nombre }}"><i class="fas fa-cog" aria-hidden="true"></i></a>
                                         </td>
                                     </tr>
                                 {% endfor %}
                             </tbody>
                         </table>
                     </div>
+                    {% include "dashboard_adm_paginado.html" with pagina=audiencias rotulo="audiencias" %}
                 {% else %}
-                    <p class="mb-0">No hay audiencias.</p>
+                    <p class="adm-vacio mb-0">
+                        Todavía no hay audiencias. Creá una cuando haya varias personas que necesiten el mismo acceso.
+                    </p>
                 {% endif %}
             </div>
         </section>
+        {% include "dashboard_adm_comun.html" %}
     </div>
+{% endblock %}
+{% block customJS %}
+    {{ block.super }}
+    <script src="{% static 'custom/js/administracion_tableros.js' %}"></script>
 {% endblock %}

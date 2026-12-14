@@ -11,6 +11,7 @@ from pwa.api_views import (
     PwaHealthViewSet,
     PushConfigPWAViewSet,
     PushSubscriptionPWAViewSet,
+    ResumenEspaciosPWAViewSet,
 )
 
 router = DefaultRouter()
@@ -32,6 +33,11 @@ urlpatterns = [
             }
         ),
         name="pwa-push-subscriptions",
+    ),
+    path(
+        "espacios/resumen/",
+        ResumenEspaciosPWAViewSet.as_view({"get": "list"}),
+        name="pwa-espacios-resumen",
     ),
     path(
         "espacios/<int:comedor_id>/colaboradores/",

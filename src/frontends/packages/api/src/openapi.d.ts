@@ -756,6 +756,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/celiaquia/expedientes/conteos/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Expedientes visibles por estado. Ignora el filtro `estado`. */
+        get: operations["expedientes_conteos_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/celiaquia/expedientes/exportar/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description La bandeja filtrada, en Excel. */
+        get: operations["expedientes_exportar_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/celiaquia/expedientes/plantilla-excel/": {
         parameters: {
             query?: never;
@@ -1241,6 +1275,45 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/celiaquia/reporte/exportar/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Resumen del reporte en Excel: solo agregados, sin datos personales. */
+        get: operations["reporte_exportar_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/celiaquia/sesion/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description Rol, nombre y provincia de quien usa el modulo (solo lectura).
+         *
+         *     Cualquier usuario con sesion la consulta: describe al propio usuario y no
+         *     abre datos del modulo. Los permisos de cada accion siguen en sus vistas.
+         */
+        get: operations["sesion_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/celiaquia/tipos-cruce/": {
         parameters: {
             query?: never;
@@ -1510,12 +1583,24 @@ export interface components {
             readonly usuario_provincia: components["schemas"]["UsuarioResumen"];
             observaciones?: string | null;
             readonly legajos_total: number;
+            /** @description Legajos con subsanacion pedida; lo anota el listado, el detalle cuenta. */
+            readonly legajos_a_subsanar: number;
+            readonly legajos_subsanados: number;
+            /** @description Nombres del equipo tecnico con asignacion activa. */
+            readonly equipo_tecnico: string[];
             /** Format: date-time */
             readonly fecha_creacion: string;
             /** Format: date-time */
             readonly fecha_modificacion: string;
             /** Format: date-time */
             fecha_cierre?: string | null;
+        };
+        /** @description Cantidad de expedientes visibles por estado, para los chips de la bandeja. */
+        ExpedienteConteos: {
+            total: number;
+            por_estado: {
+                [key: string]: number;
+            };
         };
         /** @description Alta del expediente con su Excel masivo. */
         ExpedienteCreate: {
@@ -2135,6 +2220,37 @@ export interface components {
          * @enum {string}
          */
         RolEnum: "beneficiario" | "responsable" | "beneficiario_y_responsable";
+        /**
+         * @description Quien mira el modulo: lo minimo para que el front dibuje por rol.
+         *
+         *     Nunca mail, permisos crudos ni credenciales. `rol` sigue la precedencia de
+         *     `scope.rol_celiaquia`; `provincia` solo se informa con una unica provincia.
+         */
+        Sesion: {
+            id: number;
+            nombre: string;
+            rol: (components["schemas"]["SesionRolEnum"] | components["schemas"]["NullEnum"]) | null;
+            provincia: components["schemas"]["SesionProvincia"] | null;
+            accesos: components["schemas"]["SesionAccesos"];
+        };
+        /** @description Base de las respuestas de solo lectura: nunca crean ni actualizan. */
+        SesionAccesos: {
+            expedientes: boolean;
+            cupos: boolean;
+            reporte: boolean;
+        };
+        /** @description Base de las respuestas de solo lectura: nunca crean ni actualizan. */
+        SesionProvincia: {
+            id: number;
+            nombre: string;
+        };
+        /**
+         * @description * `provincia` - Provincia
+         *     * `coordinacion` - Coordinación
+         *     * `tecnico` - Equipo técnico
+         * @enum {string}
+         */
+        SesionRolEnum: "provincia" | "coordinacion" | "tecnico";
         SolicitarSubsanacion: {
             motivo: string;
         };
@@ -2595,6 +2711,8 @@ export interface operations {
             query?: {
                 /** @description Nombre exacto del estado. */
                 estado?: string;
+                /** @description ID exacto del expediente. */
+                id?: number;
                 /** @description Coincidencia parcial. */
                 numero_expediente?: string;
                 /** @description Un número de página dentro del conjunto de resultados paginado. */
@@ -3258,6 +3376,56 @@ export interface operations {
             };
         };
     };
+    expedientes_conteos_retrieve: {
+        parameters: {
+            query?: {
+                /** @description ID exacto del expediente. */
+                id?: number;
+                /** @description Coincidencia parcial. */
+                numero_expediente?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExpedienteConteos"];
+                };
+            };
+        };
+    };
+    expedientes_exportar_retrieve: {
+        parameters: {
+            query?: {
+                /** @description Nombre exacto del estado. */
+                estado?: string;
+                /** @description ID exacto del expediente. */
+                id?: number;
+                /** @description Coincidencia parcial. */
+                numero_expediente?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
+                };
+            };
+        };
+    };
     expedientes_plantilla_excel_retrieve: {
         parameters: {
             query?: never;
@@ -3885,6 +4053,48 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Reporte"][];
+                };
+            };
+        };
+    };
+    reporte_exportar_retrieve: {
+        parameters: {
+            query?: {
+                fecha_desde?: string;
+                fecha_hasta?: string;
+                provincia?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
+                };
+            };
+        };
+    };
+    sesion_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Sesion"];
                 };
             };
         };

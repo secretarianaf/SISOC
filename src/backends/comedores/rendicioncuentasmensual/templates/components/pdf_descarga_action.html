@@ -1,7 +1,8 @@
 {% comment %}
     Botón de descarga consolidada (issue #2845): el PDF se genera en segundo plano.
     Requiere rendicioncuentasmensual_pdf_descarga.js en la página. Recibe `rendicion` y,
-    opcionalmente, `etiqueta` y `clase_boton`.
+    opcionalmente, `etiqueta`, `clase_boton` y `nota` (aclaración fija bajo el botón,
+    usada para avisar que el PDF es una previsualización, issue #2728).
 {% endcomment %}
 <form class="d-inline js-pdf-descarga-form"
       method="post"
@@ -16,6 +17,7 @@
             Generando PDF…
         </span>
     </button>
+    {% if nota %}<div class="small text-muted mt-1">{{ nota }}</div>{% endif %}
     <div class="small mt-1 js-pdf-descarga-mensaje"
          role="status"
          aria-live="polite"></div>

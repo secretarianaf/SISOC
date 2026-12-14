@@ -1,69 +1,89 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
-import { ComedoresSection, comedoresSectionValid, ProyectosSection, proyectosSectionValid, RegionSection, regionSectionValid, type ComedoresSection as Comedores, type ProyectosSection as Proyectos, type RegionSection as Region } from "./organizacionLegajoDatos";
+import { cleanup, render, screen, within } from "@testing-library/react";
+import { ComedoresSection, comedoresSectionValid, ProyectosConvenioSection, proyectosConvenioSectionValid, type ComedoresSection as Comedores, type ProyectosConvenioRow as Row, type ProyectosConvenioSection as ProyectosConvenio } from "./organizacionLegajoDatos";
 
 afterEach(cleanup);
 
-describe("Legajo región section", () => {
-  const region = (over: Partial<Region> = {}): Region => ({
-    kind: "region", can_manage: true, edit_url: "/organizaciones/editar/8#abordaje-card", has_data: true, region: "Región Sintética", subzona: "-", territorials: ["Pérez, Ana (ana.t)", "solo.usuario"], ...over,
+describe("Legajo Proyectos y Convenio section", () => {
+  const convenioDatos = {
+    number: "CV-1", date: "15/01/2026", months: 12, total: "$1.000",
+    components: [{ label: "Componente alimentario", amount: "$850" }, { label: "Componente gastos generales", amount: "$0" }],
+    imprevistos: "-",
+  };
+  const rowsBase = (): Row[] => [
+    { project: { id: 1, code: "A-1", region: null, subzona: "-", territorials: [] }, convenio: null, summary: null, url: "/organizaciones/proyectos/1/convenio/" },
+    { project: { id: 2, code: "B-2", region: "NOA", subzona: "Salta capital", territorials: ["Territ, Uno (pt.uno)", "otro.t"] }, convenio: convenioDatos,
+      summary: { suma: "$850", total: "$1.000", diferencia: "$150", coincide: false }, url: "/organizaciones/proyectos/2/convenio/" },
+    { project: { id: 3, code: "C-3", region: "NEA", subzona: "-", territorials: [] }, convenio: convenioDatos,
+      summary: { suma: "$1.000", total: "$1.000", diferencia: "$0", coincide: true }, url: null },
+  ];
+  const seccion = (over: Partial<ProyectosConvenio> = {}): ProyectosConvenio => ({
+    kind: "proyectos_convenio", title: "Proyectos y Convenio · Línea Secos", color: "secos", can_manage: true, edit_url: "/organizaciones/editar/8#abordaje-card",
+    allows_convenio: true, is_tradicional: false, total: 3, rows: rowsBase(), legacy_region: null, territorials_sin_proyecto: [], ...over,
   });
+  const fila = (code: string) => screen.getByLabelText(`Proyecto ${code}: ver datos de convenio`).closest("details") as HTMLElement;
 
-  it("renders region, subzona, the old territoriales and the edit link", () => {
-    render(<RegionSection section={region()} />);
-    expect(screen.getByRole("heading", { level: 5, name: "Datos de Región" })).toBeTruthy();
-    expect(screen.getByText("Común a Línea Secos y Línea Tradicional")).toBeTruthy();
-    expect(screen.getByText("Región:").nextElementSibling?.textContent).toBe("Región Sintética");
-    expect(screen.getByText("Subzona:").nextElementSibling?.textContent).toBe("-");
-    expect(screen.getByRole("link", { name: "Editar datos de región" }).getAttribute("href")).toBe("/organizaciones/editar/8#abordaje-card");
-    expect(screen.getByRole("heading", { level: 6, name: "Territoriales anteriores sin proyecto" })).toBeTruthy();
-    expect(screen.getByText("Pérez, Ana (ana.t)").className).toBe("badge-territorial");
-    expect(screen.getByText(/Asignados a la organización antes de que los territoriales/)).toBeTruthy();
-  });
-
-  it("shows the empty block with the complete link only for managers", () => {
-    const { unmount } = render(<RegionSection section={region({ has_data: false, territorials: [] })} />);
-    expect(screen.getByText("Faltan Región y Subzona.")).toBeTruthy();
-    expect(screen.getByRole("link", { name: "+ Completar región" }).getAttribute("href")).toBe("/organizaciones/editar/8#abordaje-card");
-    expect(screen.queryByText("Territoriales anteriores sin proyecto")).toBeNull();
-    unmount();
-    render(<RegionSection section={region({ has_data: false, can_manage: false, edit_url: null, territorials: [] })} />);
-    expect(screen.queryByRole("link")).toBeNull();
-  });
-
-  it("validates the payload", () => {
-    expect(regionSectionValid(region())).toBe(true);
-    expect(regionSectionValid({ ...region(), territorials: "x" })).toBe(false);
-    expect(regionSectionValid({ ...region(), edit_url: "https://evil.example/" })).toBe(false);
-    expect(regionSectionValid({ ...region(), kind: "otra" })).toBe(false);
-  });
-});
-
-describe("Legajo proyectos section", () => {
-  const proyectos = (over: Partial<Proyectos> = {}): Proyectos => ({
-    kind: "proyectos", title: "Proyectos · Línea Secos", color: "secos", can_manage: true, edit_url: "/organizaciones/editar/8#abordaje-card", total: 2,
-    rows: [{ id: 1, code: "A-1", territorials: [] }, { id: 2, code: "B-2", territorials: ["Territ, Uno (pt.uno)", "otro.t"] }], ...over,
-  });
-
-  it("renders the title with its total, the rows, the badges and the edit link", () => {
-    render(<ProyectosSection section={proyectos()} />);
-    expect(screen.getByRole("heading", { level: 5 }).textContent).toBe("Proyectos · Línea Secos 2 Total");
-    expect(screen.getAllByRole("columnheader").map((c) => c.textContent)).toEqual(["Código de Proyecto", "Territoriales", "Estado"]);
-    expect(screen.getByText("A-1").className).toContain("bg-primary");
-    expect(screen.getByText("Sin territorial").className).toContain("badge-pendiente");
-    expect(screen.getByText("Territ, Uno (pt.uno)").className).toBe("badge-territorial");
-    expect(screen.getAllByText("Activo")).toHaveLength(2);
+  it("renders the title with its total, the column header and the summary of each project", () => {
+    render(<ProyectosConvenioSection section={seccion()} />);
+    expect(screen.getByRole("heading", { level: 5 }).textContent).toBe("Proyectos y Convenio · Línea Secos 3 Total");
     expect(screen.getByRole("link", { name: "Editar proyectos" }).getAttribute("href")).toBe("/organizaciones/editar/8#abordaje-card");
-    expect(screen.getByText("Cada proyecto pertenece a una sola línea y tiene sus propios territoriales.")).toBeTruthy();
+    const columnas = document.querySelector(".proyecto-columnas") as HTMLElement;
+    expect(columnas.getAttribute("aria-hidden")).toBe("true");
+    expect([...columnas.children].map((c) => c.textContent)).toEqual(["Código de Proyecto", "Región", "Subzona/Aglomerado", "Territoriales/Supervisores", "Convenio", ""]);
+    const sinConvenio = fila("A-1");
+    expect(sinConvenio.className).toBe("convenio-paquete proyecto-fila");
+    expect(within(sinConvenio).getByText("Sin región").className).toContain("badge-pendiente");
+    expect(within(sinConvenio).getByText("Sin territorial/supervisor").className).toContain("badge-pendiente");
+    expect(within(sinConvenio).getByText("Sin cargar").className).toContain("badge-pendiente");
+    const revisar = fila("B-2");
+    expect(within(revisar).getByText("NOA")).toBeTruthy();
+    expect(within(revisar).getByText("Salta capital")).toBeTruthy();
+    expect(within(revisar).getByText("Territ, Uno (pt.uno)").className).toBe("badge-territorial");
+    expect(within(revisar).getByText("Convenio CV-1 · revisar montos").className).toBe("badge-status por-vencer");
+    expect(within(fila("C-3")).getByText("Convenio CV-1").className).toBe("badge-status vigente");
+    expect(within(sinConvenio).getByLabelText("Proyecto A-1: ver datos de convenio").querySelector(".proyecto-flecha")?.getAttribute("aria-hidden")).toBe("true");
+    expect(screen.getByText(/Cada proyecto pertenece a una sola línea y tiene su región, subzona\/aglomerado, territoriales\/supervisores y convenio\. Tocá un proyecto para ver su convenio\./)).toBeTruthy();
   });
 
-  it("shows the empty text without the edit link and validates the payload", () => {
-    render(<ProyectosSection section={proyectos({ rows: [], total: 0, can_manage: false, edit_url: null })} />);
-    expect(screen.getByText("No hay proyectos activos.")).toBeTruthy();
-    expect(screen.queryByRole("link")).toBeNull();
-    expect(proyectosSectionValid(proyectos())).toBe(true);
-    expect(proyectosSectionValid({ ...proyectos(), rows: [{ id: 1 }] })).toBe(false);
-    expect(proyectosSectionValid({ ...proyectos(), total: "2" })).toBe(false);
+  it("shows the convenio body, the empty text and the edit button only when allowed", () => {
+    render(<ProyectosConvenioSection section={seccion()} />);
+    expect(within(fila("A-1")).getByText("El proyecto todavía no tiene convenio cargado.")).toBeTruthy();
+    expect(within(fila("A-1")).getByRole("link", { name: "Cargar convenio", hidden: true }).getAttribute("href")).toBe("/organizaciones/proyectos/1/convenio/");
+    expect(within(fila("B-2")).getByRole("link", { name: "Editar convenio", hidden: true }).getAttribute("href")).toBe("/organizaciones/proyectos/2/convenio/");
+    expect(within(fila("B-2")).getByText("Componente alimentario")).toBeTruthy();
+    expect(within(fila("B-2")).getByText("Suma: $850 · Monto total: $1.000 · Diferencia: $150.", { exact: false })).toBeTruthy();
+    expect(within(fila("B-2")).getByText("Imprevistos no aplica: es solo para Línea Tradicional.")).toBeTruthy();
+    expect(within(fila("C-3")).getByText("✔ La suma de componentes coincide con el monto total del convenio.")).toBeTruthy();
+    expect(within(fila("C-3")).queryByRole("link", { hidden: true })).toBeNull();
+  });
+
+  it("without a line it says so and never offers the convenio", () => {
+    render(<ProyectosConvenioSection section={seccion({ title: "Proyectos", color: "otro", allows_convenio: false, total: 1, rows: [{ ...rowsBase()[0], url: null }] })} />);
+    expect(within(fila("A-1")).getByText("Sin línea").className).toBe("texto-vacio");
+    expect(within(fila("A-1")).getByText("El convenio se carga cuando el proyecto tiene una línea de Abordaje Comunitario.")).toBeTruthy();
+    expect(within(fila("A-1")).queryByRole("link", { hidden: true })).toBeNull();
+  });
+
+  it("shows the empty state with the previous region and the old territoriales", () => {
+    render(<ProyectosConvenioSection section={seccion({ rows: [], total: 0, legacy_region: { region: "NOA", subzona: "-" }, territorials_sin_proyecto: ["Pérez, Ana (ana.t)", "solo.usuario"] })} />);
+    expect(document.querySelector(".proyectos-tabla")).toBeNull();
+    expect(screen.getByText(/No hay proyectos activos\./).textContent).toBe("No hay proyectos activos. Región anterior de la organización: NOA / -.");
+    const aviso = screen.getByRole("note");
+    expect(aviso.className).toBe("aviso-legajo mt-3 mb-0");
+    expect(aviso.textContent).toContain("Territoriales/Supervisores anteriores sin proyecto: asignados a la organización antes de que fueran por proyecto. Asignalos a un proyecto o quitalos en Editar organización.");
+    expect(within(aviso).getByText("Pérez, Ana (ana.t)").className).toBe("badge-territorial");
+    expect(screen.queryByText("Datos de Región")).toBeNull();
+  });
+
+  it("has no edit link without management and validates the payload", () => {
+    render(<ProyectosConvenioSection section={seccion({ can_manage: false, edit_url: null })} />);
+    expect(screen.queryByRole("link", { name: "Editar proyectos" })).toBeNull();
+    expect(proyectosConvenioSectionValid(seccion())).toBe(true);
+    expect(proyectosConvenioSectionValid({ ...seccion(), rows: [{ project: { id: 1 } }] })).toBe(false);
+    expect(proyectosConvenioSectionValid({ ...seccion(), legacy_region: { region: 1 } })).toBe(false);
+    expect(proyectosConvenioSectionValid({ ...seccion(), allows_convenio: "si" })).toBe(false);
+    expect(proyectosConvenioSectionValid({ ...seccion(), edit_url: "https://evil.example/" })).toBe(false);
+    expect(proyectosConvenioSectionValid({ ...seccion(), kind: "proyectos" })).toBe(false);
   });
 });
 

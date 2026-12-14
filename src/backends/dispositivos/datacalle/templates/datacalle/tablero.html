@@ -1,0 +1,165 @@
+{% extends "includes/main.html" %}
+{% load static %}
+
+{% block title %}Personas en situación de calle - 2da convocatoria{% endblock %}
+
+{% block titulo-pagina %}Personas en situación de calle - 2da convocatoria{% endblock %}
+
+{% block breadcrumb %}
+    {# includes/main.html ya abre el <ol class="breadcrumb">: acá van solo los ítems #}
+    {# Solo "Tableros": el nombre completo ya está en el título y, largo, parte la columna en varias líneas #}
+    <li class="breadcrumb-item active">Tableros</li>
+{% endblock %}
+
+{% block head %}
+    <link rel="stylesheet"
+          href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css"
+          integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
+          crossorigin="anonymous" />
+    <link rel="stylesheet"
+          href="{% static 'custom/css/tablero_datacalle.css' %}" />
+{% endblock %}
+
+{% block content %}
+    <div class="dc-tablero">
+        <div class="dc-encabezado">
+            <div class="dc-encabezado-texto">
+                {# El título es el de la página (titulo-pagina): acá solo el subtítulo y el (i) #}
+                <p class="dc-subtitulo">
+                    Relevamientos cargados en SISOC: a quiénes se observó, quiénes respondieron y cómo están.
+                    <button type="button"
+                            class="dc-info"
+                            id="dc-btn-como"
+                            aria-expanded="false"
+                            aria-controls="dc-panel-como"
+                            title="Cómo se cuenta">
+                        <i class="bi bi-info-circle" aria-hidden="true"></i>
+                        <span class="visually-hidden">Cómo se cuenta</span>
+                    </button>
+                </p>
+                <div id="dc-panel-como"
+                     class="dc-como dc-oculto"
+                     role="dialog"
+                     aria-label="Cómo se cuenta">
+                    <div class="dc-como-cab">
+                        <b>Cómo se cuenta</b>
+                        <button type="button"
+                                class="dc-como-cerrar"
+                                id="dc-cerrar-como"
+                                aria-label="Cerrar">
+                            <i class="bi bi-x-lg" aria-hidden="true"></i>
+                        </button>
+                    </div>
+                    <ul class="dc-defs">
+                        <li>
+                            <b>Personas observadas:</b> todas las personas de cada grupo que se observó, acepten o no la entrevista (la suma del total de cada grupo).
+                        </li>
+                        <li>
+                            <b>Personas entrevistadas:</b> las que aceptaron responder la encuesta.
+                        </li>
+                        <li>
+                            <b>No entrevistadas:</b> las que no se pudo o no quisieron (dormidas, no quiere, seguridad…), los menores de 14 (la app no los entrevista) y las personas del grupo a las que no se les abrió encuesta (pasa sobre todo en dispositivos, donde un grupo es todo el lugar).
+                        </li>
+                        <li>
+                            <b>Grupo:</b> la persona sola o el grupo de personas que se observó en un mismo lugar.
+                        </li>
+                        <li>
+                            <b>Operativo:</b> el relevamiento cargado en SISOC con fechas, equipo y municipio. Un operativo tiene muchos grupos.
+                        </li>
+                        <li>
+                            Cada gráfico dice su base (<b>n</b>): algunas preguntas solo se hacen a una parte (por ejemplo, "qué documento" solo a quien dijo que tiene).
+                        </li>
+                        <li>
+                            <b>Fecha del relevamiento:</b> las personas cuentan en el día en que se observó su grupo (hora argentina); los operativos, si alguna de sus fechas cae en el rango elegido.
+                        </li>
+                        <li>Muestra lo cargado en SISOC en la 2da convocatoria. La 1ra convocatoria está en sus tableros de Power BI.</li>
+                    </ul>
+                </div>
+                <div class="dc-chips">
+                    <span class="dc-chip dc-chip-alcance" id="dc-chip-alcance">Todo el país</span>
+                    <span class="dc-chip" id="dc-chip-casos"></span>
+                    <span class="dc-chip" id="dc-chip-corte"></span>
+                </div>
+            </div>
+            {% if tablero_datos %}
+                <div class="dc-filtros">
+                    <div class="dc-filtro dc-fechas">
+                        <label for="dc-f-desde">
+                            Fecha del relevamiento
+                            <i class="bi bi-info-circle"
+                               title="Personas: el día en que se observó el grupo. Operativos: los que tienen alguna fecha dentro del rango."></i>
+                        </label>
+                        <div class="dc-fechas-par">
+                            <input type="date"
+                                   id="dc-f-desde"
+                                   class="form-control"
+                                   aria-label="Desde"
+                                   title="Desde" />
+                            <span>a</span>
+                            <input type="date"
+                                   id="dc-f-hasta"
+                                   class="form-control"
+                                   aria-label="Hasta"
+                                   title="Hasta" />
+                        </div>
+                    </div>
+                    <div class="dc-filtro">
+                        <label for="dc-f-provincia">
+                            Provincia <span id="dc-nota-provincia"></span>
+                        </label>
+                        <select id="dc-f-provincia" class="form-select"></select>
+                    </div>
+                    <div class="dc-filtro">
+                        <label for="dc-f-municipio">Municipio</label>
+                        <select id="dc-f-municipio" class="form-select"></select>
+                    </div>
+                    <div class="dc-filtro">
+                        <label for="dc-f-lugar">Dónde se encontró a la persona</label>
+                        <select id="dc-f-lugar" class="form-select">
+                            <option value="">Todos los lugares</option>
+                            <option value="espacio_publico">Espacio público</option>
+                            <option value="dispositivo_alojamiento">Dispositivo de alojamiento</option>
+                        </select>
+                    </div>
+                    <button type="button"
+                            class="dc-limpiar"
+                            id="dc-btn-limpiar"
+                            title="Quitar filtros"
+                            aria-label="Quitar filtros">
+                        <i class="bi bi-funnel" aria-hidden="true"></i>
+                        <i class="bi bi-x dc-limpiar-x" aria-hidden="true"></i>
+                    </button>
+                </div>
+            {% endif %}
+        </div>
+        {% if tablero_datos %}
+            <section class="dc-kpis" id="dc-kpis" aria-label="Cifras principales">
+            </section>
+            <nav class="dc-tabs"
+                 id="dc-tabs"
+                 role="tablist"
+                 aria-label="Secciones del tablero">
+            </nav>
+            <div id="dc-paneles"></div>
+            {{ tablero_datos|json_script:"dc-tablero-datos" }}
+            {{ tablero_alcance|json_script:"dc-tablero-alcance" }}
+        {% else %}
+            <div class="dc-sin-alcance">
+                <i class="bi bi-lock" aria-hidden="true"></i>
+                <br />
+                <strong>Tu usuario no tiene una provincia asignada para este tablero.</strong>
+                <br />
+                Pedile a un administrador de SISOC que cargue tu provincia en tu perfil.
+            </div>
+        {% endif %}
+    </div>
+{% endblock %}
+
+{% block customJS %}
+    {% if tablero_datos %}
+        <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"
+                integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
+                crossorigin="anonymous"></script>
+        <script src="{% static 'custom/js/tablero_datacalle.js' %}"></script>
+    {% endif %}
+{% endblock %}

@@ -76,6 +76,16 @@ class Tablero(models.Model):
             "No confundir con los grupos de permisos."
         ),
     )
+    subgrupo_menu = models.CharField(
+        max_length=255,
+        blank=True,
+        default="",
+        help_text=(
+            "Submenú dentro del grupo (por ejemplo, una convocatoria o una "
+            "etapa del programa). Vacío = cuelga directo del grupo. Requiere "
+            "grupo de menú."
+        ),
+    )
     url = models.URLField(
         blank=True,
         help_text="URL embebida del tablero (Power BI u otra herramienta).",
@@ -206,7 +216,7 @@ class Tablero(models.Model):
         user,
         *,
         configuracion=...,
-        configuracion_celiaquia_actual=...,
+        configuraciones_remotas=...,
         tableros_nacionales=None,
     ):
         if not user or not user.is_authenticated:
@@ -220,7 +230,7 @@ class Tablero(models.Model):
             user,
             self,
             configuracion=configuracion,
-            configuracion_celiaquia_actual=configuracion_celiaquia_actual,
+            configuraciones_remotas=configuraciones_remotas,
         )
         if decision is not None:
             return decision
@@ -264,7 +274,7 @@ class ConfiguracionTableroInterno(models.Model):
     class Meta:
         constraints = [
             models.CheckConstraint(
-                condition=Q(codigo__in=("progresar_curso", "celiaquia")),
+                condition=Q(codigo__in=("progresar_curso", "celiaquia", "datacalle")),
                 name="dashboard_interno_codigo_valido",
             )
         ]

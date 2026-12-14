@@ -1,7 +1,9 @@
 import logging
 import json
 from functools import lru_cache
+from hashlib import sha256
 from django.db import transaction
+from django.core import signing
 from django.core.exceptions import ValidationError
 from django.contrib.auth import get_user_model
 from django.utils import timezone
@@ -183,6 +185,19 @@ def exigir_estado(expediente, estados, accion: str) -> None:
         )
 
 
+_PREVIEW_ALTA_SALT = "celiaquia.expediente.preview-alta"
+_PREVIEW_ALTA_MAX_AGE = 60 * 60
+
+
+def _identidad_preview(archivo, usuario):
+    digest = sha256(archivo.name.encode() + b"\0")
+    # Django UploadedFile.chunks starts at offset zero; rewind for the import.
+    for chunk in archivo.chunks():
+        digest.update(chunk)
+    archivo.seek(0)
+    return {"usuario": usuario.pk, "excel": digest.hexdigest()}
+
+
 class ExpedienteService:
     @staticmethod
     @transaction.atomic
@@ -206,14 +221,73 @@ class ExpedienteService:
         return expediente
 
     @staticmethod
+    def previsualizar_alta(archivo, usuario, max_rows=None):
+        preview = ImportacionService.preview_excel(archivo, max_rows=max_rows)
+        preview["preview_token"] = signing.dumps(
+            _identidad_preview(archivo, usuario), salt=_PREVIEW_ALTA_SALT
+        )
+        return preview
+
+    @staticmethod
+    def crear_y_procesar_excel(usuario, datos_metadatos, archivo, preview_token):
+        """Confirma el Excel previsualizado sin dejar un alta parcial."""
+        try:
+            preview = signing.loads(
+                preview_token, salt=_PREVIEW_ALTA_SALT, max_age=_PREVIEW_ALTA_MAX_AGE
+            )
+        except signing.BadSignature:
+            preview = None
+        if preview is None or preview != _identidad_preview(archivo, usuario):
+            raise ValidationError(
+                "Previsualizá el Excel seleccionado antes de guardar."
+            )
+
+        archivo_guardado = None
+        cargado_en = timezone.now()
+        try:
+            with transaction.atomic():
+                expediente = ExpedienteService.create_expediente(
+                    usuario, datos_metadatos, None
+                )
+                resultado = ExpedienteService._procesar_excel(expediente, usuario, archivo)
+
+                # El storage no participa de la transacción. Guardar el archivo
+                # recién después de importar evita dejarlo ante un Excel ilegible.
+                expediente.excel_masivo.save(archivo.name, archivo, save=False)
+                archivo_guardado = expediente.excel_masivo
+                expediente.excel_masivo_cargado_por = usuario
+                expediente.excel_masivo_cargado_en = cargado_en
+                expediente.save(
+                    update_fields=[
+                        "excel_masivo",
+                        "excel_masivo_cargado_por",
+                        "excel_masivo_cargado_en",
+                    ]
+                )
+        except Exception:
+            if archivo_guardado is not None:
+                try:
+                    archivo_guardado.delete(save=False)
+                except Exception:
+                    logger.exception("No se pudo limpiar el archivo de un alta fallida.")
+            raise
+        return expediente, resultado
+
+    @staticmethod
     @transaction.atomic
     def procesar_expediente(expediente: Expediente, usuario):
         exigir_estado(expediente, ESTADOS_PARA_PROCESAR, "procesar el expediente")
         if not expediente.excel_masivo:
             raise ValidationError("No hay archivo Excel cargado para procesar.")
 
+        return ExpedienteService._procesar_excel(
+            expediente, usuario, expediente.excel_masivo
+        )
+
+    @staticmethod
+    def _procesar_excel(expediente, usuario, archivo):
         result = ImportacionService.importar_legajos_desde_excel(
-            expediente, expediente.excel_masivo, usuario
+            expediente, archivo, usuario
         )
         _set_estado(expediente, "PROCESADO", usuario)
         logger.info(

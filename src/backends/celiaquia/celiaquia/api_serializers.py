@@ -570,6 +570,13 @@ class ExpedienteCreateSerializer(_EntradaSerializer):
     )
 
 
+class AltaExcelSerializer(ExpedienteCreateSerializer):
+    """Alta y procesamiento en una operación, después de la vista previa."""
+
+    excel_masivo = serializers.FileField(validators=VALIDADORES_EXCEL_MASIVO)
+    preview_token = serializers.CharField(max_length=512)
+
+
 class ExpedienteUpdateSerializer(_EntradaSerializer):
     """Metadatos editables mientras el expediente esta en CREADO."""
 
@@ -601,6 +608,7 @@ class PreviewExcelResultadoSerializer(serializers.Serializer):
     rows = serializers.ListField(child=serializers.DictField())
     total_rows = serializers.IntegerField()
     shown_rows = serializers.IntegerField()
+    preview_token = serializers.CharField()
 
     def create(self, validated_data):
         raise serializers.ValidationError("Serializer de solo lectura.")
@@ -653,7 +661,7 @@ class ProcesamientoResultadoSerializer(serializers.Serializer):
 
 
 class ProcesarExpedienteRespuestaSerializer(serializers.Serializer):
-    """Respuesta de `procesar/`: el expediente actualizado y el resumen."""
+    """Expediente procesado y resumen de la importación."""
 
     detail = serializers.CharField()
     expediente = ExpedienteSerializer()

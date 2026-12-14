@@ -1,4 +1,5 @@
 import type { AxiosInstance } from "axios";
+import type { components } from "./openapi";
 import type {
   AccionResultado,
   AsignacionTecnico,
@@ -77,6 +78,23 @@ export const celiaquiaApi = (http: AxiosInstance) => ({
       if (datos.observaciones) form.append("observaciones", datos.observaciones);
       if (datos.excel_masivo) form.append("excel_masivo", datos.excel_masivo);
       return http.post<Expediente>("expedientes/", form).then((r) => r.data);
+    },
+
+    altaExcel: (datos: {
+      numero_expediente?: string;
+      observaciones?: string;
+      excel_masivo: File;
+      preview_token: string;
+    }) => {
+      const form = new FormData();
+      if (datos.numero_expediente)
+        form.append("numero_expediente", datos.numero_expediente);
+      if (datos.observaciones) form.append("observaciones", datos.observaciones);
+      form.append("excel_masivo", datos.excel_masivo);
+      form.append("preview_token", datos.preview_token);
+      return http
+        .post<components["schemas"]["ProcesarExpedienteRespuesta"]>("expedientes/alta-excel/", form)
+        .then((r) => r.data);
     },
 
     actualizar: (

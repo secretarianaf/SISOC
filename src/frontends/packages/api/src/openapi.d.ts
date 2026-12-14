@@ -733,6 +733,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/celiaquia/expedientes/alta-excel/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Crea y procesa la nómina que el usuario previsualizó. */
+        post: operations["expedientes_alta_excel_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/celiaquia/expedientes/catalogos/": {
         parameters: {
             query?: never;
@@ -1411,6 +1428,14 @@ export interface components {
                 [key: string]: string;
             };
         };
+        /** @description Alta y procesamiento en una operación, después de la vista previa. */
+        AltaExcel: {
+            numero_expediente?: string;
+            observaciones?: string;
+            /** Format: uri */
+            excel_masivo: string;
+            preview_token: string;
+        };
         /** @description Subida generica de un archivo (cruce, respuesta de Sintys). */
         Archivo: {
             /** Format: uri */
@@ -2043,6 +2068,7 @@ export interface components {
             }[];
             total_rows: number;
             shown_rows: number;
+            preview_token: string;
         };
         /**
          * @description Resultado de procesar el Excel masivo.
@@ -2057,7 +2083,7 @@ export interface components {
             excluidos: number;
             excluidos_detalle: components["schemas"]["ExclusionImportacion"][];
         };
-        /** @description Respuesta de `procesar/`: el expediente actualizado y el resumen. */
+        /** @description Expediente procesado y resumen de la importación. */
         ProcesarExpedienteRespuesta: {
             detail: string;
             expediente: components["schemas"]["Expediente"];
@@ -3359,6 +3385,30 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReprocesoResultado"];
+                };
+            };
+        };
+    };
+    expedientes_alta_excel_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["AltaExcel"];
+                "application/x-www-form-urlencoded": components["schemas"]["AltaExcel"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProcesarExpedienteRespuesta"];
                 };
             };
         };

@@ -723,10 +723,13 @@ class ExpedientePreviewExcelView(View):
         max_rows = _parse_limit(raw_limit, default=None, max_cap=5000)
 
         try:
-            preview = ImportacionService.preview_excel(archivo, max_rows=max_rows)
-            return JsonResponse(preview)
+            archivo = ExpedienteForm.base_fields["excel_masivo"].clean(archivo)
+            preview = ExpedienteService.previsualizar_alta(
+                archivo, request.user, max_rows=max_rows
+            )
+            return JsonResponse(preview, headers={"Cache-Control": "private, no-store"})
         except ValidationError as e:
-            return JsonResponse({"error": str(e)}, status=400)
+            return JsonResponse({"error": " ".join(e.messages)}, status=400)
         except Exception:
             tb = traceback.format_exc()
             logger.error("PREVIEW error:\n%s", tb)
@@ -753,12 +756,20 @@ class ExpedienteCreateView(CreateView):
         return ctx
 
     def form_valid(self, form):
-        expediente = ExpedienteService.create_expediente(
-            usuario_provincia=self.request.user,
-            datos_metadatos=form.cleaned_data,
-            excel_masivo=form.cleaned_data["excel_masivo"],
+        try:
+            expediente, resultado = ExpedienteService.crear_y_procesar_excel(
+                self.request.user,
+                form.cleaned_data,
+                form.cleaned_data["excel_masivo"],
+                self.request.POST.get("preview_token", ""),
+            )
+        except ValidationError as exc:
+            form.add_error("excel_masivo", exc)
+            return self.form_invalid(form)
+        messages.success(
+            self.request,
+            f"Expediente creado. Legajos cargados: {resultado['creados']}.",
         )
-        messages.success(self.request, "Expediente creado correctamente.")
         return redirect("expediente_detail", pk=expediente.pk)
 
 

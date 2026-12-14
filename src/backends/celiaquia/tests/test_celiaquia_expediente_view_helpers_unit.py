@@ -5,6 +5,7 @@ from contextlib import nullcontext
 from types import SimpleNamespace
 from unittest.mock import Mock
 
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.http import JsonResponse, QueryDict
 from django.utils.datastructures import MultiValueDict
 
@@ -302,24 +303,25 @@ def test_expediente_preview_excel_view_error_and_success(mocker):
     resp = view.post(request_no_file)
     assert resp.status_code == 400
 
-    archivo = object()
+    archivo = SimpleUploadedFile("nomina.xlsx", b"excel")
     request_ok = SimpleNamespace(
         FILES={"excel_masivo": archivo},
         POST={"limit": "3"},
+        user=SimpleNamespace(pk=1),
         GET={},
         method="POST",
         get_full_path=lambda: "/x",
     )
 
     mocker.patch(
-        "celiaquia.views.expediente.ImportacionService.preview_excel",
+        "celiaquia.views.expediente.ExpedienteService.previsualizar_alta",
         return_value={"rows": []},
     )
     resp_ok = view.post(request_ok)
     assert resp_ok.status_code == 200
 
     mocker.patch(
-        "celiaquia.views.expediente.ImportacionService.preview_excel",
+        "celiaquia.views.expediente.ExpedienteService.previsualizar_alta",
         side_effect=Exception("boom"),
     )
     resp_err = view.post(request_ok)
@@ -990,21 +992,22 @@ def test_procesar_expediente_view_non_ajax_success_and_errors(mocker):
 
 def test_expediente_create_form_valid_calls_service_and_redirect(mocker):
     view = module.ExpedienteCreateView()
-    req = SimpleNamespace(user=SimpleNamespace())
+    req = SimpleNamespace(user=SimpleNamespace(), POST={"preview_token": "prueba"})
     view.request = req
     form = SimpleNamespace(cleaned_data={"excel_masivo": "xlsx", "foo": "bar"})
 
     expediente = SimpleNamespace(pk=77)
     create = mocker.patch(
-        "celiaquia.views.expediente.ExpedienteService.create_expediente",
-        return_value=expediente,
+        "celiaquia.views.expediente.ExpedienteService.crear_y_procesar_excel",
+        return_value=(expediente, {"creados": 2}),
     )
     mocker.patch("celiaquia.views.expediente.messages.success")
     redir = mocker.patch("celiaquia.views.expediente.redirect", return_value="redir")
 
     out = view.form_valid(form)
     assert out == "redir"
-    assert create.called and redir.called
+    create.assert_called_once_with(req.user, form.cleaned_data, "xlsx", "prueba")
+    redir.assert_called_once_with("expediente_detail", pk=77)
 
 
 def test_expediente_nomina_sintys_export_view(mocker):

@@ -1243,6 +1243,32 @@ paths:
               schema:
                 $ref: '#/components/schemas/ReprocesoResultado'
           description: ''
+  /api/celiaquia/expedientes/alta-excel/:
+    post:
+      operationId: expedientes_alta_excel_create
+      description: Crea y procesa la nómina que el usuario previsualizó.
+      tags:
+      - expedientes
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/AltaExcel'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/AltaExcel'
+        required: true
+      security:
+      - tokenAuth: []
+      - cookieAuth: []
+      - ApiKeyAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProcesarExpedienteRespuesta'
+          description: ''
   /api/celiaquia/expedientes/catalogos/:
     get:
       operationId: expedientes_catalogos_retrieve
@@ -2312,6 +2338,25 @@ components:
             type: string
       required:
       - datos
+    AltaExcel:
+      type: object
+      description: Alta y procesamiento en una operación, después de la vista previa.
+      properties:
+        numero_expediente:
+          type: string
+          maxLength: 100
+        observaciones:
+          type: string
+        excel_masivo:
+          type: string
+          format: uri
+          pattern: (?:xlsx)$
+        preview_token:
+          type: string
+          maxLength: 512
+      required:
+      - excel_masivo
+      - preview_token
     Archivo:
       type: object
       description: Subida generica de un archivo (cruce, respuesta de Sintys).
@@ -3551,8 +3596,11 @@ components:
           type: integer
         shown_rows:
           type: integer
+        preview_token:
+          type: string
       required:
       - headers
+      - preview_token
       - rows
       - shown_rows
       - total_rows
@@ -3582,7 +3630,7 @@ components:
       - excluidos_detalle
     ProcesarExpedienteRespuesta:
       type: object
-      description: 'Respuesta de `procesar/`: el expediente actualizado y el resumen.'
+      description: Expediente procesado y resumen de la importación.
       properties:
         detail:
           type: string

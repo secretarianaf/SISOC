@@ -60,6 +60,7 @@ from celiaquia.api_serializers import (
     EstadoExpedienteSerializer,
     EstadoLegajoSerializer,
     ExpedienteCreateSerializer,
+    AltaExcelSerializer,
     ExpedienteEstadoHistorialSerializer,
     ExpedienteSerializer,
     ExpedienteUpdateSerializer,
@@ -561,6 +562,42 @@ class ExpedienteViewSet(viewsets.ReadOnlyModelViewSet):
             status=status.HTTP_201_CREATED,
         )
 
+    @extend_schema(
+        request=AltaExcelSerializer,
+        responses={201: ProcesarExpedienteRespuestaSerializer},
+    )
+    @action(
+        detail=False,
+        methods=["post"],
+        url_path="alta-excel",
+        parser_classes=[MultiPartParser, FormParser],
+    )
+    def alta_excel(self, request):
+        """Crea y procesa la nómina que el usuario previsualizó."""
+
+        self._exigir_gestion()
+        entrada = AltaExcelSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        datos = entrada.validated_data
+        try:
+            expediente, resultado = ExpedienteService.crear_y_procesar_excel(
+                request.user, datos, datos["excel_masivo"], datos["preview_token"]
+            )
+        except DjangoValidationError as exc:
+            raise _traducir_error(exc) from exc
+
+        return Response(
+            ProcesarExpedienteRespuestaSerializer(
+                {
+                    "detail": "Expediente creado y procesado.",
+                    "expediente": expediente,
+                    "resultado": resultado,
+                },
+                context=self.get_serializer_context(),
+            ).data,
+            status=status.HTTP_201_CREATED,
+        )
+
     @extend_schema(request=ExpedienteUpdateSerializer, responses=ExpedienteSerializer)
     def partial_update(self, request, *args, **kwargs):
         """Edicion de metadatos. Solo mientras el expediente esta en CREADO."""
@@ -748,14 +785,18 @@ class ExpedienteViewSet(viewsets.ReadOnlyModelViewSet):
         entrada = PreviewExcelSerializer(data=request.data)
         entrada.is_valid(raise_exception=True)
         try:
-            preview = ImportacionService.preview_excel(
+            preview = ExpedienteService.previsualizar_alta(
                 entrada.validated_data["excel_masivo"],
+                request.user,
                 max_rows=entrada.validated_data.get("limit"),
             )
         except DjangoValidationError as exc:
             raise _traducir_error(exc) from exc
         # `all_rows` queda afuera: lo usa la vista web para su cache de sesion.
-        return Response(PreviewExcelResultadoSerializer(preview).data)
+        return Response(
+            PreviewExcelResultadoSerializer(preview).data,
+            headers={"Cache-Control": "private, no-store"},
+        )
 
     @extend_schema(request=None, responses=AccionResultadoSerializer)
     @action(detail=True, methods=["post"])

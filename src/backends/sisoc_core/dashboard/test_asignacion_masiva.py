@@ -8,6 +8,7 @@ from django.urls import reverse
 import pytest
 
 from core.models import Provincia
+from dashboard.forms_asignaciones import MAX_PERSONAS
 from dashboard.models import ConcesionTablero, Tablero
 
 pytestmark = pytest.mark.django_db
@@ -82,6 +83,34 @@ def test_masiva_rechaza_sin_escribir(escena, monkeypatch):
     assert respuesta.status_code == 400
     assert "El máximo por vez es 7 asignaciones" in respuesta.content.decode()
     assert not ConcesionTablero.objects.exists()
+
+
+@pytest.mark.parametrize(
+    ("usuarios", "error"),
+    [
+        (list(range(1, MAX_PERSONAS + 2)), f"Elegí hasta {MAX_PERSONAS} usuarios"),
+        (["0"], "Elegí usuarios válidos."),
+    ],
+)
+def test_masiva_rechaza_seleccion_invalida_sin_modificar_concesiones(
+    escena, usuarios, error
+):
+    cliente, actor, personas, tableros, _, datos = escena
+    existente = ConcesionTablero.objects.create(
+        usuario=personas[0], tablero=tableros[0], tipo="nacional"
+    )
+    auditoria = LogEntry.objects.filter(
+        content_type=ContentType.objects.get_for_model(ConcesionTablero), actor=actor
+    )
+
+    respuesta = cliente.post(reverse(URL), {**datos, "usuarios": usuarios})
+
+    assert respuesta.status_code == 400
+    assert error in respuesta.content.decode()
+    assert list(
+        ConcesionTablero.objects.values_list("pk", "usuario_id", "tablero_id", "tipo")
+    ) == [(existente.pk, personas[0].pk, tableros[0].pk, "nacional")]
+    assert not auditoria.exists()
 
 
 def test_personas_muestra_el_panel_y_el_buscador(escena):

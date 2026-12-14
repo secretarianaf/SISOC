@@ -13,6 +13,8 @@ from dashboard.services.gestion_concesiones import (
     agregar_concesiones,
     agregar_concesiones_audiencia,
     agregar_cdis_usuario,
+    editar_alcance,
+    quitar_tablero,
     revocar_concesion,
     revocar_concesion_audiencia,
 )
@@ -147,3 +149,35 @@ def test_cdi_requiere_validacion_completa_y_no_guarda_si_falla(django_user_model
             "cdi_id", flat=True
         )
     ) == {1, 2}
+
+
+@pytest.mark.parametrize("operacion", [editar_alcance, quitar_tablero])
+@pytest.mark.parametrize("ambos_sujetos", [False, True], ids=["ninguno", "ambos"])
+def test_gestion_rechaza_sujeto_indefinido_sin_cambios(
+    django_user_model, rf, operacion, ambos_sujetos
+):
+    usuario = django_user_model.objects.create_user(username="usuario")
+    audiencia = AudienciaTableros.objects.create(nombre="Audiencia")
+    tablero = Tablero.objects.create(nombre="Tablero", slug="tablero")
+    ConcesionTablero.objects.create(tablero=tablero, usuario=usuario, tipo="nacional")
+    ConcesionTablero.objects.create(
+        tablero=tablero, audiencia=audiencia, tipo="nacional"
+    )
+    concesiones = ConcesionTablero.objects.order_by("pk").values_list(
+        "pk", "usuario_id", "audiencia_id", "tipo"
+    )
+    antes = list(concesiones)
+    auditoria_antes = LogEntry.objects.count()
+    sujeto = {"usuario": usuario, "audiencia": audiencia} if ambos_sujetos else {}
+    alcance_vacio = {"nacional": False, "provincias": [], "cdis": []}
+    argumentos = (
+        (rf.post("/"), tablero, alcance_vacio)
+        if operacion is editar_alcance
+        else (tablero,)
+    )
+
+    with pytest.raises(ValueError, match=r"^Indique un usuario o una audiencia\.$"):
+        operacion(*argumentos, **sujeto)
+
+    assert list(concesiones.all()) == antes
+    assert LogEntry.objects.count() == auditoria_antes

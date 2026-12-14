@@ -1,0 +1,16 @@
+# Cambio: finalización y reapertura de Celiaquía (#3004)
+
+## Alcance
+
+Se incorpora **Finalizado** como estado posterior a **Cruce finalizado**. La finalización no borra resultados, cupos ni legajos.
+
+## Comportamiento
+
+- Coordinación o un técnico con asignación activa pueden finalizar desde Cruce finalizado. Solo Coordinación puede reabrir, indicando un motivo no vacío que queda en el historial.
+- Mientras esté finalizado no se reprocesa el cruce, tampoco como Coordinación. Reabrir devuelve el expediente a Cruce finalizado. La lectura y las descargas autorizadas siguen disponibles.
+- La guarda bloquea las escrituras de los demás roles, sin conceder permisos nuevos a Coordinación. Las transiciones y las escrituras protegidas se serializan sobre la fila del expediente.
+- El nuevo estado se carga por migración; no se modifican estados históricos. El detalle web canónico y su versión Django permiten finalizar y reabrir.
+
+## Verificación
+
+Validación focalizada en Docker con SQLite y Vitest, incluyendo historial, permisos, borrado idempotente y el recorrido Django sin React. Quedan pendientes la prueba de bloqueo en MySQL y la validación visual.

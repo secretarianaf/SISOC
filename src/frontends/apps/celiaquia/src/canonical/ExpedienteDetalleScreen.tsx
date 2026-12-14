@@ -6,16 +6,44 @@ import {
 } from "./expedienteDetalle/Dialogs";
 import { LegajoDetalle, safeHref, type LegajoDialog } from "./expedienteDetalle/LegajoDetalle";
 import { RegistrosErroneos } from "./expedienteDetalle/RegistrosErroneos";
-import { deleteNative, formatDate, postNative, type NativeResult } from "./expedienteDetalle/native";
+import { ErrorText, Modal, deleteNative, formatDate, postNative, type NativeResult } from "./expedienteDetalle/native";
 import { SearchableSelect } from "./expedienteDetalle/SearchableSelect";
 import { clearTimedAlert, expedienteIdFromPath, queueTimedAlert, readTimedAlert } from "./expedienteDetalle/timedAlert";
 import type { Detalle, Legajo, Notice } from "./expedienteDetalle/types";
 
 type Dialog =
   | { kind: LegajoDialog; legajo: Legajo; campo?: string }
-  | { kind: "cruce"; url: string }
+  | { kind: "cruce" | "finalizar" | "reabrir"; url: string }
   | { kind: "historial" }
   | { kind: "familias" };
+
+function FinalizacionDialog({ reapertura, url, run, pending, error, onClose }: {
+  reapertura: boolean; url: string; run: Run; pending: boolean; error: string; onClose: () => void;
+}) {
+  const [motivo, setMotivo] = useState("");
+  const onSubmit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (reapertura && !motivo.trim()) return;
+    const body = new FormData();
+    if (reapertura) body.set("motivo", motivo.trim());
+    void run(() => postNative(url, body));
+  };
+
+  return <Modal title={reapertura ? "Reabrir expediente" : "Finalizar expediente"} onClose={onClose}>
+    <form onSubmit={onSubmit}>
+      {reapertura
+        ? <label>Motivo de reapertura<textarea name="motivo" required rows={3} value={motivo} onChange={(event) => setMotivo(event.target.value)} /></label>
+        : <p>El expediente quedará en solo lectura excepto para Coordinación. Para reprocesar el cruce habrá que reabrirlo.</p>}
+      <ErrorText error={error} />
+      <div className="ed-toolbar">
+        <button type="button" onClick={onClose}>Cancelar</button>
+        <button type="submit" className="ed-primary" disabled={pending || (reapertura && !motivo.trim())}>
+          {reapertura ? "Confirmar reapertura" : "Confirmar finalización"}
+        </button>
+      </div>
+    </form>
+  </Modal>;
+}
 
 const ICONOS = { familia: "👨‍👩‍👧‍👦", adulto: "👨‍👩", menor: "👶" } as const;
 const STYLES = `.ed{max-width:1400px;margin:auto;padding:1rem;font-family:system-ui,sans-serif;color:#1d2733}
@@ -216,6 +244,8 @@ export function ExpedienteDetalleScreen() {
       {actions.familias && <button type="button" onClick={() => setDialog({ kind: "familias" })}>Ver Familias</button>}
       {actions.subir_cruce && <button type="button" disabled={disabled} onClick={() => setDialog({ kind: "cruce", url: actions.subir_cruce! })}>Subir Excel de Documentos (Cruce)</button>}
       {actions.reprocesar_cruce && <button type="button" disabled={disabled} onClick={() => setDialog({ kind: "cruce", url: actions.reprocesar_cruce! })}>Reprocesar cruce</button>}
+      {actions.finalizar && <button type="button" disabled={disabled} onClick={() => setDialog({ kind: "finalizar", url: actions.finalizar! })}>Finalizar expediente</button>}
+      {actions.reabrir && <button type="button" disabled={disabled} onClick={() => setDialog({ kind: "reabrir", url: actions.reabrir! })}>Reabrir expediente</button>}
       {actions.padron_final && <a href={internal(actions.padron_final)}>Descargar nómina aprobados</a>}
     </div>
 
@@ -297,7 +327,7 @@ export function ExpedienteDetalleScreen() {
       {actions.confirmar_envio && <div className="ed-toolbar"><button type="button" className="ed-primary" disabled={disabled} onClick={() => simplePost(actions.confirmar_envio!, undefined, "Envío confirmado.")}>Confirmar Envío</button></div>}
     </section>
 
-    {data.registros_erroneos.length > 0 && <RegistrosErroneos registros={data.registros_erroneos} catalogos={data.catalogos} reprocesarUrl={actions.reprocesar_errores} run={run} disabled={disabled} />}
+    {data.registros_erroneos.length > 0 && <RegistrosErroneos registros={data.registros_erroneos} catalogos={data.catalogos} reprocesarUrl={actions.reprocesar_errores} run={run} disabled={disabled} readOnly={data.flags.expediente_bloqueado} />}
 
     {actions.asignar_tecnico && candidatos.length > 0 && <section className="ed-panel" aria-labelledby="ed-asignar"><h2 id="ed-asignar">Agregar técnico</h2>
       <form onSubmit={asignar}><SearchableSelect label="Seleccionar Técnico:" searchLabel="Buscar Técnico" name="tecnico_id" required options={candidatos.map((t) => ({ value: String(t.id), label: t.name }))} />
@@ -307,6 +337,7 @@ export function ExpedienteDetalleScreen() {
     {dialog?.kind === "historial" && <HistorialDialog historial={data.historial} onClose={closeDialog} onNavigate={navigate} />}
     {dialog?.kind === "familias" && <FamiliasDialog legajos={data.legajos} onClose={closeDialog} />}
     {dialog?.kind === "cruce" && <CruceDialog url={dialog.url} {...common} />}
+    {(dialog?.kind === "finalizar" || dialog?.kind === "reabrir") && <FinalizacionDialog reapertura={dialog.kind === "reabrir"} url={dialog.url} {...common} pending={disabled} />}
     {dialog && "legajo" in dialog && <>
       {(dialog.kind === "rechazar" || dialog.kind === "subsanar") && <MotivoDialog kind={dialog.kind === "rechazar" ? "RECHAZAR" : "SUBSANAR"} legajo={dialog.legajo} complementaria={data.complementaria} {...common} />}
       {dialog.kind === "corregir" && <CorregirDialog legajo={dialog.legajo} {...common} />}

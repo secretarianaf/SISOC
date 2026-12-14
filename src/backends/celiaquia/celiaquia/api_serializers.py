@@ -577,6 +577,16 @@ class AltaExcelSerializer(ExpedienteCreateSerializer):
     preview_token = serializers.CharField(max_length=512)
 
 
+class ReabrirExpedienteSerializer(serializers.Serializer):
+    motivo = serializers.CharField(allow_blank=False)
+
+    def create(self, validated_data):
+        raise NotImplementedError
+
+    def update(self, instance, validated_data):
+        raise NotImplementedError
+
+
 class ExpedienteUpdateSerializer(_EntradaSerializer):
     """Metadatos editables mientras el expediente esta en CREADO."""
 

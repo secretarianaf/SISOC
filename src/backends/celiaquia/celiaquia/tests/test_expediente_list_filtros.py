@@ -338,6 +338,7 @@ def test_el_filtro_de_estado_ofrece_solo_los_estados_del_circuito():
         "EN_ESPERA",
         "PAGO_ABIERTO",
         "CRUCE_FINALIZADO",
+        "FINALIZADO",
         "RECEPCIONADO",
         "CONFIRMACION_DE_ENVIO",
     ):
@@ -352,6 +353,7 @@ def test_el_filtro_de_estado_ofrece_solo_los_estados_del_circuito():
         "RECEPCIONADO",
         "ASIGNADO",
         "CRUCE_FINALIZADO",
+        "FINALIZADO",
     ]
 
 

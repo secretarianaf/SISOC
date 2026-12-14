@@ -3,8 +3,16 @@ Módulo centralizado para validaciones de permisos en celiaquia.
 """
 
 from django.core.exceptions import PermissionDenied, ValidationError
-from celiaquia.models import RevisionTecnico, Subsanacion, SubsanacionEstado
-from celiaquia.scope import tecnico_asignado
+from django.shortcuts import get_object_or_404
+from celiaquia.models import (
+    ESTADO_CRUCE_FINALIZADO,
+    ESTADO_FINALIZADO,
+    Expediente,
+    RevisionTecnico,
+    Subsanacion,
+    SubsanacionEstado,
+)
+from celiaquia.scope import ROL_COORDINACION, ROL_TECNICO, rol_celiaquia, tecnico_asignado
 from iam.services import user_has_permission_code
 from users.territorial_scope import is_territorial_user, user_can_access_territory
 
@@ -36,6 +44,42 @@ def exigir_expediente_en_revision(expediente) -> None:
 
 def _has_permission(user, permission_code: str) -> bool:
     return user_has_permission_code(user, permission_code)
+
+
+MUTACION_BLOQUEADA_FINALIZADO = (
+    "El expediente está finalizado. Solo Coordinación puede modificarlo."
+)
+
+
+def puede_reabrir_expediente(user):
+    return rol_celiaquia(user) == ROL_COORDINACION
+
+
+def tiene_permiso_finalizar_expediente(user, expediente):
+    rol = rol_celiaquia(user)
+    return rol == ROL_COORDINACION or (
+        rol == ROL_TECNICO
+        and expediente.asignaciones_tecnicos.filter(tecnico=user, activa=True).exists()
+    )
+
+
+def puede_finalizar_expediente(user, expediente):
+    return expediente.estado.nombre == ESTADO_CRUCE_FINALIZADO and (
+        tiene_permiso_finalizar_expediente(user, expediente)
+    )
+
+
+def bloquear_expediente(expediente_id):
+    """Relee el estado con lock de fila; invocar dentro de la escritura atómica."""
+    return get_object_or_404(Expediente.objects.select_for_update(), pk=expediente_id)
+
+
+def exigir_expediente_modificable(user, expediente):
+    """El cierre no otorga permisos nuevos a Coordinación."""
+    if expediente.estado.nombre == ESTADO_FINALIZADO and not puede_reabrir_expediente(
+        user
+    ):
+        raise PermissionDenied(MUTACION_BLOQUEADA_FINALIZADO)
 
 
 def _legajo_in_territorial_scope(user, expediente, legajo):

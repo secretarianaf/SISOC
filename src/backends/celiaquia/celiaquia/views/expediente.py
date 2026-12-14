@@ -29,6 +29,8 @@ from iam.services import user_has_permission_code
 from celiaquia.mensajes import texto_de_error
 from celiaquia.forms import ExpedienteForm, ConfirmarEnvioForm
 from celiaquia.models import (
+    ESTADO_FINALIZADO,
+    ESTADOS_POST_CRUCE,
     AsignacionTecnico,
     EstadoLegajo,
     Expediente,
@@ -64,7 +66,12 @@ from celiaquia.comentarios_tecnicos import (
     TipoDocumentoComentario,
     catalogo_serializable as catalogo_comentarios_tecnicos,
 )
-from celiaquia.permissions import can_delete_legajo
+from celiaquia.permissions import (
+    can_delete_legajo,
+    puede_finalizar_expediente,
+    puede_reabrir_expediente,
+)
+from celiaquia.scope import scope_expedientes
 from celiaquia.services.comentarios_tecnicos_service import ComentariosTecnicosService
 from celiaquia.services.cruce_service import CruceService
 from celiaquia.services.cupo_service import CupoService, CupoNoConfigurado
@@ -821,12 +828,20 @@ class ExpedienteDetailView(DetailView):
         ) and expediente.estado.nombre in ESTADOS_PARA_ASIGNAR_TECNICO
         ctx["is_provincial_celiaquia"] = _is_provincial(user)
         ctx["can_manage_tecnicos_celiaquia"] = is_admin or is_coord
-        ctx["can_manage_registros_erroneos"] = can_manage_registros_erroneos
+        finalizado = expediente.estado.nombre == ESTADO_FINALIZADO
+        puede_reabrir = puede_reabrir_expediente(user)
+        ctx["expediente_finalizado"] = finalizado
+        ctx["expediente_bloqueado"] = finalizado and not puede_reabrir
+        ctx["puede_finalizar"] = puede_finalizar_expediente(user, expediente)
+        ctx["puede_reabrir"] = finalizado and puede_reabrir
+        ctx["can_manage_registros_erroneos"] = (
+            can_manage_registros_erroneos and not ctx["expediente_bloqueado"]
+        )
         ctx["can_manage_excel_masivo_audit"] = _can_manage_excel_masivo_audit(user)
         ctx["can_download_excel_masivo"] = _can_download_excel_masivo(user)
         ctx["can_download_nomina_aprobados"] = bool(
             (is_admin or is_coord or is_tecnico)
-            and expediente.estado.nombre == "CRUCE_FINALIZADO"
+            and expediente.estado.nombre in ESTADOS_POST_CRUCE
             and PadronFinalService.hay_aprobados(expediente)
         )
 
@@ -1320,6 +1335,37 @@ class ExpedienteDetailView(DetailView):
             }
         )
         return ctx
+
+
+class ExpedienteFinalizacionView(View):
+    reapertura = False
+
+    def post(self, request, pk):
+        expediente = get_object_or_404(
+            scope_expedientes(Expediente.objects.all(), request.user), pk=pk
+        )
+        try:
+            if self.reapertura:
+                ExpedienteService.reabrir(
+                    expediente.pk, request.user, request.POST.get("motivo")
+                )
+                mensaje = "Expediente reabierto."
+            else:
+                ExpedienteService.finalizar(expediente.pk, request.user)
+                mensaje = "Expediente finalizado."
+        except (PermissionDenied, ValidationError) as exc:
+            error = exc.messages[0] if isinstance(exc, ValidationError) else str(exc)
+            if _is_ajax(request):
+                status = 403 if isinstance(exc, PermissionDenied) else 400
+                return JsonResponse({"success": False, "error": error}, status=status)
+            if isinstance(exc, PermissionDenied):
+                raise
+            messages.error(request, error)
+        else:
+            if _is_ajax(request):
+                return JsonResponse({"success": True, "message": mensaje})
+            messages.success(request, mensaje)
+        return redirect("expediente_detail", pk=pk)
 
 
 class ExpedienteImportView(View):

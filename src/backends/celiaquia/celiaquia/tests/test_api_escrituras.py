@@ -1523,3 +1523,102 @@ def test_los_titulares_del_cupo_no_hacen_una_consulta_por_legajo(client, territo
         assert len(client.get(url).json()) == 4
 
     assert len(cuatro.captured_queries) == len(uno.captured_queries)
+
+
+def test_finalizar_y_reabrir_expediente_con_historial(client, territorio):
+    from celiaquia.models import AsignacionTecnico
+
+    owner = _provincial("prov_final", territorio[0])
+    tecnico = _tecnico("tec_final")
+    coordinador = _coordinador("coord_final")
+    expediente, _ = _expediente_con_legajo(
+        owner, territorio, "30912911", "FINAL", estado="CRUCE_FINALIZADO"
+    )
+    asignacion = AsignacionTecnico.objects.create(
+        expediente=expediente, tecnico=tecnico, activa=False
+    )
+    finalizar = reverse("celiaquia-expediente-finalizar", args=[expediente.pk])
+    reabrir = reverse("celiaquia-expediente-reabrir", args=[expediente.pk])
+    detalle = reverse("celiaquia-expediente-detail", args=[expediente.pk])
+
+    client.force_login(owner)
+    assert client.post(finalizar).status_code == 403
+    client.force_login(tecnico)
+    assert client.post(finalizar).status_code == 404
+    asignacion.activa = True
+    asignacion.save(update_fields=["activa"])
+    assert client.post(finalizar).status_code == 200
+    assert client.get(detalle).json()["estado"] == "FINALIZADO"
+    assert client.post(reabrir, {"motivo": "Revisar"}).status_code == 403
+
+    client.force_login(coordinador)
+    assert client.post(finalizar).status_code == 400
+    assert client.post(reabrir, {"motivo": "  "}).status_code == 400
+    assert client.get(detalle).json()["estado"] == "FINALIZADO"
+    assert client.post(reabrir, {"motivo": "  Revisar acta  "}).status_code == 200
+    assert client.get(detalle).json()["estado"] == "CRUCE_FINALIZADO"
+    assert list(
+        expediente.historial.values_list("estado_nuevo__nombre", "observaciones")
+    ) == [("CRUCE_FINALIZADO", "Revisar acta"), ("FINALIZADO", None)]
+
+
+def test_finalizado_bloquea_edicion_api_y_vista_sin_bloquear_lectura(
+    client, territorio
+):
+    from celiaquia.models import AsignacionTecnico
+
+    owner = _provincial("prov_lock", territorio[0])
+    tecnico = _tecnico("tec_lock")
+    expediente, legajo = _expediente_con_legajo(
+        owner, territorio, "30912912", "LOCK", estado="FINALIZADO"
+    )
+    AsignacionTecnico.objects.create(expediente=expediente, tecnico=tecnico)
+    client.force_login(tecnico)
+
+    assert (
+        client.get(reverse("celiaquia-legajo-detail", args=[legajo.pk])).status_code
+        == 200
+    )
+    assert client.get(reverse("celiaquia-expediente-exportar")).status_code == 200
+    assert (
+        client.post(
+            reverse("celiaquia-legajo-guardar-validacion-renaper", args=[legajo.pk]),
+            {"estado": "1"},
+        ).status_code
+        == 403
+    )
+    assert (
+        client.post(
+            reverse("legajo_editar", args=[expediente.pk, legajo.pk]),
+            {"nombre": "Cambio"},
+        ).status_code
+        == 403
+    )
+
+    legajo.refresh_from_db()
+    assert legajo.estado_validacion_renaper == 0
+    assert legajo.ciudadano.nombre == "Ana"
+
+
+def test_finalizacion_en_detalle_django_sin_react(client, territorio, settings):
+    settings.REACT_VERTICALES_ACTIVAS = ()
+    owner = _provincial("prov_final_html", territorio[0])
+    coordinador = _coordinador("coord_final_html")
+    expediente, _ = _expediente_con_legajo(
+        owner, territorio, "30912913", "FINAL-HTML", estado="CRUCE_FINALIZADO"
+    )
+    detalle = reverse("expediente_detail", args=[expediente.pk])
+    finalizar = reverse("expediente_finalizar", args=[expediente.pk])
+    reabrir = reverse("expediente_reabrir", args=[expediente.pk])
+    client.force_login(coordinador)
+
+    assert f'action="{finalizar}"' in client.get(detalle).content.decode()
+    assert client.post(finalizar).status_code == 302
+    html = client.get(detalle).content.decode()
+    assert f'action="{reabrir}"' in html
+    assert 'name="motivo"' in html
+    assert 'data-mode="reprocess"' not in html
+    assert client.post(reabrir, {"motivo": "Control de seguimiento"}).status_code == 302
+
+    expediente.refresh_from_db()
+    assert expediente.estado.nombre == "CRUCE_FINALIZADO"

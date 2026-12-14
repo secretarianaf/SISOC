@@ -4,10 +4,21 @@ from functools import lru_cache
 from hashlib import sha256
 from django.db import transaction
 from django.core import signing
-from django.core.exceptions import ValidationError
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.contrib.auth import get_user_model
 from django.utils import timezone
-from celiaquia.models import EstadoExpediente, Expediente, ExpedienteEstadoHistorial
+from celiaquia.models import (
+    ESTADO_CRUCE_FINALIZADO,
+    ESTADO_FINALIZADO,
+    EstadoExpediente,
+    Expediente,
+    ExpedienteEstadoHistorial,
+)
+from celiaquia.permissions import (
+    bloquear_expediente,
+    puede_reabrir_expediente,
+    tiene_permiso_finalizar_expediente,
+)
 from celiaquia.services.importacion_service import ImportacionService
 from celiaquia.services.legajo_service import LegajoService
 from celiaquia.services.validacion_edad_service import ValidacionEdadService
@@ -166,7 +177,7 @@ ESTADOS_PARA_PROCESAR = ("CREADO",)
 #: "Reprocesar cruce".
 ESTADOS_PARA_CRUCE = ("ASIGNADO", "PROCESO_DE_CRUCE", "CRUCE_FINALIZADO")
 ESTADOS_PARA_ASIGNAR_TECNICO = ("RECEPCIONADO", "ASIGNADO")
-ESTADOS_PARA_NOMINA_SINTYS = ("ASIGNADO", "PROCESO_DE_CRUCE", "CRUCE_FINALIZADO")
+ESTADOS_PARA_NOMINA_SINTYS = (*ESTADOS_PARA_CRUCE, ESTADO_FINALIZADO)
 
 
 def exigir_estado(expediente, estados, accion: str) -> None:
@@ -199,6 +210,31 @@ def _identidad_preview(archivo, usuario):
 
 
 class ExpedienteService:
+    @staticmethod
+    @transaction.atomic
+    def finalizar(expediente_id, usuario):
+        expediente = bloquear_expediente(expediente_id)
+        if not tiene_permiso_finalizar_expediente(usuario, expediente):
+            raise PermissionDenied(
+                "Solo Coordinación o un técnico activo asignado pueden finalizar."
+            )
+        exigir_estado(expediente, (ESTADO_CRUCE_FINALIZADO,), "finalizar el expediente")
+        _set_estado(expediente, ESTADO_FINALIZADO, usuario)
+        return expediente
+
+    @staticmethod
+    @transaction.atomic
+    def reabrir(expediente_id, usuario, motivo):
+        if not puede_reabrir_expediente(usuario):
+            raise PermissionDenied("Solo Coordinación puede reabrir el expediente.")
+        expediente = bloquear_expediente(expediente_id)
+        exigir_estado(expediente, (ESTADO_FINALIZADO,), "reabrir el expediente")
+        motivo = (motivo or "").strip()
+        if not motivo:
+            raise ValidationError("El motivo de reapertura es obligatorio.")
+        _set_estado(expediente, ESTADO_CRUCE_FINALIZADO, usuario, observaciones=motivo)
+        return expediente
+
     @staticmethod
     @transaction.atomic
     def create_expediente(usuario_provincia, datos_metadatos, excel_masivo):

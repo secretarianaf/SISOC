@@ -466,6 +466,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/celiaquia/expedientes/{id}/finalizar/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Expedientes visibles para el usuario, con sus transiciones de estado. */
+        post: operations["expedientes_finalizar_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/celiaquia/expedientes/{id}/fuera-de-cupo/": {
         parameters: {
             query?: never;
@@ -642,6 +659,23 @@ export interface paths {
         put?: never;
         /** @description Procesa el Excel masivo y crea los legajos. */
         post: operations["expedientes_procesar_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/celiaquia/expedientes/{id}/reabrir/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Expedientes visibles para el usuario, con sus transiciones de estado. */
+        post: operations["expedientes_reabrir_create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2099,6 +2133,9 @@ export interface components {
             usados?: number;
             readonly disponibles: number;
         };
+        ReabrirExpediente: {
+            motivo: string;
+        };
         /**
          * @description Fila del Excel que no pudo importarse.
          *
@@ -3055,6 +3092,28 @@ export interface operations {
             };
         };
     };
+    expedientes_finalizar_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Un valor de entero único que identifique este Expediente. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccionResultado"];
+                };
+            };
+        };
+    };
     expedientes_fuera_de_cupo_list: {
         parameters: {
             query?: {
@@ -3265,6 +3324,34 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProcesarExpedienteRespuesta"];
+                };
+            };
+        };
+    };
+    expedientes_reabrir_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Un valor de entero único que identifique este Expediente. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReabrirExpediente"];
+                "application/x-www-form-urlencoded": components["schemas"]["ReabrirExpediente"];
+                "multipart/form-data": components["schemas"]["ReabrirExpediente"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccionResultado"];
                 };
             };
         };

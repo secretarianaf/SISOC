@@ -18,6 +18,11 @@ from core.soft_delete import SoftDeleteModelMixin
 User = get_user_model()
 
 
+ESTADO_CRUCE_FINALIZADO = "CRUCE_FINALIZADO"
+ESTADO_FINALIZADO = "FINALIZADO"
+ESTADOS_POST_CRUCE = (ESTADO_CRUCE_FINALIZADO, ESTADO_FINALIZADO)
+
+
 class EstadoExpediente(models.Model):
     nombre = models.CharField(max_length=50, unique=True)
 

@@ -819,6 +819,30 @@ paths:
                 type: string
                 format: binary
           description: ''
+  /api/celiaquia/expedientes/{id}/finalizar/:
+    post:
+      operationId: expedientes_finalizar_create
+      description: Expedientes visibles para el usuario, con sus transiciones de estado.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: Un valor de entero único que identifique este Expediente.
+        required: true
+      tags:
+      - expedientes
+      security:
+      - tokenAuth: []
+      - cookieAuth: []
+      - ApiKeyAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccionResultado'
+          description: ''
   /api/celiaquia/expedientes/{id}/fuera-de-cupo/:
     get:
       operationId: expedientes_fuera_de_cupo_list
@@ -1096,6 +1120,42 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ProcesarExpedienteRespuesta'
+          description: ''
+  /api/celiaquia/expedientes/{id}/reabrir/:
+    post:
+      operationId: expedientes_reabrir_create
+      description: Expedientes visibles para el usuario, con sus transiciones de estado.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: Un valor de entero único que identifique este Expediente.
+        required: true
+      tags:
+      - expedientes
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReabrirExpediente'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ReabrirExpediente'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ReabrirExpediente'
+        required: true
+      security:
+      - tokenAuth: []
+      - cookieAuth: []
+      - ApiKeyAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccionResultado'
           description: ''
   /api/celiaquia/expedientes/{id}/recepcionar/:
     post:
@@ -3672,6 +3732,13 @@ components:
       - id
       - provincia
       - provincia_id
+    ReabrirExpediente:
+      type: object
+      properties:
+        motivo:
+          type: string
+      required:
+      - motivo
     RegistroErroneo:
       type: object
       description: |-

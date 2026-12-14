@@ -81,6 +81,7 @@ export type Detalle = {
     editar: string | null; nomina_sintys: string | null; historial: boolean; familias: boolean;
     subir_cruce: string | null; reprocesar_cruce: string | null; padron_final: string | null;
     confirmar_envio: string | null; asignar_tecnico: string | null; reprocesar_errores: string | null;
+    finalizar?: string | null; reabrir?: string | null;
   };
   cupo: null | { total_asignado: number; usados: number; disponibles: number; fuera: number };
   alertas: { style: string; text: string }[];

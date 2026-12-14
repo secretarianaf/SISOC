@@ -5,15 +5,14 @@ import type { EstadoExpediente } from "./estados";
  * Who can do what, by role and expediente state (modulo-celiaquia.md, "Matriz
  * de permisos"). The screen draws only what the server accepts (D1); the server
  * still enforces it. Rows marked "a validar" in the doc follow what the design
- * draws today. Finalizado/Reabrir are out of scope (no backend yet).
+ * draws today. Finalizar/Reabrir are exposed by the canonical detail projection,
+ * which also verifies active assignments.
  *
  * Every screen must ask these functions instead of comparing roles inline.
  *
  * `estado` arrives as the API string (boundary); the states listed inside each
  * rule are typed (`EstadoExpediente`), so a typo in a rule fails typecheck.
  *
- * Not drawn on purpose (they need backend support first): Finalizar/Reabrir an
- * expediente, reprocess the cross, and editing a legajo's personal data.
  */
 export type Rol = RolSesion | null | undefined;
 

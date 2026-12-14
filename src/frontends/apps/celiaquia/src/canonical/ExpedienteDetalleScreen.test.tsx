@@ -329,3 +329,37 @@ it("shows the legajo state only with the chip, without a colored row border (D4)
   expect(fila?.className ?? "").not.toMatch(/ed-legajo-/);
   expect(document.head.innerHTML + document.body.innerHTML).not.toMatch(/border-left:4px/);
 });
+
+it("reopens a finalized expediente with a reason and refreshes the available actions", async () => {
+  window.history.replaceState({}, "", "/celiaquia/expedientes/7/");
+  const reopened = detalle({
+    expediente: { ...detalle().expediente, estado: "CRUCE_FINALIZADO", estado_display: "Cruce finalizado" },
+    actions: { ...detalle().actions, finalizar: "/celiaquia/expedientes/7/finalizar/", reprocesar_cruce: "/celiaquia/expedientes/7/cruce/" },
+  });
+  const closed = detalle({
+    expediente: { ...reopened.expediente, estado: "FINALIZADO", estado_display: "Finalizado" },
+    actions: { ...detalle().actions, reabrir: "/celiaquia/expedientes/7/reabrir/", padron_final: "/celiaquia/expedientes/7/padron-final/" },
+  });
+  const fetcher = vi.fn()
+    .mockResolvedValueOnce(json(closed))
+    .mockResolvedValueOnce(json({ success: true, message: "Expediente reabierto." }))
+    .mockResolvedValueOnce(json(reopened));
+  vi.stubGlobal("fetch", fetcher);
+
+  render(<ExpedienteDetalleScreen />);
+  fireEvent.click(await screen.findByRole("button", { name: "Reabrir expediente" }));
+  expect(screen.getByRole("link", { name: "Descargar nómina aprobados" })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Reprocesar cruce" })).toBeNull();
+  const field = screen.getByRole("textbox", { name: "Motivo de reapertura" });
+  const submit = screen.getByRole("button", { name: "Confirmar reapertura" }) as HTMLButtonElement;
+  expect(submit.disabled).toBe(true);
+  fireEvent.change(field, { target: { value: "   " } });
+  expect(submit.disabled).toBe(true);
+  fireEvent.change(field, { target: { value: "  Revisar acta  " } });
+  fireEvent.click(submit);
+
+  expect(await screen.findByRole("button", { name: "Reprocesar cruce" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Finalizar expediente" })).toBeTruthy();
+  expect(fetcher.mock.calls[1][0]).toBe("/celiaquia/expedientes/7/reabrir/");
+  expect((fetcher.mock.calls[1][1].body as FormData).get("motivo")).toBe("Revisar acta");
+});

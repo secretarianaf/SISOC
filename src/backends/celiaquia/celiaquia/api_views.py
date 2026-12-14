@@ -88,6 +88,7 @@ from celiaquia.api_serializers import (
     PreviewExcelSerializer,
     ProvinciaCupoSerializer,
     RegistroErroneoSerializer,
+    ReabrirExpedienteSerializer,
     RevisarLegajoSerializer,
     SolicitarSubsanacionSerializer,
     SubirArchivoLegajoSerializer,
@@ -124,6 +125,9 @@ from celiaquia.scope import (
     tecnicos_asignables,
 )
 from celiaquia.permissions import (
+    bloquear_expediente,
+    exigir_expediente_modificable,
+    puede_reabrir_expediente,
     can_confirm_subsanacion,
     can_edit_legajo_files,
     can_review_legajo,
@@ -254,7 +258,36 @@ def _respuesta_xlsx(contenido: bytes, nombre: str) -> FileResponse:
     )
 
 
-class ExpedienteViewSet(viewsets.ReadOnlyModelViewSet):
+class _EscrituraExpedienteAtomica:
+    """Mantiene el lock del expediente desde get_object() hasta la escritura."""
+
+    def dispatch(self, request, *args, **kwargs):
+        if request.method in {"POST", "PUT", "PATCH", "DELETE"}:
+            with transaction.atomic():
+                response = super().dispatch(request, *args, **kwargs)
+                if getattr(response, "exception", False):
+                    transaction.set_rollback(True)
+                return response
+        return super().dispatch(request, *args, **kwargs)
+
+    def get_object(self):
+        obj = super().get_object()
+        if self.request.method in {"POST", "PUT", "PATCH", "DELETE"} and (
+            self.action not in {"finalizar", "reabrir"}
+        ):
+            expediente_id = obj.pk if isinstance(obj, Expediente) else obj.expediente_id
+            expediente = bloquear_expediente(expediente_id)
+            exigir_expediente_modificable(self.request.user, expediente)
+            # El objeto proviene de un queryset con anotaciones para el serializer,
+            # pero cualquier validación debe ver el estado posterior al lock.
+            if isinstance(obj, Expediente):
+                obj.estado = expediente.estado
+            else:
+                obj.expediente = expediente
+        return obj
+
+
+class ExpedienteViewSet(_EscrituraExpedienteAtomica, viewsets.ReadOnlyModelViewSet):
     """Expedientes visibles para el usuario, con sus transiciones de estado."""
 
     permission_classes = PERMISOS_EXPEDIENTES
@@ -529,6 +562,43 @@ class ExpedienteViewSet(viewsets.ReadOnlyModelViewSet):
         except DjangoValidationError as exc:
             raise _traducir_error(exc) from exc
         return Response({"detail": "Tecnico asignado."})
+
+    @extend_schema(request=None, responses=AccionResultadoSerializer)
+    @action(detail=True, methods=["post"])
+    def finalizar(self, request, pk=None):
+        try:
+            expediente = ExpedienteService.finalizar(self.get_object().pk, request.user)
+        except DjangoValidationError as exc:
+            raise _traducir_error(exc) from exc
+        return Response(
+            {
+                "detail": "Expediente finalizado.",
+                "expediente": self.get_serializer(expediente).data,
+            }
+        )
+
+    @extend_schema(
+        request=ReabrirExpedienteSerializer, responses=AccionResultadoSerializer
+    )
+    @action(detail=True, methods=["post"])
+    def reabrir(self, request, pk=None):
+        expediente = self.get_object()
+        if not puede_reabrir_expediente(request.user):
+            raise PermissionDenied("Solo Coordinación puede reabrir el expediente.")
+        entrada = ReabrirExpedienteSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        try:
+            expediente = ExpedienteService.reabrir(
+                expediente.pk, request.user, entrada.validated_data["motivo"]
+            )
+        except DjangoValidationError as exc:
+            raise _traducir_error(exc) from exc
+        return Response(
+            {
+                "detail": "Expediente reabierto.",
+                "expediente": self.get_serializer(expediente).data,
+            }
+        )
 
     # --- Escrituras --------------------------------------------------------
 
@@ -913,13 +983,15 @@ class ExpedienteViewSet(viewsets.ReadOnlyModelViewSet):
                 expediente, registro, entrada.validated_data["datos"], request.user
             )
         except DjangoValidationError as exc:
-            # Se devuelven los campos invalidos como los espera un formulario.
-            raise ValidationError(
+            # El servicio guarda el motivo actualizado; este 400 no debe
+            # revertir esa escritura al salir de la guarda transaccional.
+            error = ValidationError(
                 {
                     "detail": str(exc),
                     "invalid_fields": registros_erroneos_service.campos_invalidos(exc),
                 }
-            ) from exc
+            )
+            return Response(error.detail, status=status.HTTP_400_BAD_REQUEST)
         return Response({"detalle": "Registro actualizado correctamente."})
 
     @extend_schema(request=None, responses=ReprocesoResultadoSerializer)
@@ -1074,7 +1146,7 @@ class ReporteViewSet(viewsets.ViewSet):
         )
 
 
-class LegajoViewSet(viewsets.ReadOnlyModelViewSet):
+class LegajoViewSet(_EscrituraExpedienteAtomica, viewsets.ReadOnlyModelViewSet):
     """Legajos, acotados a los expedientes que el usuario puede ver."""
 
     permission_classes = PERMISOS_EXPEDIENTES
@@ -1576,9 +1648,12 @@ class ProvinciaCupoViewSet(viewsets.ReadOnlyModelViewSet):
             expediente__in=expedientes_visibles,
         )
 
+    @transaction.atomic
     def _mover_cupo(self, request, legajo_id, operacion, mensaje):
         self._exigir_gestion_cupo()
         legajo = self._legajo_de_cupo(legajo_id)
+        legajo.expediente = bloquear_expediente(legajo.expediente_id)
+        exigir_expediente_modificable(request.user, legajo.expediente)
         entrada = MotivoSerializer(data=request.data)
         entrada.is_valid(raise_exception=True)
         try:

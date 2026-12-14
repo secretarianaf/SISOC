@@ -472,19 +472,30 @@ def _actions(expediente, ctx, legajos):
     is_tec, is_coord = ctx["is_tecnico_celiaquia"], ctx["is_coord_celiaquia"]
     is_prov = ctx["is_provincial_celiaquia"]
     cruce_states = {"ASIGNADO", "PROCESO_DE_CRUCE"}
+    lectura_cruce = cruce_states | (
+        {"FINALIZADO"} if ctx["expediente_finalizado"] else set()
+    )
     nacion = is_tec or is_coord
     return {
+        "finalizar": (
+            reverse("expediente_finalizar", args=[pk])
+            if ctx["puede_finalizar"]
+            else None
+        ),
+        "reabrir": (
+            reverse("expediente_reabrir", args=[pk]) if ctx["puede_reabrir"] else None
+        ),
         "editar": (
             reverse("expediente_update", args=[pk]) if estado == "CREADO" else None
         ),
         "nomina_sintys": (
             reverse("expediente_nomina_sintys_export", args=[pk])
-            if nacion and estado in cruce_states
+            if nacion and estado in lectura_cruce
             else None
         ),
         # N17: todos los roles con acceso al expediente ven su historial.
         "historial": True,
-        "familias": bool(nacion and estado in cruce_states),
+        "familias": bool(nacion and estado in lectura_cruce),
         "subir_cruce": (
             reverse("expediente_cruce_cuit", args=[pk])
             if nacion and estado in cruce_states
@@ -538,9 +549,15 @@ def _projection(request, *args, **kwargs):
     projected_legajos = [
         _legajo(legajo, ctx, expediente, responsables_de) for legajo in legajos
     ]
-    needs_catalogs = bool(ctx["registros_erroneos"]) or any(
-        row["actions"]["editar"] for row in projected_legajos
-    )
+    if ctx["expediente_bloqueado"]:
+        for row in projected_legajos:
+            row["actions"] = {
+                accion: url if accion == "comentarios" else None
+                for accion, url in row["actions"].items()
+            }
+    needs_catalogs = bool(
+        ctx["registros_erroneos"] and not ctx["expediente_bloqueado"]
+    ) or any(row["actions"]["editar"] for row in projected_legajos)
     cupo = ctx["cupo_metrics"]
     return JsonResponse(
         {
@@ -553,6 +570,7 @@ def _projection(request, *args, **kwargs):
                 "admin": ctx["is_admin_celiaquia"],
             },
             "flags": {
+                "expediente_bloqueado": ctx["expediente_bloqueado"],
                 "can_manage_tecnicos": ctx["can_manage_tecnicos_celiaquia"],
                 "can_manage_registros_erroneos": ctx["can_manage_registros_erroneos"],
                 "can_manage_excel_masivo_audit": ctx["can_manage_excel_masivo_audit"],

@@ -493,3 +493,48 @@ it("al abrir el detalle confirma solo las novedades de la respuesta", async () =
   montar();
   await waitFor(() => expect(m.leerNovedades).toHaveBeenCalledWith(5, [21, 30]));
 });
+
+describe("Contrato de cierre y lectura por rol y estado", () => {
+  for (const rol of ["provincia", "coordinacion", "tecnico"] as const) {
+    for (const estado of ["CREADO", "EN_ESPERA", "ASIGNADO", "PROCESO_DE_CRUCE", "CRUCE_FINALIZADO", "FINALIZADO"]) {
+      it(`${rol}/${estado}: acciones de cierre, reapertura y descarga`, async () => {
+        preparar({ rol, estado });
+        montar();
+        await screen.findByText("EX-2026-1-APN-DDNAYF#MCH");
+        expect(!!screen.queryByRole("button", { name: "Finalizar expediente" })).toBe(rol !== "provincia" && estado === "CRUCE_FINALIZADO");
+        expect(!!screen.queryByRole("button", { name: "Reabrir expediente" })).toBe(rol === "coordinacion" && estado === "FINALIZADO");
+        expect(!!screen.queryByRole("button", { name: "Nómina SINTyS" })).toBe(rol !== "provincia" && estado === "ASIGNADO");
+        expect(!!screen.queryByRole("button", { name: "Nómina de aprobados" })).toBe(rol !== "provincia" && ["CRUCE_FINALIZADO", "FINALIZADO"].includes(estado));
+        if (estado === "FINALIZADO") expect(screen.queryByRole("button", { name: "Subir Excel de cruce" })).toBeNull();
+      });
+    }
+  }
+  it("rechaza espacios, recorta el motivo y limpia al cancelar", async () => {
+    preparar({ rol: "coordinacion", estado: "FINALIZADO" });
+    montar();
+    fireEvent.click(await screen.findByRole("button", { name: "Reabrir expediente" }));
+    let dialog = await screen.findByRole("dialog", { name: "Reabrir expediente 5" });
+    fireEvent.change(within(dialog).getByRole("textbox"), { target: { value: " \n\t " } });
+    expect(within(dialog).getByRole("button", { name: "Reabrir expediente" })).toBeDisabled();
+    expect(m.reabrir).not.toHaveBeenCalled();
+    fireEvent.change(within(dialog).getByRole("textbox"), { target: { value: "  Revisión pendiente  " } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancelar" }));
+    fireEvent.click(screen.getByRole("button", { name: "Reabrir expediente" }));
+    dialog = await screen.findByRole("dialog", { name: "Reabrir expediente 5" });
+    expect(within(dialog).getByRole("textbox")).toHaveValue("");
+    fireEvent.change(within(dialog).getByRole("textbox"), { target: { value: "  Revisión pendiente  " } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Reabrir expediente" }));
+    await waitFor(() => expect(m.reabrir).toHaveBeenCalledWith(5, "Revisión pendiente"));
+  });
+  it("el SDK envía el motivo y conserva el contrato de respuesta", async () => {
+    const { celiaquiaApi } = await import("../../../../packages/api/src/celiaquia");
+    const closed = { detail: "Expediente finalizado.", expediente: { id: 5, estado: "FINALIZADO" } };
+    const opened = { detail: "Expediente reabierto.", expediente: { id: 5, estado: "CRUCE_FINALIZADO" } };
+    const http = { post: vi.fn().mockResolvedValueOnce({ data: closed }).mockResolvedValueOnce({ data: opened }) };
+    const api = celiaquiaApi(http as never);
+    expect(await api.expedientes.finalizar(5)).toEqual(closed);
+    expect(http.post).toHaveBeenNthCalledWith(1, "expedientes/5/finalizar/");
+    expect(await api.expedientes.reabrir(5, "Auditoría")).toEqual(opened);
+    expect(http.post).toHaveBeenNthCalledWith(2, "expedientes/5/reabrir/", { motivo: "Auditoría" });
+  });
+});

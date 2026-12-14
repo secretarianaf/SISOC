@@ -1,15 +1,18 @@
+import re
 from concurrent.futures import ThreadPoolExecutor
 from io import BytesIO
 from threading import Barrier
+from zipfile import ZipFile
 
 import pytest
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
+from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import connection, close_old_connections
 from django.test import override_settings
 from django.urls import reverse
-from openpyxl import load_workbook
+from openpyxl import Workbook, load_workbook
 
 from core.models import Municipio, Provincia
 from pas.models import (
@@ -40,6 +43,155 @@ def archivo_csv(contenido):
     return SimpleUploadedFile(
         "titulares.csv", contenido.encode("utf-8"), content_type="text/csv"
     )
+
+
+def archivo_excel(*filas, sin_dimensiones=False):
+    libro = Workbook(write_only=sin_dimensiones)
+    hoja = libro.create_sheet() if sin_dimensiones else libro.active
+    hoja.append(("Apellidos", "Nombres", "DNI", "CUIT", "Provincia", "Municipio"))
+    for fila in filas:
+        hoja.append(fila)
+    buffer = BytesIO()
+    libro.save(buffer)
+    return SimpleUploadedFile("titulares.xlsx", buffer.getvalue())
+
+
+@pytest.mark.django_db
+def test_importacion_excel_lee_filas_fuera_de_la_dimension_declarada(
+    catalogo_importacion,
+):
+    original = archivo_excel(
+        ("Numérica", "Ana", 32123456.0, 27321234560.0, "Buenos Aires", "La Plata"),
+        (),
+        ("Texto", "Eva", "32.123.457", "27-32123457-0", "Buenos Aires", "La Plata"),
+    )
+    buffer = BytesIO()
+    with ZipFile(original) as origen, ZipFile(buffer, "w") as destino:
+        for nombre in origen.namelist():
+            contenido = origen.read(nombre)
+            if nombre == "xl/worksheets/sheet1.xml":
+                contenido, reemplazos = re.subn(
+                    rb'<dimension ref="[^"]+"/>', b'<dimension ref="A1:F1"/>', contenido
+                )
+                assert reemplazos == 1
+            destino.writestr(nombre, contenido)
+
+    resultado = importar_titulares(
+        SimpleUploadedFile("titulares.xlsx", buffer.getvalue())
+    )
+
+    assert resultado == {"creados": 2, "duplicados": 0, "errores": [], "total": 2}
+    assert set(PasPersona.objects.values_list("dni", "cuit")) == {
+        (32123456, "27321234560"),
+        (32123457, "27321234570"),
+    }
+
+
+@pytest.mark.django_db
+def test_importacion_excel_reporta_fila_fisica_despues_de_fila_vacia(
+    catalogo_importacion,
+):
+    archivo = archivo_excel(
+        ("Nueva", "Ana", 32123456, 27321234560, "Buenos Aires", "La Plata"),
+        (),
+        ("Sin ubicación", "Ana", 32123457, 27321234570, "Otra", "La Plata"),
+    )
+
+    resultado = importar_titulares(archivo)
+
+    assert resultado == {
+        "creados": 1,
+        "duplicados": 0,
+        "errores": ["Fila 4: provincia 'Otra' inexistente."],
+        "total": 2,
+    }
+    assert PasPersona.objects.get().cuit == "27321234560"
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    ("dni", "cuit", "campo"),
+    [
+        (3212345.6, 27321234560, "DNI"),
+        (32123456, 2732123456.5, "CUIT"),
+        (-32123456, 27321234560, "DNI"),
+        (32123456, 27321234560000001, "CUIT"),
+    ],
+)
+def test_importacion_excel_no_convierte_identificadores_numericos_ambiguos(
+    catalogo_importacion, dni, cuit, campo
+):
+    archivo = archivo_excel(
+        ("Nueva", "Ana", dni, cuit, "Buenos Aires", "La Plata"),
+    )
+
+    resultado = importar_titulares(archivo)
+
+    assert resultado == {
+        "creados": 0,
+        "duplicados": 0,
+        "errores": [
+            f"Fila 2: {campo} debe ser un entero positivo exacto o cargarse como texto."
+        ],
+        "total": 1,
+    }
+    assert not PasPersona.objects.exists()
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    ("limite", "maximo", "sin_dimensiones"),
+    [
+        ("MAX_BYTES_XLSX", 1024, False),
+        ("MAX_BYTES_XLSX_DESCOMPRIMIDO", 1024, False),
+        ("MAX_FILAS_XLSX", 2, False),
+        ("MAX_FILAS_XLSX", 2, True),
+        ("MAX_COLUMNAS_XLSX", 5, False),
+        ("MAX_COLUMNAS_XLSX", 5, True),
+        ("MAX_CARACTERES_XLSX", 20, False),
+    ],
+)
+def test_importacion_excel_rechaza_antes_de_bloquear_catalogo(
+    catalogo_importacion, mocker, monkeypatch, limite, maximo, sin_dimensiones
+):
+    servicio = "pas.services.titulares_import_service"
+    monkeypatch.setattr(f"{servicio}.{limite}", maximo)
+    _provincia, _municipio, estado = catalogo_importacion
+    bloqueo = mocker.patch(
+        f"{servicio}.bloquear_catalogo_pas_para_importacion",
+        return_value={"activo": estado},
+    )
+    archivo = archivo_excel(
+        ("Una", "Ana", 32123456, 27321234560, "Buenos Aires", "La Plata"),
+        ("Otra", "Ana", 32123457, 27321234570, "Buenos Aires", "La Plata"),
+        sin_dimensiones=sin_dimensiones,
+    )
+
+    with pytest.raises(ValidationError, match="El archivo XLSX supera el límite"):
+        importar_titulares(archivo)
+
+    bloqueo.assert_not_called()
+    assert not PasPersona.objects.exists()
+
+
+@pytest.mark.django_db
+def test_importacion_csv_conserva_documentos_formateados_y_numeracion(
+    catalogo_importacion,
+):
+    archivo = archivo_csv(
+        "Apellidos;Nombres;DNI;CUIT;Provincia;Municipio\n"
+        "Nueva;Ana;32.123.456;27-32123456-0;Buenos Aires;La Plata\n"
+        "\n"
+        "Sin ubicación;Ana;32.123.457;27-32123457-0;Otra;La Plata\n"
+    )
+
+    assert importar_titulares(archivo) == {
+        "creados": 1,
+        "duplicados": 0,
+        "errores": ["Fila 3: provincia 'Otra' inexistente."],
+        "total": 2,
+    }
+    assert PasPersona.objects.get(dni=32123456).cuit == "27321234560"
 
 
 @pytest.mark.django_db

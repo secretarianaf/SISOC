@@ -99,6 +99,10 @@ def test_catalogo_cuenta_personas_sin_repetir_y_agrupa_como_el_menu(
     assert "Becas" in html and "Enlaces directos del menú" in html
     assert html.count('class="adm-grupo"') == 2
     assert "sin-accesos" in html.split(f'data-tablero="{vacio.pk}"', 1)[1][:600]
+    # "Nadie" también lleva a la ficha del tablero, para dar el primer acceso
+    fila_vacia = html.split(f'data-tablero="{vacio.pk}"', 1)[1].split("</tr>", 1)[0]
+    assert reverse("dashboard_accesos_tablero", args=[vacio.pk]) in fila_vacia
+    assert ">Nadie</a>" in fila_vacia
 
 
 def test_catalogo_guarda_y_avisa(cliente_datos, progresar):

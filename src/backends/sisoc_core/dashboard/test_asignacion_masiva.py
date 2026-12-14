@@ -52,7 +52,7 @@ def test_masiva_crea_todas_las_combinaciones_y_saltea_las_que_ya_estaban(escena)
     )
     respuesta = cliente.post(reverse(URL), datos, follow=True)
     assert [str(m) for m in respuesta.context["messages"]] == [
-        "Listo: 7 asignaciones nuevas para 2 personas. 1 ya estaba y se dejó como estaba."
+        "Listo: 7 asignaciones nuevas para 2 usuarios. 1 ya estaba y se dejó como estaba."
     ]
     assert ConcesionTablero.objects.count() == 8
     tipo = ContentType.objects.get_for_model(ConcesionTablero)
@@ -87,7 +87,7 @@ def test_masiva_rechaza_sin_escribir(escena, monkeypatch):
 def test_personas_muestra_el_panel_y_el_buscador(escena):
     cliente, _, personas, *_ = escena
     html = cliente.get(reverse("dashboard_buscar_usuarios_datos")).content.decode()
-    assert "Dar acceso a varias personas" in html
+    assert "Dar acceso a varios usuarios" in html
     assert reverse(URL) in html
     assert "Pegar una lista de usuarios" in html
     resultado = cliente.get(

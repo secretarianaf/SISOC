@@ -10,7 +10,6 @@ import Stack from "@mui/material/Stack";
 import Tab from "@mui/material/Tab";
 import Tabs from "@mui/material/Tabs";
 import Typography from "@mui/material/Typography";
-import useMediaQuery from "@mui/material/useMediaQuery";
 import { PageHeader, SnackbarProvider, useNotify } from "@sisoc/ui/ds";
 import InsumosAccessError from "../InsumosAccessError";
 import { prerequisiteFromForbidden, type WebPrerequisite } from "../webAccess";
@@ -56,7 +55,6 @@ const MAPA_INICIAL = "Ubicá el dispositivo para ver el punto en la vista previa
 const PLANIFICAR = "/datacalle/relevamientos/crear/";
 const AVISO_ORIGEN = "Estás dando de alta un dispositivo desde Planificar relevamiento. Lo que cargaste en la planificación no se guardó: al guardar, volvés a Planificar relevamiento para cargarla de nuevo y elegir el dispositivo.";
 const UNCERTAIN = "No se pudo confirmar el resultado. Verificá el estado antes de reintentar.";
-const ANCHO_ESTANDAR = "(min-width:1440px)";
 
 type PostResult = { kind: "redirect"; to: string } | { kind: "invalid"; data: unknown } | { kind: "forbidden"; data: unknown } | { kind: "rejected"; detail: string | null } | { kind: "uncertain" };
 
@@ -136,7 +134,6 @@ function FormBody({ data, rechazos, pending, origen, cancelarA, onSubmit }: {
   const [marco, setMarco] = useState<string | null>(null);
   const generacion = useRef(0);
   const { municipios: urlMunicipios, localidades: urlLocalidades } = data.urls;
-  const ancho = useMediaQuery(ANCHO_ESTANDAR);
 
   // A server answer replaces the errors; editing a field retires its own error until the next answer.
   const [respuesta, setRespuesta] = useState(data);
@@ -293,8 +290,9 @@ function FormBody({ data, rechazos, pending, origen, cancelarA, onSubmit }: {
         </Card>
 
         <Tabs value={tab} onChange={(_, id: SeccionId) => cambiarTab(id)} aria-label="Secciones del formulario"
-          variant={ancho ? "standard" : "scrollable"} scrollButtons allowScrollButtonsMobile>
-          {SECCIONES.map((id) => <Tab key={id} value={id} label={ETIQUETAS[id]} id={`tab-${id}`} aria-controls={`panel-${id}`} />)}
+          variant="scrollable" scrollButtons="auto" allowScrollButtonsMobile>
+          {/* Compact padding so the nine labels fit at 1440 px; when they do not fit (narrower), arrows appear. */}
+          {SECCIONES.map((id) => <Tab key={id} value={id} label={ETIQUETAS[id]} id={`tab-${id}`} aria-controls={`panel-${id}`} sx={{ minWidth: 0, px: 1 }} />)}
         </Tabs>
 
         {panel("identificacion", <>
@@ -548,6 +546,7 @@ function DispositivoFormPage({ id }: { id?: string }) {
     title: id ? "Editar dispositivo" : "Nuevo dispositivo",
     breadcrumb: <Breadcrumb items={data.breadcrumb} />,
     backHref: data.urls.listar,
+    hideBack: true,
     content: <DispositivoFormContent data={data} endpoint={endpoint} />,
   }));
 }

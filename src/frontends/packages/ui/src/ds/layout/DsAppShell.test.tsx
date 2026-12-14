@@ -115,6 +115,21 @@ describe("DsAppShell en desktop", () => {
     expect(buttons[1]!.getAttribute("aria-label")).toBe("Cambiar a modo oscuro");
   });
 
+  it("marca activo un item por sus rutas adicionales (alsoActiveFor)", () => {
+    mockViewport(true);
+    render(
+      <DsThemeProvider>
+        <MemoryRouter initialEntries={["/datacalle/casos/7/"]}>
+          <DsAppShell navigation={[{ label: "Relevamientos", to: "/datacalle/relevamientos/", alsoActiveFor: ["/datacalle/casos"] }, { label: "Dispositivos", to: "/dispositivos/" }]}>
+            <p>contenido</p>
+          </DsAppShell>
+        </MemoryRouter>
+      </DsThemeProvider>,
+    );
+    expect(screen.getByRole("link", { name: "Relevamientos" }).getAttribute("aria-current")).toBe("page");
+    expect(screen.getByRole("link", { name: "Dispositivos" }).getAttribute("aria-current")).toBeNull();
+  });
+
   it("el footer muestra el logo del Ministerio", () => {
     mockViewport(true);
     renderShell();

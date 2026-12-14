@@ -22,6 +22,11 @@ const choose = (label: string, option: string) => {
 };
 
 describe("CasosRelevados", () => {
+  it("shows the Estado filter as Todos by default", () => {
+    renderWithTheme(<CasosRelevados casos={CASOS} />);
+    expect(screen.getByRole("combobox", { name: "Estado" }).textContent).toBe("Todos");
+  });
+
   it("counts cases in the subtitle with correct singulars", () => {
     renderWithTheme(<CasosRelevados casos={CASOS} />);
     expect(screen.getByText("4 casos: 2 completos y 2 rechazados. Llegan a medida que el equipo sincroniza SISOC Mobile")).toBeTruthy();

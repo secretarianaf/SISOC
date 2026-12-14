@@ -1,5 +1,6 @@
 /* eslint-disable react-refresh/only-export-components -- shared loader and frame of the CDF route modules. */
-import { useEffect, useLayoutEffect, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import Typography from "@mui/material/Typography";
@@ -112,11 +113,33 @@ export function headerItemsFor(pathname: string): ReactNode {
   );
 }
 
-export type CdfPage = { title: string; heading?: string; breadcrumb: ReactNode; content: ReactNode; overlays?: ReactNode; backHref?: string };
+export type CdfPage = {
+  title: string; heading?: string; breadcrumb: ReactNode; content: ReactNode; overlays?: ReactNode; backHref?: string;
+  /** DS shell only: actions on the right of the "Volver" row. */
+  headerActions?: ReactNode;
+  /** DS shell only: no "Volver" button (the form has none in Figma). */
+  hideBack?: boolean;
+};
+
+/** DOM slot on the right of the "Volver" row; `undefined` outside the DS frame, `null` until it mounts. */
+const CdfHeaderSlot = createContext<HTMLElement | null | undefined>(undefined);
+
+/**
+ * Page actions that sit on the same row as "Volver" (right side). Screens render it next to their
+ * `PageHeader` so their handlers stay local; outside the DS frame it renders the actions inline.
+ */
+export function CdfHeaderActions({ children }: { children: ReactNode }) {
+  const slot = useContext(CdfHeaderSlot);
+  if (slot === undefined) {
+    return <Box sx={{ display: "flex", flexWrap: "wrap", justifyContent: "flex-end", gap: 1 }}>{children}</Box>;
+  }
+  return slot ? createPortal(children, slot) : null;
+}
 
 /** Content-only frame inside the DS shell: no legacy frame, no breadcrumb; the DS shell owns the chrome. */
 function CdfDsContent({ page, messages }: { page: CdfPage; messages: CdfMessage[] }) {
-  const { title, heading = "", content, overlays, backHref } = page;
+  const { title, heading = "", content, overlays, backHref, headerActions, hideBack } = page;
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
   const { mode } = useDsColorMode();
   // The current screen never counts as its own "Volver" target, so reading before registering is equivalent.
   const backTo = resolveBackHref(backHref);
@@ -130,13 +153,16 @@ function CdfDsContent({ page, messages }: { page: CdfPage; messages: CdfMessage[
   }, []);
   return (
     <Box data-bs-theme={mode}>
-      <Button variant="outlined" href={backTo} sx={{ mb: 2 }}>Volver</Button>
+      <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 1, mb: 2, "&:not(:has(a, button))": { display: "none" } }}>
+        {hideBack ? <span /> : <Button variant="outlined" href={backTo}>Volver</Button>}
+        <Box ref={setSlot} sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "flex-end", gap: 1, ml: "auto" }}>{headerActions}</Box>
+      </Box>
       {heading ? <Typography variant="h4" component="h1" sx={{ mb: 2 }}>{heading}</Typography> : null}
       {HITOS_STYLESHEET}
       <AppLoadedBody />
       <InsumosToastList messages={messages} />
       {overlays}
-      {content}
+      <CdfHeaderSlot.Provider value={slot}>{content}</CdfHeaderSlot.Provider>
     </Box>
   );
 }

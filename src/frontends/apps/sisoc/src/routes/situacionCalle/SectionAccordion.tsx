@@ -97,7 +97,7 @@ export function SectionAccordion({
         expandIcon={<ExpandMoreIcon sx={{ color: "action.active" }} />}
         sx={{ px: 3, py: 1.25, "& .MuiAccordionSummary-content": { flexDirection: "column", gap: 0.5 } }}
       >
-        <Typography variant="h6" component="span" color="text.primary">
+        <Typography variant="h6" component="span" color="text.primary" sx={{ fontWeight: 500 }}>
           {title}
         </Typography>
         {expanded && subtitle ? (

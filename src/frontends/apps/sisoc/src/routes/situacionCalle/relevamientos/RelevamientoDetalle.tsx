@@ -17,7 +17,7 @@ import {
   ConfirmDialog, DataField, DataFieldGroup, NextStepAlert, PageHeader, SnackbarProvider, StatCard, StateChip, useNotify,
   type StateChipColor,
 } from "@sisoc/ui/ds";
-import { client, csrfToken, integer, internal, messagesValid, navigation, nullableText, record, renderCdf, text, useCdfPage, type CdfMessage } from "../../cdfFrame";
+import { CdfHeaderActions, client, csrfToken, integer, internal, messagesValid, navigation, nullableText, record, renderCdf, text, useCdfPage, type CdfMessage } from "../../cdfFrame";
 import { CasosRelevados, type CasoRelevado } from "./CasosRelevados";
 import { setFlash, takeFlash } from "./flash";
 import { SectionAccordion } from "../SectionAccordion";
@@ -89,13 +89,11 @@ function ProximoPaso({ data, onClose }: { data: RelevamientoDetalleData; onClose
   }
   if (data.estado === "en_curso") {
     return (
-      <Stack spacing={1} sx={{ alignItems: "flex-start" }}>
-        <NextStepAlert
-          kind="advance" title="Próximo paso: cerrá el operativo cuando termine el trabajo en campo"
-          description={`Los casos llegan a medida que el equipo sincroniza SISOC Mobile. Al cerrarlo, la app deja de aceptar casos y no se puede reabrir. El período planificado termina el ${data.fecha_fin}, pero esa fecha no lo cierra.`}
-        />
-        {data.can_change ? <Button variant="outlined" size="large" color="primary" startIcon={<FlagIcon />} onClick={onClose}>Cerrar relevamiento</Button> : null}
-      </Stack>
+      <NextStepAlert
+        kind="advance" title="Próximo paso: cerrá el operativo cuando termine el trabajo en campo"
+        description={`Los casos llegan a medida que el equipo sincroniza SISOC Mobile. Al cerrarlo, la app deja de aceptar casos y no se puede reabrir. El período planificado termina el ${data.fecha_fin}, pero esa fecha no lo cierra.`}
+        action={data.can_change ? <Button variant="outlined" color="primary" startIcon={<FlagIcon />} onClick={onClose}>Cerrar relevamiento</Button> : undefined}
+      />
     );
   }
   return <NextStepAlert kind="advance" title={`Próximo paso: el equipo empieza a relevar el ${data.fecha_inicio}`} />;
@@ -223,13 +221,13 @@ function Contenido({ data, openDelete }: { data: RelevamientoDetalleData; openDe
 
   return (
     <>
+      <CdfHeaderActions>
+        {editable ? <Button variant="text" startIcon={<EditIcon />} href={data.urls.edit}>Editar</Button> : null}
+        {data.can_delete ? <Button variant="text" color="error" startIcon={<DeleteIcon />} onClick={() => setDeleting(true)}>Eliminar</Button> : null}
+      </CdfHeaderActions>
       <PageHeader
         title={data.denominacion} subtitle={subtitle} icon={<LocationOnIcon />}
         status={<StateChip color={ESTADO_COLOR[data.estado] ?? "neutral"} label={data.estado_display} />}
-        actions={<>
-          {editable ? <Button variant="text" startIcon={<EditIcon />} href={data.urls.edit}>Editar</Button> : null}
-          {data.can_delete ? <Button variant="text" color="error" startIcon={<DeleteIcon />} onClick={() => setDeleting(true)}>Eliminar</Button> : null}
-        </>}
       />
       <Stack spacing={3}>
         <ProximoPaso data={data} onClose={() => setClosing(true)} />

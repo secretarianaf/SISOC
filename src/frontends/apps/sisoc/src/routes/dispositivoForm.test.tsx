@@ -106,12 +106,6 @@ const rejected = (over: Record<string, unknown> = {}, fieldOver: Record<string, 
 const error = (message: string) => ({ errors: [{ message, code: "invalid" }] });
 const idle = (): void => undefined;
 
-/** Wide viewports (>= 1440px) get standard tabs; below that the tabs scroll. */
-function setWidth(wide: boolean) {
-  vi.stubGlobal("matchMedia", vi.fn((query: string) => ({
-    matches: wide && query.includes("min-width:1440px"), media: query, addEventListener: idle, removeEventListener: idle, addListener: idle, removeListener: idle, dispatchEvent: idle, onchange: null,
-  })));
-}
 const opened = () => screen.findByRole("heading", { name: "1. Identificación" });
 
 beforeEach(() => {
@@ -155,18 +149,13 @@ describe("Dispositivos form", () => {
     expect(document.getElementById("dispositivoForm")?.hasAttribute("novalidate")).toBe(true);
   });
 
-  it("uses standard tabs from 1440 px and scrollable tabs below", async () => {
-    setWidth(true);
+  it("renders the nine tabs scrollable with arrows only when they overflow, and without the Volver button", async () => {
     serve(form());
     setup();
     await opened();
-    expect(document.querySelector(".MuiTabs-fixed")).toBeTruthy();
-    expect(document.querySelector(".MuiTabs-scrollableX")).toBeNull();
-    cleanup();
-    setWidth(false);
-    setup();
-    await opened();
     expect(document.querySelector(".MuiTabs-scrollableX")).toBeTruthy();
+    expect(screen.getAllByRole("tab")).toHaveLength(9);
+    expect(screen.queryByRole("link", { name: "Volver" })).toBeNull();
   });
 
   it("labels every tab and panel for assistive technology", async () => {

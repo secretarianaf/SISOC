@@ -75,7 +75,8 @@ export function CasosRelevados({ casos }: { casos: CasoRelevado[] }) {
               input: { startAdornment: <InputAdornment position="start"><SearchIcon fontSize="small" /></InputAdornment> },
             }}
           />
-          <TextField select size="small" label="Estado" sx={{ minWidth: 180 }} value={estado} onChange={(e) => reset(() => setEstado(e.target.value))}>
+          <TextField select size="small" label="Estado" sx={{ minWidth: 180 }} value={estado} onChange={(e) => reset(() => setEstado(e.target.value))}
+            slotProps={{ select: { displayEmpty: true, renderValue: (v) => ESTADOS.find((o) => o.value === v)?.label ?? "Todos" }, inputLabel: { shrink: true } }}>
             {ESTADOS.map((o) => <MenuItem key={o.value} value={o.value}>{o.label}</MenuItem>)}
           </TextField>
           <TextField select size="small" label="Relevador" sx={{ minWidth: 220 }} value={relevador} onChange={(e) => reset(() => setRelevador(e.target.value))}

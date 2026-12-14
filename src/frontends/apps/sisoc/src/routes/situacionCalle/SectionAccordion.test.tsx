@@ -21,6 +21,13 @@ const ui = (props: Partial<SectionAccordionProps> = {}, child = "Campos") => (
 const summary = (name = /Datos personales/) => screen.getByRole("button", { name });
 
 describe("SectionAccordion", () => {
+  it("draws the title as a Medium h6", () => {
+    render(ui());
+    const title = screen.getByText("Datos personales");
+    expect(title.className).toContain("MuiTypography-h6");
+    expect(getComputedStyle(title).fontWeight).toBe("500");
+  });
+
   it("renders the title and is collapsed by default without subtitle", () => {
     render(ui());
     expect(screen.getByText("Datos personales")).not.toBeNull();

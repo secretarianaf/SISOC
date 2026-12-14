@@ -26,6 +26,12 @@ describe("toDsNavigation", () => {
     expect(items.every((i) => i.icon && !i.children)).toBe(true);
   });
 
+  it("Relevamientos stays active on the casos pages", () => {
+    const items = toDsNavigation([leaf("inicio", "Inicio", "/inicio/"), group("legajos", "Legajos", [calle(dispositivos, datacalle)]), cuenta]);
+    expect(items.find((i) => i.label === "Relevamientos")?.alsoActiveFor).toEqual(["/datacalle/casos"]);
+    expect(items.find((i) => i.label === "Dispositivos")?.alsoActiveFor).toBeUndefined();
+  });
+
   it("only the datacalle permission leaves just Relevamientos", () => {
     const items = toDsNavigation([leaf("inicio", "Inicio", "/inicio/"), group("legajos", "Legajos", [calle(datacalle)]), cuenta]);
     expect(items.map((i) => i.label)).toEqual(["Relevamientos"]);

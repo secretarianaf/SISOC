@@ -21,7 +21,10 @@ const leavesOf = (node: NavigationNode): NavigationNode[] =>
 function leafItem(node: NavigationNode): DsNavItem | null {
   if (!node.href) return null;
   const figma = FIGMA_ITEMS[node.id];
-  return figma ? { label: figma.label, icon: figma.icon, to: node.href } : { label: node.label, to: node.href };
+  if (!figma) return { label: node.label, to: node.href };
+  // Casos belong to a relevamiento: their page keeps Relevamientos selected.
+  const alsoActiveFor = node.id === "datacalle_relevamientos_listar" ? ["/datacalle/casos"] : undefined;
+  return { label: figma.label, icon: figma.icon, to: node.href, ...(alsoActiveFor ? { alsoActiveFor } : {}) };
 }
 
 function mapNode(node: NavigationNode, depth: number): DsNavItem[] {

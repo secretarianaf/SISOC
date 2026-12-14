@@ -16,7 +16,7 @@ import {
   type AppliedFilterValue, type DataTableColumn,
 } from "@sisoc/ui/ds";
 import { filtersConfigValid, type Favorites, type FiltersConfig } from "../../cdfFilters";
-import { client, integer, internal, messagesValid, nullableText, record, text, type CdfMessage } from "../../cdfFrame";
+import { CdfHeaderActions, client, integer, internal, messagesValid, nullableText, record, text, type CdfMessage } from "../../cdfFrame";
 import { favoritesValid, mapLink } from "../../dispositivosShared";
 import { DarDeBajaDialog, EstadoDispositivoChip, useCambiarEstadoDispositivo } from "./estado";
 
@@ -168,14 +168,11 @@ function Bandeja({ initial }: { initial: DispositivosListData }) {
 
   return (
     <Stack spacing={2}>
-      <PageHeader
-        title="Dispositivos"
-        subtitle={SUBTITLE}
-        actions={<>
-          {data.map_url && <Button variant="outlined" startIcon={<LocationOnIcon />} href={data.map_url}>Mapa de dispositivos</Button>}
-          {data.add_url && <Button variant="contained" startIcon={<AddIcon />} href={data.add_url}>Agregar dispositivo</Button>}
-        </>}
-      />
+      <CdfHeaderActions>
+        {data.map_url && <Button variant="outlined" startIcon={<LocationOnIcon />} href={data.map_url}>Mapa de dispositivos</Button>}
+        {data.add_url && <Button variant="contained" startIcon={<AddIcon />} href={data.add_url}>Agregar dispositivo</Button>}
+      </CdfHeaderActions>
+      <PageHeader title="Dispositivos" subtitle={SUBTITLE} />
       <FilterBar
         fields={SEARCH_FIELDS}
         value={applied}

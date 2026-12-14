@@ -15,7 +15,7 @@ import Stack from "@mui/material/Stack";
 import Tooltip from "@mui/material/Tooltip";
 import Typography from "@mui/material/Typography";
 import { DataField, EMPTY_VALUE, PageHeader, SnackbarProvider, StateChip, useNotify, type StateChipColor } from "@sisoc/ui/ds";
-import { client, integer, internal, messagesValid, nullableText, record, text, type CdfMessage } from "../../cdfFrame";
+import { CdfHeaderActions, client, integer, internal, messagesValid, nullableText, record, text, type CdfMessage } from "../../cdfFrame";
 import { SectionAccordion } from "../SectionAccordion";
 import { DarDeBajaDialog, EstadoDispositivoChip, useCambiarEstadoDispositivo } from "./estado";
 
@@ -193,6 +193,19 @@ function Legajo({ initial, endpoint }: { initial: DispositivoDetailData; endpoin
 
   return (
     <Stack spacing={2}>
+      <CdfHeaderActions>
+        {data.can_change && <Button startIcon={<EditIcon />} href={data.edit_url}>Editar</Button>}
+        {data.can_dar_de_baja && activo && (data.puede_dar_de_baja
+          ? <Button color="error" startIcon={<BlockIcon />} onClick={() => setConfirmar(true)}>Dar de baja</Button>
+          : (
+            <Tooltip title={motivo}>
+              <span>
+                <Button color="error" startIcon={<BlockIcon />} disabled aria-describedby="legajo-baja-bloqueada">Dar de baja</Button>
+                <Box component="span" id="legajo-baja-bloqueada" sx={hidden}>{motivo}</Box>
+              </span>
+            </Tooltip>
+          ))}
+      </CdfHeaderActions>
       <PageHeader
         icon={<HomeIcon />}
         title={data.nombre_institucion}
@@ -203,19 +216,6 @@ function Legajo({ initial, endpoint }: { initial: DispositivoDetailData; endpoin
             {chip ? <StateChip label={chip.label} color={chip.color} /> : null}
           </Stack>
         )}
-        actions={<>
-          {data.can_change && <Button startIcon={<EditIcon />} href={data.edit_url}>Editar</Button>}
-          {data.can_dar_de_baja && activo && (data.puede_dar_de_baja
-            ? <Button color="error" startIcon={<BlockIcon />} onClick={() => setConfirmar(true)}>Dar de baja</Button>
-            : (
-              <Tooltip title={motivo}>
-                <span>
-                  <Button color="error" startIcon={<BlockIcon />} disabled aria-describedby="legajo-baja-bloqueada">Dar de baja</Button>
-                  <Box component="span" id="legajo-baja-bloqueada" sx={hidden}>{motivo}</Box>
-                </span>
-              </Tooltip>
-            ))}
-        </>}
       />
       {activo && data.motivo_baja_bloqueada && <Alert severity="info">{data.motivo_baja_bloqueada}</Alert>}
       {!activo && (

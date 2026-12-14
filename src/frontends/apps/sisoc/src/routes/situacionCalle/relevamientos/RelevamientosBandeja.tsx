@@ -13,7 +13,7 @@ import {
   DataTable, EMPTY_VALUE, FilterBar, FilterChipGroup, PageHeader, RowActions, SnackbarProvider, StateChip, useNotify,
   type AppliedFilterValue, type DataTableColumn, type StateChipColor,
 } from "@sisoc/ui/ds";
-import { integer, internal, messagesValid, navigation, nullableText, record, renderCdf, text, useCdfPage, type CdfMessage } from "../../cdfFrame";
+import { CdfHeaderActions, integer, internal, messagesValid, navigation, nullableText, record, renderCdf, text, useCdfPage, type CdfMessage } from "../../cdfFrame";
 import { takeFlash } from "./flash";
 
 /** Bandeja de relevamientos on the Nuevo DS (`Sisoc/Relevamiento row`, #3060). Data: `/api/web/dispositivos/datacalle/relevamientos/`. */
@@ -86,7 +86,12 @@ function Contenido({ data }: { data: RelevamientosBandejaData }) {
     else data.messages.forEach((m) => notify(m.message, { severity: m.level === "warning" ? "info" : m.level }));
   }, [data.messages, notify]);
 
-  const header = (actions?: ReactNode) => <PageHeader title="Relevamientos DataCalle" subtitle={SUBTITLE} actions={actions} />;
+  const header = (actions?: ReactNode) => (
+    <>
+      {actions ? <CdfHeaderActions>{actions}</CdfHeaderActions> : null}
+      <PageHeader title="Relevamientos DataCalle" subtitle={SUBTITLE} />
+    </>
+  );
   if (data.sin_provincia) {
     return (
       <Stack spacing={2}>

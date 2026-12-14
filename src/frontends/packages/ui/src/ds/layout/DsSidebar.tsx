@@ -51,7 +51,8 @@ const Dot = () => (
 );
 
 const matches = (item: DsNavItem, pathname: string) =>
-  Boolean(item.to && matchPath({ path: item.to, end: item.end ?? false }, pathname));
+  Boolean(item.to && matchPath({ path: item.to, end: item.end ?? false }, pathname)) ||
+  Boolean(item.alsoActiveFor?.some((path) => matchPath({ path, end: false }, pathname)));
 
 /** Un item esta activo si coincide su ruta o la de algun descendiente: toda la cadena queda seleccionada. */
 const isActive = (item: DsNavItem, pathname: string): boolean =>
@@ -182,6 +183,9 @@ export function DsSidebar({
       sx={{
         width: variant === "permanent" ? DS_SIDEBAR_WIDTH : undefined,
         flexShrink: 0,
+        // The permanent paper is fixed to the viewport; the column behind it keeps the brand surface
+        // so a page taller than the viewport never shows the page background beside the footer.
+        bgcolor: variant === "permanent" ? "nav.surface" : undefined,
         "& .MuiDrawer-paper": {
           width: DS_SIDEBAR_WIDTH,
           boxSizing: "border-box",

@@ -69,6 +69,16 @@ describe("RelevamientoDetalle", () => {
     expect(screen.getByText("Próximo paso: el equipo empieza a relevar el 15/09/2026")).toBeTruthy();
   });
 
+  it("puts Editar and Eliminar on the Volver row and Cerrar relevamiento inside the info alert", async () => {
+    setup(ficha({ estado: "en_curso", estado_display: "En curso" }));
+    await ready();
+    const volver = screen.getByRole("link", { name: "Volver" });
+    const row = volver.parentElement as HTMLElement;
+    expect(within(row).getByRole("link", { name: "Editar" })).toBeTruthy();
+    expect(within(row).getByRole("button", { name: "Eliminar" })).toBeTruthy();
+    expect(within(screen.getByRole("status")).getByRole("button", { name: "Cerrar relevamiento" })).toBeTruthy();
+  });
+
   it("En curso shows the close step with its body and the button only with can_change", async () => {
     setup(ficha({ estado: "en_curso", estado_display: "En curso" }));
     await ready();

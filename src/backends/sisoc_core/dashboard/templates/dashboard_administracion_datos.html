@@ -141,7 +141,8 @@
                                                     {% endif %}
                                                 {% else %}
                                                     <a href="{% url 'dashboard_accesos_tablero' tablero.pk %}"
-                                                       title="Dar acceso a {{ tablero.nombre }}">Nadie</a>
+                                                       title="Dar acceso a {{ tablero.nombre }}"
+                                                       aria-label="Nadie tiene acceso a {{ tablero.nombre }}: gestionar accesos">Nadie</a>
                                                 {% endif %}
                                             </td>
                                             <td>

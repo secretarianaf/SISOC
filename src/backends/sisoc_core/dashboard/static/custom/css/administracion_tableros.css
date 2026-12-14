@@ -6,8 +6,9 @@
    (decisión del equipo de Datos para sus tableros). Este CSS se carga solo en las
    pantallas de Administración de tableros. */
 .app-main { background-color: #3e5a7e !important; }
-.adm-tab .adm-intro { color: var(--adm-suave); max-width: 72ch; margin: 0 0 1rem; }
-.adm-tab .adm-intro strong { color: var(--adm-texto); }
+.adm-tab .adm-intro { color: var(--adm-texto); max-width: 72ch; margin: 0 0 1rem; }
+.adm-tab .adm-intro strong,
+.adm-tab .adm-intro .adm-inactivo { color: var(--adm-texto); }
 
 /* Resumen (A1) */
 .adm-tab .adm-resumen { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-bottom: 1.25rem; }

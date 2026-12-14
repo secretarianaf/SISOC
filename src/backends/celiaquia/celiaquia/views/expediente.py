@@ -1000,6 +1000,16 @@ class ExpedienteDetailView(DetailView):
             # Historial completo de subsanaciones (usa el prefetch del queryset).
             historial_subsanaciones = list(legajo.subsanaciones.all())
             legajo.subsanaciones_historial = historial_subsanaciones
+            legajo.motivo_renaper_visible = legajo.subsanacion_renaper_motivo or (
+                legajo.subsanacion_motivo
+                if legajo.subsanacion_tipo == "RENAPER" or not historial_subsanaciones
+                else ""
+            )
+            legajo.renaper_tipo_historico = (
+                legajo.subsanacion_tipo_display
+                if not historial_subsanaciones and not legajo.subsanacion_renaper_motivo
+                else ""
+            )
             legajo.subsanacion_activa = None
             legajo.subsanacion_tiene_evidencia = False
             legajo.subsanacion_obs_dom_id = f"subs-obs-{legajo.pk}"
@@ -1007,8 +1017,12 @@ class ExpedienteDetailView(DetailView):
             if (
                 legajo.revision_tecnico == RevisionTecnico.SUBSANAR
                 and historial_subsanaciones
+                and SubsanacionService.es_tecnica_vigente(
+                    legajo, historial_subsanaciones[0]
+                )
             ):
                 legajo.subsanacion_activa = historial_subsanaciones[0]
+                legajo.subsanaciones_historial = historial_subsanaciones[1:]
                 legajo.subsanacion_tiene_evidencia = SubsanacionService.tiene_evidencia(
                     legajo
                 )

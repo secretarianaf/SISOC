@@ -485,12 +485,14 @@ def guardar_estado(legajo, estado: str, usuario, comentario: str = "") -> str:
 
     if estado == "3" and comentario:
         legajo.subsanacion_motivo = comentario
+        legajo.subsanacion_renaper_motivo = comentario
         legajo.subsanacion_tipo = "RENAPER"
         legajo.revision_tecnico = "SUBSANAR"
         legajo.save(
             update_fields=[
                 "estado_validacion_renaper",
                 "subsanacion_motivo",
+                "subsanacion_renaper_motivo",
                 "subsanacion_tipo",
                 "revision_tecnico",
                 "modificado_en",

@@ -306,8 +306,16 @@ def test_el_comentario_de_la_provincia_queda_en_el_historial(
 
     client.force_login(request.getfixturevalue(usuario_fixture))
     html = client.get(_url_detalle(legajo)).content.decode()
+    assert "Se envía DNI nuevamente" in html
+    assert "Historial de subsanaciones" not in html
+    legajo.refresh_from_db()
+    legajo.archivo2 = "pruebas/dni.pdf"
+    legajo.archivo3 = "pruebas/diagnostico.pdf"
+    legajo.save(update_fields=["archivo2", "archivo3"])
+    SubsanacionService.confirmar(legajo, provincial)
 
     # Fuera del bloque de la subsanación activa (que se oculta al confirmar).
+    html = client.get(_url_detalle(legajo)).content.decode()
     historial = html.split("Historial de subsanaciones", 1)[1]
     assert "Se envía DNI nuevamente" in historial
 

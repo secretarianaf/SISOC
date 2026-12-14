@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { ExpedienteDetalleScreen } from "./ExpedienteDetalleScreen";
 import type { Detalle, Legajo } from "./expedienteDetalle/types";
 
@@ -362,4 +362,36 @@ it("reopens a finalized expediente with a reason and refreshes the available act
   expect(screen.getByRole("button", { name: "Finalizar expediente" })).toBeTruthy();
   expect(fetcher.mock.calls[1][0]).toBe("/celiaquia/expedientes/7/reabrir/");
   expect((fetcher.mock.calls[1][1].body as FormData).get("motivo")).toBe("Revisar acta");
+});
+
+it("keeps the technical and RENAPER requests in separate cards", async () => {
+  window.history.replaceState({}, "", "/celiaquia/expedientes/7/");
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(json(detalle({
+    legajos: [{
+      ...legajo,
+      actions: {
+        ...noLegajoActions,
+        responder_subsanacion: "/celiaquia/expedientes/7/legajos/70/subsanacion/responder/",
+        confirmar_subsanacion: "/celiaquia/expedientes/7/confirmar-subsanacion/",
+        responder_renaper: "/celiaquia/expedientes/7/ciudadanos/70/respuesta-subsanacion-renaper/",
+      },
+      subsanacion_activa: {
+        id: 17, estado: "PENDIENTE", estado_display: "Pendiente de respuesta",
+        solicitada_por: null, solicitada_en: null, respondida_por: null, respondida_en: null,
+        observaciones: [{ id: 5, tipo: "Documentación", detalle: "Adjuntar constancia" }],
+        archivos: [], archivos_de_nacion: [], archivos_de_provincia: [], observaciones_opciones: [],
+      },
+      renaper: { ...legajo.renaper, pendiente: true, motivo: "Corregir identificación" },
+    }],
+  }))));
+  render(<ExpedienteDetalleScreen />);
+  fireEvent.click(await screen.findByRole("button", { name: "Ver detalle de Ana Sintética" }));
+  const tecnica = within(screen.getByRole("region", { name: "Subsanación técnica #17" }));
+  const renaper = within(screen.getByRole("region", { name: "Subsanación RENAPER" }));
+  expect(tecnica.getByText(/Adjuntar constancia/)).toBeTruthy();
+  expect(tecnica.getByRole("button", { name: "Confirmar subsanación" })).toBeTruthy();
+  expect(tecnica.queryByRole("button", { name: "Responder RENAPER" })).toBeNull();
+  expect(renaper.getByRole("button", { name: "Responder RENAPER" })).toBeTruthy();
+  expect(renaper.getByText("Corregir identificación")).toBeTruthy();
+  expect(renaper.queryByRole("button", { name: "Confirmar subsanación" })).toBeNull();
 });

@@ -1,0 +1,46 @@
+{% if legajo.estado_validacion_renaper == 3 or legajo.subsanacion_renaper_comentario or legajo.subsanacion_renaper_archivo %}
+    <section class="mt-3 p-2 border rounded" aria-label="Subsanación RENAPER">
+        <p class="small font-weight-bold mb-1">Subsanación RENAPER</p>
+        {% if legajo.renaper_tipo_historico and legajo.subsanacion_tipo != "RENAPER" %}
+            <p class="small">Motivo registrado: {{ legajo.renaper_tipo_historico }}</p>
+        {% endif %}
+        {% if legajo.motivo_renaper_visible %}
+            <p class="small">{{ legajo.motivo_renaper_visible }}</p>
+        {% endif %}
+        {% if legajo.subsanacion_renaper_comentario or legajo.subsanacion_renaper_archivo %}
+            <p class="small">
+                {% if legajo.renaper_tipo_historico %}
+                    {{ legajo.subsanacion_respuesta_label }}
+                {% else %}
+                    Respuesta de Provincia
+                {% endif %}
+            </p>
+            {% if legajo.subsanacion_renaper_comentario %}
+                <p class="small">{{ legajo.subsanacion_renaper_comentario }}</p>
+            {% endif %}
+            {% if legajo.subsanacion_renaper_archivo %}
+                <a href="{{ legajo.subsanacion_renaper_archivo.url }}"
+                   target="_blank"
+                   rel="noopener noreferrer">Ver archivo RENAPER</a>
+            {% endif %}
+        {% else %}
+            <p class="small text-warning">Pendiente de respuesta</p>
+        {% endif %}
+        {% if is_prov and not expediente_bloqueado and legajo.estado_validacion_renaper == 3 %}
+            {% if legajo.revision_tecnico == "SUBSANAR" %}
+                <button type="button"
+                        class="btn btn-warning btn-sm"
+                        data-bs-toggle="modal"
+                        data-bs-target="#modalRespuestaSubsanacionRenaper"
+                        data-legajo-id="{{ legajo.pk }}"
+                        data-expediente-id="{{ expediente.pk }}">
+                    {% if legajo.subsanacion_renaper_comentario or legajo.subsanacion_renaper_archivo %}
+                        Editar respuesta RENAPER
+                    {% else %}
+                        Responder RENAPER
+                    {% endif %}
+                </button>
+            {% endif %}
+        {% endif %}
+    </section>
+{% endif %}

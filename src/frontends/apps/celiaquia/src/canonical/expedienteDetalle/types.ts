@@ -41,7 +41,7 @@ export type Legajo = {
   documentos: { label: string; nombre: string; cargado: boolean }[];
   observacion: { titulo: string | null; texto: string | null; items: string[] };
   subsanacion_motivo: string;
-  renaper: { comentario: string; archivo_url: string | null; respuesta_label: string | null; pendiente: boolean; solicitud_label: string };
+  renaper: { comentario: string; archivo_url: string | null; respuesta_label: string | null; pendiente: boolean; solicitud_label: string; motivo?: string };
   archivos: { campo: string; label: string; url: string | null }[];
   subsanacion_activa: SubsanacionActiva | null;
   subsanaciones_historial: Subsanacion[];

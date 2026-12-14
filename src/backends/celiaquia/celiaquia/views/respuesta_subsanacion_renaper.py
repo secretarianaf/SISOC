@@ -6,8 +6,9 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from django.utils.decorators import method_decorator
 from django.views.decorators.csrf import csrf_protect
 
-from celiaquia.models import ExpedienteCiudadano
+from celiaquia.models import ExpedienteCiudadano, RevisionTecnico
 from celiaquia.permissions import can_confirm_subsanacion
+from celiaquia.services.subsanacion_service import SubsanacionService
 from celiaquia.validators import validar_documento
 from iam.services import user_has_permission_code
 
@@ -41,8 +42,6 @@ class RespuestaSubsanacionRenaperView(View):
         try:
             logger.info("=== INICIO RESPUESTA SUBSANACION RENAPER ===")
             logger.info(f"pk={pk}, legajo_id={legajo_id}")
-            logger.info(f"POST data: {request.POST}")
-            logger.info(f"FILES: {request.FILES}")
 
             # Obtener el legajo
             legajo = get_object_or_404(
@@ -55,7 +54,10 @@ class RespuestaSubsanacionRenaperView(View):
             logger.info("Permisos verificados")
 
             # Verificar que el legajo esté en estado de subsanación
-            if legajo.revision_tecnico != "SUBSANAR":
+            if (
+                legajo.estado_validacion_renaper != 3
+                or legajo.revision_tecnico != RevisionTecnico.SUBSANAR
+            ):
                 logger.warning(
                     f"Estado revision_tecnico incorrecto: {legajo.revision_tecnico}"
                 )
@@ -68,8 +70,6 @@ class RespuestaSubsanacionRenaperView(View):
 
             comentario = request.POST.get("comentario", "").strip()
             archivo = request.FILES.get("archivo")
-            logger.info(f"Comentario: {comentario[:50] if comentario else 'VACIO'}")
-            logger.info(f"Archivo: {archivo.name if archivo else 'NO ENVIADO'}")
 
             if not comentario:
                 logger.warning("Comentario vacio")
@@ -89,7 +89,8 @@ class RespuestaSubsanacionRenaperView(View):
             # Guardar respuesta
             logger.info("Guardando respuesta...")
             legajo.subsanacion_renaper_comentario = comentario
-            legajo.revision_tecnico = "SUBSANADO"
+            if SubsanacionService.subsanacion_activa(legajo) is None:
+                legajo.revision_tecnico = RevisionTecnico.SUBSANADO
 
             if archivo:
                 logger.info(f"Guardando archivo: {archivo.name}")

@@ -299,6 +299,7 @@ class ExpedienteCiudadano(SoftDeleteModelMixin, models.Model):
         db_index=True,
         help_text="0=no validado, 1=aceptado, 2=rechazado, 3=subsanar",
     )
+    subsanacion_renaper_motivo = models.TextField(null=True, blank=True)
     subsanacion_renaper_comentario = models.TextField(
         null=True, blank=True, help_text="Comentario de respuesta a subsanación Renaper"
     )

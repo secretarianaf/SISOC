@@ -1624,8 +1624,12 @@ def test_finalizacion_en_detalle_django_sin_react(client, territorio, settings):
     assert expediente.estado.nombre == "CRUCE_FINALIZADO"
 
 
-@pytest.mark.parametrize("ruta", ["celiaquia-expediente-cruce", "expediente_cruce_cuit"])
-def test_coordinacion_puede_subir_cruce_sin_asignacion_tecnica(client, territorio, ruta):
+@pytest.mark.parametrize(
+    "ruta", ["celiaquia-expediente-cruce", "expediente_cruce_cuit"]
+)
+def test_coordinacion_puede_subir_cruce_sin_asignacion_tecnica(
+    client, territorio, ruta
+):
     from django.core.files.uploadedfile import SimpleUploadedFile
 
     owner = _provincial("prov_cruce_coord", territorio[0])
@@ -1700,3 +1704,105 @@ def test_edicion_datos_legajo_respeta_envio_y_equipo(
     assert escritura.status_code == (200 if permitido else 403), escritura.content
     legajo.ciudadano.refresh_from_db()
     assert legajo.ciudadano.nombre == ("Elena" if permitido else "Ana")
+
+
+@pytest.mark.parametrize("primero_renaper", [True, False])
+@pytest.mark.parametrize("confirmacion", ["individual", "masiva", "api"])
+def test_los_pedidos_tecnico_y_renaper_se_responden_por_separado(
+    client, territorio, settings, primero_renaper, confirmacion
+):
+    from django.core.files.uploadedfile import SimpleUploadedFile
+
+    from celiaquia.models import Subsanacion, SubsanacionEstado
+
+    settings.REACT_VERTICALES_ACTIVAS = ()
+    owner = _provincial("prov_subsanaciones_independientes", territorio[0])
+    expediente, legajo = _expediente_con_legajo(
+        owner, territorio, "30912916", "SUB-INDEPENDIENTES", estado="ASIGNADO"
+    )
+    legajo.revision_tecnico = RevisionTecnico.SUBSANAR
+    legajo.estado_validacion_renaper = 3
+    legajo.archivo2 = "pruebas/dni.pdf"
+    legajo.archivo3 = "pruebas/diagnostico.pdf"
+    legajo.subsanacion_renaper_motivo = "Rectificar RENAPER"
+    legajo.save()
+    solicitud = Subsanacion.objects.create(legajo=legajo)
+    client.force_login(owner)
+
+    renaper = reverse("respuesta_subsanacion_renaper", args=[expediente.pk, legajo.pk])
+    tecnica = reverse("subsanacion_responder", args=[expediente.pk, legajo.pk])
+    if confirmacion == "api":
+        confirmar = reverse("celiaquia-legajo-confirmar-subsanacion", args=[legajo.pk])
+    else:
+        confirmar = reverse("expediente_confirm_subsanacion", args=[expediente.pk])
+    datos = {"legajo_id": legajo.pk} if confirmacion == "individual" else {}
+
+    detalle = client.get(reverse("expediente_detail", args=[expediente.pk]))
+    html = detalle.content.decode()
+    assert "Subsanación RENAPER" in html
+    assert "Rectificar RENAPER" in html
+    assert "Subsanación solicitada" in html
+    if primero_renaper:
+        respuesta = client.post(renaper, {"comentario": "Respuesta RENAPER"})
+        assert respuesta.status_code == 200 and respuesta.json()["success"] is True
+        legajo.refresh_from_db()
+        solicitud.refresh_from_db()
+        assert legajo.revision_tecnico == RevisionTecnico.SUBSANAR
+        assert solicitud.estado == SubsanacionEstado.PENDIENTE
+
+    respuesta_tecnica = client.post(
+        tecnica,
+        {
+            "archivos": SimpleUploadedFile(
+                "correccion.pdf", b"pdf", content_type="application/pdf"
+            )
+        },
+    )
+    assert respuesta_tecnica.status_code == 200, respuesta_tecnica.content
+    assert client.post(confirmar, datos).status_code == 200
+    if not primero_renaper:
+        legajo.refresh_from_db()
+        assert legajo.revision_tecnico == RevisionTecnico.SUBSANAR
+        assert not legajo.subsanacion_renaper_comentario
+        respuesta = client.post(renaper, {"comentario": "Respuesta RENAPER"})
+        assert respuesta.status_code == 200 and respuesta.json()["success"] is True
+
+    legajo.refresh_from_db()
+    solicitud.refresh_from_db()
+    assert legajo.revision_tecnico == RevisionTecnico.SUBSANADO
+    assert legajo.subsanacion_renaper_comentario == "Respuesta RENAPER"
+    assert solicitud.estado == SubsanacionEstado.RESPONDIDA
+    assert solicitud.archivos.count() == 1
+    assert legajo.archivo2.name == "pruebas/dni.pdf"
+    assert legajo.archivo3.name == "pruebas/diagnostico.pdf"
+
+
+def test_responder_renaper_no_reabre_un_pedido_tecnico_historico(client, territorio):
+    from django.utils import timezone
+
+    from celiaquia.models import Subsanacion, SubsanacionEstado
+
+    owner = _provincial("prov_renaper_historial", territorio[0])
+    expediente, legajo = _expediente_con_legajo(
+        owner, territorio, "30912917", "RENAPER-HISTORIAL", estado="ASIGNADO"
+    )
+    anterior = Subsanacion.objects.create(
+        legajo=legajo, estado=SubsanacionEstado.RESPONDIDA
+    )
+    legajo.subsanacion_enviada_en = timezone.now()
+    legajo.estado_validacion_renaper = 3
+    legajo.revision_tecnico = RevisionTecnico.SUBSANAR
+    legajo.save()
+    client.force_login(owner)
+
+    respuesta = client.post(
+        reverse("respuesta_subsanacion_renaper", args=[expediente.pk, legajo.pk]),
+        {"comentario": "Respuesta actual"},
+    )
+
+    assert respuesta.status_code == 200 and respuesta.json()["success"]
+    legajo.refresh_from_db()
+    anterior.refresh_from_db()
+    assert legajo.revision_tecnico == RevisionTecnico.SUBSANADO
+    assert legajo.subsanacion_renaper_comentario == "Respuesta actual"
+    assert anterior.estado == SubsanacionEstado.RESPONDIDA

@@ -133,7 +133,7 @@ Componente para mostrar los archivos requeridos segun el tipo de legajo (hijo o 
         </div>
     {% endif %}
 
-    {% if legajo.revision_tecnico == 'SUBSANAR' and legajo.subsanacion_activa and legajo.estado_validacion_renaper != 3 %}
+    {% if legajo.revision_tecnico == 'SUBSANAR' and legajo.subsanacion_activa %}
         <div class="mt-3 p-2 rounded" style="background:rgba(255,193,7,.08);">
             <div class="small font-weight-bold mb-1">Subsanación solicitada</div>
             <div class="small text-muted mb-2">
@@ -191,7 +191,7 @@ Componente para mostrar los archivos requeridos segun el tipo de legajo (hijo o 
             {% empty %}
                 <div class="small text-muted mb-1">Sin archivos de respuesta todavía.</div>
             {% endfor %}
-            {% if is_prov %}
+            {% if is_prov and not expediente_bloqueado %}
                 {{ legajo.subsanacion_obs_data|json_script:legajo.subsanacion_obs_dom_id }}
                 <button type="button"
                         class="btn btn-warning btn-sm mt-1 btn-responder-subsanacion"
@@ -202,6 +202,14 @@ Componente para mostrar los archivos requeridos segun el tipo de legajo (hijo o 
                         data-action-url="{% url 'subsanacion_responder' expediente.pk legajo.pk %}">
                     <i class="fas fa-upload"></i> Adjuntar archivos de subsanación
                 </button>
+                {% if legajo.archivo2 and legajo.archivo3 and legajo.subsanacion_tiene_evidencia %}
+                    <button type="button"
+                            class="btn btn-warning btn-sm mt-1 btn-confirmar-subsanacion-individual"
+                            data-legajo-id="{{ legajo.pk }}"
+                            data-expediente-id="{{ expediente.pk }}">
+                        Confirmar subsanación
+                    </button>
+                {% endif %}
             {% endif %}
         </div>
     {% endif %}

@@ -15,12 +15,14 @@ import logging
 
 from django.core.exceptions import ValidationError
 from django.db import transaction
+from django.db.models import Exists, OuterRef, Q
 from django.utils import timezone
 
 from celiaquia.models import (
     ExpedienteCiudadano,
     OrigenArchivoSubsanacion,
     RevisionTecnico,
+    Subsanacion,
     SubsanacionArchivo,
     SubsanacionEstado,
     SubsanacionObservacion,
@@ -36,11 +38,25 @@ logger = logging.getLogger("django")
 
 class SubsanacionService:
     @staticmethod
+    def es_tecnica_vigente(legajo, subsanacion):
+        enviada = legajo.subsanacion_enviada_en
+        return subsanacion is not None and (
+            enviada is None or subsanacion.solicitada_en > enviada
+        )
+
+    @staticmethod
+    def renaper_pendiente(legajo):
+        return legajo.estado_validacion_renaper == 3 and not (
+            legajo.subsanacion_renaper_comentario or legajo.subsanacion_renaper_archivo
+        )
+
+    @staticmethod
     def subsanacion_activa(legajo: ExpedienteCiudadano):
         """Devuelve la subsanación del ciclo actual del legajo (la más reciente),
         ya sea que esté pendiente de respuesta o ya respondida pero aún no
         confirmada. None si el legajo no tiene subsanaciones."""
-        return legajo.subsanaciones.order_by("-solicitada_en", "-pk").first()
+        ultima = legajo.subsanaciones.order_by("-solicitada_en", "-pk").first()
+        return ultima if SubsanacionService.es_tecnica_vigente(legajo, ultima) else None
 
     @staticmethod
     def tiene_evidencia(legajo: ExpedienteCiudadano) -> bool:
@@ -70,16 +86,21 @@ class SubsanacionService:
         ).exists()
 
     @staticmethod
+    def legajos_para_confirmar(expediente):
+        pedidos = Subsanacion.objects.filter(legajo_id=OuterRef("pk"))
+        vigente = pedidos.filter(solicitada_en__gt=OuterRef("subsanacion_enviada_en"))
+        return expediente.expediente_ciudadanos.filter(
+            ~Q(estado_validacion_renaper=3)
+            | Q(Exists(pedidos), subsanacion_enviada_en__isnull=True)
+            | Q(Exists(vigente)),
+            revision_tecnico=RevisionTecnico.SUBSANAR,
+        )
+
+    @staticmethod
     def legajos_sin_evidencia(expediente):
-        """Legajos en SUBSANAR cuya subsanación activa todavía no tiene archivos
-        de respuesta cargados. Excluye las subsanaciones RENAPER
-        (estado_validacion_renaper=3), que se responden por su propio flujo."""
-        legajos = (
-            expediente.expediente_ciudadanos.filter(
-                revision_tecnico=RevisionTecnico.SUBSANAR
-            )
-            .exclude(estado_validacion_renaper=3)
-            .select_related("ciudadano")
+        """Pedidos técnicos sin respuesta; excluye RENAPER sin pedido técnico."""
+        legajos = SubsanacionService.legajos_para_confirmar(expediente).select_related(
+            "ciudadano"
         )
         return [
             legajo
@@ -100,7 +121,10 @@ class SubsanacionService:
 
         if legajo.revision_tecnico != RevisionTecnico.SUBSANAR:
             raise ValidationError("El legajo no tiene una subsanación pendiente.")
-        if legajo.estado_validacion_renaper == 3:
+        if (
+            legajo.estado_validacion_renaper == 3
+            and not SubsanacionService.subsanacion_activa(legajo)
+        ):
             raise ValidationError("El legajo tiene una subsanación Renaper pendiente.")
         if not legajo.archivo2 or not legajo.archivo3:
             raise ValidationError(
@@ -119,7 +143,8 @@ class SubsanacionService:
         from celiaquia.models import RevisionTecnico
 
         SubsanacionService.exigir_puede_confirmar(legajo)
-        legajo.revision_tecnico = RevisionTecnico.SUBSANADO
+        if not SubsanacionService.renaper_pendiente(legajo):
+            legajo.revision_tecnico = RevisionTecnico.SUBSANADO
         legajo.modificado_en = timezone.now()
         legajo.subsanacion_enviada_en = timezone.now()
         legajo.subsanacion_usuario = usuario
@@ -145,7 +170,10 @@ class SubsanacionService:
 
         if legajo.revision_tecnico != RevisionTecnico.SUBSANAR:
             raise ValidationError("El legajo no tiene una subsanación técnica activa.")
-        if legajo.estado_validacion_renaper == 3:
+        if (
+            legajo.estado_validacion_renaper == 3
+            and not SubsanacionService.subsanacion_activa(legajo)
+        ):
             raise ValidationError("El legajo tiene una subsanación Renaper pendiente.")
 
     @staticmethod

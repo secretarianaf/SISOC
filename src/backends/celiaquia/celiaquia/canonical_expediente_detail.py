@@ -19,14 +19,6 @@ from core.templatetags.custom_filters import edad, es_mayor_65_menor_66, es_meno
 _native_detail = ExpedienteDetailView.as_view()
 
 PREVIEW_LIMIT_LABELS = {"all": "Todos"}
-SUBSANACION_TIPO_LABELS = {
-    "RENAPER": "Subsanación RENAPER solicitada",
-    "ANSES": "Subsanación ANSES solicitada",
-    "CONDICION_DIAGNOSTICA": "Subsanación por condición diagnóstica solicitada",
-    "DOCUMENTACION": "Subsanación por documentación solicitada",
-    "DATOS_PERSONALES": "Subsanación por datos personales solicitada",
-    "OTROS": "Subsanación por otros motivos solicitada",
-}
 RENAPER_RECHAZADO = 2
 RENAPER_SUBSANAR = 3
 
@@ -158,9 +150,7 @@ def _legajo(  # pylint: disable=too-many-locals
         if requeridos.get(campo)
     ]
     activa = legajo.subsanacion_activa
-    show_activa = (
-        revision == "SUBSANAR" and activa is not None and renaper != RENAPER_SUBSANAR
-    )
+    show_activa = revision == "SUBSANAR" and activa is not None
     has_renaper_response = bool(
         legajo.subsanacion_renaper_comentario or legajo.subsanacion_renaper_archivo
     )
@@ -216,12 +206,13 @@ def _legajo(  # pylint: disable=too-many-locals
             "comentario": legajo.subsanacion_renaper_comentario or "",
             "archivo_url": _file_url(legajo.subsanacion_renaper_archivo),
             "respuesta_label": (
-                legajo.subsanacion_respuesta_label if has_renaper_response else None
+                legajo.subsanacion_respuesta_label
+                if has_renaper_response and legajo.renaper_tipo_historico
+                else "Respuesta de Provincia" if has_renaper_response else None
             ),
             "pendiente": renaper == RENAPER_SUBSANAR and not has_renaper_response,
-            "solicitud_label": SUBSANACION_TIPO_LABELS.get(
-                legajo.subsanacion_tipo, "Subsanación solicitada"
-            ),
+            "solicitud_label": "Subsanación RENAPER",
+            "motivo": legajo.motivo_renaper_visible or "",
         },
         "archivos": archivos,
         "subsanacion_activa": (
@@ -269,8 +260,7 @@ def _legajo(  # pylint: disable=too-many-locals
             "confirmar_subsanacion": (
                 reverse("expediente_confirm_subsanacion", args=[pk])
                 if is_prov
-                and revision == "SUBSANAR"
-                and renaper != RENAPER_SUBSANAR
+                and show_activa
                 and legajo.archivo2
                 and legajo.archivo3
                 and legajo.subsanacion_tiene_evidencia
@@ -283,7 +273,7 @@ def _legajo(  # pylint: disable=too-many-locals
             ),
             "responder_renaper": (
                 reverse("respuesta_subsanacion_renaper", args=[pk, legajo_pk])
-                if is_prov and revision != "SUBSANADO" and renaper == RENAPER_SUBSANAR
+                if is_prov and revision == "SUBSANAR" and renaper == RENAPER_SUBSANAR
                 else None
             ),
             "validar_renaper": (

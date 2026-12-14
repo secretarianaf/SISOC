@@ -57,9 +57,13 @@ class SubsanacionService:
         """Mismo permiso y alcance territorial que la vista nativa."""
         from django.core.exceptions import PermissionDenied
 
-        from celiaquia.permissions import can_confirm_subsanacion
+        from celiaquia.permissions import (
+            can_confirm_subsanacion,
+            exigir_expediente_modificable,
+        )
 
         try:
+            exigir_expediente_modificable(usuario, legajo.expediente)
             can_confirm_subsanacion(usuario, legajo.expediente)
         except PermissionDenied:
             return False
@@ -76,8 +80,12 @@ class SubsanacionService:
 
         from celiaquia import novedades
         from celiaquia.models import TipoNovedad
-        from celiaquia.permissions import can_confirm_subsanacion
+        from celiaquia.permissions import (
+            can_confirm_subsanacion,
+            exigir_expediente_modificable,
+        )
 
+        exigir_expediente_modificable(usuario, legajo.expediente)
         can_confirm_subsanacion(usuario, legajo.expediente)
         if (
             legajo.estado_validacion_renaper != 3

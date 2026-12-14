@@ -21,7 +21,6 @@ import { Marco } from "./Marco";
 import { Pregunta } from "./Pregunta";
 import { TEXTOS } from "./textos";
 
-const COMENTARIOS_MAX = 1000;
 const SELECTORES = ["provincia", "departamento", "centro", "sala"] as const;
 
 type Pantalla =
@@ -126,7 +125,6 @@ export default function App() {
   const [centros, setCentros] = useState<Centro[]>([]);
   const [salas, setSalas] = useState<Opcion[]>([]);
   const [respuestas, setRespuestas] = useState<Record<string, number>>({});
-  const [comentarios, setComentarios] = useState("");
   const [captcha, setCaptcha] = useState("");
   const [faltantes, setFaltantes] = useState<Set<string>>(new Set());
   const [aviso, setAviso] = useState<Aviso>(null);
@@ -269,7 +267,6 @@ export default function App() {
         centro: centro!.id,
         sala: Number(sala),
         respuestas,
-        comentarios,
       });
       setPantalla({ tipo: "enviada", comprobante });
     } catch (error) {
@@ -455,26 +452,6 @@ export default function App() {
               </CardContent>
             </Card>
           ))}
-
-          <Card>
-            <CardContent>
-              <Stack spacing={1.5}>
-                <Typography component="label" htmlFor="comentarios" variant="body1">
-                  {TEXTOS.comentarios}
-                </Typography>
-                <TextField
-                  id="comentarios"
-                  multiline
-                  minRows={3}
-                  value={comentarios}
-                  onChange={(e) => setComentarios(e.target.value.slice(0, COMENTARIOS_MAX))}
-                  error={error("comentarios")}
-                  helperText={TEXTOS.quedan(COMENTARIOS_MAX - comentarios.length)}
-                  slotProps={{ htmlInput: { maxLength: COMENTARIOS_MAX } }}
-                />
-              </Stack>
-            </CardContent>
-          </Card>
 
           {inicio && <Captcha ref={captchaRef} siteKey={inicio.captcha_site_key} onToken={setCaptcha} />}
 

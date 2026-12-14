@@ -1,16 +1,16 @@
 /**
- * Textos de pantalla aprobados por el área (especificación 210SatisfaccionCDI
- * v1.3, sección 7.8). Se usan tal cual: sin siglas y en "usted". Si el área
- * cambia uno, se cambia acá y en ningún otro lado.
+ * Textos del formulario 210SatisfaccionCDI (especificación v1.3, sección 7.8).
+ * El aviso de privacidad describe los datos que efectivamente recibe esta versión.
+ * Mantener el trato de "usted".
  */
 export const TEXTOS = {
   titulo: "Encuesta de satisfacción de familias",
   volanta: "Centros de Desarrollo Infantil",
   presentacion:
-    "Queremos conocer su opinión sobre el Centro de Desarrollo Infantil al que asiste su hijo. La encuesta es anónima y voluntaria: no le vamos a pedir su nombre ni su documento. Responder le llevará unos 5 minutos. Sus respuestas nos ayudan a mejorar los centros. Muchas gracias.",
+    "Queremos conocer su opinión sobre el Centro de Desarrollo Infantil al que asiste su hijo. Responder es voluntario. No le pedimos iniciar sesión, ni su nombre o documento. Responder le llevará unos 5 minutos. Sus respuestas nos ayudan a mejorar los centros. Muchas gracias.",
   privacidadTitulo: "Cómo cuidamos sus datos",
   privacidad:
-    "La Secretaría Nacional de Niñez, Adolescencia y Familia es responsable de esta encuesta. No le pedimos datos personales y no guardamos información que permita saber quién respondió. Sus respuestas se usan solo para conocer la opinión de las familias y mejorar los centros, y se publican únicamente como resultados generales, sin que nadie pueda ser identificado. Responder es voluntario. La Agencia de Acceso a la Información Pública controla el cumplimiento de la Ley 25.326 de Protección de Datos Personales.",
+    "La Secretaría Nacional de Niñez, Adolescencia y Familia usa las respuestas para conocer la opinión de las familias y mejorar los centros. La encuesta registra el centro y la sala que usted elige. Para limitar envíos repetidos, guardamos por tiempo limitado un código generado a partir de su dirección IP, no la dirección IP en texto. Solo los equipos autorizados pueden consultar las respuestas individuales.",
   comenzar: "Comenzar",
   // T-03
   ayudaProvincia: "Elija la provincia",
@@ -20,10 +20,6 @@ export const TEXTOS = {
   // T-04
   instruccion:
     "Para cada pregunta, elija la opción que mejor describe lo que pasa en el centro: Nunca, Casi nunca, A veces, Casi siempre o Siempre. No hay respuestas correctas ni incorrectas.",
-  // T-05
-  comentarios:
-    "¿Quiere agregar algún comentario o sugerencia sobre el centro? Por favor, no escriba nombres ni datos personales.",
-  quedan: (n: number) => `Quedan ${n} caracteres`,
   enviar: "Enviar",
   // T-06
   agradecimiento: (codigo: string) =>

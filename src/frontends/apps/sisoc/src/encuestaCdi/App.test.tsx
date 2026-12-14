@@ -107,7 +107,7 @@ function cuerpoEnviado() {
 // Cada test completa 4 selectores y 15 preguntas: con toda la suite en paralelo
 // los 20 s por defecto no alcanzan, aunque cada uno tarda unos segundos solo.
 describe("Encuesta de satisfacción de CDI", { timeout: 60000 }, () => {
-  it("muestra la presentación y el aviso de privacidad aprobados antes de comenzar", async () => {
+  it("muestra la presentación y el aviso de privacidad antes de comenzar", async () => {
     render(<EncuestaConTema />);
 
     expect(await screen.findByText(TEXTOS.presentacion)).toBeTruthy();
@@ -122,8 +122,7 @@ describe("Encuesta de satisfacción de CDI", { timeout: 60000 }, () => {
     responderTodo("Casi siempre");
     const p13 = screen.getByRole("radiogroup", { name: "Pregunta 13" });
     fireEvent.click(within(p13).getByRole("radio", { name: "No brinda alimentación" }));
-    fireEvent.change(screen.getByLabelText(TEXTOS.comentarios), { target: { value: "Muy contentos" } });
-    expect(screen.getByText(TEXTOS.quedan(1000 - "Muy contentos".length))).toBeTruthy();
+    expect(screen.queryByRole("textbox", { name: /comentario|sugerencia/i })).toBeNull();
 
     enviarFormulario();
 
@@ -138,8 +137,8 @@ describe("Encuesta de satisfacción de CDI", { timeout: 60000 }, () => {
       departamento: 7,
       centro: 3,
       sala: 3,
-      comentarios: "Muy contentos",
     });
+    expect(enviado.body).not.toHaveProperty("comentarios");
     expect(enviado.body.respuestas.p13_campo).toBe(9);
     expect(enviado.body.respuestas.p01_campo).toBe(4);
     expect(turnstile.render).toHaveBeenCalledWith(

@@ -19,7 +19,19 @@ const reportes = (over: Record<string, unknown> = {}) => ({
     columnas: ["seccion", "detalle", "cantidad"],
     filas: [["Totales", "Centros de Desarrollo Infantil", "2"], ["Totales", "Trabajadores", "1"]],
   },
-  urls: { pantalla: "/centrodeinfancia/reportes/", descarga: "/centrodeinfancia/reportes/descargar/" },
+  encuesta: {
+    departamentos: [],
+    centros: [],
+    salas: [{ id: 1, nombre: "Menos de un año" }, { id: 6, nombre: "Multiedad" }],
+    canales: [{ id: 1, nombre: "QR" }, { id: 2, nombre: "URL acortada" }],
+  },
+  urls: {
+    pantalla: "/centrodeinfancia/reportes/",
+    descarga: "/centrodeinfancia/reportes/descargar/",
+    encuesta_descarga: "/centrodeinfancia/reportes/encuesta-satisfaccion/descargar/",
+    encuesta_qr: "/centrodeinfancia/reportes/encuesta-satisfaccion/qr/",
+  },
+  encuesta_qr: null,
   messages: [],
   ...over,
 });
@@ -47,6 +59,60 @@ afterEach(() => {
 });
 
 describe("CDI reports route", () => {
+  it("offers the satisfaction survey download with its filters, like reportes.html", async () => {
+    serve(reportes({
+      provincia_seleccionada: "2",
+      encuesta: {
+        departamentos: [{ id: 7, nombre: "Capital" }],
+        centros: [{ id: 3, nombre: "CDI Los Horneritos" }],
+        salas: [{ id: 6, nombre: "Multiedad" }],
+        canales: [{ id: 1, nombre: "QR" }],
+      },
+    }));
+    setup("/centrodeinfancia/reportes/?provincia=2");
+
+    await screen.findByRole("heading", { name: "Encuesta de satisfacción de familias" });
+    const xlsx = screen.getByRole("button", { name: "Descargar encuesta (XLSX)" });
+    const csv = screen.getByRole("button", { name: "Descargar encuesta (CSV)" });
+    const form = xlsx.closest("form")!;
+    expect(form.getAttribute("action")).toBe("/centrodeinfancia/reportes/encuesta-satisfaccion/descargar/");
+    expect([xlsx.getAttribute("value"), csv.getAttribute("value")]).toEqual(["xlsx", "csv"]);
+    expect((within(form).getByLabelText("Jurisdicción") as HTMLSelectElement).value).toBe("2");
+    expect(within(form).getByRole("option", { name: "Capital" })).toBeTruthy();
+    expect(within(form).getByRole("option", { name: "CDI Los Horneritos" })).toBeTruthy();
+    expect(within(form).getByLabelText("Desde").getAttribute("type")).toBe("date");
+    expect(within(form).getByLabelText("Canal")).toBeTruthy();
+  });
+
+  it("shows the survey QR and short link only when the backend offers them", async () => {
+    serve(reportes({ encuesta_qr: { url_corta: "https://sisoc.example/encuesta-cdi/", url_qr: "https://sisoc.example/centrodeinfancia/encuesta-satisfaccion/?canal=qr" } }));
+    setup();
+
+    await screen.findByRole("heading", { name: "QR y enlace de la encuesta" });
+    expect((screen.getByLabelText("Enlace para difundir") as HTMLInputElement).value).toBe("https://sisoc.example/encuesta-cdi/");
+    expect(screen.getByRole("link", { name: "Descargar QR (PNG)" }).getAttribute("href")).toBe("/centrodeinfancia/reportes/encuesta-satisfaccion/qr/?formato=png");
+    expect(screen.getByRole("link", { name: "Descargar QR (SVG)" }).getAttribute("href")).toBe("/centrodeinfancia/reportes/encuesta-satisfaccion/qr/?formato=svg");
+  });
+
+  it("hides the survey QR for users who are not SIMEPI administrators", async () => {
+    serve(reportes());
+    setup();
+
+    await screen.findByRole("heading", { name: "Encuesta de satisfacción de familias" });
+    expect(screen.queryByRole("heading", { name: "QR y enlace de la encuesta" })).toBeNull();
+  });
+
+  it("hides department and centre filters until a province is chosen", async () => {
+    serve(reportes());
+    setup();
+
+    const xlsx = await screen.findByRole("button", { name: "Descargar encuesta (XLSX)" });
+    const form = xlsx.closest("form")!;
+    expect(within(form).queryByLabelText("Departamento")).toBeNull();
+    expect(within(form).queryByLabelText("Centro")).toBeNull();
+    expect(within(form).getByLabelText("Sala")).toBeTruthy();
+  });
+
   it("owns only the native reports path", () => {
     expect(findRoute("/centrodeinfancia/reportes/")?.route.name).toBe("cdi-reportes");
     expect(findRoute("/centrodeinfancia/reportes")?.route.name).toBe("business");

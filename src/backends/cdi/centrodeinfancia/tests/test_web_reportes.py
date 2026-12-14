@@ -258,6 +258,7 @@ def test_xlsx_stays_the_native_private_download(datos):
         "CDI",
         "Trabajadores",
         "Nomina",
+        "Dias de apertura",
         "Diccionario",
         "Metadatos",
     ]

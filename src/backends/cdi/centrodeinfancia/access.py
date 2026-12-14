@@ -382,6 +382,74 @@ def puede_cambiar_estado_cdi(user):
     return user.has_perm(PERMISO_CAMBIAR_ESTADO_CDI)
 
 
+PERMISO_CAMBIAR_DIAS_APERTURA_CDI = (
+    "centrodeinfancia.cambiar_dias_apertura_centrodeinfancia"
+)
+
+
+def puede_cambiar_dias_apertura_cdi(user, centro):
+    """Quién declara los días de apertura de ``centro`` (#3013).
+
+    Necesita el permiso, que la semilla da a SIMEPI EGP, CDI - Referente centro y
+    CDI - Trabajador, y además el mismo corte por CDI que la Fuerza de Trabajo
+    (#2943): el referente, en los CDI con su acceso activo; el trabajador, solo
+    donde es Director/a o coordinador/a o Administrativo/a. El superusuario
+    puede siempre. El alcance territorial de EGP lo aplica la búsqueda acotada
+    del centro (``get_object_scoped_cdi_or_404``).
+    """
+    if not user or not getattr(user, "is_authenticated", False):
+        return False
+    if not user.has_perm(PERMISO_CAMBIAR_DIAS_APERTURA_CDI):
+        return False
+    return puede_ver_trabajadores_cdi(user, centro)
+
+
+PERMISO_CORREGIR_DIAS_APERTURA_CDI = (
+    "centrodeinfancia.corregir_dias_apertura_centrodeinfancia"
+)
+
+
+def puede_corregir_dias_apertura_cdi(user):
+    """Quién corrige un mes ya cargado de días de apertura (#3013).
+
+    Superusuario y SIMEPI Administrador (el único grupo sembrado con el
+    permiso). El alcance lo aplica la búsqueda acotada del centro.
+    """
+    if not user or not getattr(user, "is_authenticated", False):
+        return False
+    return user.has_perm(PERMISO_CORREGIR_DIAS_APERTURA_CDI)
+
+
+def ids_centros_dias_apertura_visibles(user):
+    """CDI cuyos días de apertura puede ver; None = todos dentro de su alcance.
+
+    Se conserva la regla del legajo: un trabajador con otra función solo puede
+    ver el dato en los CDI donde otro de sus roles lo autoriza.
+    """
+    if not user or not getattr(user, "is_authenticated", False):
+        return set()
+    if user.is_superuser:
+        return None
+    grupos = set(user.groups.values_list("name", flat=True))
+    if UserGroups.CDI_TRABAJADOR not in grupos:
+        return None
+    if grupos & (GRUPOS_SIMEPI_VEN_TRABAJADORES | {UserGroups.SIMEPI_ANALISTA_DATOS}):
+        return None
+    return ids_centros_trabajadores_visibles(user)
+
+
+def puede_ver_dias_apertura_cdi(user, centro):
+    """Visibilidad del dato para un CDI ya acotado por alcance (#3013)."""
+    ids = ids_centros_dias_apertura_visibles(user)
+    return ids is None or centro.pk in ids
+
+
+def aplicar_visibilidad_dias_apertura_cdi(queryset, user):
+    """Acota a los CDI cuyo dato es visible sin reemplazar el alcance del queryset."""
+    ids = ids_centros_dias_apertura_visibles(user)
+    return queryset if ids is None else queryset.filter(pk__in=ids)
+
+
 def tiene_alcance_simepi_nacional(user):
     if not user or not getattr(user, "is_authenticated", False):
         return False

@@ -16,11 +16,14 @@ const TITULAR: Field[] = [
   { name: "calle", label: "Calle", required: true }, { name: "altura", label: "Altura", required: true }, { name: "codigo_postal", label: "Código Postal", required: true },
 ];
 const RESPONSABLE: Field[] = [
-  { name: "apellido_responsable", label: "Apellido Responsable" }, { name: "nombre_responsable", label: "Nombre Responsable" },
-  { name: "documento_responsable", label: "CUIL Responsable" }, { name: "fecha_nacimiento_responsable", label: "Fecha Nac. Responsable" },
-  { name: "sexo_responsable", label: "Sexo Responsable", options: "sexos" }, { name: "telefono_responsable", label: "Teléfono Responsable" },
+  { name: "apellido_responsable", label: "Apellido Responsable", required: true }, { name: "nombre_responsable", label: "Nombre Responsable", required: true },
+  { name: "documento_responsable", label: "CUIL Responsable", required: true }, { name: "fecha_nacimiento_responsable", label: "Fecha Nac. Responsable", required: true },
+  { name: "sexo_responsable", label: "Sexo Responsable", required: true, options: "sexos" },
+  { name: "nacionalidad_responsable", label: "Nacionalidad Responsable", required: true, options: "nacionalidades" },
+  { name: "municipio_responsable", label: "Municipio Responsable", required: true, options: "municipios" },
+  { name: "localidad_responsable", label: "Localidad Responsable", required: true, options: "localidades" },
+  { name: "telefono_responsable", label: "Teléfono Responsable" },
   { name: "email_responsable", label: "Email Responsable", type: "email" }, { name: "domicilio_responsable", label: "Domicilio Responsable" },
-  { name: "localidad_responsable", label: "Localidad Responsable", options: "localidades" },
 ];
 /** Native autosave delay (`programarGuardado` in static/custom/js/registros_erroneos.js). */
 const AUTOSAVE_DELAY_MS = 500;
@@ -68,6 +71,8 @@ function RegistroForm({ registro, catalogos, values, invalid, status, disabled, 
   registro: Registro; catalogos: Catalogos | null; values: Values | undefined; invalid: string[]; status: Notice | undefined;
   disabled: boolean; onEdit: (values: Values, field: string) => void; onRetry: () => void;
 }) {
+  const responsableRequerido = registro.responsable_requerido
+    || RESPONSABLE.some((field) => Boolean(values?.[field.name]?.trim()));
   const input = (field: Field, required: boolean) => {
     const options = optionsFor(field, catalogos);
     const isInvalid = invalid.includes(field.name);
@@ -85,7 +90,7 @@ function RegistroForm({ registro, catalogos, values, invalid, status, disabled, 
     <fieldset disabled={disabled} style={{ display: "contents" }}>
       {TITULAR.map((field) => input(field, Boolean(field.required)))}
       <h4>Datos del responsable</h4>
-      {RESPONSABLE.map((field) => input(field, registro.responsable_requerido))}
+      {RESPONSABLE.map((field) => input(field, Boolean(field.required && responsableRequerido)))}
     </fieldset>
     <p><small><strong>Nota:</strong> Los campos se guardan automáticamente al cambiar. Luego usa &quot;Reprocesar Todos&quot; para crear los legajos.</small></p>
     {status && <p className={`ed-alert ed-${status.tone}`} role={status.tone === "danger" ? "alert" : "status"}>{status.text}</p>}

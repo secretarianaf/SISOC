@@ -186,7 +186,10 @@ def test_detalle_expediente_muestra_campos_responsable_para_registros_erroneos(c
 
 
 @pytest.mark.django_db
-def test_detalle_expediente_no_marca_responsable_como_obligatorio_para_mayor(client):
+@pytest.mark.parametrize("apellido_responsable", ["", "Gomez"])
+def test_detalle_expediente_marca_responsable_para_mayor_segun_presencia(
+    client, apellido_responsable
+):
     user, provincia = _crear_usuario_provincial("prov_detail_adulto")
     permission = Permission.objects.get(
         content_type__app_label="celiaquia",
@@ -214,7 +217,7 @@ def test_detalle_expediente_no_marca_responsable_como_obligatorio_para_mayor(cli
             "calle": "Calle 1",
             "altura": "123",
             "codigo_postal": "1000",
-            "apellido_responsable": "Gomez",
+            "apellido_responsable": apellido_responsable,
         },
         mensaje_error="Registro con datos pendientes",
     )
@@ -224,9 +227,16 @@ def test_detalle_expediente_no_marca_responsable_como_obligatorio_para_mayor(cli
 
     assert response.status_code == 200
     content = response.content.decode()
-    assert "Apellido Responsable *" not in content
-    assert re.search(r'name="apellido_responsable"[^>]*required', content) is None
-    assert re.search(r'name="localidad_responsable"[^>]*required', content) is None
+    for campo in (
+        "apellido_responsable",
+        "nacionalidad_responsable",
+        "municipio_responsable",
+        "localidad_responsable",
+    ):
+        assert (
+            re.search(rf'name="{campo}"[^>]*required', content) is not None
+        ) == bool(apellido_responsable)
+    assert re.search(r'name="domicilio_responsable"[^>]*required', content) is None
 
 
 @pytest.mark.django_db
@@ -713,6 +723,16 @@ def test_actualizar_registro_erroneo_rechaza_mayor_con_responsable_incompleto(cl
     assert response.status_code == 400
     assert "nombre_responsable" in response.json()["error"].lower()
 
+    assert set(response.json()["invalid_fields"]) == {
+        "nombre_responsable",
+        "documento_responsable",
+        "fecha_nacimiento_responsable",
+        "sexo_responsable",
+        "nacionalidad_responsable",
+        "municipio_responsable",
+        "localidad_responsable",
+    }
+
     registro.refresh_from_db()
     assert registro.datos_raw["apellido_responsable"] == "Gomez"
 
@@ -849,6 +869,8 @@ def test_actualizar_registro_erroneo_mergea_campos_omitidos_y_conserva_sexo(clie
             "fecha_nacimiento_responsable": "01/01/1980",
             "sexo_responsable": "2",
             "domicilio_responsable": "Calle Resp 123",
+            "nacionalidad_responsable": "Argentina",
+            "municipio_responsable": str(municipio.pk),
             "localidad_responsable": localidad.nombre,
         },
         mensaje_error="Localidad inválida",
@@ -957,6 +979,8 @@ def test_importacion_con_sexo_responsable_invalido_no_crea_legajo_parcial():
             "FECHA_DE_NACIMIENTO_RESPONSABLE",
             "SEXO_RESPONSABLE",
             "DOMICILIO_RESPONSABLE",
+            "NACIONALIDAD_RESPONSABLE",
+            "MUNICIPIO_RESPONSABLE",
             "LOCALIDAD_RESPONSABLE",
             "CELULAR_RESPONSABLE",
             "CORREO_RESPONSABLE",
@@ -981,6 +1005,8 @@ def test_importacion_con_sexo_responsable_invalido_no_crea_legajo_parcial():
             "01/01/1980",
             "X",
             "Calle Resp 123",
+            "Argentina",
+            municipio.pk,
             localidad.nombre,
             "",
             "",
@@ -1261,6 +1287,8 @@ def test_actualizar_registro_erroneo_rechaza_email_responsable_invalido(client):
             "fecha_nacimiento_responsable": "01/01/1980",
             "sexo_responsable": "2",
             "domicilio_responsable": "Calle Resp 123",
+            "nacionalidad_responsable": "Argentina",
+            "municipio_responsable": str(municipio.pk),
             "localidad_responsable": localidad.nombre,
             "email_responsable": "laura@example.com",
         },
@@ -1318,6 +1346,8 @@ def test_reprocesar_registro_invalido_no_crea_legajos_parciales(client):
             "fecha_nacimiento_responsable": "01/01/1980",
             "sexo_responsable": "2",
             "domicilio_responsable": "Calle Resp 123",
+            "nacionalidad_responsable": "Argentina",
+            "municipio_responsable": str(municipio.pk),
             "localidad_responsable": localidad.nombre,
             "email_responsable": "correo-invalido",
         },

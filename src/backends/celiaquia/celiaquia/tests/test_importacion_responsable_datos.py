@@ -5,6 +5,7 @@ from io import BytesIO
 
 import pytest
 from django.contrib.auth.models import User
+from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
 from openpyxl import Workbook
 
@@ -15,7 +16,10 @@ from celiaquia.models import (
     ExpedienteCiudadano,
     RegistroErroneo,
 )
-from celiaquia.services.importacion_service import ImportacionService
+from celiaquia.services.importacion_service import (
+    ImportacionService,
+    validar_y_normalizar_payloads_importacion,
+)
 from core.models import Localidad, Municipio, Nacionalidad, Provincia, Sexo
 from users.models import Profile
 
@@ -44,6 +48,8 @@ HEADERS_RESPONSABLE = [
     "LOCALIDAD_RESPONSABLE",
     "CELULAR_RESPONSABLE",
     "CORREO_RESPONSABLE",
+    "NACIONALIDAD_RESPONSABLE",
+    "MUNICIPIO_RESPONSABLE",
 ]
 DOC_RESPONSABLE = "27111111114"
 CORREO = "responsable@example.com"
@@ -58,21 +64,25 @@ def _fecha_hace_anos(anos):
     return fecha.strftime("%d/%m/%Y")
 
 
-def _responsable_completo():
+def _responsable_completo(
+    *, domicilio="", nacionalidad="Paraguay", municipio="La Plata"
+):
     return [
         "Gomez",
         "Laura",
         DOC_RESPONSABLE,
         _fecha_hace_anos(50),
         "F",
-        "Calle Resp 123",
+        domicilio,
         "Centro",
         "3415550000",
         CORREO,
+        nacionalidad,
+        municipio,
     ]
 
 
-def _importar(username, edad, responsable):
+def _importar(username, edad, responsable, encabezado_documento="Cuit_Responsable"):
     provincia = Provincia.objects.create(nombre=f"Provincia {username}")
     user = User.objects.create_user(username=username, password="pass")
     profile, _ = Profile.objects.get_or_create(user=user)
@@ -87,12 +97,16 @@ def _importar(username, edad, responsable):
     Sexo.objects.create(sexo="Masculino")
     Sexo.objects.create(sexo="Femenino")
     Nacionalidad.objects.create(nacionalidad="Argentina")
+    Nacionalidad.objects.create(nacionalidad="Paraguaya")
     municipio = Municipio.objects.create(nombre="La Plata", provincia=provincia)
     localidad = Localidad.objects.create(nombre="Centro", municipio=municipio)
+    Municipio.objects.create(nombre="Berisso", provincia=provincia)
 
     workbook = Workbook()
     hoja = workbook.active
-    hoja.append(HEADERS_BENEFICIARIO + HEADERS_RESPONSABLE)
+    encabezados = HEADERS_RESPONSABLE.copy()
+    encabezados[2] = encabezado_documento
+    hoja.append(HEADERS_BENEFICIARIO + encabezados)
     hoja.append(
         [
             "Perez",
@@ -155,12 +169,14 @@ def test_mayor_con_responsable_parcial_va_a_registros_erroneos():
         "documento_responsable",
         "fecha_nacimiento_responsable",
         "sexo_responsable",
-        "domicilio_responsable",
+        "nacionalidad_responsable",
+        "municipio_responsable",
         "localidad_responsable",
     ):
         assert campo in mensaje
     assert "apellido_responsable" not in mensaje
     assert "telefono_responsable" not in mensaje
+    assert "domicilio_responsable" not in mensaje
 
 
 @pytest.mark.django_db
@@ -190,13 +206,42 @@ def test_mayor_sin_datos_de_responsable_se_importa():
 
 
 @pytest.mark.django_db
-def test_mayor_con_responsable_completo_se_importa_con_responsable():
-    expediente, resultado = _importar("resp_completo", 30, _responsable_completo())
+@pytest.mark.parametrize("encabezado", ["CUIL_RESPONSABLE", "Cuit_Responsable"])
+def test_mayor_con_responsable_completo_sin_domicilio_se_importa(encabezado):
+    expediente, resultado = _importar(
+        "resp_completo", 30, _responsable_completo(), encabezado
+    )
 
     assert resultado["errores"] == 0
-    assert ExpedienteCiudadano.objects.filter(
+    responsable = ExpedienteCiudadano.objects.get(
         expediente=expediente, rol=ExpedienteCiudadano.ROLE_RESPONSABLE
-    ).exists()
+    ).ciudadano
+    assert responsable.documento == int(DOC_RESPONSABLE)
+    assert responsable.nacionalidad.nacionalidad == "Paraguaya"
+    assert responsable.municipio.nombre == "La Plata"
+    assert responsable.localidad.nombre == "Centro"
+    assert not responsable.calle
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    ("datos", "campo"),
+    [
+        ({"municipio": "Berisso"}, "localidad_responsable"),
+        ({"municipio": ""}, "municipio_responsable"),
+        ({"nacionalidad": "Inexistente"}, "nacionalidad_responsable"),
+        ({"nacionalidad": ""}, "nacionalidad_responsable"),
+    ],
+)
+def test_importacion_rechaza_datos_responsable_invalidos(datos, campo):
+    expediente, resultado = _importar(
+        "resp_invalido", 30, _responsable_completo(domicilio="Calle Resp 123", **datos)
+    )
+
+    assert resultado["validos"] == 0
+    assert resultado["errores"] == 1
+    assert not ExpedienteCiudadano.objects.filter(expediente=expediente).exists()
+    assert campo in RegistroErroneo.objects.get(expediente=expediente).mensaje_error
 
 
 @pytest.mark.django_db
@@ -209,3 +254,65 @@ def test_menor_con_responsable_parcial_sigue_yendo_a_registros_erroneos():
     assert resultado["errores"] == 1
     mensaje = RegistroErroneo.objects.get(expediente=expediente).mensaje_error
     assert "Faltan campos obligatorios" in mensaje
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("por_id", [True, False])
+def test_municipios_homonimos_del_responsable_sin_provincia_fija(por_id):
+    provincia_titular = Provincia.objects.create(nombre="Provincia titular")
+    provincia_responsable = Provincia.objects.create(nombre="Provincia responsable")
+    municipio_titular = Municipio.objects.create(
+        nombre="Municipio compartido", provincia=provincia_titular
+    )
+    municipio_responsable = Municipio.objects.create(
+        nombre=municipio_titular.nombre, provincia=provincia_responsable
+    )
+    localidad_titular = Localidad.objects.create(
+        nombre="Centro", municipio=municipio_titular
+    )
+    localidad_responsable = Localidad.objects.create(
+        nombre="Centro", municipio=municipio_responsable
+    )
+    Sexo.objects.create(sexo="Femenino")
+    Nacionalidad.objects.create(nacionalidad="Argentina")
+    datos = {
+        "apellido": "Pérez",
+        "nombre": "Ana",
+        "documento": "30123456789",
+        "fecha_nacimiento": _fecha_hace_anos(30),
+        "sexo": "F",
+        "nacionalidad": "Argentina",
+        "provincia": provincia_titular.pk,
+        "municipio": municipio_titular.pk,
+        "localidad": localidad_titular.pk,
+        "calle": "Calle 1",
+        "altura": "123",
+        "codigo_postal": "1000",
+        "apellido_responsable": "Gómez",
+        "nombre_responsable": "Laura",
+        "documento_responsable": DOC_RESPONSABLE,
+        "fecha_nacimiento_responsable": _fecha_hace_anos(50),
+        "sexo_responsable": "F",
+        "nacionalidad_responsable": "Argentina",
+        "municipio_responsable": (
+            municipio_responsable.pk if por_id else municipio_responsable.nombre
+        ),
+        "localidad_responsable": localidad_responsable.pk,
+    }
+
+    if not por_id:
+        with pytest.raises(
+            ValidationError, match="municipio_responsable inválido o ambiguo"
+        ):
+            validar_y_normalizar_payloads_importacion(
+                payload=datos, provincia_usuario_id=None
+            )
+        return
+
+    titular, responsable, _mismo_documento = validar_y_normalizar_payloads_importacion(
+        payload=datos, provincia_usuario_id=None
+    )
+    assert titular["provincia"] == provincia_titular.pk
+    assert responsable["provincia"] == provincia_responsable.pk
+    assert responsable["municipio"] == municipio_responsable.pk
+    assert responsable["localidad"] == localidad_responsable.pk

@@ -118,6 +118,9 @@ IMPORTACION_COLUMN_MAP = {
     "correo_responsable": "email_responsable",
     "email_responsable": "email_responsable",
     "cuit_responsable": "documento_responsable",
+    "cuil_responsable": "documento_responsable",
+    "nacionalidad_responsable": "nacionalidad_responsable",
+    "municipio_responsable": "municipio_responsable",
     "documento_responsable": "documento_responsable",
     "APELLIDO_RESPONSABLE": "apellido_responsable",
     "NOMBRE_RESPONSABLE": "nombre_responsable",
@@ -148,39 +151,38 @@ IMPORTACION_BENEFICIARIO_REQUIRED_FIELDS = (
     "codigo_postal",
 )
 
-IMPORTACION_REQUIRED_FIELDS = (
-    *IMPORTACION_BENEFICIARIO_REQUIRED_FIELDS,
-    "apellido_responsable",
-    "nombre_responsable",
-    "documento_responsable",
-    "fecha_nacimiento_responsable",
-    "sexo_responsable",
-    "domicilio_responsable",
-    "localidad_responsable",
-)
-
-IMPORTACION_OPTIONAL_FIELDS = (
-    "telefono",
-    "email",
-    "telefono_responsable",
-    "email_responsable",
-)
-
 IMPORTACION_RESPONSABLE_REQUIRED_FIELDS = (
     "apellido_responsable",
     "nombre_responsable",
     "documento_responsable",
     "fecha_nacimiento_responsable",
     "sexo_responsable",
-    "domicilio_responsable",
+    "nacionalidad_responsable",
+    "municipio_responsable",
     "localidad_responsable",
+)
+
+IMPORTACION_RESPONSABLE_OPTIONAL_FIELDS = (
+    "domicilio_responsable",
+    "telefono_responsable",
+    "email_responsable",
+    "contacto_responsable",
+)
+
+IMPORTACION_REQUIRED_FIELDS = (
+    *IMPORTACION_BENEFICIARIO_REQUIRED_FIELDS,
+    *IMPORTACION_RESPONSABLE_REQUIRED_FIELDS,
+)
+
+IMPORTACION_OPTIONAL_FIELDS = (
+    "telefono",
+    "email",
+    *IMPORTACION_RESPONSABLE_OPTIONAL_FIELDS,
 )
 
 IMPORTACION_RESPONSABLE_FIELDS = (
     *IMPORTACION_RESPONSABLE_REQUIRED_FIELDS,
-    "telefono_responsable",
-    "email_responsable",
-    "contacto_responsable",
+    *IMPORTACION_RESPONSABLE_OPTIONAL_FIELDS,
 )
 
 IMPORTACION_EDITABLE_FIELDS = (
@@ -1096,6 +1098,8 @@ def _validar_y_normalizar_responsable_payload_importacion(
     add_warning,
     add_error,
     validar_edad_responsable_fn,
+    nacionalidades_cache=None,
+    paises_a_nacionalidad=None,
 ):
     responsable_payload = _build_responsable_payload_importacion(
         payload=payload,
@@ -1107,6 +1111,9 @@ def _validar_y_normalizar_responsable_payload_importacion(
         responsable_payload=responsable_payload,
         payload=payload,
         normalizar_sexo=normalizar_sexo,
+    )
+    _resolver_nacionalidad_responsable_importacion(
+        responsable_payload, payload, nacionalidades_cache, paises_a_nacionalidad
     )
     _enriquecer_responsable_payload_importacion(
         responsable_payload=responsable_payload,
@@ -1203,6 +1210,8 @@ def validar_y_normalizar_payloads_importacion(
             add_warning=add_warning,
             add_error=add_error,
             validar_edad_responsable_fn=validar_edad_responsable,
+            nacionalidades_cache=nacionalidades_cache,
+            paises_a_nacionalidad=paises_a_nacionalidad,
         )
 
     if responsable_payload:
@@ -1250,12 +1259,8 @@ def _enriquecer_responsable_payload_importacion(
     to_date,
 ):
     _aplicar_domicilio_responsable_payload_importacion(responsable_payload, payload)
-    _resolver_localidad_responsable_payload_importacion(
-        responsable_payload=responsable_payload,
-        payload=payload,
-        provincia_usuario_id=provincia_usuario_id,
-        offset=offset,
-        add_warning=add_warning,
+    _resolver_geografia_responsable_importacion(
+        responsable_payload, payload, provincia_usuario_id
     )
     _convertir_fecha_nacimiento_responsable_payload_importacion(
         responsable_payload=responsable_payload,
@@ -1276,53 +1281,62 @@ def _aplicar_domicilio_responsable_payload_importacion(responsable_payload, payl
             responsable_payload["calle"] = domicilio_resp
 
 
-def _resolver_localidad_responsable_payload_importacion(
-    *, responsable_payload, payload, provincia_usuario_id, offset, add_warning
+def _resolver_nacionalidad_responsable_importacion(
+    responsable_payload, payload, nacionalidades_cache, paises_a_nacionalidad
 ):
-    del offset, add_warning
-    localidad_resp = payload.get("localidad_responsable")
-    if localidad_resp:
-        try:
-            localidad_resp_str = str(localidad_resp).strip()
-            if "(" in localidad_resp_str:
-                localidad_resp_str = localidad_resp_str.split("(", 1)[0].strip()
-            localidades_qs = Localidad.objects.select_related("municipio")
-            if provincia_usuario_id:
-                localidades_qs = localidades_qs.filter(
-                    municipio__provincia_id=provincia_usuario_id
-                )
-            if localidad_resp_str.isdigit():
-                coincidencias = list(
-                    localidades_qs.filter(pk=int(localidad_resp_str))[:2]
-                )
-            else:
-                coincidencias = list(
-                    localidades_qs.filter(nombre__iexact=localidad_resp_str)[:2]
-                )
-                if len(coincidencias) != 1 and localidad_resp_str:
-                    coincidencias = list(
-                        localidades_qs.filter(nombre__icontains=localidad_resp_str)[:2]
-                    )
+    responsable_payload["nacionalidad"] = payload["nacionalidad_responsable"]
+    try:
+        _resolver_nacionalidad_payload_importacion(
+            responsable_payload, nacionalidades_cache, paises_a_nacionalidad
+        )
+    except ValidationError as exc:
+        raise ValidationError(
+            f"nacionalidad_responsable inválida: {payload['nacionalidad_responsable']}"
+        ) from exc
 
-            if len(coincidencias) == 1:
-                localidad_obj = coincidencias[0]
-                responsable_payload["localidad"] = localidad_obj.pk
-                responsable_payload["municipio"] = localidad_obj.municipio.pk
-                if localidad_obj.municipio.provincia_id:
-                    responsable_payload["provincia"] = (
-                        localidad_obj.municipio.provincia_id
-                    )
-                return
-            if len(coincidencias) > 1:
-                raise ValidationError(
-                    f"Localidad responsable ambigua: {localidad_resp}"
-                )
-        except Exception as exc:  # pylint: disable=broad-exception-caught
-            raise ValidationError(
-                f"Localidad responsable invalida: {localidad_resp}"
-            ) from exc
 
-        raise ValidationError(f"Localidad responsable invalida: {localidad_resp}")
+def _resolver_geografia_responsable_importacion(
+    responsable_payload, payload, provincia_usuario_id
+):
+    municipio_raw = str(payload["municipio_responsable"]).strip()
+    municipios = Municipio.objects.all()
+    if provincia_usuario_id:
+        municipios = municipios.filter(provincia_id=provincia_usuario_id)
+    municipio_id = _extraer_lookup_id_importacion(municipio_raw)
+    municipios = (
+        municipios.filter(pk=municipio_id)
+        if municipio_id is not None
+        else municipios.filter(nombre__iexact=municipio_raw)
+    )
+    coincidencias = list(municipios[:2])
+    if len(coincidencias) != 1:
+        raise ValidationError(
+            f"municipio_responsable inválido o ambiguo: {municipio_raw}"
+        )
+    municipio = coincidencias[0]
+
+    localidad_raw = str(payload["localidad_responsable"]).strip()
+    localidad_nombre = localidad_raw.split("(", 1)[0].strip()
+    localidades = Localidad.objects.filter(municipio=municipio)
+    localidad_id = _extraer_lookup_id_importacion(localidad_nombre)
+    if localidad_id is not None:
+        coincidencias = list(localidades.filter(pk=localidad_id)[:2])
+    else:
+        coincidencias = list(localidades.filter(nombre__iexact=localidad_nombre)[:2])
+        if not coincidencias and localidad_nombre:
+            coincidencias = list(
+                localidades.filter(nombre__icontains=localidad_nombre)[:2]
+            )
+    if len(coincidencias) != 1:
+        raise ValidationError(
+            f"localidad_responsable inválida o ambigua para el municipio_responsable: {localidad_raw}"
+        )
+
+    responsable_payload.update(
+        localidad=coincidencias[0].pk,
+        municipio=municipio.pk,
+        provincia=municipio.provincia_id,
+    )
 
 
 def _convertir_fecha_nacimiento_responsable_payload_importacion(
@@ -2141,6 +2155,8 @@ def _procesar_beneficiario_desde_row_importacion(
             add_warning=add_warning,
             add_error=add_error,
             validar_edad_responsable_fn=validar_edad_responsable,
+            nacionalidades_cache=nacionalidades_cache,
+            paises_a_nacionalidad=paises_a_nacionalidad,
         )
 
     if responsable_payload:
@@ -2570,9 +2586,11 @@ class ImportacionService:
             "email",
             "APELLIDO_RESPONSABLE",
             "NOMBRE_REPSONSABLE",
-            "Cuit_Responsable",
+            "CUIL_RESPONSABLE",
             "FECHA_DE_NACIMIENTO_RESPONSABLE",
             "SEXO_RESPONSABLE",
+            "NACIONALIDAD_RESPONSABLE",
+            "MUNICIPIO_RESPONSABLE",
             "DOMICILIO_RESPONSABLE",
             "LOCALIDAD_RESPONSABLE",
             "CELULAR_RESPONSABLE",

@@ -81,7 +81,15 @@ export const puedeSubirCruce = (rol: Rol, estado: string) =>
 export const puedeDescargarExcelOriginal = (rol: Rol) => rol === "coordinacion";
 
 export const puedeDescargarNominas = (rol: Rol, estado: string) =>
-  esNacion(rol) && enEstado(estado, "ASIGNADO", "CRUCE_FINALIZADO");
+  esNacion(rol) && enEstado(estado, "ASIGNADO", "CRUCE_FINALIZADO", "FINALIZADO");
+
+/** Close a completed cross for Coordinación or an assigned technical user. */
+export const puedeFinalizarExpediente = (rol: Rol, estado: string) =>
+  esNacion(rol) && enEstado(estado, "CRUCE_FINALIZADO");
+
+/** Only Coordinación can reopen a finalized expediente. */
+export const puedeReabrirExpediente = (rol: Rol, estado: string) =>
+  rol === "coordinacion" && enEstado(estado, "FINALIZADO");
 
 export const puedeGestionarCupo = (rol: Rol) => rol === "coordinacion";
 

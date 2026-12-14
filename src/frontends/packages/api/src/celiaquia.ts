@@ -105,6 +105,13 @@ export const celiaquiaApi = (http: AxiosInstance) => ({
         .patch<Expediente>(`expedientes/${id}/`, datos)
         .then((r) => r.data),
 
+    /** Finaliza el expediente luego del cruce. */
+    finalizar: (id: number) => http.post(`expedientes/${id}/finalizar/`).then((r) => r.data),
+
+    /** Reabre un expediente finalizado y registra el motivo en el historial. */
+    reabrir: (id: number, motivo: string) =>
+      http.post(`expedientes/${id}/reabrir/`, { motivo }).then((r) => r.data),
+
     eliminar: (id: number) => http.delete(`expedientes/${id}/`),
 
     previewExcel: (archivo: File, limit?: number) => {

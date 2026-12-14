@@ -17,6 +17,8 @@ const m = vi.hoisted(() => ({
   asignaciones: vi.fn(),
   registrosErroneos: vi.fn(),
   confirmarEnvio: vi.fn(),
+  finalizar: vi.fn(),
+  reabrir: vi.fn(),
   leerNovedades: vi.fn(),
   subirCruce: vi.fn(),
   historialEstados: vi.fn(),
@@ -36,6 +38,8 @@ vi.mock("../api", () => ({
       asignaciones: m.asignaciones,
       registrosErroneos: m.registrosErroneos,
       confirmarEnvio: m.confirmarEnvio,
+      finalizar: m.finalizar,
+      reabrir: m.reabrir,
       leerNovedades: m.leerNovedades,
       subirCruce: m.subirCruce,
       historialEstados: m.historialEstados,
@@ -243,7 +247,7 @@ describe("Barra de acciones del expediente", () => {
     expect(await screen.findByText("Expediente 5 enviado a Nación")).toBeInTheDocument();
   });
 
-  it("Coordinación con el expediente asignado: Excel original, Nómina SINTyS e Historial; el cruce no es suyo", async () => {
+  it("Coordinación con el expediente asignado: Excel original, Nómina SINTyS, Historial y carga de cruce", async () => {
     preparar({ rol: "coordinacion", estado: "ASIGNADO" });
     montar();
 
@@ -271,6 +275,37 @@ describe("Barra de acciones del expediente", () => {
     expect(await screen.findByRole("button", { name: "Nómina de aprobados" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Subir Excel de cruce" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Nómina SINTyS" })).toBeNull();
+  });
+
+  it("Coordinación y equipo técnico finalizan; solo Coordinación reabre con motivo", async () => {
+    preparar({ rol: "tecnico", estado: "CRUCE_FINALIZADO" });
+    const tecnico = montar();
+    expect(await screen.findByRole("button", { name: "Finalizar expediente" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Reabrir expediente" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Nómina de aprobados" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Finalizar expediente" }));
+    const confirmarFinalizacion = await screen.findByRole("dialog", { name: "¿Finalizar el expediente 5?" });
+    fireEvent.click(within(confirmarFinalizacion).getByRole("button", { name: "Finalizar expediente" }));
+    await waitFor(() => expect(m.finalizar).toHaveBeenCalledWith(5));
+    tecnico.unmount();
+
+    preparar({ rol: "coordinacion", estado: "FINALIZADO" });
+    montar();
+    expect(await screen.findByRole("button", { name: "Reabrir expediente" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Finalizar expediente" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Nómina de aprobados" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Subir Excel de cruce" })).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Reabrir expediente" }));
+    const dialogo = await screen.findByRole("dialog", { name: "Reabrir expediente 5" });
+    const confirmar = within(dialogo).getByRole("button", { name: "Reabrir expediente" });
+    expect(confirmar).toBeDisabled();
+    fireEvent.change(within(dialogo).getByRole("textbox", { name: /Motivo de reapertura/ }), {
+      target: { value: "Corrección pendiente" },
+    });
+    expect(confirmar).toBeEnabled();
+    fireEvent.click(confirmar);
+    await waitFor(() => expect(m.reabrir).toHaveBeenCalledWith(5, "Corrección pendiente"));
   });
 
   it("Subir Excel de cruce exige el archivo y avisa el resultado", async () => {

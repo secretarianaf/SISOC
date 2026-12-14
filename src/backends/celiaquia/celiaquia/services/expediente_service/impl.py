@@ -288,7 +288,9 @@ class ExpedienteService:
                 expediente = ExpedienteService.create_expediente(
                     usuario, datos_metadatos, None
                 )
-                resultado = ExpedienteService._procesar_excel(expediente, usuario, archivo)
+                resultado = ExpedienteService._procesar_excel(
+                    expediente, usuario, archivo
+                )
 
                 # El storage no participa de la transacción. Guardar el archivo
                 # recién después de importar evita dejarlo ante un Excel ilegible.
@@ -308,7 +310,9 @@ class ExpedienteService:
                 try:
                     archivo_guardado.delete(save=False)
                 except Exception:
-                    logger.exception("No se pudo limpiar el archivo de un alta fallida.")
+                    logger.exception(
+                        "No se pudo limpiar el archivo de un alta fallida."
+                    )
             raise
         return expediente, resultado
 

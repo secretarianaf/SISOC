@@ -38,7 +38,8 @@ def _nomina(documento="no-es-un-dni"):
 
 def _previsualizar(client, contenido):
     respuesta = client.post(
-        reverse("expediente_preview_excel"), {"excel_masivo": _upload(content=contenido)}
+        reverse("expediente_preview_excel"),
+        {"excel_masivo": _upload(content=contenido)},
     )
     assert respuesta.status_code == 200
     return respuesta.json()
@@ -102,7 +103,9 @@ def test_create_projection_exposes_native_fields_limits_and_urls(client, enabled
     assert response["Cache-Control"] == "private, no-store"
 
 
-def test_alta_json_previsualiza_sin_guardar_y_procesa_la_nomina(client, enabled, tmp_path):
+def test_alta_json_previsualiza_sin_guardar_y_procesa_la_nomina(
+    client, enabled, tmp_path
+):
     user = _usuario("form_create", "view_expediente")
     client.force_login(user)
     contenido = _nomina()
@@ -167,7 +170,9 @@ def test_alta_no_guarda_expediente_ni_archivo_si_falla_la_importacion(
     contenido = b"DOCUMENTO,APELLIDO,NOMBRE\n12345678,SOL,ANA\n"
     token = _previsualizar(client, contenido)["preview_token"]
     response = client.post(
-        NEW, {"excel_masivo": _upload(content=contenido), "preview_token": token}, **ACCEPT
+        NEW,
+        {"excel_masivo": _upload(content=contenido), "preview_token": token},
+        **ACCEPT,
     )
     assert response.status_code == 400
     assert response.json()["errors"]["excel_masivo"]
@@ -376,7 +381,10 @@ def test_json_post_without_flag_is_native(client, settings, enabled):
     preview = _previsualizar(client, contenido)
     response = client.post(
         NEW,
-        {"excel_masivo": _upload(content=contenido), "preview_token": preview["preview_token"]},
+        {
+            "excel_masivo": _upload(content=contenido),
+            "preview_token": preview["preview_token"],
+        },
         **ACCEPT,
     )
     assert response.status_code == 302

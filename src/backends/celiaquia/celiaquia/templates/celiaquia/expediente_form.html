@@ -29,7 +29,7 @@
                           data-un-solo-envio="Guardando…">
                         {% csrf_token %}
                         {% if not view.object %}
-                            <input type="hidden" name="preview_token" value="">
+                            <input type="hidden" name="preview_token" value="" />
                             <p id="preview-help" class="form-text" role="status">Previsualizá el Excel seleccionado antes de guardar.</p>
                         {% endif %}
                         <div class="mb-3">{{ form.numero_expediente|as_crispy_field }}</div>
@@ -52,7 +52,9 @@
                                    href="{% url 'expediente_plantilla_excel' %}">Descargar plantilla</a>
                                 <button type="submit"
                                         class="btn btn-success"
-                                        {% if not view.object %}disabled aria-describedby="preview-help"{% endif %}>Guardar</button>
+                                        {% if not view.object %}disabled aria-describedby="preview-help"{% endif %}>
+                                    Guardar
+                                </button>
                                 <a href="{% url 'expediente_list' %}" class="btn btn-secondary">Cancelar</a>
                             </div>
                         </div>

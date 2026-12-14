@@ -4,9 +4,7 @@
         {% if legajo.renaper_tipo_historico and legajo.subsanacion_tipo != "RENAPER" %}
             <p class="small">Motivo registrado: {{ legajo.renaper_tipo_historico }}</p>
         {% endif %}
-        {% if legajo.motivo_renaper_visible %}
-            <p class="small">{{ legajo.motivo_renaper_visible }}</p>
-        {% endif %}
+        {% if legajo.motivo_renaper_visible %}<p class="small">{{ legajo.motivo_renaper_visible }}</p>{% endif %}
         {% if legajo.subsanacion_renaper_comentario or legajo.subsanacion_renaper_archivo %}
             <p class="small">
                 {% if legajo.renaper_tipo_historico %}

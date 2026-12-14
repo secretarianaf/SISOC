@@ -20,7 +20,10 @@ def test_api_alta_excel_requiere_vista_previa_y_devuelve_expediente_procesado(
     url = "/api/celiaquia/expedientes/alta-excel/"
     contenido = _nomina()
 
-    assert client.post(url, {"excel_masivo": _upload(content=contenido)}).status_code == 400
+    assert (
+        client.post(url, {"excel_masivo": _upload(content=contenido)}).status_code
+        == 400
+    )
     preview = client.post(
         reverse("celiaquia-expediente-preview-excel"),
         {"excel_masivo": _upload(content=contenido), "limit": 10},

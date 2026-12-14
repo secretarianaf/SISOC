@@ -48,7 +48,8 @@
                     {% for exp in expedientes %}
                         <tr data-exp-id="{{ exp.pk }}">
                             <td data-id="{{ exp.pk }}">{{ exp.pk }}</td>
-                            <td data-numero="{{ exp.numero_expediente|default:'-' }}">{{ exp.numero_expediente|default:"-" }}
+                            <td data-numero="{{ exp.numero_expediente|default:'-' }}">
+                                {{ exp.numero_expediente|default:"-" }}
                                 {% if exp.tiene_novedad %}<span class="badge bg-info text-dark">Novedad</span>{% endif %}
                             </td>
                             <td data-fecha="{{ exp.fecha_creacion|date:'Y-m-d H:i' }}">{{ exp.fecha_creacion|date:"d/m/Y H:i" }}</td>

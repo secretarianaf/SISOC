@@ -263,6 +263,22 @@ def editar_fila(carga_id, fila_id, cambios, usuario):
         return len(ediciones)
 
 
+def siguiente_fila_con_error(carga_id, fila_actual):
+    """Próxima fila con error del lote después de `fila_actual`, o la primera.
+
+    Nunca devuelve `fila_actual` ni filas quitadas; None si no queda otra.
+    """
+    con_error = FilaCargaMasivaPreinscriptos.objects.filter(
+        carga_id=carga_id, quitada=False, estado=Estado.ERROR
+    ).exclude(pk=fila_actual.pk)
+    return (
+        con_error.filter(numero_fila__gt=fila_actual.numero_fila)
+        .order_by("numero_fila")
+        .first()
+        or con_error.order_by("numero_fila").first()
+    )
+
+
 def quitar_fila(carga_id, fila_id, usuario):
     """Quita la fila del lote: no se carga ni cuenta para confirmar (RF-05)."""
     with transaction.atomic():

@@ -826,6 +826,14 @@ que corre el `post()` nativo (mensajes y baja lógica en cascada incluidos). Reg
 `../registro/cambios/2026-T4/2026-11-10-2805-react-cdf-centros-consulta.md` y
 `../registro/cambios/2026-T4/2026-11-10-2805-react-cdf-centros-gestion.md`.
 
+La carga masiva de preinscriptos (`routes/cdfCargaMasiva.tsx`) lee
+`src/backends/cdf/centrodefamilia/web_api_carga_masiva.py` con el guard del rol
+`auth.role_cdf_carga_masiva`, no `view_centro`. Sus entradas viven en
+`src/backends/cdf/centrodefamilia/web_preview_carga_masiva.py`. Subir, confirmar,
+eliminar, deshacer, quitar y guardar fila siguen siendo POST nativos; RENAPER sigue
+siendo el endpoint JSON nativo. Registro:
+`../registro/cambios/2026-T4/2026-12-03-3024-react-cdf-carga-masiva.md`.
+
 ### Vertical remoto Dispositivos: listado, legajo y mapa
 
 El backend `dispositivos` publica `/api/web/dispositivos/`

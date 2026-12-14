@@ -12,6 +12,9 @@ from dashboard.views_audiencias import (
     AudienciaDetalleView,
     BuscarMiembrosAudienciaView,
 )
+from dashboard.views_masiva import AsignacionMasivaView, BuscarPersonasDatosView
+from dashboard.views_tablero import AccesosTableroView
+from dashboard.views_pegado import ResolverCDIsDatosView, ResolverUsuariosDatosView
 from dashboard.views_selector_cdi import BuscarCDIView, SeleccionarCDIView
 from dashboard.views_alcance_celiaquia import AlcanceCeliaquiaView, AlcanceTableroView
 from dashboard.views_asignaciones import (
@@ -35,6 +38,11 @@ urlpatterns = [
         "interno/tableros/<slug:codigo>/alcance/",
         AlcanceTableroView.as_view(),
         name="dashboard_alcance_tablero",
+    ),
+    path(
+        "dashboard/administracion/datos/cdi/resolver/",
+        ResolverCDIsDatosView.as_view(),
+        name="dashboard_resolver_cdis_datos",
     ),
     path(
         "dashboard/administracion/datos/cdi/<str:tipo>/<int:sujeto_id>/",
@@ -62,9 +70,29 @@ urlpatterns = [
         name="dashboard_buscar_usuarios_datos",
     ),
     path(
+        "dashboard/administracion/datos/usuarios/asignar/",
+        AsignacionMasivaView.as_view(),
+        name="dashboard_asignar_usuarios_datos",
+    ),
+    path(
+        "dashboard/administracion/datos/usuarios/buscar/",
+        BuscarPersonasDatosView.as_view(),
+        name="dashboard_buscar_personas_datos",
+    ),
+    path(
+        "dashboard/administracion/datos/usuarios/resolver/",
+        ResolverUsuariosDatosView.as_view(),
+        name="dashboard_resolver_usuarios_datos",
+    ),
+    path(
         "dashboard/administracion/datos/usuarios/<int:usuario_id>/",
         AsignacionesUsuarioView.as_view(),
         name="dashboard_asignaciones_usuario",
+    ),
+    path(
+        "dashboard/administracion/datos/tableros/<int:tablero_id>/",
+        AccesosTableroView.as_view(),
+        name="dashboard_accesos_tablero",
     ),
     path(
         "dashboard/administracion/datos/",

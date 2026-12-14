@@ -1,50 +1,187 @@
-{% load crispy_forms_tags %}
-<form method="post"
-      id="asignacion-lote"
-      data-url-cdi="{% url 'dashboard_buscar_cdis' %}">
-    {% csrf_token %}
-    <input type="hidden" name="accion" value="agregar_lote" />
-    {{ formulario_lote.non_field_errors }}
-    {{ formulario_lote.tableros|as_crispy_field }}
-    {{ formulario_lote.tipo|as_crispy_field }}
-    <div data-alcance="provincia"
-         {% if formulario_lote.provincias.errors %}data-error{% endif %}>
-        {{ formulario_lote.provincias|as_crispy_field }}
-    </div>
-    <div data-alcance="cdi"
-         {% if formulario_lote.cdis.errors %}data-error{% endif %}>{{ formulario_lote.cdis|as_crispy_field }}</div>
-    <div class="search-actions mb-3">
-        <button type="submit" class="btn btn-primary">Agregar asignaciones</button>
-    </div>
-</form>
-<script nonce="{{ request.csp_nonce }}">
-    document.addEventListener("DOMContentLoaded", function () {
-        const form = document.getElementById("asignacion-lote");
-        const tipo = form.elements.tipo;
-        const provincias = form.elements.provincias;
-        const cdis = form.elements.cdis;
-        function mostrarCampo(campo, visible) {
-            const contenedor = campo.closest("[data-alcance]");
-            contenedor.hidden = !visible && !contenedor.hasAttribute("data-error");
-            campo.disabled = !visible;
-        }
-        function actualizarAlcance() {
-            mostrarCampo(provincias, tipo.value === "provincia");
-            mostrarCampo(cdis, tipo.value === "cdi");
-        }
-        if (window.jQuery && window.refreshSelect2Element) {
-            window.refreshSelect2Element(cdis, {
-                ajax: {
-                    url: form.dataset.urlCdi,
-                    delay: 250,
-                    data: function (params) {
-                        return { q: params.term || "", page: params.page || 1 };
-                    }
-                },
-                placeholder: "Buscar CDI"
-            });
-        }
-        tipo.addEventListener("change", actualizarAlcance);
-        actualizarAlcance();
-    });
-</script>
+{% comment %}
+D2 · Formulario de lote por pasos: (Personas | Audiencia) → Tableros → Qué parte de los datos.
+Recibe: formulario_lote; opcionales: accion_url (otra ruta), accion (valor del POST, por defecto
+"agregar_lote"), tablero_fijo (sin paso de tableros), prefijo (ids únicos si hay dos en la página)
+y boton (texto del botón). Los números de los pasos y la vista previa los pone el JS.
+{% endcomment %}
+{% with p=prefijo|default:"lote" f=formulario_lote %}
+    <form method="post"
+          class="adm-form"
+          data-adm-lote
+          data-adm-sin-guardar
+          {% if accion_url %}action="{{ accion_url }}"{% endif %}
+          {% if tablero_fijo %}data-tableros-fijos="{{ tablero_fijo.pk }}"{% endif %}
+          data-url-cdi="{% url 'dashboard_buscar_cdis' %}"
+          data-url-busqueda="{% url 'dashboard_buscar_personas_datos' %}">
+        {% csrf_token %}
+        <input type="hidden"
+               name="accion"
+               value="{% firstof accion 'agregar_lote' %}" />
+        {% if f.non_field_errors %}
+            <div class="alert alert-danger" role="alert">{{ f.non_field_errors|join:" " }}</div>
+        {% endif %}
+        {% if f.usuarios %}
+            <input type="hidden" name="next" value="{{ request.get_full_path }}" />
+            <div class="adm-paso">
+                <div class="adm-paso-titulo" id="{{ p }}-per-t">
+                    <span class="adm-num"></span><span>Personas<span class="adm-sub">Buscalas o pegá una lista.</span></span>
+                </div>
+                <div>
+                    <label class="visually-hidden" for="{{ f.usuarios.id_for_label }}">Personas</label>
+                    {{ f.usuarios }}
+                    {% for e in f.usuarios.errors %}<p class="text-danger small mb-0">{{ e }}</p>{% endfor %}
+                    {% include "dashboard_pegar_usuarios.html" with id_pegar=p|add:"-pegar-usuarios" %}
+                </div>
+            </div>
+        {% endif %}
+        {% if f.audiencia %}
+            <div class="adm-paso">
+                <div class="adm-paso-titulo" id="{{ p }}-aud-t">
+                    <span class="adm-num"></span><span>Audiencia<span class="adm-sub">Todas sus personas lo reciben.</span></span>
+                </div>
+                <div>
+                    <div class="adm-lista" role="radiogroup" aria-labelledby="{{ p }}-aud-t">
+                        {% for opcion in f.audiencia %}
+                            {% if opcion.data.value %}
+                                <label title="{{ opcion.choice_label }}">
+                                    {{ opcion.tag }}
+                                    <span class="adm-nom">{{ opcion.choice_label }}</span>
+                                </label>
+                            {% endif %}
+                        {% empty %}
+                            <p class="adm-vacio">Todavía no hay audiencias.</p>
+                        {% endfor %}
+                    </div>
+                    {% for e in f.audiencia.errors %}<p class="text-danger small mb-0">{{ e }}</p>{% endfor %}
+                </div>
+            </div>
+        {% endif %}
+        {% if tablero_fijo %}
+            <input type="hidden" name="tableros" value="{{ tablero_fijo.pk }}" />
+        {% else %}
+            <div class="adm-paso">
+                <div class="adm-paso-titulo" id="{{ p }}-tab-t">
+                    <span class="adm-num"></span><span>Tableros
+                        {% if titulo_tableros %}<span class="adm-sub">{{ titulo_tableros }}</span>{% endif %}
+                    </span>
+                </div>
+                <div data-adm-tableros
+                     data-adm-checks-cont
+                     role="group"
+                     aria-labelledby="{{ p }}-tab-t">
+                    <div class="adm-checks-barra">
+                        <input type="search"
+                               class="form-control form-control-sm"
+                               placeholder="Buscar tablero"
+                               aria-label="Buscar tablero"
+                               data-adm-filtro-checks
+                               data-adm-no-cuenta />
+                    </div>
+                    <p class="adm-elegidos" data-adm-elegidos aria-live="polite"></p>
+                    {% for grupo in f.grupos_tableros %}
+                        <details class="adm-grupo-check" data-grupo="{{ grupo.nombre }}">
+                            <summary>
+                                {{ grupo.nombre }} <span class="adm-cant" data-adm-cant>· {{ grupo.n }}</span>
+                            </summary>
+                            <div>
+                                {% if grupo.n > 1 %}
+                                    <div class="adm-grupo-barra">
+                                        <button type="button" class="btn btn-link" data-adm-marcar="todas">Marcar los {{ grupo.n }}</button>
+                                        <button type="button" class="btn btn-link" data-adm-marcar="ninguna">Desmarcar</button>
+                                    </div>
+                                {% endif %}
+                                {% for sub in grupo.subgrupos %}
+                                    {% if sub.nombre %}<p class="adm-subtitulo">{{ sub.nombre }}</p>{% endif %}
+                                    <div class="adm-lista">
+                                        {% for item in sub.tableros %}
+                                            <label title="{{ item.tablero.nombre }}{% if item.ya %} (ya ve: {{ item.ya }}){% endif %}">
+                                                <input type="checkbox"
+                                                       name="tableros"
+                                                       value="{{ item.tablero.pk }}"
+                                                       data-nombre="{{ item.tablero.nombre }}"
+                                                       {% if item.ya %}data-ya="{{ item.ya }}"{% endif %}
+                                                       {% if item.marcado %}checked{% endif %} />
+                                                <span class="adm-nom">{{ item.corto }}</span>
+                                                {% if item.ya %}<span class="adm-ya">ya ve: {{ item.ya }}</span>{% endif %}
+                                            </label>
+                                        {% endfor %}
+                                    </div>
+                                {% endfor %}
+                            </div>
+                        </details>
+                    {% endfor %}
+                    {% for e in f.tableros.errors %}<p class="text-danger small mb-0">{{ e }}</p>{% endfor %}
+                </div>
+            </div>
+        {% endif %}
+        <div class="adm-paso">
+            <div class="adm-paso-titulo" id="{{ p }}-alc-t">
+                <span class="adm-num"></span><span>Qué parte de los datos</span>
+            </div>
+            <div>
+                <div class="adm-opciones"
+                     role="radiogroup"
+                     aria-labelledby="{{ p }}-alc-t">
+                    <label>
+                        <input type="radio"
+                               name="tipo"
+                               value="nacional"
+                               {% if f.tipo_elegido == "nacional" %}checked{% endif %} />
+                        <span>Todo el país<span class="adm-sub">Nacional</span></span>
+                    </label>
+                    <label>
+                        <input type="radio"
+                               name="tipo"
+                               value="provincia"
+                               {% if f.tipo_elegido == "provincia" %}checked{% endif %} />
+                        <span>Algunas provincias<span class="adm-sub">Solo en tableros que filtran por provincia</span></span>
+                    </label>
+                    <label>
+                        <input type="radio"
+                               name="tipo"
+                               value="cdi"
+                               {% if f.tipo_elegido == "cdi" %}checked{% endif %} />
+                        <span>Algunos CDI<span class="adm-sub">Hoy ningún tablero lo aplica</span></span>
+                    </label>
+                </div>
+                <div class="adm-bloque"
+                     data-alcance="provincia"
+                     data-adm-checks-cont
+                     role="group"
+                     aria-labelledby="{{ p }}-prov-t">
+                    <div class="adm-bloque-titulo">
+                        <span id="{{ p }}-prov-t">Provincias</span>
+                        <button type="button" class="btn btn-link" data-adm-marcar="todas">Marcar todas</button>
+                        <button type="button" class="btn btn-link" data-adm-marcar="ninguna">Desmarcar todas</button>
+                    </div>
+                    <div class="adm-lista">
+                        {% for provincia, marcada in f.opciones_provincias %}
+                            <label title="{{ provincia.nombre }}">
+                                <input type="checkbox"
+                                       name="provincias"
+                                       value="{{ provincia.pk }}"
+                                       data-nombre="{{ provincia.nombre }}"
+                                       {% if marcada %}checked{% endif %} />
+                                <span class="adm-nom">{{ provincia.nombre }}</span>
+                            </label>
+                        {% endfor %}
+                    </div>
+                    {% for e in f.provincias.errors %}<p class="text-danger small mb-0">{{ e }}</p>{% endfor %}
+                </div>
+                <div class="adm-bloque" data-alcance="cdi">
+                    <label class="adm-bloque-titulo" for="{{ f.cdis.id_for_label }}">CDI</label>
+                    {{ f.cdis }}
+                    {% for e in f.cdis.errors %}<p class="text-danger small mb-0">{{ e }}</p>{% endfor %}
+                    {% include "dashboard_pegar_cdis.html" with id_pegar=p|add:"-pegar-cdi" %}
+                </div>
+            </div>
+        </div>
+        <div class="adm-avisos" data-adm-avisos aria-live="polite"></div>
+        <div class="adm-pie">
+            <p class="adm-previa" data-adm-previa aria-live="polite"></p>
+            <div class="search-actions">
+                <button type="submit" class="btn btn-primary">{% firstof boton "Dar acceso" %}</button>
+            </div>
+        </div>
+    </form>
+{% endwith %}

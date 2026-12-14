@@ -430,6 +430,7 @@ def test_proyecto_convenio_genera_word_y_pdf(
         assert "[PRESIDENTE" not in texto
         assert "[" not in "".join(documento.element.xpath("//w:t/text()"))
         assert "Autoridad & Asociación" in texto
+        assert not documento.element.xpath(".//w:rPr/w:color[@w:val='FF0000']")
         assert "Secretaria" in texto
         assert "BORRADOR" not in texto
         header = documento.sections[0].header

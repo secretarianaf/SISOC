@@ -403,3 +403,44 @@ describe("Legajo en espera, vista de la provincia", () => {
     expect(screen.getByText("Próximo paso: cargá la documentación que falta")).toBeInTheDocument();
   });
 });
+
+it("Nación ve el motivo técnico activo aparte del pedido posterior de RENAPER", async () => {
+  preparar("coordinacion", "ASIGNADO", {
+    revision_tecnico: "SUBSANAR",
+    estado_validacion_renaper: 3,
+    subsanacion_tipo: "RENAPER",
+    subsanacion_motivo: "Corregir la identidad",
+    subsanacion_renaper_motivo: "Corregir la identidad",
+    subsanacion_tecnica_motivo: "Completar la documentación técnica",
+    tiene_subsanacion_tecnica_activa: true,
+    puede_responder_subsanacion_renaper: false,
+  } as Partial<LegajoDetalle>);
+  montar();
+
+  const renaper = await screen.findByRole("region", { name: "Subsanación RENAPER" });
+  expect(within(renaper).getByText("Corregir la identidad")).toBeInTheDocument();
+  const tecnico = screen.getByRole("region", { name: "Historial de subsanación" });
+  expect(within(tecnico).getByText("Completar la documentación técnica")).toBeInTheDocument();
+  expect(within(tecnico).queryByText("Corregir la identidad")).not.toBeInTheDocument();
+});
+
+it("un pedido exclusivamente RENAPER no crea un evento técnico", async () => {
+  preparar("tecnico", "ASIGNADO", {
+    revision_tecnico: "SUBSANAR",
+    estado_validacion_renaper: 3,
+    subsanacion_solicitada_en: null,
+    subsanacion_enviada_en: null,
+    subsanacion_tipo: "RENAPER",
+    subsanacion_motivo: "Corregir la identidad",
+    subsanacion_renaper_motivo: "Corregir la identidad",
+    subsanacion_tecnica_motivo: null,
+    tiene_subsanacion_tecnica_activa: false,
+  } as Partial<LegajoDetalle>);
+  montar();
+
+  const renaper = await screen.findByRole("region", { name: "Subsanación RENAPER" });
+  expect(within(renaper).getByText("Corregir la identidad")).toBeInTheDocument();
+  const tecnico = screen.getByRole("region", { name: "Historial de subsanación" });
+  expect(within(tecnico).queryByText("Corregir la identidad")).not.toBeInTheDocument();
+  expect(within(tecnico).getByText("Todavía no se pidió ninguna subsanación.")).toBeInTheDocument();
+});

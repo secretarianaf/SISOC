@@ -20,7 +20,7 @@ import { etiquetaRolLegajo, formatearCuil } from "../detalle/formato";
 /**
  * Acciones del encabezado del legajo y los diálogos que abren, en el orden de Figma:
  * Validar RENAPER, Rechazar, Pedir subsanación, Aprobar. Qué se dibuja sale de
- * `dominio/permisos.ts`. Corregir evaluación y Editar datos no se dibujan: no hay endpoint.
+ * `dominio/permisos.ts`. El editor de datos se monta aparte en `LegajoPage`.
  */
 export function useDecisionesLegajo({
   legajo,

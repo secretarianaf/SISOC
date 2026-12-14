@@ -132,9 +132,15 @@ export function EditarDatosLegajo({
       <Button variant="outlined" onClick={() => setAbierto(true)}>
         Editar datos
       </Button>
-      <Dialog open={abierto} onClose={() => !guardar.isPending && setAbierto(false)} fullWidth maxWidth="md">
-        <DialogTitle>Editar datos del legajo {legajoId}</DialogTitle>
-        <form onSubmit={enviar}>
+      <Dialog
+        open={abierto}
+        onClose={() => !guardar.isPending && setAbierto(false)}
+        aria-labelledby={`editar-legajo-${legajoId}`}
+        fullWidth
+        maxWidth="md"
+      >
+        <DialogTitle id={`editar-legajo-${legajoId}`}>Editar datos del legajo {legajoId}</DialogTitle>
+        <form onSubmit={enviar} style={{ display: "flex", flexDirection: "column", minHeight: 0 }}>
           <DialogContent>
             <Stack spacing={2} sx={{ pt: 1 }}>
               {error ? <Alert severity="error">{mensajeDeError(error)}</Alert> : null}

@@ -122,11 +122,10 @@ def error_edicion_datos_legajo(user, expediente, legajo=None):
     if rol == ROL_PROVINCIA and is_territorial_user(user):
         if estado not in _ESTADOS_DATOS_ANTES_DE_ENVIO:
             return "No puede editar legajos después de enviar el expediente."
-        if legajo is not None and not _legajo_in_territorial_scope(
+        fuera_de_alcance = legajo is not None and not _legajo_in_territorial_scope(
             user, expediente, legajo
-        ):
-            return "Fuera de alcance territorial."
-        return None
+        )
+        return "Fuera de alcance territorial." if fuera_de_alcance else None
     if rol == ROL_TECNICO:
         if estado == ESTADO_FINALIZADO:
             return MUTACION_BLOQUEADA_FINALIZADO

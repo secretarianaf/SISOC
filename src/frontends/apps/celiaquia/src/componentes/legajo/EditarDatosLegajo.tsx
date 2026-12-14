@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Alert from "@mui/material/Alert";
 import Button from "@mui/material/Button";
@@ -50,7 +50,7 @@ export function EditarDatosLegajo({
   alGuardar: () => void;
 }) {
   const [abierto, setAbierto] = useState(false);
-  const [valores, setValores] = useState<Valores>(VACIO);
+  const [cambios, setCambios] = useState<Partial<Valores>>({});
   const queryClient = useQueryClient();
   const notify = useNotify();
   const datos = useQuery({
@@ -59,6 +59,7 @@ export function EditarDatosLegajo({
     enabled: abierto && autorizado,
     refetchOnWindowFocus: false,
   });
+  const valores = { ...(datos.data ? valoresIniciales(datos.data) : VACIO), ...cambios };
   const catalogos = useQuery({
     queryKey: ["celiaquia", "expediente", expedienteId, "catalogos-edicion-legajo"],
     queryFn: () => api.expedientes.catalogos(),
@@ -104,18 +105,14 @@ export function EditarDatosLegajo({
     onError: (error) => notify(mensajeDeError(error), { severity: "error" }),
   });
 
-  useEffect(() => {
-    if (datos.data) setValores(valoresIniciales(datos.data));
-  }, [datos.data]);
-
   if (!autorizado) return null;
 
   const abrir = () => {
-    setValores(datos.data ? valoresIniciales(datos.data) : VACIO);
+    setCambios({});
     setAbierto(true);
   };
   const cambiar = (campo: keyof Valores, valor: string) => {
-    setValores((actual) => ({
+    setCambios((actual) => ({
       ...actual,
       [campo]: valor,
       ...(campo === "municipio" ? { localidad: "" } : {}),

@@ -33,10 +33,11 @@ from importarexpediente.plantilla import (
     generar_plantilla,
 )
 from importarexpediente.periodos import (
+    EXPEDIENTE_DUPLICADO,
     comedores_del_periodo,
     errores_de_fila,
     motivo_rechazo_lote,
-    numeros_compartibles,
+    numeros_en_conflicto,
     obtener_periodo,
 )
 from importarexpediente.filter_config import (
@@ -84,23 +85,11 @@ def _normalizar_periodo_pago(mes_pago, ano_pago):
     return mes_pago, ano_digits[:4] if len(ano_digits) >= 4 else ano_pago
 
 
-def _expediente_pago_ya_cargado(numero_expediente, batch_id=None, compartibles=()):
-    """Si el número ya está cargado. ``compartibles``: los que puede repetir un
-    complementario porque son de su principal."""
-    if not numero_expediente:
-        return False
-    numero_expediente = numero_expediente.strip()
-    if numero_expediente.lower() in compartibles:
-        return False
-    expediente_qs = ExpedientePago.objects.filter(
-        expediente_pago__iexact=numero_expediente
-    )
-    archivo_qs = ArchivosImportados.objects.filter(
-        numero_expediente_pago__iexact=numero_expediente
-    )
-    if batch_id is not None:
-        archivo_qs = archivo_qs.exclude(pk=batch_id)
-    return expediente_qs.exists() or archivo_qs.exists()
+def _numeros_expediente_por_fila(parsed_file):
+    return {
+        fila: extract_numero_expediente_pago(parsed_file, valores)
+        for fila, valores in parsed_file.rows
+    }
 
 
 def _periodo_desde_registro_importado(batch):
@@ -209,10 +198,8 @@ class ImportExpedientesView(LoginRequiredMixin, FormView):
                 messages.error(self.request, mensaje)
             return redirect(self.error_url)
 
-        numero_expediente_archivo = _first_import_value(
-            parsed_file,
-            extract_numero_expediente_pago,
-        )
+        numeros_por_fila = _numeros_expediente_por_fila(parsed_file)
+        numero_expediente_archivo = next(filter(None, numeros_por_fila.values()), None)
         mes_pago_archivo, ano_pago_archivo = _first_import_value(
             parsed_file,
             extract_periodo_pago,
@@ -222,46 +209,53 @@ class ImportExpedientesView(LoginRequiredMixin, FormView):
             ano_pago_archivo,
         )
         tipo_lote = form.cleaned_data["tipo_lote"]
-        lote_principal = form.cleaned_data["lote_principal"]
-        compartibles = numeros_compartibles(lote_principal)
-
-        if _expediente_pago_ya_cargado(
-            numero_expediente_archivo, compartibles=compartibles
-        ):
-            messages.error(
-                self.request,
-                "No se puede adjuntar el archivo ya que el expediente de pago se encuentra cargado anteriormente",
-            )
-            return redirect(self.error_url)
-
-        periodo = obtener_periodo(mes_pago_archivo, ano_pago_archivo)
-        motivo = motivo_rechazo_lote(tipo_lote, periodo, lote_principal)
-        if motivo:
-            messages.error(self.request, motivo)
-            return redirect(self.error_url)
+        principal_elegida = form.cleaned_data["lote_principal"]
 
         try:
-            try:
-                uploaded_file.seek(0)
-            except Exception:
-                pass
-            base_upload = ArchivosImportados(
-                usuario=self.request.user,
-                delimiter=delimiter,
-                numero_expediente_pago=numero_expediente_archivo,
-                mes_pago=mes_pago_archivo,
-                ano_pago=ano_pago_archivo,
-                periodo=periodo,
-                tipo_lote=tipo_lote,
-                lote_principal=lote_principal,
-                motivo_complementario=(
-                    form.cleaned_data["motivo_complementario"] or ""
-                ).strip(),
-            )
-            base_upload.archivo.save(uploaded_file.name, uploaded_file, save=True)
-            if hasattr(base_upload, "id_archivo"):
-                base_upload.id_archivo = base_upload.pk
-                base_upload.save(update_fields=["id_archivo"])
+            with transaction.atomic():
+                bloquear_importaciones()
+                lote_principal = (
+                    ArchivosImportados.objects.select_related("periodo")
+                    .filter(pk=principal_elegida.pk)
+                    .first()
+                    if principal_elegida
+                    else None
+                )
+                conflictos = numeros_en_conflicto(
+                    numeros_por_fila.values(),
+                    principal_id=lote_principal.pk if lote_principal else None,
+                )
+                if numero_expediente_archivo in conflictos:
+                    messages.error(self.request, EXPEDIENTE_DUPLICADO)
+                    return redirect(self.error_url)
+
+                periodo = obtener_periodo(mes_pago_archivo, ano_pago_archivo)
+                motivo = motivo_rechazo_lote(tipo_lote, periodo, lote_principal)
+                if motivo:
+                    messages.error(self.request, motivo)
+                    return redirect(self.error_url)
+
+                try:
+                    uploaded_file.seek(0)
+                except Exception:
+                    pass
+                base_upload = ArchivosImportados(
+                    usuario=self.request.user,
+                    delimiter=delimiter,
+                    numero_expediente_pago=numero_expediente_archivo,
+                    mes_pago=mes_pago_archivo,
+                    ano_pago=ano_pago_archivo,
+                    periodo=periodo,
+                    tipo_lote=tipo_lote,
+                    lote_principal=lote_principal,
+                    motivo_complementario=(
+                        form.cleaned_data["motivo_complementario"] or ""
+                    ).strip(),
+                )
+                base_upload.archivo.save(uploaded_file.name, uploaded_file, save=True)
+                if hasattr(base_upload, "id_archivo"):
+                    base_upload.id_archivo = base_upload.pk
+                    base_upload.save(update_fields=["id_archivo"])
         except Exception as e:
             messages.error(self.request, f"No se pudo guardar el archivo: {e}")
             return redirect(self.error_url)
@@ -301,29 +295,13 @@ class ImportExpedientesView(LoginRequiredMixin, FormView):
                         kwargs.get("comedor_id"),
                         comedores_ocupados,
                     )
-                    numero_expediente = extract_numero_expediente_pago(
-                        parsed_file,
-                        row,
-                    )
-                    if (
-                        numero_expediente
-                        and numero_expediente != numero_expediente_archivo
-                        and _expediente_pago_ya_cargado(
-                            numero_expediente,
-                            batch_id=base_upload.pk,
-                            compartibles=compartibles,
-                        )
-                    ):
-                        message = (
-                            "No se puede adjuntar el archivo ya que el expediente "
-                            "de pago se encuentra cargado anteriormente"
-                        )
+                    if numeros_por_fila[row_number] in conflictos:
                         if error_count < MAX_ERROR_MESSAGES:
-                            messages.error(self.request, message)
+                            messages.error(self.request, EXPEDIENTE_DUPLICADO)
                         ErroresImportacion.objects.create(
                             archivo_importado=base_upload,
                             fila=row_number,
-                            mensaje=message,
+                            mensaje=EXPEDIENTE_DUPLICADO,
                         )
                         error_count += 1
                         continue
@@ -702,6 +680,7 @@ class ImportDatosView(LoginRequiredMixin, FormView):
                 ),
             )
 
+        numeros_por_fila = _numeros_expediente_por_fila(parsed_file)
         imported_count = 0
         error_count = 0
         estados_actualizados = 0
@@ -740,6 +719,16 @@ class ImportDatosView(LoginRequiredMixin, FormView):
                 if motivo:
                     messages.error(request, f"{NO_SE_PUEDE_CONFIRMAR}: {motivo}")
                     return redirect(self.success_url)
+                conflictos = numeros_en_conflicto(
+                    (*numeros_por_fila.values(), batch.numero_expediente_pago),
+                    lote_id=batch.pk,
+                    principal_id=batch.lote_principal_id,
+                )
+                if batch.numero_expediente_pago in conflictos:
+                    messages.error(
+                        request, f"{NO_SE_PUEDE_CONFIRMAR}: {EXPEDIENTE_DUPLICADO}"
+                    )
+                    return redirect(self.success_url)
                 comedores_ocupados = comedores_del_periodo(
                     batch.periodo, excluir_lote=batch
                 )
@@ -757,6 +746,8 @@ class ImportDatosView(LoginRequiredMixin, FormView):
                             kwargs.get("comedor_id"),
                             comedores_ocupados,
                         )
+                        if numeros_por_fila[row_number] in conflictos:
+                            specific_errors.append(EXPEDIENTE_DUPLICADO)
                         if specific_errors:
                             for message in specific_errors:
                                 if error_count < MAX_ERROR_MESSAGES:

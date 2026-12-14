@@ -6,6 +6,7 @@ from threading import Event, current_thread
 import pytest
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import close_old_connections, connection, transaction
 from django.db.models.query import QuerySet
 from django.test import Client
@@ -20,7 +21,7 @@ from importarexpediente.models import (
 )
 from importarexpediente import views
 from importarexpediente.services import bloquear_importaciones
-from importarexpediente.tests.test_import_flow import _upload_csv
+from importarexpediente.tests.test_import_flow import _make_csv, _upload_csv
 
 pytestmark = pytest.mark.mysql_compat
 
@@ -146,8 +147,14 @@ def test_deshacer_se_serializa_con_otra_importacion(monkeypatch, settings, tmp_p
     first.refresh_from_db()
     assert first.importacion_completada
     second = _upload_csv(
-        client, Comedor.objects.create(nombre="second"), expediente_pago="EX-2"
+        client,
+        Comedor.objects.create(nombre="second"),
+        expediente_pago="EX-2",
+        mes_pago="octubre",
     )
+    assert first.pk != second.pk
+    assert first.periodo.clave[1] == 9
+    assert second.periodo.clave[1] == 10
     checked, proceed, imported = Event(), Event(), Event()
     original = views.motivo_no_deshacer_importacion
 
@@ -193,3 +200,77 @@ def test_deshacer_se_serializa_con_otra_importacion(monkeypatch, settings, tmp_p
     second.refresh_from_db()
     assert not first.importacion_completada
     assert second.importacion_completada
+
+
+@pytest.mark.django_db(transaction=True)
+def test_subidas_concurrentes_solo_crean_una_principal(monkeypatch, settings, tmp_path):
+    if connection.vendor != "mysql":
+        pytest.skip("Requires real MySQL row locking")
+    settings.MEDIA_ROOT = tmp_path
+    user = get_user_model().objects.create_user(username="principales-concurrentes")
+    comedor = Comedor.objects.create(nombre="Dos subidas")
+    checked, proceed, second_attempted, second_finished = (
+        Event(),
+        Event(),
+        Event(),
+        Event(),
+    )
+    original = views.motivo_rechazo_lote
+
+    def pause_after_check(*args, **kwargs):
+        result = original(*args, **kwargs)
+        if current_thread().name.startswith("first-upload"):
+            assert result is None
+            checked.set()
+            assert proceed.wait(15)
+        return result
+
+    monkeypatch.setattr(views, "motivo_rechazo_lote", pause_after_check)
+
+    def upload(expediente, attempted=None, finished=None):
+        close_old_connections()
+        try:
+            client = Client()
+            client.force_login(user)
+            archivo = SimpleUploadedFile(
+                f"{expediente}.csv",
+                _make_csv(comedor.pk, expediente_pago=expediente).encode("utf-8"),
+                content_type="text/csv",
+            )
+            if attempted:
+                attempted.set()
+            response = client.post(
+                reverse("upload"),
+                {"file": archivo, "delimiter": ";", "has_header": True},
+            )
+            if finished:
+                finished.set()
+            return response
+        finally:
+            close_old_connections()
+
+    with ThreadPoolExecutor(max_workers=1, thread_name_prefix="first-upload") as one:
+        with ThreadPoolExecutor(
+            max_workers=1, thread_name_prefix="second-upload"
+        ) as two:
+            first = one.submit(upload, "EX-PRINCIPAL-PRIMERA")
+            try:
+                assert checked.wait(15)
+                second = two.submit(
+                    upload, "EX-PRINCIPAL-SEGUNDA", second_attempted, second_finished
+                )
+                assert second_attempted.wait(15)
+                assert not second_finished.wait(
+                    3
+                ), "Se guardó otra principal sin esperar"
+            finally:
+                proceed.set()
+            assert first.result(timeout=30)["Location"] == reverse(
+                "importarexpedientes_list"
+            )
+            assert second.result(timeout=30)["Location"] == reverse("upload")
+
+    assert (
+        ArchivosImportados.objects.get().numero_expediente_pago
+        == "EX-PRINCIPAL-PRIMERA"
+    )

@@ -11,13 +11,13 @@
 - Modelo `PeriodoPago` (mes y año de pago, único por par) con cierre: `cerrado_en` y `cerrado_por`, la principal que lo cerró. En `src/backends/comedores/importarexpediente/models.py`.
 - `ArchivosImportados` suma `tipo_lote` (principal o complementario), `lote_principal`, `motivo_complementario` y `periodo`.
 - Subida (`ImportExpedientesView`): se elige el tipo. Un complementario pide la principal y el motivo; las principales que se ofrecen son las importadas con período abierto. Las reglas viven en `src/backends/comedores/importarexpediente/periodos.py`:
-  - una sola principal por período, tomando en cuenta también las principales sin importar;
+  - una sola principal por período, tomando en cuenta también las principales sin importar. La lectura del archivo ocurre antes de tomar el bloqueo de importaciones; dentro del bloqueo se vuelve a consultar la principal elegida y se valida y guarda el lote;
   - no se carga una principal de un período anterior al de la última principal importada;
   - el complementario es del mismo período que su principal y esa principal tiene que estar importada con el período abierto;
   - un archivo sin mes y año de pago legibles se rechaza;
   - por fila, es error un mes y año de pago distinto del período del lote, y también un comedor que ya figura en otro lote importado del mismo período;
-  - el número de expediente solo puede repetirse entre un complementario y su principal.
-- Confirmación (`ImportDatosView`): las mismas reglas se revisan de nuevo dentro del bloqueo de importaciones, porque entre la subida y la confirmación se pueden importar otros lotes. Si no se cumplen, no se importa nada y la API web responde 409.
+  - el número de expediente solo puede compartirse entre un complementario y su principal elegida. Una cabecera de otro lote, un expediente ajeno o sin lote, o un expediente también vinculado a otro lote impide compartir ese número. Las filas del mismo archivo pueden usar un mismo número.
+- Confirmación (`ImportDatosView`): se vuelven a revisar el período y los números de expediente dentro del bloqueo, porque desde la subida se pudieron importar otros lotes. Se rechaza el lote completo si hay un conflicto con su número principal o con las reglas del período (409 en la API web); un conflicto en un número secundario queda como error de fila y no se importa esa fila.
 - Estados (`aplicar_estados_por_lote` en `services.py`):
   - los comedores del lote pasan a "En ejecución" como antes, tanto en una principal como en un complementario;
   - al confirmar una principal, antes se cierran los períodos anteriores que estaban abiertos y se evalúan sus ausencias, contadas por período. Los comedores que figuran en la principal nueva no se evalúan, porque igual quedan "En ejecución";
@@ -62,7 +62,8 @@ Las tomó el agente que implementó el cambio, sobre las decisiones abiertas del
 - `pytest src/backends/comedores/importarexpediente` (SQLite local): 124 pasan, 3 omitidos (MySQL). `makemigrations --check` sin cambios. `black`, `pylint` y `djlint` sobre los archivos tocados.
 - Front v2 (`src/frontends/apps/sisoc/src/routes/importarExpedientes.test.tsx`): columna "Tipo", campos del complementario que se muestran según el tipo y resumen del lote en el detalle. `typecheck`, `eslint` y `vitest` del archivo pasan (corridos en un contenedor `node:22.14.0`).
 - Los endpoints tocados no están en los esquemas OpenAPI de `src/frontends/packages/api/`, así que no hubo que regenerar nada.
-- No se corrió la suite completa ni los tests `mysql_compat`: quedan para la CI. Tampoco se probó a mano en el navegador.
+- La corrección de RF-4.4 y RF-4.6 verifica que dos subidas concurrentes no puedan crear dos principales y que la prueba de deshacer use dos lotes de períodos distintos. Las pruebas de SQLite cubren la titularidad de los números de expediente, el 409 cuando el número principal se ocupa antes de confirmar y el error en la fila si se ocupa un número secundario.
+- No se corrió la suite completa del repositorio ni se probó a mano en el navegador.
 
 ## Riesgos y rollback
 

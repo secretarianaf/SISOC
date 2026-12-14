@@ -22,13 +22,18 @@ from comedores.models import (
 )
 from comedores.services.estado_manager import registrar_cambio_estado
 from expedientespagos.models import ExpedientePago
+from importarexpediente import views
 from importarexpediente.models import (
     TIPO_LOTE_COMPLEMENTARIO,
     TIPO_LOTE_PRINCIPAL,
     ArchivosImportados,
     ErroresImportacion,
     PeriodoPago,
+    ExitoImportacion,
+    RegistroImportado,
 )
+
+from importarexpediente.services import ensure_import_required_defaults
 
 pytestmark = pytest.mark.django_db
 
@@ -149,6 +154,12 @@ def _cargar(cliente, filas, mes_pago, expediente, principal=None):
     _importar(cliente, lote)
     assert lote.importacion_completada
     return lote
+
+
+def _expediente_sin_lote(numero):
+    datos = {"expediente_convenio": "EX-CONV", "expediente_pago": numero}
+    ensure_import_required_defaults(datos)
+    return ExpedientePago.objects.create(**datos)
 
 
 def _estado(comedor):
@@ -297,6 +308,80 @@ def test_ca14_complementario_puede_repetir_el_numero_de_su_principal(cliente, es
     assert ExpedientePago.objects.filter(expediente_pago="EX-P-05").count() == 2
 
 
+@pytest.mark.parametrize("origen", ["hermano", "cabecera", "vinculo", "sin_lote"])
+def test_complementario_no_exime_otros_duenos_del_numero(cliente, estados, origen):
+    comedor = _comedor("Principal", estados)
+    otro = _comedor("Complementario", estados)
+    principal = _cargar(cliente, [comedor.pk], "5", "EX-COMPARTIDO")
+    if origen == "hermano":
+        hermano = _comedor("Hermano", estados)
+        _cargar(cliente, [hermano.pk], "5", "EX-COMPARTIDO", principal)
+    elif origen in {"cabecera", "vinculo"}:
+        tercero, _ = _subir(cliente, [comedor.pk], "6", "EX-TERCERO")
+        assert tercero is not None
+        if origen == "cabecera":
+            ArchivosImportados.objects.filter(pk=tercero.pk).update(
+                numero_expediente_pago="ex-compartido"
+            )
+        else:
+            exito = ExitoImportacion.objects.get(archivo_importado=tercero)
+            RegistroImportado.objects.create(
+                exito_importacion=exito,
+                expediente_pago=ExpedientePago.objects.get(
+                    expediente_pago="EX-COMPARTIDO"
+                ),
+            )
+    else:
+        _expediente_sin_lote("ex-compartido")
+
+    total = ArchivosImportados.objects.count()
+    lote, contenido = _subir(cliente, [otro.pk], "5", "EX-COMPARTIDO", principal)
+
+    assert lote is None
+    assert ArchivosImportados.objects.count() == total
+    assert "se encuentra cargado anteriormente" in contenido
+
+
+@pytest.mark.parametrize("es_cabecera", [True, False])
+def test_confirmar_revisa_numeros_ocupados_desde_la_subida(
+    cliente, estados, es_cabecera
+):
+    primero = _comedor("Primero", estados)
+    segundo = _comedor("Segundo", estados)
+    numeros = ("EX-PRIMERO", "EX-SEGUNDO")
+    archivo = (
+        _csv([primero.pk], "5", numeros[0])
+        + _csv([segundo.pk], "5", numeros[1]).split(b"\n", 1)[1]
+    )
+    cliente.post(
+        reverse("upload"),
+        {
+            "file": SimpleUploadedFile("lote.csv", archivo, content_type="text/csv"),
+            "delimiter": ";",
+            "has_header": True,
+        },
+    )
+    lote = ArchivosImportados.objects.get()
+    _expediente_sin_lote(numeros[0 if es_cabecera else 1].lower())
+
+    respuesta = cliente.post(
+        reverse("importarexpedientes_web_importar", args=[lote.pk])
+    )
+    lote.refresh_from_db()
+
+    if es_cabecera:
+        assert respuesta.status_code == 409
+        assert not lote.importacion_completada
+        assert ExpedientePago.objects.count() == 1
+    else:
+        assert respuesta.status_code == 200
+        assert lote.importacion_completada
+        assert ExpedientePago.objects.filter(comedor=primero).count() == 1
+        assert not ExpedientePago.objects.filter(comedor=segundo).exists()
+        assert lote.errores.get().fila == 3
+        assert "se encuentra cargado anteriormente" in lote.errores.get().mensaje
+
+
 def test_ca15_principal_con_numero_usado_en_otro_periodo_se_rechaza(cliente, estados):
     comedor = _comedor("A", estados)
     _cargar(cliente, [comedor.pk], "5", "EX-P-05")
@@ -305,6 +390,31 @@ def test_ca15_principal_con_numero_usado_en_otro_periodo_se_rechaza(cliente, est
 
     assert lote is None
     assert "se encuentra cargado anteriormente" in contenido
+
+
+def test_subida_revisa_principal_deshecha_antes_del_bloqueo(
+    cliente, estados, monkeypatch
+):
+    comedor = _comedor("Principal", estados)
+    otro = _comedor("Complementario", estados)
+    principal = _cargar(cliente, [comedor.pk], "5", "EX-PRINCIPAL")
+    bloquear = views.bloquear_importaciones
+
+    def deshacer_antes_de_validar():
+        bloquear()
+        ArchivosImportados.objects.filter(pk=principal.pk).update(
+            importacion_completada=False
+        )
+
+    monkeypatch.setattr(views, "bloquear_importaciones", deshacer_antes_de_validar)
+
+    lote, contenido = _subir(cliente, [otro.pk], "5", "EX-COMPLEMENTARIO", principal)
+
+    assert lote is None
+    assert "todavía no fue importado" in contenido
+    unico = ArchivosImportados.objects.get()
+    assert unico.pk == principal.pk
+    assert not unico.importacion_completada
 
 
 def test_complementario_de_otro_periodo_que_su_principal_se_rechaza(cliente, estados):

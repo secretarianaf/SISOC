@@ -4,7 +4,12 @@ Se aplican al subir el archivo y otra vez al confirmarlo, porque entre una cosa
 y la otra se pueden importar otros lotes del mismo período.
 """
 
-from django.db.models import Max, Q
+from functools import reduce
+from operator import or_
+
+from django.db.models import Case, Exists, Max, OuterRef, Q, Value, When
+
+from expedientespagos.models import ExpedientePago
 
 from importarexpediente.models import (
     TIPO_LOTE_COMPLEMENTARIO,
@@ -14,6 +19,12 @@ from importarexpediente.models import (
     RegistroImportado,
     clave_periodo_pago,
 )
+
+EXPEDIENTE_DUPLICADO = (
+    "No se puede adjuntar el archivo ya que el expediente de pago se encuentra "
+    "cargado anteriormente"
+)
+NUMEROS_POR_CONSULTA = 100
 
 SIN_PERIODO = (
     "No se pudo identificar el período del archivo: tiene que informar el "
@@ -142,17 +153,55 @@ def comedores_del_periodo(periodo, excluir_lote=None):
     return set(registros.values_list("expediente_pago__comedor_id", flat=True))
 
 
-def numeros_compartibles(lote_principal):
-    """Números de expediente que un complementario puede repetir de su principal."""
-    if lote_principal is None:
+def _numeros_en_uso(queryset, campo, numeros):
+    """Consulta por grupos sin cambiar la comparación insensible de la base."""
+    lookup = f"{campo}__iexact"
+    for inicio in range(0, len(numeros), NUMEROS_POR_CONSULTA):
+        bloque = numeros[inicio : inicio + NUMEROS_POR_CONSULTA]
+        condiciones = {
+            f"n{indice}": Q(**{lookup: numero}) for indice, numero in enumerate(bloque)
+        }
+        coincidencias = queryset.filter(reduce(or_, condiciones.values())).aggregate(
+            **{
+                alias: Max(Case(When(condicion, then=Value(1)), default=Value(0)))
+                for alias, condicion in condiciones.items()
+            }
+        )
+        for indice, numero in enumerate(bloque):
+            if coincidencias[f"n{indice}"]:
+                yield numero
+
+
+def numeros_en_conflicto(numeros, *, lote_id=None, principal_id=None):
+    """Solo exime las cabeceras y expedientes propios de la principal elegida."""
+    numeros = list(dict.fromkeys(numero for numero in numeros if numero))
+    if not numeros:
         return set()
-    numeros = set(
-        RegistroImportado.objects.filter(
-            exito_importacion__archivo_importado=lote_principal
-        ).values_list("expediente_pago__expediente_pago", flat=True)
+
+    archivos = ArchivosImportados.objects.exclude(
+        pk__in=[pk for pk in (lote_id, principal_id) if pk is not None]
     )
-    numeros.add(lote_principal.numero_expediente_pago)
-    return {numero.strip().lower() for numero in numeros if numero}
+    expedientes = ExpedientePago.objects.all()
+    if principal_id is not None:
+        vinculos = RegistroImportado.objects.filter(expediente_pago_id=OuterRef("pk"))
+        a_principal = vinculos.filter(
+            exito_importacion__archivo_importado_id=principal_id
+        )
+        a_otro_lote = vinculos.exclude(
+            exito_importacion__archivo_importado_id=principal_id
+        )
+        # Un expediente sin lote, o vinculado también a otro, no se puede eximir.
+        expedientes = expedientes.filter(~Exists(a_principal) | Exists(a_otro_lote))
+
+    conflictos = set(_numeros_en_uso(archivos, "numero_expediente_pago", numeros))
+    conflictos.update(
+        _numeros_en_uso(
+            expedientes,
+            "expediente_pago",
+            [numero for numero in numeros if numero not in conflictos],
+        )
+    )
+    return conflictos
 
 
 def errores_de_fila(periodo, mes_pago, ano_pago, comedor_id, comedores_ocupados):

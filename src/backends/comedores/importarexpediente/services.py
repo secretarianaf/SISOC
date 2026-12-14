@@ -37,6 +37,7 @@ from importarexpediente.models import (
 )
 from importarexpediente.periodos import (
     filtro_periodos_anteriores,
+    motivo_rechazo_lote,
     periodo_ids_desde,
     periodo_tiene_carga,
     periodos_previos_con_carga,
@@ -893,6 +894,13 @@ def motivo_no_deshacer_importacion(batch):
         return (
             "Solo se puede deshacer el último lote importado. "
             "Primero deshacé los lotes importados después de este."
+        )
+    if batch.tipo_lote == TIPO_LOTE_PRINCIPAL and motivo_rechazo_lote(
+        batch.tipo_lote, batch.periodo, lote=batch
+    ):
+        return (
+            "No se puede deshacer esta principal porque no se podría volver a "
+            "importar con las reglas de período actuales."
         )
     return None
 

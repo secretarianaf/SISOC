@@ -44,11 +44,14 @@
 
 ## Decisiones tomadas en el desarrollo
 
-Las tomó el agente que implementó el cambio, sobre las decisiones abiertas del issue (sección 8). Hay que revisarlas en el PR.
+Las tomó el agente que implementó el cambio, sobre las decisiones abiertas del issue (sección 8). La revisión conserva los lotes y estados históricos y aplica la unicidad a nuevas importaciones.
 
 - Al migrar, se cerraron todos los períodos importados menos el último, porque el sistema anterior ya había evaluado sus ausencias al importar cada lote. El último queda abierto para poder sumarle un complementario. Cuando se cierre con la principal siguiente, se reevalúan sus ausencias. El resultado es el mismo porque el conteo es idempotente y `registrar_cambio_estado` no repite un estado igual.
-- El motivo del complementario es obligatorio. El issue dice que "pueda indicarlo", pero el objetivo es saber por qué se generan.
+- El motivo del complementario es opcional, según RF-4. La principal asociada sigue siendo obligatoria.
 - La regla de "fila de otro período" se aplica también a las principales, no solo a los complementarios.
+
+- Se conserva el reinicio del conteo de ausencias cuando un comedor vuelve manualmente a «En ejecución». No se recalculan estados históricos.
+- No se permite deshacer la última principal si las reglas de confirmación impedirían volver a importarla: por ejemplo, si hay otra principal en el mismo período o el período es desconocido. Se preservan sus expedientes y estados.
 
 ## Impacto esperado
 
@@ -57,13 +60,13 @@ Las tomó el agente que implementó el cambio, sobre las decisiones abiertas del
 
 ## Validación
 
-- `src/backends/comedores/importarexpediente/tests/test_lotes_periodos.py`: CA-8 a CA-17 y CA-19, ausencias por período y no por lote, motivo y principal obligatorios, fila de otro período, archivo sin período y la migración de datos.
+- `src/backends/comedores/importarexpediente/tests/test_lotes_periodos.py`: CA-8 a CA-17 y CA-19, ausencias por período y no por lote, motivo opcional y principal obligatoria, fila de otro período, archivo sin período y la migración de datos.
 - Se ajustaron a la regla nueva los tests de `test_import_flow.py`, `test_ajax_endpoints.py`, `test_validation_edges.py` y `test_web_importarexpedientes_api.py` que subían varios lotes del mismo mes o esperaban ausencias al importar. Se sumaron tests de la API web para el tipo de lote y el 409 al confirmar.
 - `pytest src/backends/comedores/importarexpediente` (SQLite local): 124 pasan, 3 omitidos (MySQL). `makemigrations --check` sin cambios. `black`, `pylint` y `djlint` sobre los archivos tocados.
 - Front v2 (`src/frontends/apps/sisoc/src/routes/importarExpedientes.test.tsx`): columna "Tipo", campos del complementario que se muestran según el tipo y resumen del lote en el detalle. `typecheck`, `eslint` y `vitest` del archivo pasan (corridos en un contenedor `node:22.14.0`).
 - Los endpoints tocados no están en los esquemas OpenAPI de `src/frontends/packages/api/`, así que no hubo que regenerar nada.
 - La corrección de RF-4.4 y RF-4.6 verifica que dos subidas concurrentes no puedan crear dos principales y que la prueba de deshacer use dos lotes de períodos distintos. Las pruebas de SQLite cubren la titularidad de los números de expediente, el 409 cuando el número principal se ocupa antes de confirmar y el error en la fila si se ocupa un número secundario.
-- No se corrió la suite completa del repositorio ni se probó a mano en el navegador.
+- Ajuste de revisión: 3 pruebas fallaron con la regla anterior. Pasaron 119 pruebas en Docker/SQLite (importación, períodos y API), más 6 comprobaciones focalizadas independientes. No se consultaron datos históricos reales ni se repitió el navegador ni la suite MySQL para este ajuste.
 
 ## Riesgos y rollback
 

@@ -427,7 +427,7 @@ def test_complementario_de_otro_periodo_que_su_principal_se_rechaza(cliente, est
     assert "tiene que ser del mismo período que su principal" in contenido
 
 
-def test_complementario_exige_principal_y_motivo(cliente, estados):
+def test_complementario_exige_principal(cliente, estados):
     comedor = _comedor("A", estados)
     principal = _cargar(cliente, [comedor.pk], "5", "EX-P-05")
     datos = {
@@ -442,8 +442,18 @@ def test_complementario_exige_principal_y_motivo(cliente, estados):
     contenido = cliente.post(reverse("upload"), datos, follow=True).content.decode()
 
     assert "Elegí el lote principal" in contenido
-    assert "Indicá el motivo" in contenido
     assert ArchivosImportados.objects.exclude(pk=principal.pk).count() == 0
+
+
+def test_complementario_admite_motivo_vacio(cliente, estados):
+    principal = _cargar(cliente, [_comedor("A", estados).pk], "5", "EX-P-05")
+    otro = _comedor("B", estados)
+    lote, contenido = _subir(cliente, [otro.pk], "5", "EX-C-05", principal, motivo="")
+    assert lote is not None, contenido
+    _importar(cliente, lote)
+    assert lote.importacion_completada
+    assert lote.lote_principal_id == principal.pk
+    assert lote.motivo_complementario == ""
 
 
 def test_fila_de_otro_periodo_es_error(cliente, estados):
@@ -504,6 +514,36 @@ def test_ca16_deshacer_la_principal_reabre_el_periodo_y_revierte_ausencias(
     assert (ausente.ultimo_estado_id, ausente.mes_ejecucion) == estado_previo
     assert not PeriodoPago.objects.get(ano=2026, mes=5).cerrado
     assert not ExpedientePago.objects.filter(expediente_pago="EX-P-06").exists()
+
+
+@pytest.mark.parametrize("motivo", ["otro_principal", "sin_periodo"])
+def test_no_se_deshace_una_principal_historica_que_no_se_podria_reimportar(
+    cliente, estados, motivo
+):
+    comedor = _comedor("A", estados)
+    lote = _cargar(cliente, [comedor.pk], "5", "EX-P-05")
+    estado_previo = _estado(comedor)
+    if motivo == "otro_principal":
+        ArchivosImportados.objects.create(
+            archivo="importados/otra-principal.csv",
+            usuario=lote.usuario,
+            importacion_completada=True,
+            periodo=lote.periodo,
+            tipo_lote=TIPO_LOTE_PRINCIPAL,
+        )
+    else:
+        ArchivosImportados.objects.filter(pk=lote.pk).update(periodo=None)
+
+    contenido = cliente.post(
+        reverse("borrar_datos_importados", kwargs={"id_archivo": lote.pk}),
+        follow=True,
+    ).content.decode()
+
+    assert "no se podría volver a importar" in contenido
+    lote.refresh_from_db()
+    assert lote.importacion_completada
+    assert ExpedientePago.objects.filter(expediente_pago="EX-P-05").exists()
+    assert _estado(comedor) == estado_previo
 
 
 def test_ca17_principal_con_complementario_importado_no_se_deshace(cliente, estados):

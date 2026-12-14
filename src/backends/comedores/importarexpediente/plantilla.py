@@ -69,7 +69,7 @@ INDICACIONES = (
     "El archivo puede ser .xlsx o .csv (con coma o punto y coma).",
     "Al subirlo se elige el tipo de lote: Principal (uno por mes de pago) o "
     "Complementario (suma comedores a un mes que ya tiene principal; se elige "
-    "la principal y se indica el motivo).",
+    "la principal y se puede indicar el motivo).",
     "Un comedor no puede repetirse entre la principal y los complementarios "
     "del mismo mes.",
     "No hace falta incluir datos de domicilio (provincia, partido, calle, "

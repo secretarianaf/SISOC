@@ -60,7 +60,7 @@ class CSVUploadForm(ImportFileForm):
         required=False,
         label="Motivo del complementario",
         widget=forms.Textarea(attrs={"rows": 2}),
-        help_text="Por qué se carga este complementario.",
+        help_text="Opcional. Podés explicar por qué se carga este complementario.",
     )
     delimiter = forms.ChoiceField(
         choices=[(",", "Coma (,)"), (";", "Punto y coma (;)")],
@@ -89,11 +89,6 @@ class CSVUploadForm(ImportFileForm):
                 self.errors
             ):
                 self.add_error("lote_principal", SIN_PRINCIPAL)
-            if not (cleaned.get("motivo_complementario") or "").strip():
-                self.add_error(
-                    "motivo_complementario",
-                    "Indicá el motivo por el que se carga el complementario.",
-                )
         else:
             cleaned["lote_principal"] = None
             cleaned["motivo_complementario"] = ""

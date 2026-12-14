@@ -202,3 +202,54 @@ describe("DsAppShell en pantallas chicas", () => {
     expect(screen.getByRole("link", { name: "Cupos" }).getAttribute("aria-current")).toBe("page");
   });
 });
+
+describe("DsAppShell: props para hosts sin routing de cliente", () => {
+  it("con reloadDocument los links del menú no se resuelven en el router (navegación de documento)", () => {
+    mockViewport(true);
+    // jsdom does not implement document navigation; it only reports it.
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    renderShell("/celiaquia/expedientes", { reloadDocument: true });
+    const cupos = screen.getByRole("link", { name: "Cupos" });
+    // The click is not default-prevented (the browser follows the href) and the router location stays.
+    expect(fireEvent.click(cupos)).toBe(true);
+    expect(cupos.getAttribute("href")).toBe("/celiaquia/cupos");
+    expect(screen.getByRole("link", { name: "Expedientes" }).getAttribute("aria-current")).toBe("page");
+  });
+
+  it("sin reloadDocument el link navega dentro del router", () => {
+    mockViewport(true);
+    renderShell();
+    expect(fireEvent.click(screen.getByRole("link", { name: "Cupos" }))).toBe(false);
+    expect(screen.getByRole("link", { name: "Cupos" }).getAttribute("aria-current")).toBe("page");
+  });
+
+  it("muestra headerActions en el banner, antes del avatar", () => {
+    mockViewport(true);
+    renderShell("/celiaquia/expedientes", { headerActions: <a href="/ayuda/">Consultas</a> });
+    const banner = screen.getByRole("banner");
+    const action = within(banner).getByRole("link", { name: "Consultas" });
+    const avatar = within(banner).getByRole("button", { name: "Menú de usuario" });
+    expect(action.compareDocumentPosition(avatar) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("brandHref apunta el logo del header", () => {
+    mockViewport(true);
+    renderShell("/celiaquia/expedientes", { brandHref: "/inicio/" });
+    const logo = within(screen.getByRole("banner")).getByRole("link", { name: /SISOC/ });
+    expect(logo.getAttribute("href")).toBe("/inicio/");
+  });
+
+  it("accountHref agrega Mi cuenta al menú de usuario", () => {
+    mockViewport(true);
+    renderShell("/celiaquia/expedientes", { accountHref: "/mi-cuenta/" });
+    fireEvent.click(screen.getByRole("button", { name: "Menú de usuario" }));
+    expect(screen.getByRole("menuitem", { name: "Mi cuenta" }).getAttribute("href")).toBe("/mi-cuenta/");
+  });
+
+  it("sin accountHref el menú de usuario no ofrece Mi cuenta", () => {
+    mockViewport(true);
+    renderShell();
+    fireEvent.click(screen.getByRole("button", { name: "Menú de usuario" }));
+    expect(screen.queryByRole("menuitem", { name: "Mi cuenta" })).toBeNull();
+  });
+});

@@ -4,11 +4,21 @@ Acompaña a `theme.ts`. Todo lo que figura acá sale del archivo de Figma **Nuev
 (colección Sisoc Tokens, modos Light y Dark) y fue validado contra MUI 5.18 real: el theme
 compila con TypeScript estricto, se construye en los dos modos y sus valores coinciden con Figma.
 
-Es una foto: versión 5, del 28/10/2026. Si cambia un token en Figma, hay que regenerar el theme y
-este documento. El theme de la versión 5 es el mismo de las versiones 2, 3 y 4, con 23 overrides;
-esta versión ajusta la documentación del módulo PAS, sin cambios de tokens.
+Es una foto: versión 6, del 14/12/2026. Si cambia un token en Figma, hay que regenerar el theme y
+este documento. El theme tiene 23 overrides; los cambios de cada versión están en "Qué cambió".
 El theme es parte del núcleo de la documentación (ver `nucleo-implementacion.md`). El historial
 hasta la versión 5 está en `historial-hasta-v5.md`.
+
+## Qué cambió
+
+**Versión 6 (14/12/2026):** `input.outlinedBorder` pasa de negro y blanco al 23% (el default de
+MUI) a negro 45% en claro y blanco 38% en oscuro. Con el 23%, el borde de Text field, Select y File
+field daba 1.74:1 en claro y 2.12:1 en oscuro contra `background.paper`, por debajo del 3:1 que
+pide WCAG 1.4.11 para el límite de un control. Ahora da 3.35:1 y 3.45:1 sobre `paper`, y 3.31:1
+y 3.57:1 sobre `default`. Lo detectó el módulo Situación de Calle. No cambia ningún override.
+
+**Versión 5 (28/10/2026):** el theme es el mismo de las versiones 2, 3 y 4; ajusta la documentación
+del módulo PAS, sin cambios de tokens.
 
 ## Uso
 
@@ -95,7 +105,7 @@ mismo cálculo que hace MUI y es el comportamiento esperado.
 | action.focus | negro 12% | blanco 12% |
 | action.disabled | negro 26% | blanco 30% |
 | action.disabledBackground | negro 12% | blanco 12% |
-| input.outlinedBorder | negro 23% | blanco 23% |
+| input.outlinedBorder | negro 45% | blanco 38% |
 | backdrop | negro 50% | negro 50% |
 
 Jerarquía de superficies: fondo de pantalla en `background.default`, panel o tarjeta en
@@ -103,8 +113,9 @@ Jerarquía de superficies: fondo de pantalla en `background.default`, panel o ta
 default de MUI, `default` y `paper` son distintos, porque varios paneles se separan con borde
 `divider` en vez de sombra.
 
-`input.outlinedBorder` es el negro al 23% que MUI usa en `OutlinedInput`. No es `divider`: es su
-propio token.
+`input.outlinedBorder` es el borde de `OutlinedInput` en reposo. No es `divider`: es su propio
+token, y es más oscuro que el 23% de MUI para que el límite del campo llegue a 3:1 contra `paper` y
+`default` en los dos modos (WCAG 1.4.11). En hover, el borde pasa a `text.primary`, como en MUI.
 
 `backdrop` es el fondo detrás de un Dialog. Vale lo mismo que el default de MUI y es igual en
 los dos modos, pero está en la paleta para que salga del token y no de un valor fijo. Lo aplica
@@ -326,3 +337,7 @@ Tampoco se tokenizan, a propósito:
 
 - los vectores de logos y las imágenes (texturas de marca, mapas), que conservan sus colores;
 - el borde blanco al 40% del botón de modo del header público: no hay token, y no se reprodujo.
+
+## Nota del repositorio
+
+En el código, `packages/ui/src/theme.ts` mantiene `input.outlinedBorder` en `#78716C` (claro) y `#A8A29E` (oscuro) desde el arreglo de contraste de VPSL. Ambos ya superan 3:1 contra `paper` y contra `default`, así que la versión 6 se cumple sin cambiar el theme que comparte INET. `theme.test.ts` y `ds/DsThemeProvider.test.tsx` lo fijan.

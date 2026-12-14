@@ -67,9 +67,10 @@ type NavNodeProps = {
   overrides: Record<string, boolean>;
   onToggle: (key: string, open: boolean) => void;
   onNavigate?: () => void;
+  reloadDocument?: boolean;
 };
 
-function NavNode({ item, level, pathname, nodeKey, overrides, onToggle, onNavigate }: NavNodeProps) {
+function NavNode({ item, level, pathname, nodeKey, overrides, onToggle, onNavigate, reloadDocument }: NavNodeProps) {
   const children = item.children ?? [];
   const expandable = children.length > 0;
   const active = isActive(item, pathname);
@@ -82,6 +83,7 @@ function NavNode({ item, level, pathname, nodeKey, overrides, onToggle, onNaviga
     : {
         component: RouterLink,
         to: item.to ?? "#",
+        reloadDocument,
         onClick: onNavigate,
         "aria-current": leaf ? ("page" as const) : undefined,
       };
@@ -133,6 +135,7 @@ function NavNode({ item, level, pathname, nodeKey, overrides, onToggle, onNaviga
                 overrides={overrides}
                 onToggle={onToggle}
                 onNavigate={onNavigate}
+                reloadDocument={reloadDocument}
               />
             ))}
           </List>
@@ -153,6 +156,8 @@ export type DsSidebarProps = {
   logoutAction?: string;
   /** Enlace superior "← Tus módulos". `null` lo oculta. */
   modulesLink?: { label?: string; href: string } | null;
+  /** Navegación de documento en los links, para hosts sin routing de cliente. */
+  reloadDocument?: boolean;
 };
 
 export function DsSidebar({
@@ -163,6 +168,7 @@ export function DsSidebar({
   onLogout,
   logoutAction = "/logout",
   modulesLink = { href: "/inicio/" },
+  reloadDocument,
 }: DsSidebarProps) {
   const { pathname } = useLocation();
   const [overrides, setOverrides] = useState<Record<string, boolean>>({});
@@ -217,6 +223,7 @@ export function DsSidebar({
               overrides={overrides}
               onToggle={onToggle}
               onNavigate={onClose}
+              reloadDocument={reloadDocument}
             />
           </List>
         ))}

@@ -1,11 +1,17 @@
 /* eslint-disable react-refresh/only-export-components -- shared loader and frame of the CDF route modules. */
 import { useEffect, useLayoutEffect, useState, type ReactNode } from "react";
+import Box from "@mui/material/Box";
+import Button from "@mui/material/Button";
+import Typography from "@mui/material/Typography";
+import { useDsColorMode } from "@sisoc/ui/ds";
 import { crearCliente, leerCookie } from "@sisoc/api";
 import InsumosAccessError from "../InsumosAccessError";
 import { InsumosToastList } from "../InsumosToast";
+import { registerVisit, resolveBackHref } from "../volver";
 import { prerequisiteFromForbidden, safeInternalPath, type WebPrerequisite } from "../webAccess";
 import SisocShell from "./SisocShell";
 import type { NavigationNode } from "./types";
+import { useSituacionCalleSession } from "./situacionCalle/shellContext";
 import { HITOS_STYLESHEET } from "./userImport";
 
 /**
@@ -14,7 +20,7 @@ import { HITOS_STYLESHEET } from "./userImport";
  * the frame (menu, user, footer) from the core session, like the CDI screens.
  */
 export type CdfMessage = { message: string; level: "success" | "error" | "warning" | "info" };
-type Session = {
+export type CdfSession = {
   user: { username: string; display_name: string; avatar_initial: string; role_label: string };
   navigation: NavigationNode[];
   footer_version_label: string;
@@ -24,7 +30,7 @@ export type CdfState<T> =
   | { status: "error" }
   | { status: "notfound" }
   | { status: "forbidden"; prerequisite: WebPrerequisite | null }
-  | { status: "ready"; data: T; session: Session };
+  | { status: "ready"; data: T; session: CdfSession };
 
 export const client = crearCliente("/api");
 /** Full-page navigation (native reloads, confirmed POSTs); replaceable in tests. */
@@ -44,7 +50,7 @@ function nodeValid(n: unknown): n is NavigationNode {
   return record(n) && text(n.id) && text(n.label) && (n.href === null || safeInternalPath(n.href) !== null) &&
     Array.isArray(n.children) && n.children.every(nodeValid);
 }
-function sessionValid(v: unknown): v is Session {
+export function sessionValid(v: unknown): v is CdfSession {
   return record(v) && record(v.user) && ["username", "display_name", "avatar_initial", "role_label"].every((k) => text((v.user as Record<string, unknown>)[k])) &&
     Array.isArray(v.navigation) && v.navigation.every(nodeValid) && text(v.footer_version_label);
 }
@@ -54,10 +60,15 @@ export const messagesValid = (v: unknown): v is CdfMessage[] => Array.isArray(v)
 /** Session and page data in one round trip; one GET each per mount, never retried. */
 export function useCdfPage<T>(endpoint: string, valid: (v: unknown) => v is T) {
   const [state, setState] = useState<CdfState<T>>({ status: "loading" });
+  // Inside the Situación de Calle DS shell the session is already loaded: only the page is requested.
+  const shellSession = useSituacionCalleSession();
   useEffect(() => {
     const controller = new AbortController();
     const options = { signal: controller.signal, validateStatus: accepted };
-    Promise.all([client.get("web/session/", options), client.get(endpoint, options)])
+    const sessionRequest: Promise<{ data: unknown; status?: number }> = shellSession
+      ? Promise.resolve({ data: shellSession, status: 200 })
+      : client.get("web/session/", options);
+    Promise.all([sessionRequest, client.get(endpoint, options)])
       .then(([session, page]: { data: unknown; status?: number }[]) => {
         if (controller.signal.aborted) return;
         if (session.status === 403 || page.status === 403) {
@@ -68,7 +79,7 @@ export function useCdfPage<T>(endpoint: string, valid: (v: unknown) => v is T) {
       })
       .catch(() => { if (!controller.signal.aborted) setState({ status: "error" }); });
     return () => controller.abort();
-  }, [endpoint, valid]);
+  }, [endpoint, valid, shellSession]);
   return state;
 }
 
@@ -103,12 +114,42 @@ export function headerItemsFor(pathname: string): ReactNode {
 
 export type CdfPage = { title: string; heading?: string; breadcrumb: ReactNode; content: ReactNode; overlays?: ReactNode; backHref?: string };
 
-export function renderCdf<T extends { messages: CdfMessage[] }>(state: CdfState<T>, render: (data: T) => CdfPage) {
+/** Content-only frame inside the DS shell: no legacy frame, no breadcrumb; the DS shell owns the chrome. */
+function CdfDsContent({ page, messages }: { page: CdfPage; messages: CdfMessage[] }) {
+  const { title, heading = "", content, overlays, backHref } = page;
+  const { mode } = useDsColorMode();
+  // The current screen never counts as its own "Volver" target, so reading before registering is equivalent.
+  const backTo = resolveBackHref(backHref);
+  useEffect(() => {
+    const previousTitle = document.title;
+    document.title = `SISOC - ${title}`;
+    return () => { document.title = previousTitle; };
+  }, [title]);
+  useEffect(() => {
+    registerVisit();
+  }, []);
+  return (
+    <Box data-bs-theme={mode}>
+      <Button variant="outlined" href={backTo} sx={{ mb: 2 }}>Volver</Button>
+      {heading ? <Typography variant="h4" component="h1" sx={{ mb: 2 }}>{heading}</Typography> : null}
+      {HITOS_STYLESHEET}
+      <AppLoadedBody />
+      <InsumosToastList messages={messages} />
+      {overlays}
+      {content}
+    </Box>
+  );
+}
+
+function CdfFrame<T extends { messages: CdfMessage[] }>({ state, page }: { state: CdfState<T>; page: CdfPage | null }) {
+  const inDsShell = useSituacionCalleSession() !== null;
   if (state.status === "loading") return <main role="status">Cargando…</main>;
   if (state.status === "error") return <main role="alert">No se pudo cargar la página.</main>;
   if (state.status === "notfound") return <main role="alert">No se encontró la página.</main>;
   if (state.status === "forbidden") return <InsumosAccessError prerequisite={state.prerequisite} />;
-  const { title, heading = "", content, breadcrumb, overlays, backHref } = render(state.data);
+  if (!page) return null;
+  if (inDsShell) return <CdfDsContent page={page} messages={state.data.messages} />;
+  const { title, heading = "", content, breadcrumb, overlays, backHref } = page;
   return (
     <SisocShell
       context={state.session}
@@ -122,4 +163,9 @@ export function renderCdf<T extends { messages: CdfMessage[] }>(state: CdfState<
       content={<>{HITOS_STYLESHEET}<AppLoadedBody /><InsumosToastList messages={state.data.messages} />{content}</>}
     />
   );
+}
+
+export function renderCdf<T extends { messages: CdfMessage[] }>(state: CdfState<T>, render: (data: T) => CdfPage) {
+  // `render` runs here (not in CdfFrame) so callers keep owning any hooks it uses.
+  return <CdfFrame state={state} page={state.status === "ready" ? render(state.data) : null} />;
 }

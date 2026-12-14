@@ -80,9 +80,9 @@ def otro_territorio():
     return provincia, municipio, localidad
 
 
-def _expediente_con_legajo(owner, territorio, doc, sufijo):
+def _expediente_con_legajo(owner, territorio, doc, sufijo, estado="EN_CARGA"):
     provincia, municipio, localidad = territorio
-    estado_exp, _ = EstadoExpediente.objects.get_or_create(nombre="EN_CARGA")
+    estado_exp, _ = EstadoExpediente.objects.get_or_create(nombre=estado)
     estado_legajo, _ = EstadoLegajo.objects.get_or_create(nombre="CARGADO")
     expediente = Expediente.objects.create(
         usuario_provincia=owner, estado=estado_exp, numero_expediente=f"EX-{sufijo}"
@@ -321,7 +321,9 @@ def test_el_error_del_service_vuelve_como_400(client, territorio, mocker):
 
 def test_solicitar_subsanacion_delega_en_el_service(client, territorio, mocker):
     owner = _provincial("prov_subsanar", territorio[0])
-    _, legajo = _expediente_con_legajo(owner, territorio, "31777777", "Q")
+    _, legajo = _expediente_con_legajo(
+        owner, territorio, "31777777", "Q", estado="ASIGNADO"
+    )
     solicitar = mocker.patch("celiaquia.api_views.LegajoService.solicitar_subsanacion")
     # Es una accion del revisor, como en `LegajoSubsanarView`.
     client.force_login(_coordinador("coord_subsanar"))

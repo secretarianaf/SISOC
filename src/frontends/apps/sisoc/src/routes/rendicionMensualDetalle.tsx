@@ -47,6 +47,8 @@ export type RendicionDetalleData = {
   capabilities: Capabilities;
   documentacion: Categoria[];
   resumenes: Resumen[];
+  /** Destinations of «Modificar estado de la rendición» (`estados_revision_disponibles`, #2728). */
+  estados_revision: { valor: string; etiqueta: string }[];
   urls: { volver: string; update: string; auditoria: string; pdf_solicitar: string; pdf_estado: string };
   messages: Message[];
 };
@@ -71,6 +73,7 @@ export function detalleValid(v: unknown): v is RendicionDetalleData {
       Array.isArray(c.archivos) && c.archivos.every((a) => archivoValid(a) && Array.isArray((a as Record<string, unknown>).subsanaciones) && ((a as Record<string, unknown>).subsanaciones as unknown[]).every(archivoValid))) &&
     Array.isArray(v.resumenes) && v.resumenes.every((s) => record(s) && integer(s.id) && typeof s.actual === "boolean" && text(s.titulo) && Array.isArray(s.documentos) &&
       s.documentos.every((d) => record(d) && text(d.categoria) && text(d.nombre) && text(d.estado_text) && internal(d.ver_url))) &&
+    Array.isArray(v.estados_revision) && v.estados_revision.every((e) => record(e) && text(e.valor) && text(e.etiqueta)) &&
     ["volver", "update", "auditoria", "pdf_solicitar", "pdf_estado"].every((k) => internal(u[k])) &&
     Array.isArray(v.messages) && v.messages.every((m) => record(m) && text(m.message) && LEVELS.includes(m.level as string));
 }
@@ -149,6 +152,19 @@ function ProcessActions({ data }: { data: RendicionDetalleData }) {
               <label htmlFor="id_documento_regularizacion" className="form-label">Acta Complementaria</label>
               <div><input type="file" name="documento_regularizacion" className="form-control" id="id_documento_regularizacion" /></div>
             </div>} />
+        )}
+        {data.estados_revision.length > 0 && (
+          <form method="post" className="mt-3 d-flex flex-wrap align-items-end gap-2">
+            {csrf()}
+            <div>
+              <label htmlFor="estado-revision" className="form-label mb-1">Modificar estado de la rendición</label>
+              <select id="estado-revision" name="estado_revision" className="form-select" required defaultValue="">
+                <option value="">Seleccionar estado</option>
+                {data.estados_revision.map((e) => <option key={e.valor} value={e.valor}>{e.etiqueta}</option>)}
+              </select>
+            </div>
+            <button className="btn btn-outline-primary">Modificar estado</button>
+          </form>
         )}
       </div>
     </div>

@@ -197,7 +197,7 @@ def test_pending_messages_are_projected_once(client, settings, monkeypatch, scen
     assert redirect["Location"] == _province_path(provincia)
 
     data = client.get(_province_path(provincia), **ACCEPT).json()
-    assert data["messages"] == [{"level": "error", "text": "['Synthetic rejection']"}]
+    assert data["messages"] == [{"level": "error", "text": "Synthetic rejection."}]
     assert client.get(_province_path(provincia), **ACCEPT).json()["messages"] == []
 
 
@@ -213,7 +213,10 @@ def test_guard_precedes_json_and_static(
         "core.v2_frontend.frontend_v2",
         lambda *a, **k: pytest.fail("unauthorized request reached static upstream"),
     )
-    assert client.get(path, **ACCEPT).status_code == 403
+    # Sin sesion se redirige al login; con sesion sin permiso es 403 (S11/D10).
+    anonymous = client.get(path, **ACCEPT)
+    assert anonymous.status_code == 302
+    assert anonymous["Location"].startswith("/login/")
     client.force_login(_usuario(f"cupos_denied_{path_kind}", "view_expediente"))
     assert client.get(path, **ACCEPT).status_code == 403
     assert client.get(path).status_code == 403

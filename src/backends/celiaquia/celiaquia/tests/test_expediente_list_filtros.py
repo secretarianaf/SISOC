@@ -326,6 +326,36 @@ def test_config_usa_los_estados_reales_como_opciones():
 
 
 @pytest.mark.django_db
+def test_el_filtro_de_estado_ofrece_solo_los_estados_del_circuito():
+    """D3: los estados internos no se ofrecen como filtro."""
+
+    for nombre in (
+        "PAGO_CERRADO",
+        "ASIGNADO",
+        "PROCESADO",
+        "CREADO",
+        "PROCESO_DE_CRUCE",
+        "EN_ESPERA",
+        "PAGO_ABIERTO",
+        "CRUCE_FINALIZADO",
+        "RECEPCIONADO",
+        "CONFIRMACION_DE_ENVIO",
+    ):
+        EstadoExpediente.objects.get_or_create(nombre=nombre)
+
+    estado = next(c for c in get_filters_ui_config()["fields"] if c["name"] == "estado")
+
+    assert [c["value"] for c in estado["choices"]] == [
+        "CREADO",
+        "EN_ESPERA",
+        "CONFIRMACION_DE_ENVIO",
+        "RECEPCIONADO",
+        "ASIGNADO",
+        "CRUCE_FINALIZADO",
+    ]
+
+
+@pytest.mark.django_db
 def test_listado_renderiza_la_barra_de_filtros_combinables(client):
     provincia = Provincia.objects.create(nombre="Buenos Aires")
     EstadoExpediente.objects.create(nombre="CREADO")

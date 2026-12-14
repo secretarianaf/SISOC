@@ -4,6 +4,7 @@ from functools import lru_cache
 from django.db import transaction
 from django.core.exceptions import ValidationError
 from django.utils import timezone
+from celiaquia.validators import validar_documento
 from celiaquia.models import (  # pylint: disable=import-error
     EstadoCupo,
     EstadoLegajo,
@@ -200,6 +201,7 @@ class LegajoService:
             raise ValidationError("Debe proporcionar un archivo válido.")
         if slot is not None and slot not in (1, 2, 3):
             raise ValidationError("Slot inválido. Debe ser 1, 2 o 3.")
+        validar_documento(archivo)
 
         changed = []
         if slot == 1 or (slot is None and not exp_ciudadano.archivo1):
@@ -231,6 +233,9 @@ class LegajoService:
     ):
         if not archivo2 or not archivo3:
             raise ValidationError("Debés adjuntar los dos archivos requeridos.")
+        for archivo in (archivo1, archivo2, archivo3):
+            if archivo:
+                validar_documento(archivo)
 
         exp_ciudadano.archivo2 = archivo2
         exp_ciudadano.archivo3 = archivo3
@@ -253,6 +258,10 @@ class LegajoService:
         archivo3=None,
         usuario=None,
     ):
+        for archivo in (archivo1, archivo2, archivo3):
+            if archivo:
+                validar_documento(archivo)
+
         changed = []
         if archivo1:
             exp_ciudadano.archivo1 = archivo1

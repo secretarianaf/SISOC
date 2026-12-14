@@ -366,3 +366,51 @@ def test_corregir_and_subsanacion_actions_follow_native_conditions(client):
     assert row["actions"]["revisar"] is None
     assert row["estado"] == "Aprobado"
     assert row["actions"]["confirmar_subsanacion"] is None
+
+
+@pytest.mark.parametrize("role", ["coord", "tecnico", "prov"])
+@pytest.mark.parametrize("state", ["EN_ESPERA", "ASIGNADO", "CRUCE_FINALIZADO"])
+def test_todos_los_roles_ven_el_historial(client, role, state):
+    """N17: Provincia tambien ve el historial de estados, en cualquier estado."""
+
+    provincia, localidad = _territorio(f"Hist {role} {state}")
+    factories = {"coord": _coord, "tecnico": _tecnico}
+    user = factories.get(role, lambda name: _provincial(name, provincia))(
+        f"hist_{role}_{state}"
+    )
+    expediente = Expediente.objects.create(
+        usuario_provincia=user, estado=_estado(state), numero_expediente="EX-HIST"
+    )
+    if role == "tecnico":
+        AsignacionTecnico.objects.create(expediente=expediente, tecnico=user)
+    _legajo(expediente, localidad)
+    client.force_login(user)
+
+    data = client.get(_url(expediente), **ACCEPT).json()
+
+    assert data["actions"]["historial"] is True
+
+
+@pytest.mark.parametrize(
+    "state,revisable",
+    [
+        ("EN_ESPERA", False),
+        ("RECEPCIONADO", False),
+        ("ASIGNADO", True),
+        ("CRUCE_FINALIZADO", True),
+    ],
+)
+def test_nacion_revisa_legajos_recien_desde_asignado(client, state, revisable):
+    """N2.1: la pantalla ofrece revisar solo cuando hay tecnico asignado."""
+
+    _, localidad = _territorio(f"Rev {state}")
+    user = _coord(f"rev_coord_{state}")
+    expediente = Expediente.objects.create(
+        usuario_provincia=user, estado=_estado(state), numero_expediente="EX-REV"
+    )
+    _legajo(expediente, localidad)
+    client.force_login(user)
+
+    data = client.get(_url(expediente), **ACCEPT).json()
+
+    assert bool(data["legajos"][0]["actions"]["revisar"]) is revisable

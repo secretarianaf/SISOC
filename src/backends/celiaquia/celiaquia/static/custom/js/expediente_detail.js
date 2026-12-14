@@ -473,7 +473,7 @@ document.addEventListener('DOMContentLoaded', () => {
       } catch (err) {
         alertas.innerHTML = `
           <div class="alert alert-danger alert-dismissible fade show" role="alert">
-            ${err.message}
+            ${escapeHtml(String(err.message))}
             <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
           </div>
         `;
@@ -1160,7 +1160,7 @@ document.addEventListener('DOMContentLoaded', () => {
         console.error('Cruce CUIT:', err);
         alertasCruce.innerHTML = `
           <div class="alert alert-danger alert-dismissible fade show" role="alert">
-            No se pudo ejecutar el cruce. ${err.message}
+            No se pudo ejecutar el cruce. ${escapeHtml(String(err.message))}
             <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
           </div>`;
       } finally {

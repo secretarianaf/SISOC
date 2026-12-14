@@ -202,7 +202,7 @@ def test_renaper_rechazado_degrada_y_libera_cupo():
     provincia = Provincia.objects.create(nombre="Salta")
     ProvinciaCupo.objects.create(provincia=provincia, total_asignado=10, usados=1)
     estado_legajo = EstadoLegajo.objects.create(nombre="PENDIENTE")
-    exp = _expediente(admin)
+    exp = _expediente(admin, "ASIGNADO")
     legajo = _legajo(
         exp,
         estado_legajo,

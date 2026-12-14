@@ -5,6 +5,7 @@ from django.http import JsonResponse, HttpResponseNotAllowed
 from django.core.exceptions import ValidationError, PermissionDenied
 from django.utils.decorators import method_decorator
 from django.views.decorators.csrf import csrf_protect
+from celiaquia.mensajes import texto_de_error
 from celiaquia.models import (
     EstadoLegajo,
     ExpedienteCiudadano,
@@ -14,9 +15,12 @@ from celiaquia.services.legajo_service import LegajoService
 from celiaquia.services.cupo_service import CupoService, CupoNoConfigurado
 from celiaquia.services.validacion_edad_service import ValidacionEdadService
 from celiaquia.permissions import (
+    MENSAJE_REVISION_ANTES_DE_ASIGNADO,
     can_edit_legajo_files,
     can_review_legajo,
     documentos_legajo_bloqueados as _documentos_legajo_bloqueados,
+    exigir_expediente_en_revision,
+    expediente_en_revision,
 )
 from core.soft_delete.preview import build_delete_preview
 from core.soft_delete.view_helpers import is_soft_deletable_instance
@@ -106,7 +110,9 @@ class LegajoArchivoUploadView(View):
                     {"success": True, "message": "Archivo cargado correctamente."}
                 )
             except ValidationError as ve:
-                return JsonResponse({"success": False, "message": str(ve)}, status=400)
+                return JsonResponse(
+                    {"success": False, "message": texto_de_error(ve)}, status=400
+                )
             except Exception as e:
                 logger.error(
                     "Error al subir archivo de legajo %s: %s",
@@ -156,7 +162,9 @@ class LegajoArchivoUploadView(View):
                     {"success": True, "message": "Archivos cargados correctamente."}
                 )
             except ValidationError as ve:
-                return JsonResponse({"success": False, "message": str(ve)}, status=400)
+                return JsonResponse(
+                    {"success": False, "message": texto_de_error(ve)}, status=400
+                )
             except Exception as e:
                 logger.error(
                     "Error al subir archivos de legajo %s: %s",
@@ -191,6 +199,7 @@ class LegajoRechazarView(View):
 
         # Validar permisos usando función centralizada
         can_review_legajo(request.user, legajo.expediente)
+        exigir_expediente_en_revision(legajo.expediente)
         try:
             CupoService.liberar_slot(
                 legajo=legajo,
@@ -216,7 +225,9 @@ class LegajoRechazarView(View):
                 }
             )
         except ValidationError as ve:
-            return JsonResponse({"success": False, "message": str(ve)}, status=400)
+            return JsonResponse(
+                {"success": False, "message": texto_de_error(ve)}, status=400
+            )
         except Exception as e:
             logger.error("Error al rechazar legajo %s: %s", legajo.pk, e, exc_info=True)
             return JsonResponse(
@@ -279,7 +290,9 @@ class LegajoSuspenderView(View):
                 }
             )
         except ValidationError as ve:
-            return JsonResponse({"success": False, "message": str(ve)}, status=400)
+            return JsonResponse(
+                {"success": False, "message": texto_de_error(ve)}, status=400
+            )
         except Exception as e:
             logger.error(
                 "Error al suspender legajo %s: %s", legajo.pk, e, exc_info=True
@@ -343,7 +356,9 @@ class LegajoBajaView(View):
                 }
             )
         except ValidationError as ve:
-            return JsonResponse({"success": False, "message": str(ve)}, status=400)
+            return JsonResponse(
+                {"success": False, "message": texto_de_error(ve)}, status=400
+            )
         except Exception as e:
             logger.error(
                 "Error al dar de baja legajo %s: %s", legajo.pk, e, exc_info=True
@@ -380,6 +395,12 @@ class LegajoSubsanarView(View):
                     },
                     status=403,
                 )
+
+        if not expediente_en_revision(legajo.expediente):
+            return JsonResponse(
+                {"success": False, "message": MENSAJE_REVISION_ANTES_DE_ASIGNADO},
+                status=400,
+            )
 
         # Aceptar 'motivo' o 'comentario'
         comentario = (

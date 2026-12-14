@@ -43,14 +43,31 @@ FILTER_FIELDS = [
 ]
 
 
+# D3: el filtro ofrece solo los estados reales del circuito, en orden. Los
+# internos (PROCESADO, PROCESO_DE_CRUCE, PAGO_ABIERTO, PAGO_CERRADO) no.
+ESTADOS_FILTRO = (
+    "CREADO",
+    "EN_ESPERA",
+    "CONFIRMACION_DE_ENVIO",
+    "RECEPCIONADO",
+    "ASIGNADO",
+    "CRUCE_FINALIZADO",
+)
+
+
 def _estado_choices():
     from celiaquia.models import (  # pylint: disable=import-outside-toplevel
         EstadoExpediente,
     )
 
+    estados = {
+        estado.nombre: estado
+        for estado in EstadoExpediente.objects.filter(nombre__in=ESTADOS_FILTRO)
+    }
     return [
-        {"value": estado.nombre, "label": estado.display_name()}
-        for estado in EstadoExpediente.objects.order_by("nombre")
+        {"value": nombre, "label": estados[nombre].display_name()}
+        for nombre in ESTADOS_FILTRO
+        if nombre in estados
     ]
 
 

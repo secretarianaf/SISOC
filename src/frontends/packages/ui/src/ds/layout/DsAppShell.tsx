@@ -14,9 +14,9 @@ export type DsAppShellProps = {
   moduleName?: string;
   navigation: DsNavItem[];
   user?: DsUser;
-  /** Si se pasa, Cerrar sesión es un boton que lo llama; si no, un link a `logoutHref`. */
+  /** Si se pasa, Cerrar sesión es un boton que lo llama; si no, un formulario POST a `logoutAction`. */
   onLogout?: () => void;
-  logoutHref?: string;
+  logoutAction?: string;
   /** Logo del header (sobre fondo oscuro); por defecto el logo SISOC del DS. */
   brandLogo?: string;
   /** Enlace superior del sidebar; `null` lo oculta. */
@@ -30,7 +30,7 @@ export function DsAppShell({
   navigation,
   user,
   onLogout,
-  logoutHref,
+  logoutAction,
   brandLogo,
   modulesLink,
   children,
@@ -77,7 +77,7 @@ export function DsAppShell({
         open={drawerOpen}
         onClose={() => setDrawerOpen(false)}
         onLogout={onLogout}
-        logoutHref={logoutHref}
+        logoutAction={logoutAction}
         modulesLink={modulesLink}
       />
       <Box

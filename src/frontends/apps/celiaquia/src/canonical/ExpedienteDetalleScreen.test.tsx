@@ -295,3 +295,11 @@ it("filters the técnico list with an accessible search box before assigning", a
   await waitFor(() => expect(posts(fetcher)).toHaveLength(1));
   expect((posts(fetcher)[0][1].body as FormData).get("tecnico_id")).toBe("3");
 });
+
+it("shows the legajo state only with the chip, without a colored row border (D4)", async () => {
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(json(detalle({ legajos: [{ ...legajo, estado: "Aprobado", revision_tecnico: "APROBADO" }] }))));
+  render(<ExpedienteDetalleScreen />);
+  const fila = (await screen.findByText(/Sintética/)).closest("tr");
+  expect(fila?.className ?? "").not.toMatch(/ed-legajo-/);
+  expect(document.head.innerHTML + document.body.innerHTML).not.toMatch(/border-left:4px/);
+});

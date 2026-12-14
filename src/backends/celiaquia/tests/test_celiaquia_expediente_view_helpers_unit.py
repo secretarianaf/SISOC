@@ -9,6 +9,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.http import JsonResponse, QueryDict
 from django.utils.datastructures import MultiValueDict
 
+from celiaquia.models import TipoNovedad
 from celiaquia.views import expediente as module
 from celiaquia.services import registros_erroneos_service as servicio
 
@@ -586,6 +587,9 @@ def test_subir_cruce_excel_and_revisar_legajo_branches(mocker):
     mocker.patch(
         "celiaquia.views.expediente.SubsanacionObservacion.objects.bulk_create"
     )
+    registrar_novedad = mocker.patch(
+        "celiaquia.services.revision_service.impl.novedades.registrar"
+    )
 
     req_aprobar = SimpleNamespace(
         user=_user_stub(user_id=1, tec=True), POST={"accion": "APROBAR"}
@@ -636,6 +640,9 @@ def test_subir_cruce_excel_and_revisar_legajo_branches(mocker):
     # El tipo y el motivo elegidos deben persistir en el legajo.
     assert leg.subsanacion_tipo == "DOCUMENTACION"
     assert leg.subsanacion_motivo == "faltan docs"
+    registrar_novedad.assert_called_once_with(
+        leg.expediente_id, TipoNovedad.SUBSANACION_PEDIDA
+    )
 
 
 def test_expediente_import_view_success_and_errors(mocker):

@@ -107,9 +107,14 @@ def test_subir_archivos_iniciales_and_subsanacion(mocker):
 
 
 def test_solicitar_subsanacion_all_loaded_and_faltantes(mocker):
-    leg = SimpleNamespace(pk=1, revision_tecnico="APROBADO", save=mocker.Mock())
+    leg = SimpleNamespace(
+        pk=1, expediente_id=42, revision_tecnico="APROBADO", save=mocker.Mock()
+    )
     mocker.patch(
         "celiaquia.services.legajo_service.HistorialValidacionTecnica.objects.create"
+    )
+    registrar_novedad = mocker.patch(
+        "celiaquia.services.legajo_service.novedades.registrar"
     )
 
     with pytest.raises(ValidationError):
@@ -119,6 +124,7 @@ def test_solicitar_subsanacion_all_loaded_and_faltantes(mocker):
         leg, "motivo", usuario=SimpleNamespace(username="x")
     )
     assert leg.save.called
+    registrar_novedad.assert_called_once_with(42, module.TipoNovedad.SUBSANACION_PEDIDA)
 
     qs = SimpleNamespace(filter=lambda **k: SimpleNamespace(exists=lambda: False))
     exp = SimpleNamespace(expediente_ciudadanos=qs)

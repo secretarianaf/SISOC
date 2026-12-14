@@ -13,16 +13,6 @@ import { mensajeDeError, SinPermiso } from "@sisoc/api";
 import type { AsignacionTecnico as Asignacion } from "@sisoc/api";
 import { api } from "../api";
 
-/**
- * Technical team assigned to an expediente (modulo-celiaquia.md, "Asignar equipo técnico").
- *
- * The backend keeps one active technician and `asignar-tecnico` replaces it, so
- * replacing is "assign the new one". There is no "remove" action: N5 says at
- * least one person always stays assigned, and removing the only one would break it.
- *
- * Who can assign is decided by the server: if the technicians endpoint answers
- * 403 the card is read-only. The page decides whether to show the card at all.
- */
 export function AsignacionTecnico({
   expedienteId,
   asignaciones,
@@ -44,7 +34,10 @@ export function AsignacionTecnico({
   });
 
   const puedeAsignar = tecnicos.isSuccess;
-  const activa = asignaciones.find((a) => a.activa);
+  const activas = asignaciones.filter((a) => a.activa);
+  const opciones = (tecnicos.data ?? []).filter((tecnico) =>
+    !activas.some((a) => a.tecnico.id === tecnico.id)
+  );
 
   const asignar = useMutation({
     mutationFn: () => api.expedientes.asignarTecnico(expedienteId, Number(tecnicoId)),
@@ -58,6 +51,18 @@ export function AsignacionTecnico({
     onError: (e) => setError(mensajeDeError(e)),
   });
 
+  const quitar = useMutation({
+    mutationFn: (tecnico: Asignacion["tecnico"]) =>
+      api.expedientes.desasignarTecnico(expedienteId, tecnico.id),
+    onSuccess: (_resultado, tecnico) => {
+      setError("");
+      queryClient.invalidateQueries({ queryKey: ["expediente", expedienteId] });
+      notify(`Se quitó a ${tecnico.nombre} del expediente ${expedienteId}.`);
+    },
+    onError: (e) => setError(mensajeDeError(e)),
+  });
+  const pendiente = asignar.isPending || quitar.isPending;
+
   return (
     <Paper variant="outlined" component="section" aria-labelledby="equipo-tecnico-titulo" sx={{ p: 3 }}>
       <Stack spacing={2}>
@@ -65,13 +70,19 @@ export function AsignacionTecnico({
           <Typography id="equipo-tecnico-titulo" variant="h6" component="h2">
             Equipo técnico
           </Typography>
-          {activa ? (
-            <StateChip label={activa.tecnico.nombre} color="success" />
-          ) : (
+          {activas.length === 0 ? (
             <StateChip label="Sin asignar" color="warning" />
-          )}
+          ) : activas.map(({ tecnico }) => (
+            <Stack key={tecnico.id} direction="row" alignItems="center" spacing={0.5}>
+              <StateChip label={tecnico.nombre} color="success" />
+              {puedeAsignar && activas.length > 1 && (
+                <Button size="small" disabled={pendiente} aria-label={`Quitar a ${tecnico.nombre}`}
+                  onClick={() => quitar.mutate(tecnico)}>Quitar</Button>
+              )}
+            </Stack>
+          ))}
         </Stack>
-        {activa ? null : (
+        {activas.length === 0 && (
           <Typography variant="body2" color="text.secondary">
             La revisión de los legajos empieza cuando se asigna el equipo técnico.
           </Typography>
@@ -83,17 +94,17 @@ export function AsignacionTecnico({
           </Alert>
         ) : null}
 
-        {puedeAsignar ? (
+        {puedeAsignar && opciones.length > 0 ? (
           <Stack direction={{ xs: "column", sm: "row" }} spacing={1} useFlexGap sx={{ alignItems: { sm: "center" } }}>
             <TextField
               select
-              label={activa ? "Reemplazar por" : "Técnico"}
+              label="Técnico"
               value={tecnicoId}
               onChange={(e) => setTecnicoId(e.target.value)}
               sx={{ minWidth: 260 }}
-              disabled={asignar.isPending}
+              disabled={pendiente}
             >
-              {(tecnicos.data ?? []).map((t) => (
+              {opciones.map((t) => (
                 <MenuItem key={t.id} value={String(t.id)}>
                   {t.nombre}
                 </MenuItem>
@@ -102,7 +113,7 @@ export function AsignacionTecnico({
             <Button
               variant="contained"
               startIcon={<PersonAddIcon />}
-              disabled={!tecnicoId || asignar.isPending}
+              disabled={!tecnicoId || pendiente}
               onClick={() => asignar.mutate()}
             >
               {asignar.isPending ? "Asignando…" : "Asignar"}

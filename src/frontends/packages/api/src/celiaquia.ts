@@ -243,8 +243,8 @@ export const celiaquiaApi = (http: AxiosInstance) => ({
         .post(`expedientes/${id}/asignar-tecnico/`, { tecnico_id })
         .then((r) => r.data),
 
-    desasignarTecnico: (id: number) =>
-      http.post(`expedientes/${id}/desasignar-tecnico/`).then((r) => r.data),
+    desasignarTecnico: (id: number, tecnico_id: number) =>
+      http.post(`expedientes/${id}/desasignar-tecnico/`, { tecnico_id }).then((r) => r.data),
 
     subirCruce: (id: number, archivo: File) => {
       const form = new FormData();

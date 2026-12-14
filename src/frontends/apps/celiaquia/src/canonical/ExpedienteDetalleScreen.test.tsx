@@ -25,7 +25,7 @@ const legajo: Legajo = {
 function detalle(overrides: Partial<Detalle> = {}): Detalle {
   return {
     version: 1,
-    expediente: { id: 7, numero: "EX-SYNTHETIC", estado: "ASIGNADO", estado_display: "Asignado", fecha_creacion: "2026-11-24T12:00:00Z", provincia: "Chaco", tecnicos: ["Técnica Uno"], documento_url: null, excel: null },
+    expediente: { id: 7, numero: "EX-SYNTHETIC", estado: "ASIGNADO", estado_display: "Asignado", fecha_creacion: "2026-11-24T12:00:00Z", provincia: "Chaco", tecnicos: ["Técnica Uno"], equipo_tecnico: [{ id: 5, name: "Técnica Uno" }], documento_url: null, excel: null },
     roles: { tecnico: false, coordinador: false, provincial: false, admin: false },
     flags: {},
     actions: { editar: null, nomina_sintys: null, historial: false, familias: false, subir_cruce: null, reprocesar_cruce: null, padron_final: null, confirmar_envio: null, asignar_tecnico: null, reprocesar_errores: null },
@@ -294,4 +294,30 @@ it("filters the técnico list with an accessible search box before assigning", a
   fireEvent.click(screen.getByRole("button", { name: "Asignar" }));
   await waitFor(() => expect(posts(fetcher)).toHaveLength(1));
   expect((posts(fetcher)[0][1].body as FormData).get("tecnico_id")).toBe("3");
+});
+
+it("removes only the chosen technician and offers no removal for the last one", async () => {
+  window.history.replaceState({}, "", "/celiaquia/expedientes/7/");
+  const actions = { ...detalle().actions, asignar_tecnico: "/celiaquia/expedientes/7/asignar-tecnico/" };
+  const equipo = [{ id: 1, name: "Ana Álvarez" }, { id: 2, name: "Bruno Díaz" }];
+  const initial = detalle({
+    actions,
+    expediente: { ...detalle().expediente, tecnicos: equipo.map((item) => item.name), equipo_tecnico: equipo },
+  });
+  const after = detalle({
+    actions,
+    expediente: { ...detalle().expediente, tecnicos: ["Bruno Díaz"], equipo_tecnico: [equipo[1]] },
+  });
+  const fetcher = vi.fn().mockResolvedValueOnce(json(initial))
+    .mockResolvedValueOnce(json({ success: true })).mockResolvedValueOnce(json(after));
+  vi.stubGlobal("fetch", fetcher);
+
+  render(<ExpedienteDetalleScreen />);
+  fireEvent.click(await screen.findByRole("button", { name: "Quitar a Ana Álvarez" }));
+  await waitFor(() => expect(fetcher).toHaveBeenCalledWith(
+    "/celiaquia/expedientes/7/asignar-tecnico/?tecnico_id=1",
+    expect.objectContaining({ method: "DELETE" }),
+  ));
+  await waitFor(() => expect(screen.queryByRole("button", { name: /Quitar a/ })).toBeNull());
+  expect(screen.getByText("Bruno Díaz")).toBeInTheDocument();
 });

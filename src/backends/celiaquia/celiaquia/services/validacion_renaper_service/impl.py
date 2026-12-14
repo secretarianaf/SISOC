@@ -28,6 +28,7 @@ from core.services.renaper import consultar_datos_renaper
 
 from celiaquia.models import ExpedienteCiudadano
 from celiaquia.scope import (
+    tecnico_asignado,
     ROLE_COORDINADOR_CELIAQUIA_PERMISSION,
     ROLE_TECNICO_CELIAQUIA_PERMISSION,
     is_admin,
@@ -531,8 +532,7 @@ def consultar(legajo, usuario) -> tuple[dict, int]:
             _has_permission(user, ROLE_TECNICO_CELIAQUIA_PERMISSION)
             and not user.is_superuser
         ):
-            asignaciones = legajo.expediente.asignaciones_tecnicos.filter(tecnico=user)
-            if not asignaciones.exists():
+            if not tecnico_asignado(legajo.expediente, user):
                 logger.warning(
                     "renaper.validation.unauthorized",
                     extra={

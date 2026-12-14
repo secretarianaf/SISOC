@@ -456,8 +456,10 @@ def _expediente(expediente, ctx):
         "provincia": (
             str(ctx["provincia_expediente"]) if ctx["provincia_expediente"] else "-"
         ),
-        "tecnicos": [
-            _person(a.tecnico) for a in expediente.asignaciones_tecnicos.all()
+        "tecnicos": [_person(a.tecnico) for a in expediente.asignaciones_activas],
+        "equipo_tecnico": [
+            {"id": a.tecnico_id, "name": _person(a.tecnico)}
+            for a in expediente.asignaciones_activas
         ],
         "excel": excel,
         "documento_url": _file_url(expediente.documento),
@@ -507,7 +509,7 @@ def _actions(expediente, ctx, legajos):
         ),
         "asignar_tecnico": (
             reverse("expediente_asignar_tecnico", args=[pk])
-            if expediente.estado_id == 2 and is_coord
+            if ctx["puede_gestionar_equipo"]
             else None
         ),
         "reprocesar_errores": (

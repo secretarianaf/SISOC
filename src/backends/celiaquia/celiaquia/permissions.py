@@ -4,6 +4,7 @@ Módulo centralizado para validaciones de permisos en celiaquia.
 
 from django.core.exceptions import PermissionDenied
 from celiaquia.models import RevisionTecnico, Subsanacion, SubsanacionEstado
+from celiaquia.scope import tecnico_asignado
 from iam.services import user_has_permission_code
 from users.territorial_scope import is_territorial_user, user_can_access_territory
 
@@ -89,7 +90,7 @@ def can_edit_legajo_files(user, expediente, legajo=None):
 
     # Técnico: debe estar asignado
     if is_tec and not (is_admin or is_coord):
-        if not expediente.asignaciones_tecnicos.filter(tecnico=user).exists():
+        if not tecnico_asignado(expediente, user):
             raise PermissionDenied("No sos el técnico asignado a este expediente.")
 
     return True
@@ -182,7 +183,7 @@ def can_review_legajo(user, expediente):
 
     # Técnico: debe estar asignado
     if is_tec and not (is_admin or is_coord):
-        if not expediente.asignaciones_tecnicos.filter(tecnico=user).exists():
+        if not tecnico_asignado(expediente, user):
             raise PermissionDenied("No sos el técnico asignado a este expediente.")
 
     return True
@@ -257,7 +258,7 @@ def exigir_acceso_nacion_a_comentarios(user, legajo):
     es_tecnico = _has_permission(user, ROLE_TECNICO_PERMISSION)
 
     if es_tecnico and not (es_admin or es_coord):
-        if not legajo.expediente.asignaciones_tecnicos.filter(tecnico=user).exists():
+        if not tecnico_asignado(legajo.expediente, user):
             raise PermissionDenied("No sos el técnico asignado a este expediente.")
 
     return True

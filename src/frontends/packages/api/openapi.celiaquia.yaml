@@ -751,6 +751,18 @@ paths:
         required: true
       tags:
       - expedientes
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AsignarTecnico'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/AsignarTecnico'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/AsignarTecnico'
+        required: true
       security:
       - tokenAuth: []
       - cookieAuth: []

@@ -2968,7 +2968,13 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AsignarTecnico"];
+                "application/x-www-form-urlencoded": components["schemas"]["AsignarTecnico"];
+                "multipart/form-data": components["schemas"]["AsignarTecnico"];
+            };
+        };
         responses: {
             200: {
                 headers: {

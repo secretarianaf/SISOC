@@ -69,6 +69,7 @@ export type Detalle = {
   expediente: {
     id: number; numero: string; estado: string; estado_display: string; fecha_creacion: string | null;
     provincia: string; tecnicos: string[]; documento_url: string | null;
+    equipo_tecnico: { id: number; name: string }[];
     excel: null | {
       nombre: string; url: string; audit: boolean; cargado_por: string | null; cargado_en: string | null;
       procesado_por: string | null; procesado_en: string | null;

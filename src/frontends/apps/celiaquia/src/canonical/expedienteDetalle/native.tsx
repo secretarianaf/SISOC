@@ -29,6 +29,10 @@ export async function postNative(url: string, body?: FormData | URLSearchParams)
   return readResult(await sendNative(url, "POST", body));
 }
 
+export async function deleteNative(url: string) {
+  return readResult(await sendNative(url, "DELETE"));
+}
+
 /** POST a JSON body (registros erróneos expect it) with the same guarantees. */
 export async function postNativeJson(url: string, body: Record<string, string>) {
   return readResult(await fetch(internal(url), {

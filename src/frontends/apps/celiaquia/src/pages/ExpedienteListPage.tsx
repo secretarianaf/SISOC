@@ -393,6 +393,11 @@ export function ExpedienteListPage() {
             notify(`Equipo técnico asignado al expediente ${sel.id}${tecnico ? `: ${tecnico}` : ""}`);
             refrescar();
           }}
+          onQuitado={(tecnico) => {
+            cerrar();
+            notify(`Se quitó a ${tecnico} del expediente ${sel.id}.`);
+            refrescar();
+          }}
         />
       ) : null}
     </>

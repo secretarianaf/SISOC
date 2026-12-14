@@ -6,7 +6,7 @@ import {
 } from "./expedienteDetalle/Dialogs";
 import { LegajoDetalle, safeHref, type LegajoDialog } from "./expedienteDetalle/LegajoDetalle";
 import { RegistrosErroneos } from "./expedienteDetalle/RegistrosErroneos";
-import { formatDate, postNative, type NativeResult } from "./expedienteDetalle/native";
+import { deleteNative, formatDate, postNative, type NativeResult } from "./expedienteDetalle/native";
 import { SearchableSelect } from "./expedienteDetalle/SearchableSelect";
 import { clearTimedAlert, expedienteIdFromPath, queueTimedAlert, readTimedAlert } from "./expedienteDetalle/timedAlert";
 import type { Detalle, Legajo, Notice } from "./expedienteDetalle/types";
@@ -167,6 +167,8 @@ export function ExpedienteDetalleScreen() {
   if (!data) return <main className="ed"><style>{STYLES}</style><h1>Expediente</h1>{loadError ? <p role="alert">{loadError}</p> : <p role="status">Cargando…</p>}</main>;
 
   const { expediente, actions, roles } = data;
+  const equipo = expediente.equipo_tecnico ?? [];
+  const candidatos = data.tecnicos.filter((persona) => !equipo.some((activo) => activo.id === persona.id));
   const disabled = pending || uncertain;
   const common = { onClose: closeDialog, run, pending, error };
   const simplePost = (url: string, body?: FormData, fallback = "Acción realizada.") => void run(() => postNative(url, body), (r) => String(r.alerta_resumen ?? r.message ?? fallback));
@@ -241,7 +243,13 @@ export function ExpedienteDetalleScreen() {
         </dl>
         <dl>
           <dt>Provincia</dt><dd>{expediente.provincia}</dd>
-          <dt>Técnicos asignados</dt><dd>{expediente.tecnicos.length ? expediente.tecnicos.map((t) => <span key={t} className="ed-chip">{t}</span>) : "No asignado"}</dd>
+          <dt>Técnicos asignados</dt><dd>{equipo.length ? equipo.map((persona) => <span key={persona.id} className="ed-chip">
+            {persona.name}
+            {actions.asignar_tecnico && equipo.length > 1 && <button type="button" disabled={disabled} aria-label={`Quitar a ${persona.name}`} onClick={() => void run(
+              () => deleteNative(`${actions.asignar_tecnico}?tecnico_id=${persona.id}`),
+              () => "Técnico removido.",
+            )}>Quitar</button>}
+          </span>) : "No asignado"}</dd>
         </dl>
       </div>
     </section>
@@ -291,8 +299,8 @@ export function ExpedienteDetalleScreen() {
 
     {data.registros_erroneos.length > 0 && <RegistrosErroneos registros={data.registros_erroneos} catalogos={data.catalogos} reprocesarUrl={actions.reprocesar_errores} run={run} disabled={disabled} />}
 
-    {actions.asignar_tecnico && <section className="ed-panel" aria-labelledby="ed-asignar"><h2 id="ed-asignar">Asignar Técnico</h2>
-      <form onSubmit={asignar}><SearchableSelect label="Seleccionar Técnico:" searchLabel="Buscar Técnico" name="tecnico_id" required options={data.tecnicos.map((t) => ({ value: String(t.id), label: t.name }))} />
+    {actions.asignar_tecnico && candidatos.length > 0 && <section className="ed-panel" aria-labelledby="ed-asignar"><h2 id="ed-asignar">Agregar técnico</h2>
+      <form onSubmit={asignar}><SearchableSelect label="Seleccionar Técnico:" searchLabel="Buscar Técnico" name="tecnico_id" required options={candidatos.map((t) => ({ value: String(t.id), label: t.name }))} />
         <button type="submit" className="ed-primary" disabled={disabled}>Asignar</button></form>
     </section>}
 

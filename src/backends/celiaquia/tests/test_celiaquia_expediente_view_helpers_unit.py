@@ -486,21 +486,21 @@ def test_asignar_tecnico_post_and_delete_paths(mocker):
     mocker.patch(
         "celiaquia.views.expediente.User.objects.filter", return_value=SimpleNamespace()
     )
-    mocker.patch("celiaquia.views.expediente.AsignacionTecnico.objects.get_or_create")
-    set_estado = mocker.patch("celiaquia.views.expediente._set_estado")
+    asignar = mocker.patch(
+        "celiaquia.views.expediente.ExpedienteService.asignar_tecnico"
+    )
     resp_ok = view.post(req_ok, pk=1)
     assert resp_ok.status_code == 200
-    assert set_estado.called
+    asignar.assert_called_once_with(expediente, tecnico, user)
 
     req_delete = SimpleNamespace(user=user, GET={"tecnico_id": "9"})
     view.request = req_delete
-    asignacion = SimpleNamespace(delete=mocker.Mock())
-    mocker.patch(
-        "celiaquia.views.expediente.AsignacionTecnico.objects.get",
-        return_value=asignacion,
+    desasignar = mocker.patch(
+        "celiaquia.views.expediente.AsignacionService.desasignar_tecnico"
     )
     resp_del = view.delete(req_delete, pk=1)
     assert resp_del.status_code == 200
+    desasignar.assert_called_once_with(expediente, 9, preview=False)
 
 
 def test_subir_cruce_excel_and_revisar_legajo_branches(mocker):
@@ -538,7 +538,7 @@ def test_subir_cruce_excel_and_revisar_legajo_branches(mocker):
     revisar = module.RevisarLegajoView()
     expediente = SimpleNamespace(
         asignaciones_tecnicos=SimpleNamespace(
-            all=lambda: [SimpleNamespace(tecnico_id=1)]
+            filter=lambda **kwargs: SimpleNamespace(exists=lambda: True)
         )
     )
     leg = SimpleNamespace(
@@ -761,7 +761,7 @@ def test_recepcionar_get_and_asignar_delete_extra_branches(mocker):
     req2 = SimpleNamespace(user=SimpleNamespace(), GET={"tecnico_id": "9"})
     view_asignar.request = req2
     mocker.patch(
-        "celiaquia.views.expediente.AsignacionTecnico.objects.get",
+        "celiaquia.views.expediente.AsignacionService.desasignar_tecnico",
         side_effect=module.AsignacionTecnico.DoesNotExist,
     )
     not_found = view_asignar.delete(req2, pk=1)
@@ -803,7 +803,7 @@ def test_revisar_legajo_invalid_and_eliminar_paths(mocker):
     view = module.RevisarLegajoView()
     expediente = SimpleNamespace(
         asignaciones_tecnicos=SimpleNamespace(
-            all=lambda: [SimpleNamespace(tecnico_id=1)]
+            filter=lambda **kwargs: SimpleNamespace(exists=lambda: True)
         )
     )
     leg = SimpleNamespace(

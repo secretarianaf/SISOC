@@ -32,7 +32,13 @@ from celiaquia.models import (
     TipoSubsanacion,
 )
 from celiaquia.permissions import can_delete_legajo
-from celiaquia.scope import is_admin, is_coordinador, is_provincial, is_tecnico
+from celiaquia.scope import (
+    is_admin,
+    is_coordinador,
+    is_provincial,
+    is_tecnico,
+    tecnico_asignado,
+)
 from celiaquia.services.comentarios_tecnicos_service import ComentariosTecnicosService
 from celiaquia.services.cupo_service import (  # pylint: disable=no-name-in-module
     CupoNoConfigurado,
@@ -114,10 +120,7 @@ class RevisionService:
         # Los tecnicos operan solo sobre lo que tienen asignado; coordinacion y
         # admin quedan exceptuados.
         if not (es_admin or es_coord):
-            tecnicos_ids = [
-                t.tecnico_id for t in expediente.asignaciones_tecnicos.all()
-            ]
-            if usuario.id not in tecnicos_ids:
+            if not tecnico_asignado(expediente, usuario):
                 raise PermissionDenied("No sos un técnico asignado.")
 
         if accion == "ELIMINAR" and not (es_admin or es_coord):

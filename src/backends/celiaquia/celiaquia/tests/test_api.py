@@ -158,6 +158,41 @@ def test_tecnico_solo_ve_los_expedientes_asignados(client, territorio):
     assert ids == [asignado.pk]
 
 
+def test_asignacion_inactiva_no_da_acceso_aunque_otro_tecnico_siga_activo(
+    client, territorio
+):
+    owner = _provincial("prov_equipo_api", territorio[0])
+    expediente, legajo = _expediente_con_legajo(owner, territorio, "30555556", "E-ACT")
+    retirado = _tecnico("tecnico_retirado_api")
+    activo = _tecnico("tecnico_activo_api")
+    expediente.asignaciones_tecnicos.create(tecnico=retirado, activa=False)
+    expediente.asignaciones_tecnicos.create(tecnico=activo, activa=True)
+    args = {"pk": expediente.pk}
+    urls = (
+        reverse("celiaquia-expediente-detail", kwargs=args),
+        reverse("expediente_detail", kwargs=args),
+    )
+
+    client.force_login(retirado)
+    respuesta = client.get(reverse("celiaquia-expediente-list"))
+    assert respuesta.status_code == 200
+    assert respuesta.json()["results"] == []
+    for url in urls:
+        assert client.get(url).status_code == 404
+    assert client.get(reverse("expediente_list")).status_code == 200
+    assert (
+        client.post(
+            reverse("legajo_revisar", args=[expediente.pk, legajo.pk]),
+            {"accion": "APROBAR"},
+        ).status_code
+        == 403
+    )
+
+    client.force_login(activo)
+    for url in urls:
+        assert client.get(url).status_code == 200
+
+
 def test_coordinador_ve_todos(client, territorio, otro_territorio):
     owner_a = _provincial("prov_a", territorio[0])
     owner_b = _provincial("prov_b", otro_territorio[0])

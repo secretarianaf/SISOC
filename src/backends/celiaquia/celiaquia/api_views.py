@@ -31,7 +31,7 @@ from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
-from rest_framework.exceptions import PermissionDenied, ValidationError
+from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
@@ -119,6 +119,7 @@ from celiaquia.scope import (
     provincia_de_sesion,
     rol_celiaquia,
     scope_expedientes,
+    tecnico_asignado,
     tecnicos_asignables,
 )
 from celiaquia.permissions import (
@@ -790,8 +791,8 @@ class ExpedienteViewSet(viewsets.ReadOnlyModelViewSet):
         if not (is_admin(request.user) or is_tecnico(request.user)):
             raise PermissionDenied("Solo la tecnica asignada ejecuta el cruce.")
         expediente = self.get_object()
-        if not is_admin(request.user) and not (
-            expediente.asignaciones_tecnicos.filter(tecnico=request.user).exists()
+        if not is_admin(request.user) and not tecnico_asignado(
+            expediente, request.user
         ):
             raise PermissionDenied("No sos un técnico asignado a este expediente.")
         entrada = ArchivoSerializer(data=request.data)
@@ -944,14 +945,22 @@ class ExpedienteViewSet(viewsets.ReadOnlyModelViewSet):
         contenido = PadronFinalService.generar_padron_final_excel(expediente)
         return _respuesta_excel(contenido, f"padron_final_{expediente.pk}.xlsx")
 
-    @extend_schema(request=None, responses=AccionResultadoSerializer)
+    @extend_schema(
+        request=AsignarTecnicoSerializer, responses=AccionResultadoSerializer
+    )
     @action(detail=True, methods=["post"], url_path="desasignar-tecnico")
     def desasignar_tecnico(self, request, pk=None):
         if not (is_admin(request.user) or is_coordinador(request.user)):
             raise PermissionDenied("Solo coordinacion puede desasignar tecnicos.")
         expediente = self.get_object()
+        entrada = AsignarTecnicoSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
         try:
-            AsignacionService.desasignar_tecnico(expediente, request.user)
+            AsignacionService.desasignar_tecnico(
+                expediente, entrada.validated_data["tecnico_id"], usuario=request.user
+            )
+        except AsignacionTecnico.DoesNotExist as exc:
+            raise NotFound("Asignación no encontrada.") from exc
         except DjangoValidationError as exc:
             raise _traducir_error(exc) from exc
         return Response({"detail": "Tecnico desasignado."})

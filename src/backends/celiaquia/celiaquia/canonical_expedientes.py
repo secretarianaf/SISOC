@@ -63,7 +63,7 @@ def _row(expediente, context):
         )
     assignments = [
         {"id": a.tecnico_id, "name": _person(a.tecnico)}
-        for a in expediente.asignaciones_tecnicos.all()
+        for a in expediente.asignaciones_activas
     ]
     return {
         "id": expediente.pk,

@@ -1377,6 +1377,48 @@ def test_asignar_tecnico_exige_expediente_recepcionado(client, territorio):
     assert expediente.estado.nombre == "CRUCE_FINALIZADO"
 
 
+def test_asignaciones_conservan_equipo_y_exigen_quitar_un_tecnico_identificado(
+    client, territorio
+):
+    owner = _provincial("prov_equipo", territorio[0])
+    expediente, _ = _expediente_con_legajo(
+        owner, territorio, "40000110", "EQUIPO", estado="RECEPCIONADO"
+    )
+    primero = _tecnico("tecnico_equipo_1")
+    segundo = _tecnico("tecnico_equipo_2")
+    cliente_coord = _coordinador("coord_equipo")
+    client.force_login(cliente_coord)
+    args = {"pk": expediente.pk}
+    alta = reverse("celiaquia-expediente-asignar-tecnico", kwargs=args)
+    baja = reverse("celiaquia-expediente-desasignar-tecnico", kwargs=args)
+    legacy = reverse("expediente_asignar_tecnico", kwargs=args)
+    detalle = reverse("celiaquia-expediente-detail", kwargs=args)
+
+    assert client.post(alta, {"tecnico_id": primero.pk}).status_code == 200
+    assert (
+        client.post(
+            legacy, {"tecnico_id": segundo.pk}, HTTP_X_REQUESTED_WITH="XMLHttpRequest"
+        ).status_code
+        == 200
+    )
+    assert set(client.get(detalle).json()["equipo_tecnico"]) == {
+        primero.username,
+        segundo.username,
+    }
+    assert client.post(baja).status_code == 400
+    assert client.post(baja, {"tecnico_id": primero.pk}).status_code == 200
+    assert client.get(detalle).json()["equipo_tecnico"] == [segundo.username]
+    assert client.delete(f"{legacy}?tecnico_id={segundo.pk}").status_code == 400
+    assert client.get(detalle).json()["equipo_tecnico"] == [segundo.username]
+
+    assert client.post(alta, {"tecnico_id": primero.pk}).status_code == 200
+    assert client.delete(f"{legacy}?tecnico_id={segundo.pk}").status_code == 200
+    assert client.post(baja, {"tecnico_id": primero.pk}).status_code == 400
+    resumen = client.get(detalle).json()
+    assert resumen["equipo_tecnico"] == [primero.username]
+    assert resumen["estado"] == "ASIGNADO"
+
+
 def test_no_se_confirma_el_envio_con_registros_erroneos_pendientes(client, territorio):
     from celiaquia.models import RegistroErroneo
 

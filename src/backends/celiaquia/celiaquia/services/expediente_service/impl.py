@@ -384,24 +384,14 @@ class ExpedienteService:
         return expediente
 
     @staticmethod
-    @transaction.atomic
     def asignar_tecnico(expediente: Expediente, tecnico, usuario):
-        # La misma regla que `AsignarTecnicoView`: sin recepcionar no se asigna,
-        # y un expediente ya cruzado no vuelve a ASIGNADO.
-        exigir_estado(expediente, ESTADOS_PARA_ASIGNAR_TECNICO, "asignar un técnico")
+        from celiaquia.services.asignacion_service import AsignacionService
+
         if isinstance(tecnico, int):
             tecnico = User.objects.get(pk=tecnico)
 
-        from celiaquia.models import (
-            AsignacionTecnico,
-        )  # pylint: disable=import-outside-toplevel
-
-        asignacion, _ = AsignacionTecnico.objects.get_or_create(
-            expediente=expediente, tecnico=tecnico
-        )
-
-        _set_estado(expediente, "ASIGNADO", usuario)
+        asignacion = AsignacionService.asignar_tecnico(expediente, tecnico, usuario)
         logger.info(
             "Técnico %s asignado al expediente %s", tecnico.username, expediente.pk
         )
-        return expediente
+        return asignacion.expediente

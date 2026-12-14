@@ -190,8 +190,8 @@
                     </p>
                     <p>
                         <strong>Técnicos asignados:</strong>
-                        {% if expediente.asignaciones_tecnicos.exists %}
-                            {% for asignacion in expediente.asignaciones_tecnicos.all %}
+                        {% if expediente.asignaciones_activas %}
+                            {% for asignacion in expediente.asignaciones_activas %}
                                 <span class="badge bg-info me-1">{{ asignacion.tecnico.get_full_name|default:asignacion.tecnico.username }}</span>
                             {% endfor %}
                         {% else %}
@@ -1406,11 +1406,10 @@
         {% endif %}
 
 
-        <!-- Asignar Técnico: solo Coordinador (según tu condición actual por id) -->
-        {% if expediente.estado.id == 2 and is_coord %}
+        {% if puede_gestionar_equipo %}
             <div class="card mb-4">
                 <div class="card-header bg-body-tertiary">
-                    <h5 class="mb-0">Asignar Técnico</h5>
+                    <h5 class="mb-0">Agregar técnico</h5>
                 </div>
                 <div class="card-body">
                     <form method="post"

@@ -79,6 +79,7 @@ from relevamientos.models import ClasificacionComedor, Relevamiento
 from rendicioncuentasfinal.models import DocumentoRendicionFinal
 from rendicioncuentasmensual.models import DocumentacionAdjunta, RendicionCuentaMensual
 from rendicioncuentasmensual.services import (
+    PresentacionRendicionNoHabilitada,
     RendicionCuentaMensualService,
     inferir_linea_programatica,
 )
@@ -1947,38 +1948,49 @@ class ComedorDetailViewSet(
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        rendicion = (
-            self._get_rendiciones_detail_queryset(comedor)
-            .filter(id=rendicion_id)
-            .first()
-        )
-        if not rendicion:
-            raise Http404("Rendición no encontrada.")
-
-        def presentar_con_actor():
-            # django-auditlog 3.2 no restaura el contexto al salir de set_actor.
-            # La copia conserva el contexto del middleware al terminar la vista.
-            contexto = auditlog_value.get({})
-            with (
-                set_actor(
-                    request.user,
-                    remote_addr=contexto.get("remote_addr"),
-                    remote_port=contexto.get("remote_port"),
-                ),
-                audit_context(actor=request.user),
-            ):
-                RendicionCuentaMensualService.presentar_rendicion_mobile(
-                    rendicion,
-                    actor=request.user,
+        with transaction.atomic():
+            rendiciones_del_comedor = (
+                RendicionCuentaMensualService.obtener_rendiciones_cuentas_mensuales(
+                    comedor
                 )
-
-        try:
-            copy_context().run(presentar_con_actor)
-        except ValidationError as exc:
-            return Response(
-                {"detail": self._format_validation_error(exc)},
-                status=status.HTTP_400_BAD_REQUEST,
             )
+            rendicion = (
+                RendicionCuentaMensual.objects.select_for_update()
+                .filter(id=rendicion_id, id__in=rendiciones_del_comedor.values("id"))
+                .first()
+            )
+            if not rendicion:
+                raise Http404("Rendición no encontrada.")
+
+            def presentar_con_actor():
+                # django-auditlog 3.2 no restaura el contexto al salir de set_actor.
+                # La copia conserva el contexto del middleware al terminar la vista.
+                contexto = auditlog_value.get({})
+                with (
+                    set_actor(
+                        request.user,
+                        remote_addr=contexto.get("remote_addr"),
+                        remote_port=contexto.get("remote_port"),
+                    ),
+                    audit_context(actor=request.user),
+                ):
+                    RendicionCuentaMensualService.presentar_rendicion_mobile(
+                        rendicion,
+                        actor=request.user,
+                    )
+
+            try:
+                copy_context().run(presentar_con_actor)
+            except PresentacionRendicionNoHabilitada as exc:
+                return Response(
+                    {"detail": str(exc), "estado": rendicion.estado},
+                    status=status.HTTP_409_CONFLICT,
+                )
+            except ValidationError as exc:
+                return Response(
+                    {"detail": self._format_validation_error(exc)},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
 
         return Response(
             {"detail": "Rendición presentada."},

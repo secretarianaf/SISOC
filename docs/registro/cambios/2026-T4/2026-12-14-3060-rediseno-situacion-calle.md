@@ -52,7 +52,10 @@ Se implementó la documentación de UX `modulo-datacalle.md` versión 2 (14/12/2
 - **Navegador:** se recorrió con datos sintéticos (SQLite y build de Vite) en el navegador de Orca, en escritorio de 1440 px y mobile de 390 px. Se revisó el teclado en las secciones desplegables y en las acciones.
 - **No verificado:** CI, MySQL y la aceptación de UX.
 
+## Permisos
+
+- **Permisos:** los grupos `Coordinador DataCalle` y `Administrador DataCalle` suman `dispositivos.view/add/change/delete_dispositivo` y `ver_mapa_dispositivo` en `users/bootstrap/groups_seed.py`, porque Coordinación administra dispositivos según la documentación de UX. Se aplican en el próximo arranque con `create_groups` (sincronización aditiva). El alcance territorial sigue limitado a la provincia por `apply_dispositivos_scope`. Para el administrador se agregaron también porque la semilla exige que tenga todo lo del coordinador.
+
 ## Limitaciones
 
-- En los datos sintéticos, el grupo de Coordinación de DataCalle no tenía permisos de `dispositivos`. Si en los entornos reales pasa lo mismo, Coordinación no puede entrar a Dispositivos, aunque la documentación de UX dice que los administra. No se cambiaron permisos.
 - Todavía no hay modo oscuro diseñado para estas pantallas.

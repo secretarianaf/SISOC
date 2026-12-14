@@ -1170,6 +1170,14 @@ LISTADO_DEFINED_GROUPS = (
             "datacalle.add_encuesta",
             "datacalle.change_encuesta",
             "datacalle.delete_encuesta",
+            # Administra los dispositivos de alojamiento de su provincia
+            # (modulo-datacalle.md, #3060). El alcance territorial lo aplica
+            # `apply_dispositivos_scope`; dar de baja usa `delete_dispositivo`.
+            "dispositivos.view_dispositivo",
+            "dispositivos.add_dispositivo",
+            "dispositivos.change_dispositivo",
+            "dispositivos.delete_dispositivo",
+            "dispositivos.ver_mapa_dispositivo",
             # Da de alta y de baja a sus entrevistadores. El alcance sale de la
             # delegación del perfil (grupos_asignables / roles_asignables), que
             # configura un administrador al crear al coordinador.
@@ -1195,6 +1203,12 @@ LISTADO_DEFINED_GROUPS = (
             "datacalle.add_encuesta",
             "datacalle.change_encuesta",
             "datacalle.delete_encuesta",
+            # Dispositivos de todas las provincias (#3060).
+            "dispositivos.view_dispositivo",
+            "dispositivos.add_dispositivo",
+            "dispositivos.change_dispositivo",
+            "dispositivos.delete_dispositivo",
+            "dispositivos.ver_mapa_dispositivo",
             # Da de alta coordinadores y relevadores de cualquier provincia.
             "auth.view_user",
             "auth.add_user",

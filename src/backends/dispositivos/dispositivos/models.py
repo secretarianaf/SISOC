@@ -8,6 +8,10 @@ from .validators import DOCUMENTACION_FILE_VALIDATORS
 
 
 class Dispositivo(models.Model):
+    class Estado(models.TextChoices):
+        ACTIVO = "activo", "Activo"
+        BAJA = "baja", "Baja"
+
     class TipoGestion(models.TextChoices):
         ESTATAL = "estatal", "Estatal"
         ONG = "ong", "Organización de la sociedad civil (ONG)"
@@ -236,6 +240,18 @@ class Dispositivo(models.Model):
         blank=True,
         null=True,
     )
+
+    # Baja lógica (RN-18): conserva los datos, no se elige para operativos
+    # nuevos y se puede reactivar. Solo cambia por los servicios de baja y
+    # reactivación (``services.py``), que aplican el bloqueo de RN-06.
+    estado = models.CharField(
+        max_length=16,
+        choices=Estado.choices,
+        default=Estado.ACTIVO,
+        editable=False,
+        db_index=True,
+    )
+    fecha_baja = models.DateTimeField(null=True, blank=True, editable=False)
 
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)

@@ -2970,6 +2970,11 @@
   "regex": "^dispositivos/crear\\Z"
  },
  {
+  "name": "dispositivos_dar_de_baja",
+  "namespace": "",
+  "regex": "^dispositivos/(?P<pk>[0-9]+)/dar\\-de\\-baja\\Z"
+ },
+ {
   "name": "dispositivos_detalle",
   "namespace": "",
   "regex": "^dispositivos/(?P<pk>[0-9]+)/\\Z"
@@ -2998,6 +3003,11 @@
   "name": "dispositivos_previsualizar_ubicacion",
   "namespace": "",
   "regex": "^dispositivos/ubicacion/previsualizar/\\Z"
+ },
+ {
+  "name": "dispositivos_reactivar",
+  "namespace": "",
+  "regex": "^dispositivos/(?P<pk>[0-9]+)/reactivar\\Z"
  },
  {
   "name": "dispositivos_ubicacion",
@@ -7225,6 +7235,11 @@
   "regex": "^api/web/dispositivos/crear/\\Z"
  },
  {
+  "name": "web_dispositivos_dar_de_baja",
+  "namespace": "",
+  "regex": "^api/web/dispositivos/(?P<pk>[0-9]+)/dar\\-de\\-baja/\\Z"
+ },
+ {
   "name": "web_dispositivos_detail",
   "namespace": "",
   "regex": "^api/web/dispositivos/(?P<pk>[0-9]+)/\\Z"
@@ -7253,6 +7268,11 @@
   "name": "web_dispositivos_options",
   "namespace": "",
   "regex": "^api/web/dispositivos/options/\\Z"
+ },
+ {
+  "name": "web_dispositivos_reactivar",
+  "namespace": "",
+  "regex": "^api/web/dispositivos/(?P<pk>[0-9]+)/reactivar/\\Z"
  },
  {
   "name": "web_dispositivos_ubicacion",

@@ -168,10 +168,18 @@ def test_list_projects_the_native_page(web, red):
         "tipo_dispositivo_display": red[18].get_tipo_dispositivo_display(),
         "provincia": "Buenos Aires",
         "municipio": "La Plata",
+        "plazas": "0 a 15 plazas",
+        "estado": "activo",
+        "estado_display": "Activo",
+        "puede_dar_de_baja": True,
+        "motivo_baja_bloqueada": None,
+        "ubicacion": {"status": "pending", "label": None},
         "urls": {
             "detail": f"/dispositivos/{red[18].pk}/",
             "edit": f"/dispositivos/{red[18].pk}/editar",
             "delete": f"/dispositivos/{red[18].pk}/eliminar",
+            "dar_de_baja": f"/api/web/dispositivos/{red[18].pk}/dar-de-baja/",
+            "reactivar": f"/api/web/dispositivos/{red[18].pk}/reactivar/",
         },
     }
     assert data["filters_config"]["fields"][0]["name"] == "nombre_institucion"
@@ -372,6 +380,7 @@ def test_detail_projects_the_native_legajo(web, geo, settings, tmp_path):
         "provincia": "Buenos Aires",
         "municipio": "La Plata",
         "actualizado": timezone.localtime(dispositivo.updated_at).strftime("%d/%m/%Y"),
+        "plazas": "0 a 15 plazas",
     }
     assert data["breadcrumb"] == [
         {"text": "Dispositivos", "url": "/dispositivos/"},

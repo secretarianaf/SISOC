@@ -10,6 +10,7 @@ from django.contrib.auth.mixins import LoginRequiredMixin
 from django.db.models import ProtectedError, Q
 from django.http import HttpResponseRedirect
 from django.urls import reverse
+from django.views.generic.detail import SingleObjectMixin
 from django.views.generic import (
     CreateView,
     DeleteView,
@@ -31,7 +32,9 @@ from .dispositivos_filter_config import (
 from .forms import DispositivoForm, DispositivoUbicacionForm
 from .models import Dispositivo
 from .services import (
+    BajaBloqueadaError,
     apply_dispositivos_scope,
+    cambiar_estado_dispositivo,
     delete_dispositivo,
     get_dispositivos_queryset,
     get_dispositivo_map_query,
@@ -472,6 +475,11 @@ class DispositivoListView(LoginRequiredMixin, ListView):
         queryset = apply_dispositivos_scope(queryset, self.request.user)
         queryset = DISPOSITIVOS_ADVANCED_FILTER.filter_queryset(queryset, self.request)
 
+        # Chips Todos/Activos/Baja: un valor desconocido no filtra (Todos).
+        estado = self.request.GET.get("estado")
+        if estado in Dispositivo.Estado.values:
+            queryset = queryset.filter(estado=estado)
+
         query = (self.request.GET.get("busqueda") or "").strip()
         if query:
             queryset = queryset.filter(
@@ -616,6 +624,37 @@ class DispositivoDeleteView(LoginRequiredMixin, DeleteView):
 
     def get_success_url(self):
         return reverse("dispositivos_listar")
+
+
+class _DispositivoEstadoView(LoginRequiredMixin, SingleObjectMixin, View):
+    """POST de baja o reactivación con el alcance territorial (404 fuera de él)."""
+
+    model = Dispositivo
+    accion = ""
+    http_method_names = ["post"]
+
+    def get_queryset(self):
+        return apply_dispositivos_scope(get_dispositivos_queryset(), self.request.user)
+
+    def post(self, request, *args, **kwargs):
+        dispositivo = self.get_object()
+        try:
+            cambiado, mensaje, _ = cambiar_estado_dispositivo(dispositivo, self.accion)
+        except BajaBloqueadaError as exc:
+            messages.error(request, exc.motivo)
+        else:
+            (messages.success if cambiado else messages.info)(request, mensaje)
+        return HttpResponseRedirect(
+            reverse("dispositivos_detalle", kwargs={"pk": dispositivo.pk})
+        )
+
+
+class DispositivoDarDeBajaView(_DispositivoEstadoView):
+    accion = "baja"
+
+
+class DispositivoReactivarView(_DispositivoEstadoView):
+    accion = "reactivar"
 
 
 class DispositivoMapView(DispositivoListView):

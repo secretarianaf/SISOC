@@ -218,7 +218,10 @@ function FormBody({ data, pending, onSubmit }: { data: DispositivoFormData; pend
               const limpio = target.value.replace(/\D/g, "");
               if (limpio !== target.value) target.value = limpio;
             }
-            if (target.hasAttribute("required") && target.tagName !== "SELECT" && target.type !== "checkbox" && esValidado(target)) validarCampo(target);
+            // A select fires `input` before `change`: re-rendering here would put back the controlled value
+            // (provincia, municipio, localidad) before their `onChange` runs (#3066). `onChange` recalculates.
+            if (target.tagName === "SELECT") return;
+            if (target.hasAttribute("required") && target.type !== "checkbox" && esValidado(target)) validarCampo(target);
             recalcular();
           }}
           onBlur={(e) => {

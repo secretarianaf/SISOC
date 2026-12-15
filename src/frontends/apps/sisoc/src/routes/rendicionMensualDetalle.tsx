@@ -1,5 +1,5 @@
 /* eslint-disable react-refresh/only-export-components -- the unit surface is this route module; its validator and navigation seam are exported for the tests. */
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import { leerCookie } from "@sisoc/api";
 import InsumosAccessError from "../InsumosAccessError";
 import { InsumosToastList } from "../InsumosToast";
@@ -113,6 +113,34 @@ async function ajaxPost(body: FormData, failure: string) {
   return data;
 }
 
+// --- Collapsible section (`comedorFormModerno.css`, as in `cdiTrabajadoresForm`) ----
+
+/** The native header gets `role=button`, `tabindex=0` and `aria-expanded`; Enter and Space toggle it. */
+function Section({ id, icon, title, subtitle, className = "", children }: { id: string; icon: string; title: string; subtitle: string; className?: string; children: ReactNode }) {
+  const [open, setOpen] = useState(true);
+  const toggle = () => setOpen((current) => !current);
+  const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(); }
+  };
+  return (
+    <div className={`section-card ${className}`.trim()} data-section={id}>
+      <div className={`section-header active${open ? "" : " collapsed"}`} data-toggle-section={id} tabIndex={0} role="button" aria-expanded={open} aria-controls={`section-${id}`} onClick={toggle} onKeyDown={onKey}>
+        <div className="section-header-left">
+          <div className="section-icon"><i className={`fas ${icon}`} aria-hidden="true" /></div>
+          <div className="section-title-group">
+            <h3 className="section-title">{title}</h3>
+            <p className="section-subtitle">{subtitle}</p>
+          </div>
+        </div>
+        <div className="section-status">
+          <div className="collapse-indicator"><i className="fas fa-chevron-down" aria-hidden="true" /></div>
+        </div>
+      </div>
+      <div className={`section-body collapse${open ? " show" : ""}`} id={`section-${id}`}>{children}</div>
+    </div>
+  );
+}
+
 // --- Process actions --------------------------------------------------------------
 
 function ProcessForm({ action, className, label, button, extra }: { action: string; className?: string; label: string; button: string; extra?: ReactNode }) {
@@ -131,43 +159,45 @@ function ProcessActions({ data }: { data: RendicionDetalleData }) {
   const etapa = r.etapa_proceso, sub = r.subestado_proceso;
   const iniciable = sub === "pendiente" || sub === "subsanado";
   return (
-    <div className="card mb-4">
-      <div className="card-body">
-        <h5>Acciones del proceso</h5>
-        <div className="d-flex flex-wrap gap-2">
-          {c.puede_revision_territorial && etapa === "revision_documentacion" && (iniciable
-            ? <ProcessForm action="iniciar_revision_territorial" label="Iniciar revisión territorial" button="btn btn-primary" />
-            : sub === "en_curso" && <ProcessForm action="finalizar_revision_territorial" label="Finalizar revisión territorial" button="btn btn-success" />)}
-          {c.puede_revision_auditoria && etapa === "revision_auditoria" && (iniciable
-            ? <ProcessForm action="iniciar_revision_auditoria" label="Iniciar revisión para carga" button="btn btn-primary" />
-            : sub === "en_curso" && <ProcessForm action="finalizar_revision_auditoria" label="Finalizar revisión para Carga" button="btn btn-success" />)}
-          {c.puede_gestionar_auditoria && <a className="btn btn-primary" href={urls.auditoria}>Gestionar Auditoría</a>}
-        </div>
-        {c.puede_regularizacion && etapa === "auditoria" && sub === "finalizada_con_observaciones" && (
-          <ProcessForm action="iniciar_regularizacion" className="mt-3" label="Iniciar regularización" button="btn btn-primary" />
-        )}
-        {c.puede_regularizacion && etapa === "regularizacion" && sub === "en_curso" && (
-          <ProcessForm action="finalizar_regularizacion" className="mt-3" label="Finalizar regularización" button="btn btn-success" extra={
-            <div id="div_id_documento_regularizacion" className="mb-3">
-              <label htmlFor="id_documento_regularizacion" className="form-label">Acta Complementaria</label>
-              <div><input type="file" name="documento_regularizacion" className="form-control" id="id_documento_regularizacion" /></div>
-            </div>} />
-        )}
-        {data.estados_revision.length > 0 && (
-          <form method="post" className="mt-3 d-flex flex-wrap align-items-end gap-2">
-            {csrf()}
-            <div>
-              <label htmlFor="estado-revision" className="form-label mb-1">Modificar estado de la rendición</label>
-              <select id="estado-revision" name="estado_revision" className="form-select" required defaultValue="">
-                <option value="">Seleccionar estado</option>
-                {data.estados_revision.map((e) => <option key={e.valor} value={e.valor}>{e.etiqueta}</option>)}
-              </select>
+    <Section id="acciones" icon="fa-tasks" title="Acciones del proceso" subtitle="Acciones de la etapa actual y cambio de estado">
+        {/* Stage actions on the left; the manual state change (#2728) on the right margin, as in the native template. */}
+        <div className="d-flex flex-wrap justify-content-between align-items-end gap-3">
+          <div>
+            <div className="d-flex flex-wrap gap-2">
+              {c.puede_revision_territorial && etapa === "revision_documentacion" && (iniciable
+                ? <ProcessForm action="iniciar_revision_territorial" label="Iniciar revisión territorial" button="btn btn-primary" />
+                : sub === "en_curso" && <ProcessForm action="finalizar_revision_territorial" label="Finalizar revisión territorial" button="btn btn-success" />)}
+              {c.puede_revision_auditoria && etapa === "revision_auditoria" && (iniciable
+                ? <ProcessForm action="iniciar_revision_auditoria" label="Iniciar revisión para carga" button="btn btn-primary" />
+                : sub === "en_curso" && <ProcessForm action="finalizar_revision_auditoria" label="Finalizar revisión para Carga" button="btn btn-success" />)}
+              {c.puede_gestionar_auditoria && <a className="btn btn-primary" href={urls.auditoria}>Gestionar Auditoría</a>}
             </div>
-            <button className="btn btn-outline-primary">Modificar estado</button>
-          </form>
-        )}
-      </div>
-    </div>
+            {c.puede_regularizacion && etapa === "auditoria" && sub === "finalizada_con_observaciones" && (
+              <ProcessForm action="iniciar_regularizacion" className="mt-3" label="Iniciar regularización" button="btn btn-primary" />
+            )}
+            {c.puede_regularizacion && etapa === "regularizacion" && sub === "en_curso" && (
+              <ProcessForm action="finalizar_regularizacion" className="mt-3" label="Finalizar regularización" button="btn btn-success" extra={
+                <div id="div_id_documento_regularizacion" className="mb-3">
+                  <label htmlFor="id_documento_regularizacion" className="form-label">Acta Complementaria</label>
+                  <div><input type="file" name="documento_regularizacion" className="form-control" id="id_documento_regularizacion" /></div>
+                </div>} />
+            )}
+          </div>
+          {data.estados_revision.length > 0 && (
+            <form method="post" className="d-flex flex-wrap align-items-end gap-2 ms-auto">
+              {csrf()}
+              <div>
+                <label htmlFor="estado-revision" className="form-label mb-1">Modificar estado de la rendición</label>
+                <select id="estado-revision" name="estado_revision" className="form-select" required defaultValue="">
+                  <option value="">Seleccionar estado</option>
+                  {data.estados_revision.map((e) => <option key={e.valor} value={e.valor}>{e.etiqueta}</option>)}
+                </select>
+              </div>
+              <button className="btn btn-outline-primary">Modificar estado</button>
+            </form>
+          )}
+        </div>
+    </Section>
   );
 }
 
@@ -176,9 +206,7 @@ function ProcessActions({ data }: { data: RendicionDetalleData }) {
 function AuditCard({ data }: { data: RendicionDetalleData }) {
   const r = data.rendicion;
   return (
-    <div className="card mb-4">
-      <div className="card-body">
-        <h5>Auditoría</h5>
+    <Section id="auditoria" icon="fa-clipboard-check" title="Auditoría" subtitle="Resultado de la auditoría y actas">
         <div className="row gy-3">
           <div className="col-md-4"><small className="text-muted d-block">Validada</small><strong>{r.validada}</strong></div>
           <div className="col-md-4"><small className="text-muted d-block">¿Se genera acta de auditoría?</small><strong>{r.genera_acta_text}</strong></div>
@@ -214,8 +242,7 @@ function AuditCard({ data }: { data: RendicionDetalleData }) {
             ))}
           </>
         )}
-      </div>
-    </div>
+    </Section>
   );
 }
 
@@ -497,17 +524,11 @@ function CategoryRows({ categoria, data, onFeedback }: { categoria: Categoria; d
 function Documentation({ data }: { data: RendicionDetalleData }) {
   const [feedback, setFeedback] = useState<Feedback>(null);
   return (
-    <div className="card comedor-table-card">
-      <div className="card-body">
-        <div className="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
-          <div>
-            <h5 className="mb-1">Documentacion asociada</h5>
-            <small className="text-muted">
-              Cada documento presentado puede validarse o enviarse a subsanacion de forma independiente.
-              {data.capabilities.puede_revisar_documentos && " Podés cambiar las selecciones guardadas hasta presionar Finalizar Revisión."}
-            </small>
-          </div>
-        </div>
+    <Section id="documentacion" className="comedor-table-card" icon="fa-folder-open" title="Documentación asociada" subtitle="Documentos presentados y su revisión">
+        <p className="text-muted small mb-3">
+          Cada documento presentado puede validarse o enviarse a subsanacion de forma independiente.
+          {data.capabilities.puede_revisar_documentos && " Podés cambiar las selecciones guardadas hasta presionar Finalizar Revisión."}
+        </p>
         <div id="revision-feedback" className={feedback ? `alert mb-3 ${feedback.kind === "error" ? "alert-danger" : "alert-success"}` : "d-none alert mb-3"} role="alert">{feedback?.message ?? ""}</div>
         <div className="table-responsive-lg">
           <table className="table table-comedor-moderno">
@@ -517,8 +538,7 @@ function Documentation({ data }: { data: RendicionDetalleData }) {
             </tbody>
           </table>
         </div>
-      </div>
-    </div>
+    </Section>
   );
 }
 
@@ -558,11 +578,12 @@ export function RendicionDetalleContent({ data }: { data: RendicionDetalleData }
   return (
     <>
       <link rel="stylesheet" href="/static/custom/css/listModerno.css" />
+      <link rel="stylesheet" href="/static/custom/css/comedorFormModerno.css" />
       <link rel="stylesheet" href="/static/custom/css/rendicioncuentasmensual_detail.css" />
       <InsumosToastList messages={data.messages} />
       <div className="comedor-list-container">
-        <div className="card mb-4">
-          <div className="card-body">
+        {/* Collapsible sections in the format of the space-activity form, as in the native template. */}
+        <Section id="datos" icon="fa-file-invoice-dollar" title="Datos de la rendición" subtitle="Estado, proyecto, período y responsables">
             <div className="d-flex justify-content-between align-items-start flex-wrap gap-3">
               <div>
                 <div className="d-flex align-items-center flex-wrap gap-2 mb-2">
@@ -597,8 +618,7 @@ export function RendicionDetalleContent({ data }: { data: RendicionDetalleData }
               <Datum cols="col-12 col-md-6 col-xl-3" label="Usuario ultima modificacion" value={r.usuario_ultima_modificacion} />
               {r.observaciones && <Datum cols="col-12" label="Observaciones" value={r.observaciones} />}
             </div>
-          </div>
-        </div>
+        </Section>
         {r.subestado_proceso === "pendiente_correcciones" && <div className="alert alert-warning">La rendición tiene documentación pendiente de correcciones.</div>}
         {c.mostrar_acciones_proceso && <ProcessActions data={data} />}
         {(r.etapa_proceso === "auditoria" || r.etapa_proceso === "regularizacion") && <AuditCard data={data} />}

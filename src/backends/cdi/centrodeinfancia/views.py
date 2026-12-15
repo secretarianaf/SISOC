@@ -55,6 +55,7 @@ from centrodeinfancia.access import (
     aplicar_scope_centros_cdi as _aplicar_scope_centros_cdi,
     es_auditor_simepi,
     es_egp_simepi,
+    es_solo_lectura_trabajadores,
     get_provincias_completas_egp_ids,
     get_object_scoped_cdi_or_404,
     puede_administrar_usuarios_cdi,
@@ -287,6 +288,8 @@ def _build_trabajadores_context(request, centro):
     # Sin la regla de la Fuerza de Trabajo (#2943) no se muestran el contador, la
     # tarjeta ni sus botones.
     puede_ver = puede_ver_trabajadores_cdi(request.user, centro)
+    # Analista de datos ve la tarjeta pero sin sus botones.
+    puede_gestionar = puede_ver and not es_solo_lectura_trabajadores(request.user)
     return {
         "puede_ver_trabajadores": puede_ver,
         "trabajadores": (
@@ -294,9 +297,9 @@ def _build_trabajadores_context(request, centro):
             if puede_ver
             else Trabajador.objects.none()
         ),
-        "puede_editar_trabajadores": puede_ver
+        "puede_editar_trabajadores": puede_gestionar
         and request.user.has_perm("centrodeinfancia.change_trabajador"),
-        "puede_eliminar_trabajadores": puede_ver
+        "puede_eliminar_trabajadores": puede_gestionar
         and request.user.has_perm("centrodeinfancia.delete_trabajador"),
     }
 
@@ -321,6 +324,18 @@ class _AuditoriaSoloLecturaMixin:
             request.user
         ):
             raise PermissionDenied("El rol Auditoría tiene acceso de solo lectura.")
+        return super().dispatch(request, *args, **kwargs)
+
+
+class _TrabajadoresSoloLecturaMixin:
+    """Alta, edición y baja de trabajadores cerradas para Analista de datos."""
+
+    def dispatch(self, request, *args, **kwargs):
+        if es_solo_lectura_trabajadores(request.user):
+            raise PermissionDenied(
+                "El rol Analista de datos tiene acceso de solo lectura a los "
+                "trabajadores."
+            )
         return super().dispatch(request, *args, **kwargs)
 
 
@@ -956,6 +971,7 @@ class CentroDeInfanciaDeleteView(
 
 class TrabajadorCentroInfanciaCreateView(
     _AuditoriaSoloLecturaMixin,
+    _TrabajadoresSoloLecturaMixin,
     LoginRequiredMixin,
     CreateView,
 ):
@@ -1216,6 +1232,7 @@ class TrabajadorCentroInfanciaCreateView(
 
 class TrabajadorCentroInfanciaUpdateView(
     _AuditoriaSoloLecturaMixin,
+    _TrabajadoresSoloLecturaMixin,
     LoginRequiredMixin,
     UpdateView,
 ):
@@ -1270,17 +1287,21 @@ class TrabajadorCentroInfanciaDetailView(LoginRequiredMixin, DetailView):
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         context["centro"] = self.object.centro
-        context["puede_editar_trabajadores"] = self.request.user.has_perm(
-            "centrodeinfancia.change_trabajador"
+        puede_gestionar = not es_solo_lectura_trabajadores(self.request.user)
+        context["puede_editar_trabajadores"] = (
+            puede_gestionar
+            and self.request.user.has_perm("centrodeinfancia.change_trabajador")
         )
-        context["puede_eliminar_trabajadores"] = self.request.user.has_perm(
-            "centrodeinfancia.delete_trabajador"
+        context["puede_eliminar_trabajadores"] = (
+            puede_gestionar
+            and self.request.user.has_perm("centrodeinfancia.delete_trabajador")
         )
         return context
 
 
 class TrabajadorCentroInfanciaDeleteView(
     _AuditoriaSoloLecturaMixin,
+    _TrabajadoresSoloLecturaMixin,
     SoftDeleteDeleteViewMixin,
     LoginRequiredMixin,
     DeleteView,

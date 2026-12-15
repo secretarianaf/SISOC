@@ -318,20 +318,32 @@ GRUPOS_SIMEPI_VEN_TRABAJADORES = frozenset(
         UserGroups.SIMEPI_EQUIPO_NACIONAL,
         UserGroups.SIMEPI_AUDITORIA,
         UserGroups.SIMEPI_EGP,
+        UserGroups.SIMEPI_ANALISTA_DATOS,
     )
 )
 FUNCIONES_CDI_VEN_TRABAJADORES = frozenset(("director_coordinador", "administrativo"))
+# Grupos que, además de ver, cargan, editan o dan de baja trabajadores.
+GRUPOS_GESTIONAN_TRABAJADORES = frozenset(
+    (
+        UserGroups.SIMEPI_ADMINISTRADOR,
+        UserGroups.SIMEPI_EQUIPO_NACIONAL,
+        UserGroups.SIMEPI_EGP,
+        UserGroups.CDI_REFERENTE_CENTRO,
+        UserGroups.CDI_TRABAJADOR,
+    )
+)
 
 
 def ids_centros_trabajadores_visibles(user):
     """CDI cuyos trabajadores puede ver ``user``; ``None`` = todos los de su alcance.
 
-    - Superusuario y SIMEPI Administrador, Equipo Nacional, Auditoría y EGP: todos
-      (el alcance territorial lo aplica quien busca el centro).
+    - Superusuario y SIMEPI Administrador, Equipo Nacional, Auditoría, EGP y
+      Analista de datos: todos (el alcance territorial lo aplica quien busca el
+      centro).
     - Referente CDI: los centros con su acceso activo.
     - Trabajador CDI: los centros donde su legajo vinculado es del subcomponente
       CDI con función Director/a o coordinador/a o Administrativo/a.
-    - Resto (Analista de datos incluido) o vínculo incompleto: ninguno.
+    - Resto o vínculo incompleto: ninguno.
     """
     if not user or not getattr(user, "is_authenticated", False):
         return set()
@@ -365,6 +377,24 @@ def puede_ver_trabajadores_cdi(user, centro):
     """Regla única de la Fuerza de Trabajo (#2943) para un CDI ya acotado por alcance."""
     ids = ids_centros_trabajadores_visibles(user)
     return ids is None or centro.pk in ids
+
+
+def es_solo_lectura_trabajadores(user):
+    """Analista de datos ve la Fuerza de Trabajo pero no la gestiona.
+
+    Se resuelve por código y no solo en la semilla: ``create_groups`` no quita
+    permisos, así que en los ambientes existentes el grupo conserva alta,
+    edición y baja de trabajadores. Si el usuario tiene además un grupo que
+    gestiona trabajadores, vale ese.
+    """
+    if not user or not getattr(user, "is_authenticated", False):
+        return False
+    if user.is_superuser:
+        return False
+    grupos = set(user.groups.values_list("name", flat=True))
+    return UserGroups.SIMEPI_ANALISTA_DATOS in grupos and not (
+        grupos & GRUPOS_GESTIONAN_TRABAJADORES
+    )
 
 
 PERMISO_CAMBIAR_ESTADO_CDI = "centrodeinfancia.cambiar_estado_centrodeinfancia"

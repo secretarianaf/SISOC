@@ -17,6 +17,9 @@ const m = vi.hoisted(() => ({
   asignaciones: vi.fn(),
   registrosErroneos: vi.fn(),
   confirmarEnvio: vi.fn(),
+  finalizar: vi.fn(),
+  reabrir: vi.fn(),
+  leerNovedades: vi.fn(),
   subirCruce: vi.fn(),
   historialEstados: vi.fn(),
   tecnicos: vi.fn(),
@@ -35,6 +38,9 @@ vi.mock("../api", () => ({
       asignaciones: m.asignaciones,
       registrosErroneos: m.registrosErroneos,
       confirmarEnvio: m.confirmarEnvio,
+      finalizar: m.finalizar,
+      reabrir: m.reabrir,
+      leerNovedades: m.leerNovedades,
       subirCruce: m.subirCruce,
       historialEstados: m.historialEstados,
       tecnicos: m.tecnicos,
@@ -96,6 +102,7 @@ const preparar = ({ rol, estado, legajos = [legajo()], errores = 0 }: Escenario)
   });
   m.legajos.mockResolvedValue({ count: legajos.length, next: null, previous: null, results: legajos });
   m.asignaciones.mockResolvedValue([]);
+  m.leerNovedades.mockResolvedValue(undefined);
   m.registrosErroneos.mockResolvedValue(
     Array.from({ length: errores }, (_, i) => ({ id: i + 1, expediente: 5, fila_excel: i + 2, datos_raw: {}, mensaje_error: "x" })),
   );
@@ -240,14 +247,14 @@ describe("Barra de acciones del expediente", () => {
     expect(await screen.findByText("Expediente 5 enviado a Nación")).toBeInTheDocument();
   });
 
-  it("Coordinación con el expediente asignado: Excel original, Nómina SINTyS e Historial; el cruce no es suyo", async () => {
+  it("Coordinación con el expediente asignado: Excel original, Nómina SINTyS, Historial y carga de cruce", async () => {
     preparar({ rol: "coordinacion", estado: "ASIGNADO" });
     montar();
 
     await screen.findByRole("toolbar", { name: "Acciones del expediente" });
     expect(botones()).toEqual(expect.arrayContaining(["Excel original", "Nómina SINTyS", "Historial"]));
-    // El servidor ejecuta el cruce solo para el equipo técnico asignado.
-    expect(screen.queryByRole("button", { name: "Subir Excel de cruce" })).toBeNull();
+    // Coordinación puede ejecutar el cruce sin estar asignada.
+    expect(screen.getByRole("button", { name: "Subir Excel de cruce" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Confirmar envío" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Editar datos" })).toBeNull();
   });
@@ -268,6 +275,37 @@ describe("Barra de acciones del expediente", () => {
     expect(await screen.findByRole("button", { name: "Nómina de aprobados" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Subir Excel de cruce" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Nómina SINTyS" })).toBeNull();
+  });
+
+  it("Coordinación y equipo técnico finalizan; solo Coordinación reabre con motivo", async () => {
+    preparar({ rol: "tecnico", estado: "CRUCE_FINALIZADO" });
+    const tecnico = montar();
+    expect(await screen.findByRole("button", { name: "Finalizar expediente" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Reabrir expediente" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Nómina de aprobados" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Finalizar expediente" }));
+    const confirmarFinalizacion = await screen.findByRole("dialog", { name: "¿Finalizar el expediente 5?" });
+    fireEvent.click(within(confirmarFinalizacion).getByRole("button", { name: "Finalizar expediente" }));
+    await waitFor(() => expect(m.finalizar).toHaveBeenCalledWith(5));
+    tecnico.unmount();
+
+    preparar({ rol: "coordinacion", estado: "FINALIZADO" });
+    montar();
+    expect(await screen.findByRole("button", { name: "Reabrir expediente" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Finalizar expediente" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Nómina de aprobados" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Subir Excel de cruce" })).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Reabrir expediente" }));
+    const dialogo = await screen.findByRole("dialog", { name: "Reabrir expediente 5" });
+    const confirmar = within(dialogo).getByRole("button", { name: "Reabrir expediente" });
+    expect(confirmar).toBeDisabled();
+    fireEvent.change(within(dialogo).getByRole("textbox", { name: /Motivo de reapertura/ }), {
+      target: { value: "Corrección pendiente" },
+    });
+    expect(confirmar).toBeEnabled();
+    fireEvent.click(confirmar);
+    await waitFor(() => expect(m.reabrir).toHaveBeenCalledWith(5, "Corrección pendiente"));
   });
 
   it("Subir Excel de cruce exige el archivo y avisa el resultado", async () => {
@@ -443,5 +481,60 @@ describe("Fila de legajo", () => {
 
     await waitFor(() => expect(m.revisar).toHaveBeenCalledWith(101, expect.objectContaining({ accion: "ELIMINAR" })));
     expect(await screen.findByText("Legajo 101 eliminado")).toBeInTheDocument();
+  });
+});
+
+it("al abrir el detalle confirma solo las novedades de la respuesta", async () => {
+  preparar({ rol: "provincia", estado: "FINALIZADO" });
+  m.obtener.mockResolvedValue({
+    ...(await m.obtener()),
+    novedades_pendientes: [21, 30],
+  });
+  montar();
+  await waitFor(() => expect(m.leerNovedades).toHaveBeenCalledWith(5, [21, 30]));
+});
+
+describe("Contrato de cierre y lectura por rol y estado", () => {
+  for (const rol of ["provincia", "coordinacion", "tecnico"] as const) {
+    for (const estado of ["CREADO", "EN_ESPERA", "ASIGNADO", "PROCESO_DE_CRUCE", "CRUCE_FINALIZADO", "FINALIZADO"]) {
+      it(`${rol}/${estado}: acciones de cierre, reapertura y descarga`, async () => {
+        preparar({ rol, estado });
+        montar();
+        await screen.findByText("EX-2026-1-APN-DDNAYF#MCH");
+        expect(!!screen.queryByRole("button", { name: "Finalizar expediente" })).toBe(rol !== "provincia" && estado === "CRUCE_FINALIZADO");
+        expect(!!screen.queryByRole("button", { name: "Reabrir expediente" })).toBe(rol === "coordinacion" && estado === "FINALIZADO");
+        expect(!!screen.queryByRole("button", { name: "Nómina SINTyS" })).toBe(rol !== "provincia" && estado === "ASIGNADO");
+        expect(!!screen.queryByRole("button", { name: "Nómina de aprobados" })).toBe(rol !== "provincia" && ["CRUCE_FINALIZADO", "FINALIZADO"].includes(estado));
+        if (estado === "FINALIZADO") expect(screen.queryByRole("button", { name: "Subir Excel de cruce" })).toBeNull();
+      });
+    }
+  }
+  it("rechaza espacios, recorta el motivo y limpia al cancelar", async () => {
+    preparar({ rol: "coordinacion", estado: "FINALIZADO" });
+    montar();
+    fireEvent.click(await screen.findByRole("button", { name: "Reabrir expediente" }));
+    let dialog = await screen.findByRole("dialog", { name: "Reabrir expediente 5" });
+    fireEvent.change(within(dialog).getByRole("textbox"), { target: { value: " \n\t " } });
+    expect(within(dialog).getByRole("button", { name: "Reabrir expediente" })).toBeDisabled();
+    expect(m.reabrir).not.toHaveBeenCalled();
+    fireEvent.change(within(dialog).getByRole("textbox"), { target: { value: "  Revisión pendiente  " } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancelar" }));
+    fireEvent.click(screen.getByRole("button", { name: "Reabrir expediente" }));
+    dialog = await screen.findByRole("dialog", { name: "Reabrir expediente 5" });
+    expect(within(dialog).getByRole("textbox")).toHaveValue("");
+    fireEvent.change(within(dialog).getByRole("textbox"), { target: { value: "  Revisión pendiente  " } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Reabrir expediente" }));
+    await waitFor(() => expect(m.reabrir).toHaveBeenCalledWith(5, "Revisión pendiente"));
+  });
+  it("el SDK envía el motivo y conserva el contrato de respuesta", async () => {
+    const { celiaquiaApi } = await import("../../../../packages/api/src/celiaquia");
+    const closed = { detail: "Expediente finalizado.", expediente: { id: 5, estado: "FINALIZADO" } };
+    const opened = { detail: "Expediente reabierto.", expediente: { id: 5, estado: "CRUCE_FINALIZADO" } };
+    const http = { post: vi.fn().mockResolvedValueOnce({ data: closed }).mockResolvedValueOnce({ data: opened }) };
+    const api = celiaquiaApi(http as never);
+    expect(await api.expedientes.finalizar(5)).toEqual(closed);
+    expect(http.post).toHaveBeenNthCalledWith(1, "expedientes/5/finalizar/");
+    expect(await api.expedientes.reabrir(5, "Auditoría")).toEqual(opened);
+    expect(http.post).toHaveBeenNthCalledWith(2, "expedientes/5/reabrir/", { motivo: "Auditoría" });
   });
 });

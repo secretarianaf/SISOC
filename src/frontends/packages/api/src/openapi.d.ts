@@ -466,6 +466,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/celiaquia/expedientes/{id}/finalizar/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Expedientes visibles para el usuario, con sus transiciones de estado. */
+        post: operations["expedientes_finalizar_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/celiaquia/expedientes/{id}/fuera-de-cupo/": {
         parameters: {
             query?: never;
@@ -517,6 +534,23 @@ export interface paths {
          *     advertencias sin parsear texto.
          */
         post: operations["expedientes_importar_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/celiaquia/expedientes/{id}/leer-novedades/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Expedientes visibles para el usuario, con sus transiciones de estado. */
+        post: operations["expedientes_leer_novedades_create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -648,6 +682,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/celiaquia/expedientes/{id}/reabrir/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Expedientes visibles para el usuario, con sus transiciones de estado. */
+        post: operations["expedientes_reabrir_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/celiaquia/expedientes/{id}/recepcionar/": {
         parameters: {
             query?: never;
@@ -727,6 +778,23 @@ export interface paths {
         put?: never;
         /** @description Reintenta crear los legajos de las filas que quedaron con error. */
         post: operations["expedientes_registros_erroneos_reprocesar_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/celiaquia/expedientes/alta-excel/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Crea y procesa la nómina que el usuario previsualizó. */
+        post: operations["expedientes_alta_excel_create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -976,6 +1044,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/celiaquia/legajos/{id}/datos/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Lee o actualiza el formulario completo de datos editables. */
+        get: operations["legajos_datos_retrieve"];
+        /** @description Lee o actualiza el formulario completo de datos editables. */
+        put: operations["legajos_datos_update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/celiaquia/legajos/{id}/documentos/": {
         parameters: {
             query?: never;
@@ -1009,6 +1095,23 @@ export interface paths {
         get: operations["legajos_motivo_preview_retrieve"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/celiaquia/legajos/{id}/responder-renaper/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description La provincia responde el pedido RENAPER sin cerrar otro pedido técnico. */
+        post: operations["legajos_responder_renaper_create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1411,6 +1514,14 @@ export interface components {
                 [key: string]: string;
             };
         };
+        /** @description Alta y procesamiento en una operación, después de la vista previa. */
+        AltaExcel: {
+            numero_expediente?: string;
+            observaciones?: string;
+            /** Format: uri */
+            excel_masivo: string;
+            preview_token: string;
+        };
         /** @description Subida generica de un archivo (cruce, respuesta de Sintys). */
         Archivo: {
             /** Format: uri */
@@ -1527,6 +1638,24 @@ export interface components {
             /** Format: date-time */
             readonly creado_en: string;
         };
+        /** @description Proyección REST tolerante a legajos históricos con campos aún vacíos. */
+        DatosEditablesLegajo: {
+            apellido: string;
+            nombre: string;
+            documento: string | null;
+            /** Format: date */
+            fecha_nacimiento?: string | null;
+            sexo?: number | null;
+            nacionalidad?: number | null;
+            telefono: string | null;
+            /** Format: email */
+            email: string | null;
+            calle: string | null;
+            altura: string | null;
+            codigo_postal: string | null;
+            municipio?: number | null;
+            localidad?: number | null;
+        };
         DocumentoLegajo: {
             readonly id: number;
             readonly legajo_id: number;
@@ -1537,6 +1666,24 @@ export interface components {
             readonly usuario_carga: components["schemas"]["UsuarioResumen"];
             /** Format: date-time */
             readonly fecha_carga: string;
+        };
+        /** @description Contrato completo de lectura/escritura para datos editables del legajo. */
+        EditarDatosLegajo: {
+            apellido: string;
+            nombre: string;
+            documento: string;
+            /** Format: date */
+            fecha_nacimiento: string;
+            sexo: number;
+            nacionalidad: number;
+            telefono: string | null;
+            /** Format: email */
+            email: string | null;
+            calle: string | null;
+            altura: string | null;
+            codigo_postal: string | null;
+            municipio: number;
+            localidad: number;
         };
         /**
          * @description * `NO_EVAL` - No evaluado
@@ -1588,6 +1735,8 @@ export interface components {
             readonly legajos_subsanados: number;
             /** @description Nombres del equipo tecnico con asignacion activa. */
             readonly equipo_tecnico: string[];
+            /** @default false */
+            readonly tiene_novedad: boolean;
             /** Format: date-time */
             readonly fecha_creacion: string;
             /** Format: date-time */
@@ -1608,6 +1757,35 @@ export interface components {
             observaciones?: string;
             /** Format: uri */
             excel_masivo?: string;
+        };
+        ExpedienteDetalle: {
+            readonly id: number;
+            numero_expediente?: string | null;
+            readonly estado: string;
+            /**
+             * @description Provincia derivada del perfil de quien creo el expediente.
+             *
+             *     El listado web la deriva de los ciudadanos con un Subquery; aca se usa
+             *     el valor anotado cuando el ViewSet lo provee y se cae al perfil.
+             */
+            readonly provincia: string;
+            readonly usuario_provincia: components["schemas"]["UsuarioResumen"];
+            observaciones?: string | null;
+            readonly legajos_total: number;
+            /** @description Legajos con subsanacion pedida; lo anota el listado, el detalle cuenta. */
+            readonly legajos_a_subsanar: number;
+            readonly legajos_subsanados: number;
+            /** @description Nombres del equipo tecnico con asignacion activa. */
+            readonly equipo_tecnico: string[];
+            /** @default false */
+            readonly tiene_novedad: boolean;
+            /** Format: date-time */
+            readonly fecha_creacion: string;
+            /** Format: date-time */
+            readonly fecha_modificacion: string;
+            /** Format: date-time */
+            fecha_cierre?: string | null;
+            readonly novedades_pendientes: number[];
         };
         ExpedienteEstadoHistorial: {
             readonly id: number;
@@ -1656,6 +1834,16 @@ export interface components {
                 [key: string]: unknown;
             }[];
         };
+        /**
+         * @description Base de los serializers de solo entrada: no persisten nada.
+         *
+         *     Las escrituras de este modulo pasan siempre por `celiaquia/services/`, asi
+         *     que `create`/`update` no deben existir. Se centraliza el rechazo para no
+         *     repetirlo en cada serializer.
+         */
+        LeerNovedades: {
+            ids: number[];
+        };
         /** @description `ExpedienteCiudadano` es el legajo de una persona dentro del expediente. */
         Legajo: {
             readonly id: number;
@@ -1685,6 +1873,44 @@ export interface components {
             readonly creado_en: string;
             /** Format: date-time */
             readonly modificado_en: string;
+        };
+        /** @description Campos de respuesta RENAPER/técnica que solo requiere el detalle. */
+        LegajoDetalle: {
+            readonly id: number;
+            readonly expediente_id: number;
+            readonly ciudadano_id: number;
+            readonly ciudadano: string;
+            readonly documento: string;
+            readonly estado: string;
+            rol?: components["schemas"]["RolEnum"];
+            archivos_ok?: boolean;
+            readonly archivos: components["schemas"]["ArchivoLegajo"][];
+            cruce_ok?: boolean | null;
+            observacion_cruce?: string | null;
+            revision_tecnico?: components["schemas"]["RevisionTecnicoEnum"];
+            resultado_sintys?: components["schemas"]["ResultadoSintysEnum"];
+            estado_cupo?: components["schemas"]["EstadoCupoEnum"];
+            es_titular_activo?: boolean;
+            /** @description 0=no validado, 1=aceptado, 2=rechazado, 3=subsanar */
+            estado_validacion_renaper?: number;
+            subsanacion_tipo?: string | null;
+            subsanacion_motivo?: string | null;
+            /** Format: date-time */
+            subsanacion_solicitada_en?: string | null;
+            /** Format: date-time */
+            subsanacion_enviada_en?: string | null;
+            /** Format: date-time */
+            readonly creado_en: string;
+            /** Format: date-time */
+            readonly modificado_en: string;
+            readonly subsanacion_renaper_motivo: string | null;
+            readonly subsanacion_renaper_comentario: string | null;
+            /** Format: uri */
+            readonly subsanacion_renaper_archivo: string | null;
+            readonly puede_responder_subsanacion_renaper: boolean;
+            readonly tiene_subsanacion_tecnica_activa: boolean;
+            readonly subsanacion_tecnica_motivo: string | null;
+            readonly puede_editar_datos: boolean;
         };
         /** @description Localidad con su municipio y provincia, para los selectores del alta. */
         LocalidadLookup: {
@@ -2043,6 +2269,7 @@ export interface components {
             }[];
             total_rows: number;
             shown_rows: number;
+            preview_token: string;
         };
         /**
          * @description Resultado de procesar el Excel masivo.
@@ -2057,7 +2284,7 @@ export interface components {
             excluidos: number;
             excluidos_detalle: components["schemas"]["ExclusionImportacion"][];
         };
-        /** @description Respuesta de `procesar/`: el expediente actualizado y el resumen. */
+        /** @description Expediente procesado y resumen de la importación. */
         ProcesarExpedienteRespuesta: {
             detail: string;
             expediente: components["schemas"]["Expediente"];
@@ -2072,6 +2299,9 @@ export interface components {
             /** Format: int64 */
             usados?: number;
             readonly disponibles: number;
+        };
+        ReabrirExpediente: {
+            motivo: string;
         };
         /**
          * @description Fila del Excel que no pudo importarse.
@@ -2181,6 +2411,12 @@ export interface components {
             archivos: string[];
             descripcion?: string;
             observacion_id?: number | null;
+        };
+        /** @description Respuesta provincial al pedido de corrección RENAPER. */
+        ResponderSubsanacionRenaper: {
+            comentario: string;
+            /** Format: uri */
+            archivo?: string;
         };
         /**
          * @description * `SIN_CRUCE` - Sin cruce
@@ -2776,7 +3012,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Expediente"];
+                    "application/json": components["schemas"]["ExpedienteDetalle"];
                 };
             };
         };
@@ -2968,7 +3204,13 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AsignarTecnico"];
+                "application/x-www-form-urlencoded": components["schemas"]["AsignarTecnico"];
+                "multipart/form-data": components["schemas"]["AsignarTecnico"];
+            };
+        };
         responses: {
             200: {
                 headers: {
@@ -3019,6 +3261,28 @@ export interface operations {
                 };
                 content: {
                     "application/octet-stream": string;
+                };
+            };
+        };
+    };
+    expedientes_finalizar_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Un valor de entero único que identifique este Expediente. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccionResultado"];
                 };
             };
         };
@@ -3092,6 +3356,33 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ImportacionResultado"];
                 };
+            };
+        };
+    };
+    expedientes_leer_novedades_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Un valor de entero único que identifique este Expediente. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LeerNovedades"];
+                "application/x-www-form-urlencoded": components["schemas"]["LeerNovedades"];
+                "multipart/form-data": components["schemas"]["LeerNovedades"];
+            };
+        };
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -3237,6 +3528,34 @@ export interface operations {
             };
         };
     };
+    expedientes_reabrir_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Un valor de entero único que identifique este Expediente. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReabrirExpediente"];
+                "application/x-www-form-urlencoded": components["schemas"]["ReabrirExpediente"];
+                "multipart/form-data": components["schemas"]["ReabrirExpediente"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccionResultado"];
+                };
+            };
+        };
+    };
     expedientes_recepcionar_create: {
         parameters: {
             query?: never;
@@ -3353,6 +3672,30 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReprocesoResultado"];
+                };
+            };
+        };
+    };
+    expedientes_alta_excel_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["AltaExcel"];
+                "application/x-www-form-urlencoded": components["schemas"]["AltaExcel"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProcesarExpedienteRespuesta"];
                 };
             };
         };
@@ -3533,7 +3876,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Legajo"];
+                    "application/json": components["schemas"]["LegajoDetalle"];
                 };
             };
         };
@@ -3639,6 +3982,54 @@ export interface operations {
             };
         };
     };
+    legajos_datos_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Un valor de entero único que identifique este Expediente Ciudadano. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DatosEditablesLegajo"];
+                };
+            };
+        };
+    };
+    legajos_datos_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Un valor de entero único que identifique este Expediente Ciudadano. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EditarDatosLegajo"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DatosEditablesLegajo"];
+                };
+            };
+        };
+    };
     legajos_documentos_list: {
         parameters: {
             query?: {
@@ -3682,6 +4073,33 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MotivoPreview"];
+                };
+            };
+        };
+    };
+    legajos_responder_renaper_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Un valor de entero único que identifique este Expediente Ciudadano. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["ResponderSubsanacionRenaper"];
+                "application/x-www-form-urlencoded": components["schemas"]["ResponderSubsanacionRenaper"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccionResultado"];
                 };
             };
         };

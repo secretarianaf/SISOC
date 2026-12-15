@@ -1,4 +1,5 @@
 import type { AxiosInstance } from "axios";
+import type { components } from "./openapi";
 import type {
   AccionResultado,
   AsignacionTecnico,
@@ -7,12 +8,15 @@ import type {
   ComentarioLegajo,
   CupoMovimiento,
   DocumentoLegajo,
+  DatosEditablesLegajo,
+  EditarDatosLegajo,
   Expediente,
   FilaCupoProvincia,
   HistorialEstado,
   ImportacionResultado,
   LocalidadLookup,
   Legajo,
+  LegajoDetalle,
   MetricasCupo,
   MotivoPreview,
   OpcionCatalogo,
@@ -64,7 +68,7 @@ export const celiaquiaApi = (http: AxiosInstance) => ({
         .then((r) => r.data as Blob),
 
     obtener: (id: number) =>
-      http.get<Expediente>(`expedientes/${id}/`).then((r) => r.data),
+      http.get<Expediente & { novedades_pendientes?: number[] }>(`expedientes/${id}/`).then((r) => r.data),
 
     crear: (datos: {
       numero_expediente?: string;
@@ -79,6 +83,23 @@ export const celiaquiaApi = (http: AxiosInstance) => ({
       return http.post<Expediente>("expedientes/", form).then((r) => r.data);
     },
 
+    altaExcel: (datos: {
+      numero_expediente?: string;
+      observaciones?: string;
+      excel_masivo: File;
+      preview_token: string;
+    }) => {
+      const form = new FormData();
+      if (datos.numero_expediente)
+        form.append("numero_expediente", datos.numero_expediente);
+      if (datos.observaciones) form.append("observaciones", datos.observaciones);
+      form.append("excel_masivo", datos.excel_masivo);
+      form.append("preview_token", datos.preview_token);
+      return http
+        .post<components["schemas"]["ProcesarExpedienteRespuesta"]>("expedientes/alta-excel/", form)
+        .then((r) => r.data);
+    },
+
     actualizar: (
       id: number,
       datos: { numero_expediente?: string; observaciones?: string },
@@ -86,6 +107,13 @@ export const celiaquiaApi = (http: AxiosInstance) => ({
       http
         .patch<Expediente>(`expedientes/${id}/`, datos)
         .then((r) => r.data),
+
+    /** Finaliza el expediente luego del cruce. */
+    finalizar: (id: number) => http.post(`expedientes/${id}/finalizar/`).then((r) => r.data),
+
+    /** Reabre un expediente finalizado y registra el motivo en el historial. */
+    reabrir: (id: number, motivo: string) =>
+      http.post(`expedientes/${id}/reabrir/`, { motivo }).then((r) => r.data),
 
     eliminar: (id: number) => http.delete(`expedientes/${id}/`),
 
@@ -226,6 +254,9 @@ export const celiaquiaApi = (http: AxiosInstance) => ({
         )
         .then((r) => r.data),
 
+    leerNovedades: (id: number, ids: number[]) =>
+      http.post(`expedientes/${id}/leer-novedades/`, { ids }),
+
     confirmarEnvio: (id: number) =>
       http.post(`expedientes/${id}/confirmar-envio/`).then((r) => r.data),
 
@@ -243,8 +274,8 @@ export const celiaquiaApi = (http: AxiosInstance) => ({
         .post(`expedientes/${id}/asignar-tecnico/`, { tecnico_id })
         .then((r) => r.data),
 
-    desasignarTecnico: (id: number) =>
-      http.post(`expedientes/${id}/desasignar-tecnico/`).then((r) => r.data),
+    desasignarTecnico: (id: number, tecnico_id: number) =>
+      http.post(`expedientes/${id}/desasignar-tecnico/`, { tecnico_id }).then((r) => r.data),
 
     subirCruce: (id: number, archivo: File) => {
       const form = new FormData();
@@ -292,7 +323,17 @@ export const celiaquiaApi = (http: AxiosInstance) => ({
 
   legajos: {
     /** Un legajo por id, acotado a los expedientes que el usuario puede ver. */
-    obtener: (id: number) => http.get<Legajo>(`legajos/${id}/`).then((r) => r.data),
+    obtener: (id: number) => http.get<LegajoDetalle>(`legajos/${id}/`).then((r) => r.data),
+
+    /** Datos personales actuales, servidos solo si el backend autoriza editar. */
+    datos: (id: number) =>
+      http.get<DatosEditablesLegajo>(`legajos/${id}/datos/`).then((r) => r.data),
+
+    /** Reemplaza el formulario completo; evita que omitir opcionales los borre. */
+    actualizarDatos: (id: number, datos: EditarDatosLegajo) =>
+      http
+        .put<DatosEditablesLegajo>(`legajos/${id}/datos/`, datos)
+        .then((r) => r.data),
 
     listar: (params?: {
       expediente?: number;
@@ -373,6 +414,19 @@ export const celiaquiaApi = (http: AxiosInstance) => ({
       http
         .post<Legajo>(`legajos/${id}/confirmar-subsanacion/`)
         .then((r) => r.data),
+
+    /** La respuesta de identidad no confirma la subsanación técnica. */
+    responderSubsanacionRenaper: (
+      id: number,
+      { comentario, archivo }: { comentario: string; archivo?: File },
+    ) => {
+      const form = new FormData();
+      form.append("comentario", comentario);
+      if (archivo) form.append("archivo", archivo);
+      return http
+        .post<AccionResultado>(`legajos/${id}/responder-renaper/`, form)
+        .then((r) => r.data);
+    },
 
     /** La provincia adjunta evidencia nueva para la subsanacion activa. */
     responderSubsanacion: (

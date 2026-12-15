@@ -4,6 +4,8 @@ from dispositivos.views import (
     DispositivoCreateView,
     DispositivoUpdateView,
     DispositivoDeleteView,
+    DispositivoDarDeBajaView,
+    DispositivoReactivarView,
     DispositivoListView,
     DispositivoMapView,
     DispositivoLocationView,
@@ -62,6 +64,21 @@ urlpatterns = [
             DispositivoDeleteView.as_view()
         ),
         name="dispositivos_eliminar",
+    ),
+    # Baja lógica y reactivación (RN-18): la misma regla que la eliminación.
+    path(
+        "dispositivos/<int:pk>/dar-de-baja",
+        permissions_any_required(["dispositivos.delete_dispositivo"])(
+            DispositivoDarDeBajaView.as_view()
+        ),
+        name="dispositivos_dar_de_baja",
+    ),
+    path(
+        "dispositivos/<int:pk>/reactivar",
+        permissions_any_required(["dispositivos.delete_dispositivo"])(
+            DispositivoReactivarView.as_view()
+        ),
+        name="dispositivos_reactivar",
     ),
     path(
         "dispositivos/",

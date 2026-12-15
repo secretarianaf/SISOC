@@ -179,6 +179,7 @@ LISTADO_DEFINED_GROUPS = (
     BootstrapGroupSeed(
         "CDI - Referente centro",
         (
+            "centrodeinfancia.cambiar_dias_apertura_centrodeinfancia",
             "auth.add_user",
             "auth.view_user",
             "auth.role_centro_de_infancia_editar",
@@ -222,6 +223,7 @@ LISTADO_DEFINED_GROUPS = (
             "auth.delete_user",
             "auth.view_user",
             "centrodeinfancia.cambiar_estado_centrodeinfancia",
+            "centrodeinfancia.corregir_dias_apertura_centrodeinfancia",
             "centrodeinfancia.add_centrodeinfancia",
             "centrodeinfancia.change_centrodeinfancia",
             "centrodeinfancia.delete_centrodeinfancia",
@@ -290,6 +292,7 @@ LISTADO_DEFINED_GROUPS = (
             "auth.change_user",
             "auth.view_user",
             "centrodeinfancia.cambiar_estado_centrodeinfancia",
+            "centrodeinfancia.cambiar_dias_apertura_centrodeinfancia",
             "centrodeinfancia.add_centrodeinfancia",
             "centrodeinfancia.change_centrodeinfancia",
             "centrodeinfancia.delete_centrodeinfancia",
@@ -311,6 +314,7 @@ LISTADO_DEFINED_GROUPS = (
     BootstrapGroupSeed(
         "CDI - Trabajador",
         (
+            "centrodeinfancia.cambiar_dias_apertura_centrodeinfancia",
             "centrodeinfancia.view_centrodeinfancia",
             "centrodeinfancia.add_trabajador",
             "centrodeinfancia.change_trabajador",
@@ -1166,6 +1170,14 @@ LISTADO_DEFINED_GROUPS = (
             "datacalle.add_encuesta",
             "datacalle.change_encuesta",
             "datacalle.delete_encuesta",
+            # Administra los dispositivos de alojamiento de su provincia
+            # (modulo-datacalle.md, #3060). El alcance territorial lo aplica
+            # `apply_dispositivos_scope`; dar de baja usa `delete_dispositivo`.
+            "dispositivos.view_dispositivo",
+            "dispositivos.add_dispositivo",
+            "dispositivos.change_dispositivo",
+            "dispositivos.delete_dispositivo",
+            "dispositivos.ver_mapa_dispositivo",
             # Da de alta y de baja a sus entrevistadores. El alcance sale de la
             # delegación del perfil (grupos_asignables / roles_asignables), que
             # configura un administrador al crear al coordinador.
@@ -1191,6 +1203,12 @@ LISTADO_DEFINED_GROUPS = (
             "datacalle.add_encuesta",
             "datacalle.change_encuesta",
             "datacalle.delete_encuesta",
+            # Dispositivos de todas las provincias (#3060).
+            "dispositivos.view_dispositivo",
+            "dispositivos.add_dispositivo",
+            "dispositivos.change_dispositivo",
+            "dispositivos.delete_dispositivo",
+            "dispositivos.ver_mapa_dispositivo",
             # Da de alta coordinadores y relevadores de cualquier provincia.
             "auth.view_user",
             "auth.add_user",

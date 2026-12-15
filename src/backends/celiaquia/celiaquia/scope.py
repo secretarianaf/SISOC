@@ -86,6 +86,18 @@ def apply_provincial_expediente_scope(queryset: QuerySet, user) -> QuerySet:
     return queryset.filter(combined_q).distinct()
 
 
+def tecnico_asignado(expediente, user) -> bool:
+    return expediente.asignaciones_tecnicos.filter(tecnico=user, activa=True).exists()
+
+
+def expedientes_asignados(queryset: QuerySet, user) -> QuerySet:
+    return queryset.filter(
+        asignaciones_tecnicos__tecnico=user,
+        asignaciones_tecnicos__activa=True,
+        asignaciones_tecnicos__deleted_at__isnull=True,
+    ).distinct()
+
+
 def scope_expedientes(queryset: QuerySet, user) -> QuerySet:
     """Alcance completo por rol, en el mismo orden de precedencia que el listado.
 
@@ -100,7 +112,7 @@ def scope_expedientes(queryset: QuerySet, user) -> QuerySet:
     if is_coordinador(user):
         return queryset
     if is_tecnico(user):
-        return queryset.filter(asignaciones_tecnicos__tecnico=user).distinct()
+        return expedientes_asignados(queryset, user)
     return queryset.filter(usuario_provincia=user)
 
 

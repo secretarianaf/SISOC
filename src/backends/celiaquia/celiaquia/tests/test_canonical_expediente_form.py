@@ -1,13 +1,16 @@
 """Canonical alta/edición of Expedientes reuse the native form and views."""
 
+from io import BytesIO
+
 import pytest
 from django.core.files.base import ContentFile
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.http import HttpResponse
 from django.urls import reverse
 from django.utils import timezone
+from openpyxl import Workbook
 
-from celiaquia.models import EstadoExpediente, Expediente
+from celiaquia.models import EstadoExpediente, EstadoLegajo, Expediente, RegistroErroneo
 from celiaquia.tests.test_permisos_dashboard_reporte import _usuario
 
 pytestmark = pytest.mark.django_db
@@ -24,11 +27,30 @@ def _upload(name="carga.xlsx", content=b"excel-bytes"):
     return SimpleUploadedFile(name, content, content_type=XLSX)
 
 
+def _nomina(documento="no-es-un-dni"):
+    workbook = Workbook()
+    workbook.active.append(["DOCUMENTO", "APELLIDO", "NOMBRE"])
+    workbook.active.append([documento, "SOL", "ANA"])
+    buffer = BytesIO()
+    workbook.save(buffer)
+    return buffer.getvalue()
+
+
+def _previsualizar(client, contenido):
+    respuesta = client.post(
+        reverse("expediente_preview_excel"),
+        {"excel_masivo": _upload(content=contenido)},
+    )
+    assert respuesta.status_code == 200
+    return respuesta.json()
+
+
 @pytest.fixture
 def enabled(settings, tmp_path):
     settings.REACT_VERTICALES_ACTIVAS = ("celiaquia",)
     settings.MEDIA_ROOT = tmp_path
     EstadoExpediente.objects.get_or_create(nombre="CREADO")
+    EstadoLegajo.objects.get_or_create(nombre="DOCUMENTO_PENDIENTE")
     return settings
 
 
@@ -81,15 +103,26 @@ def test_create_projection_exposes_native_fields_limits_and_urls(client, enabled
     assert response["Cache-Control"] == "private, no-store"
 
 
-def test_valid_json_create_matches_native_create(client, enabled):
+def test_alta_json_previsualiza_sin_guardar_y_procesa_la_nomina(
+    client, enabled, tmp_path
+):
     user = _usuario("form_create", "view_expediente")
     client.force_login(user)
+    contenido = _nomina()
+    preview = _previsualizar(client, contenido)
+    assert preview["total_rows"] == 1
+    assert preview["rows"][0]["apellido"] == "SOL"
+    assert not Expediente.objects.exists()
+    assert not RegistroErroneo.objects.exists()
+    assert not any(path.is_file() for path in tmp_path.rglob("*"))
+
     response = client.post(
         NEW,
         {
             "numero_expediente": "EX-JSON",
             "observaciones": "nota",
-            "excel_masivo": _upload(),
+            "excel_masivo": _upload(content=contenido),
+            "preview_token": preview["preview_token"],
         },
         **ACCEPT,
     )
@@ -102,9 +135,49 @@ def test_valid_json_create_matches_native_create(client, enabled):
     assert expediente.numero_expediente == "EX-JSON"
     assert expediente.observaciones == "nota"
     assert expediente.usuario_provincia == user
-    assert expediente.estado.nombre == "CREADO"
+    assert expediente.estado.nombre == "EN_ESPERA"
     assert expediente.excel_masivo_cargado_por == user
-    assert expediente.excel_masivo.name.endswith(".xlsx")
+    assert expediente.excel_masivo_procesado_por == user
+    assert expediente.excel_masivo.read() == contenido
+    assert RegistroErroneo.objects.filter(expediente=expediente).count() == 1
+
+
+def test_alta_rechaza_sin_previsualizar_o_con_excel_o_usuario_distinto(client, enabled):
+    client.force_login(_usuario("preview_owner", "view_expediente"))
+    contenido = _nomina()
+    token = _previsualizar(client, contenido).get("preview_token", "no emitido")
+
+    def intentar(archivo, prueba=None):
+        payload = {"excel_masivo": archivo}
+        if prueba:
+            payload["preview_token"] = prueba
+        respuesta = client.post(NEW, payload, **ACCEPT)
+        assert respuesta.status_code == 400
+        assert respuesta.json()["errors"]["excel_masivo"]
+        assert not Expediente.objects.exists()
+
+    intentar(_upload(content=contenido))
+    intentar(_upload(content=_nomina("otro-documento")), token)
+    client.force_login(_usuario("preview_otro", "view_expediente"))
+    intentar(_upload(content=contenido), token)
+
+
+def test_alta_no_guarda_expediente_ni_archivo_si_falla_la_importacion(
+    client, enabled, tmp_path
+):
+    client.force_login(_usuario("preview_parse", "view_expediente"))
+    # La vista previa histórica también lee CSV; el importador requiere un XLSX.
+    contenido = b"DOCUMENTO,APELLIDO,NOMBRE\n12345678,SOL,ANA\n"
+    token = _previsualizar(client, contenido)["preview_token"]
+    response = client.post(
+        NEW,
+        {"excel_masivo": _upload(content=contenido), "preview_token": token},
+        **ACCEPT,
+    )
+    assert response.status_code == 400
+    assert response.json()["errors"]["excel_masivo"]
+    assert not Expediente.objects.exists()
+    assert not any(path.is_file() for path in tmp_path.rglob("*"))
 
 
 @pytest.mark.parametrize(
@@ -282,8 +355,15 @@ def test_static_shell_needs_flag_and_screen_marker(
 def test_non_json_post_still_reaches_native_view(client, enabled):
     user = _usuario("form_native_post", "view_expediente")
     client.force_login(user)
+    contenido = _nomina()
+    preview = _previsualizar(client, contenido)
     response = client.post(
-        NEW, {"numero_expediente": "EX-HTML", "excel_masivo": _upload()}
+        NEW,
+        {
+            "numero_expediente": "EX-HTML",
+            "excel_masivo": _upload(content=contenido),
+            "preview_token": preview["preview_token"],
+        },
     )
     expediente = Expediente.objects.get()
     assert response.status_code == 302
@@ -297,6 +377,15 @@ def test_non_json_post_still_reaches_native_view(client, enabled):
 def test_json_post_without_flag_is_native(client, settings, enabled):
     settings.REACT_VERTICALES_ACTIVAS = ()
     client.force_login(_usuario("form_flag_off", "view_expediente"))
-    response = client.post(NEW, {"excel_masivo": _upload()}, **ACCEPT)
+    contenido = _nomina()
+    preview = _previsualizar(client, contenido)
+    response = client.post(
+        NEW,
+        {
+            "excel_masivo": _upload(content=contenido),
+            "preview_token": preview["preview_token"],
+        },
+        **ACCEPT,
+    )
     assert response.status_code == 302
-    assert Expediente.objects.count() == 1
+    assert Expediente.objects.get().estado.nombre == "EN_ESPERA"

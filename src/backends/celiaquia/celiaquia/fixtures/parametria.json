@@ -70,6 +70,13 @@
     }
 },
 {
+    "model": "celiaquia.estadoexpediente",
+    "pk": 3004,
+    "fields": {
+        "nombre": "FINALIZADO"
+    }
+},
+{
     "model": "celiaquia.estadolegajo",
     "pk": 10,
     "fields": {

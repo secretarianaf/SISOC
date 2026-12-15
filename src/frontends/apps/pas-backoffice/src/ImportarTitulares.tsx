@@ -7,20 +7,26 @@ import { useState, type FormEvent } from "react";
 import { Alert, alpha, Box, Button, Card, Chip, Collapse, Link as MuiLink, Paper, Stack, Typography } from "@mui/material";
 import ArrowBack from "@mui/icons-material/ArrowBack";
 import ArrowUpward from "@mui/icons-material/ArrowUpward";
+import Download from "@mui/icons-material/Download";
 import InsertDriveFile from "@mui/icons-material/InsertDriveFileOutlined";
 import UploadFile from "@mui/icons-material/UploadFile";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
-import { pasGet, pasPost } from "./api";
+import { descargarPlantillaTitulares, pasGet, pasPost } from "./api";
 import { Cargando, ErrorPas } from "./Estado";
 import { ErrorOperacion } from "./Gestion";
 
 type Resultado = { total: number; creados: number; duplicados: number; errores: string[] };
 
-const OBLIGATORIAS = ["Apellidos", "Nombres", "DNI", "CUIT", "Provincia", "Municipio"];
-const OPCIONALES = ["Género", "Calle", "Altura", "Email", "UltimoEstadoPas", "AvisoLiquidacion"];
+type FormatoImportacion = {
+  archivo: { label: string; accept: string };
+  columnas_obligatorias: string[];
+  columnas_opcionales: string[];
+};
+
 const REGLAS = [
   "También se aceptan los encabezados Apellido y Nombre.",
+  "La fecha de nacimiento es opcional. Si la completás, usá dd-mm-aaaa o dd/mm/aaaa, por ejemplo 15-04-1985 o 15/04/1985.",
   "Calle y Altura forman el domicilio; los opcionales vacíos quedan sin dato.",
   "Género admite M, F o X (encabezado Género, ciudadano_genero o ciudadano_genero_cod).",
   "Si no se informa UltimoEstadoPas, el titular queda Activo.",
@@ -32,18 +38,23 @@ function tamanio(bytes: number) {
   return bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 }
 
-/** Formato del CSV: columnas como chips y las reglas a demanda. */
-function FormatoArchivo() {
+function FormatoArchivo({ formato }: { formato: FormatoImportacion }) {
   const [reglas, setReglas] = useState(false);
+  const plantilla = useMutation({ mutationFn: descargarPlantillaTitulares });
   return <Paper variant="outlined" component="aside" aria-labelledby="pas-import-formato" sx={(theme) => ({ p: 2.5, borderRadius: `${theme.radius.large}px` })}>
     <Typography id="pas-import-formato" component="h2" variant="subtitle1Medium">Formato del archivo</Typography>
     <Typography variant="overline" component="p" color="text.secondary" sx={{ pt: 1.5 }}>Columnas obligatorias</Typography>
     <Stack direction="row" useFlexGap spacing={0.75} sx={{ flexWrap: "wrap", pt: 0.5 }}>
-      {OBLIGATORIAS.map((columna) => <Chip key={columna} size="small" color="primary" variant="outlined" label={columna} />)}
+      {formato.columnas_obligatorias.map((columna) => <Chip key={columna} size="small" color="primary" variant="outlined" label={columna} />)}
     </Stack>
     <Typography variant="overline" component="p" color="text.secondary" sx={{ pt: 1.5 }}>Opcionales</Typography>
     <Stack direction="row" useFlexGap spacing={0.75} sx={{ flexWrap: "wrap", pt: 0.5 }}>
-      {OPCIONALES.map((columna) => <Chip key={columna} size="small" label={columna} />)}
+      {formato.columnas_opcionales.map((columna) => <Chip key={columna} size="small" label={columna} />)}
+    </Stack>
+    <Stack spacing={1} sx={{ mt: 2, alignItems: "flex-start" }}>
+      <Button variant="outlined" startIcon={<Download />} disabled={plantilla.isPending}
+        onClick={() => plantilla.mutate()}>Descargar plantilla</Button>
+      {plantilla.isError && <Alert severity="error">No se pudo descargar la plantilla. Volvé a intentar.</Alert>}
     </Stack>
     <MuiLink component="button" type="button" variant="body2" aria-expanded={reglas} aria-controls="pas-import-reglas"
       onClick={() => setReglas(!reglas)} sx={{ mt: 2 }}>{reglas ? "Ocultar reglas de importación" : "Ver reglas de importación"}</MuiLink>
@@ -78,7 +89,7 @@ function ResumenImportacion({ resultado }: { resultado: Resultado }) {
 export function ImportarTitularesPage({ volver = "/", volverTexto = "Volver al Panel de control" }: { volver?: string; volverTexto?: string }) {
   const [archivo, setArchivo] = useState<File | null>(null);
   const cache = useQueryClient();
-  const consulta = useQuery({ queryKey: ["pas", "titulares/importar/"], queryFn: () => pasGet("titulares/importar/") });
+  const consulta = useQuery({ queryKey: ["pas", "titulares/importar/"], queryFn: () => pasGet<FormatoImportacion>("titulares/importar/") });
   const importar = useMutation({
     mutationFn: (file: File) => {
       const form = new FormData();
@@ -94,7 +105,7 @@ export function ImportarTitularesPage({ volver = "/", volverTexto = "Volver al P
       <div>
         <Typography variant="overline" color="text.secondary" component="p">Programa de Acompañamiento Social</Typography>
         <Typography component="h1" variant="h5">Importar titulares</Typography>
-        <Typography variant="body2" color="text.secondary">Alta masiva de titulares desde un archivo CSV.</Typography>
+        <Typography variant="body2" color="text.secondary">Alta masiva de titulares desde un archivo CSV o Excel (.xlsx).</Typography>
       </div>
       <Button component={Link} to={volver} variant="outlined" startIcon={<ArrowBack />} sx={{ alignSelf: { xs: "flex-start", md: "center" } }}>{volverTexto}</Button>
     </Stack>
@@ -110,14 +121,14 @@ export function ImportarTitularesPage({ volver = "/", volverTexto = "Volver al P
             display: "flex", flexDirection: { xs: "column", sm: "row" }, alignItems: { sm: "center" }, gap: 2 })}>
             {archivo ? <InsertDriveFile color="primary" sx={{ fontSize: 40 }} /> : <UploadFile sx={{ fontSize: 40, color: "text.secondary" }} />}
             <Box sx={{ flex: 1, minWidth: 0 }}>
-              <Typography variant="subtitle2" sx={{ overflowWrap: "anywhere" }}>{archivo ? archivo.name : "Seleccioná el archivo CSV del padrón"}</Typography>
+              <Typography variant="subtitle2" sx={{ overflowWrap: "anywhere" }}>{archivo ? archivo.name : "Seleccioná el archivo del padrón"}</Typography>
               <Typography variant="caption" color="text.secondary" component="p">
-                {archivo ? tamanio(archivo.size) : "Separado por coma, punto y coma o barra vertical, con encabezados en la primera fila."}
+                {archivo ? tamanio(archivo.size) : "Usá la primera fila para los encabezados. En CSV, separá las columnas con coma, punto y coma o barra vertical."}
               </Typography>
             </Box>
             <Button component="label" variant="outlined" startIcon={<UploadFile />} disabled={importar.isPending} sx={{ flexShrink: 0 }}>
               {archivo ? "Cambiar archivo" : "Seleccionar archivo"}
-              <input type="file" hidden accept=".csv" aria-label="Archivo CSV" onChange={(event) => {
+              <input type="file" hidden accept={consulta.data.archivo.accept} aria-label={consulta.data.archivo.label} onChange={(event) => {
                 setArchivo(event.target.files?.[0] ?? null);
                 importar.reset();
                 event.target.value = "";
@@ -129,12 +140,12 @@ export function ImportarTitularesPage({ volver = "/", volverTexto = "Volver al P
           <Stack direction="row" spacing={1} sx={{ justifyContent: "flex-end" }}>
             <Button component={Link} to={volver}>Cancelar</Button>
             <Button type="submit" variant="contained" startIcon={<ArrowUpward />} disabled={!archivo || importar.isPending}>
-              {importar.isPending ? "Importando…" : "Importar CSV"}
+              {importar.isPending ? "Importando…" : "Importar titulares"}
             </Button>
           </Stack>
         </Stack>
       </Card>
-      <FormatoArchivo />
+      <FormatoArchivo formato={consulta.data} />
     </Box>
   </Stack>;
 }

@@ -55,6 +55,19 @@ Para probar sin hosts reales: `python src/backends/kernel/tests/test_nginx_docke
 
 Los deploys no comparan, instalan ni recargan Nginx. Estas referencias no prueban la configuración activa; cualquier cambio en servidores requiere revisión y autorización separadas.
 
+## Límite para el formulario de DDJJ PAS
+
+Las referencias de producción, homologación y QA reservan una zona por entorno
+para `/pas/ddjj/formulario/`. Esta zona admite 20 solicitudes por segundo por
+IP y una ráfaga de 200 solicitudes excedentes sin demora. Nginx responde
+`429` al rebasar la ráfaga. Aplica al formulario y a las rutas de datos,
+municipios y envío de ambas versiones. Los demás módulos siguen usando sus
+reglas de tráfico. Una respuesta `429` del proxy deja disponible el enlace.
+
+Al comparar con el vhost efectivo, Infra debe comprobar que `$remote_addr`
+identifique al cliente. Si hay un proxy delante, la IP reenviada debe provenir
+de un intermediario de confianza.
+
 ## Límite de solicitudes (limit_req)
 
 Dónde vive la regla:

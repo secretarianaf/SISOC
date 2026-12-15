@@ -80,9 +80,9 @@ def otro_territorio():
     return provincia, municipio, localidad
 
 
-def _expediente_con_legajo(owner, territorio, doc, sufijo):
+def _expediente_con_legajo(owner, territorio, doc, sufijo, estado="EN_CARGA"):
     provincia, municipio, localidad = territorio
-    estado_exp, _ = EstadoExpediente.objects.get_or_create(nombre="EN_CARGA")
+    estado_exp, _ = EstadoExpediente.objects.get_or_create(nombre=estado)
     estado_legajo, _ = EstadoLegajo.objects.get_or_create(nombre="CARGADO")
     expediente = Expediente.objects.create(
         usuario_provincia=owner, estado=estado_exp, numero_expediente=f"EX-{sufijo}"
@@ -156,6 +156,41 @@ def test_tecnico_solo_ve_los_expedientes_asignados(client, territorio):
     ids = [fila["id"] for fila in response.json()["results"]]
 
     assert ids == [asignado.pk]
+
+
+def test_asignacion_inactiva_no_da_acceso_aunque_otro_tecnico_siga_activo(
+    client, territorio
+):
+    owner = _provincial("prov_equipo_api", territorio[0])
+    expediente, legajo = _expediente_con_legajo(owner, territorio, "30555556", "E-ACT")
+    retirado = _tecnico("tecnico_retirado_api")
+    activo = _tecnico("tecnico_activo_api")
+    expediente.asignaciones_tecnicos.create(tecnico=retirado, activa=False)
+    expediente.asignaciones_tecnicos.create(tecnico=activo, activa=True)
+    args = {"pk": expediente.pk}
+    urls = (
+        reverse("celiaquia-expediente-detail", kwargs=args),
+        reverse("expediente_detail", kwargs=args),
+    )
+
+    client.force_login(retirado)
+    respuesta = client.get(reverse("celiaquia-expediente-list"))
+    assert respuesta.status_code == 200
+    assert respuesta.json()["results"] == []
+    for url in urls:
+        assert client.get(url).status_code == 404
+    assert client.get(reverse("expediente_list")).status_code == 200
+    assert (
+        client.post(
+            reverse("legajo_revisar", args=[expediente.pk, legajo.pk]),
+            {"accion": "APROBAR"},
+        ).status_code
+        == 403
+    )
+
+    client.force_login(activo)
+    for url in urls:
+        assert client.get(url).status_code == 200
 
 
 def test_coordinador_ve_todos(client, territorio, otro_territorio):
@@ -321,7 +356,9 @@ def test_el_error_del_service_vuelve_como_400(client, territorio, mocker):
 
 def test_solicitar_subsanacion_delega_en_el_service(client, territorio, mocker):
     owner = _provincial("prov_subsanar", territorio[0])
-    _, legajo = _expediente_con_legajo(owner, territorio, "31777777", "Q")
+    _, legajo = _expediente_con_legajo(
+        owner, territorio, "31777777", "Q", estado="ASIGNADO"
+    )
     solicitar = mocker.patch("celiaquia.api_views.LegajoService.solicitar_subsanacion")
     # Es una accion del revisor, como en `LegajoSubsanarView`.
     client.force_login(_coordinador("coord_subsanar"))

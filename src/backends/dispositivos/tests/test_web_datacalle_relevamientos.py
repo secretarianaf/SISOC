@@ -209,6 +209,10 @@ def test_list_is_the_native_page_with_the_same_rows(web, geo, equipo):
         "equipo": 2,
         "estado": "planificado",
         "estado_display": "Planificado",
+        "municipio": "Capital",
+        "localidades": [l.nombre for l in zonas.localidades.all()],
+        "area_operativa": "Plaza",
+        "periodo": {"inicio": "25/09/2026", "fin": "25/09/2026"},
         "urls": {
             "detail": f"{NATIVE}{zonas.pk}/",
             "edit": f"{NATIVE}{zonas.pk}/editar/",
@@ -404,6 +408,8 @@ def test_detail_projects_the_native_page(web, geo, equipo, admin):
         "gps": "-31,4, -64,18",
         "observacion_asentamiento": list(native.context["observacion_asentamiento"]),
         "otra_observacion": "Sin novedades",
+        "fecha_dia": "20/09/2026",
+        "origen": "app",
     }
     assert body["cierre"]["gps"] in native.content.decode()
     assert body["resumen_casos"] == native.context["resumen_casos"]
@@ -415,14 +421,15 @@ def test_detail_projects_the_native_page(web, geo, equipo, admin):
     assert primero == {
         "id": primero["id"],
         "codigo": "C51",
-        "persona": "",
-        "lugar": "",
         "sin_entrevista_por_franja": False,
         "estado": "completa",
         "estado_display": "Completa",
         "es_formulario_menores": True,
         "cargado": "16/09/26 10:51",
         "url": reverse("datacalle_casos_detalle", args=[primero["id"]]),
+        "cargado_completo": "16/09/2026 10:51",
+        "persona_texto": "",
+        "relevador": None,
     }
     assert body["breadcrumb"] == [
         {"text": "Relevamientos", "url": NATIVE},

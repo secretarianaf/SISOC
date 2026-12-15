@@ -4,30 +4,24 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DsThemeProvider, SnackbarProvider } from "@sisoc/ui/ds";
 
-const llamadas: string[] = [];
 const sesionObtener = vi.fn();
-const crear = vi.fn(async () => {
-  llamadas.push("crear");
-  return { id: 258 };
-});
-const procesar = vi.fn(async () => {
-  llamadas.push("procesar");
-  return {
-    detail: "ok",
-    resultado: { creados: 24, errores: 0, excluidos: 0, excluidos_detalle: [] },
-  };
-});
+const altaExcel = vi.fn(async () => ({
+  detail: "Expediente creado y procesado.",
+  expediente: { id: 258 },
+  resultado: { creados: 24, errores: 0, excluidos: 0, excluidos_detalle: [] },
+}));
 const previewExcel = vi.fn(async () => ({
   headers: ["documento", "apellido"],
   rows: [{ documento: "30111222", apellido: "Sosa" }],
   total_rows: 1,
   shown_rows: 1,
+  preview_token: "vista-previa",
 }));
 
 vi.mock("../api", () => ({
   api: {
     sesion: { obtener: sesionObtener },
-    expedientes: { crear, procesar, previewExcel, plantillaExcel: vi.fn() },
+    expedientes: { altaExcel, previewExcel, plantillaExcel: vi.fn() },
   },
 }));
 
@@ -60,7 +54,6 @@ const adjuntar = (f: File) =>
 const GDE_OK = "EX-2026-108480391-APN-DDNAYF#MCH";
 
 beforeEach(() => {
-  llamadas.length = 0;
   vi.clearAllMocks();
   sesionObtener.mockResolvedValue({ rol: "provincia" });
 });
@@ -145,18 +138,36 @@ describe("Nuevo expediente", () => {
     expect(
       (await screen.findAllByText(/Obligatorio\. Excel \(\.xlsx\) de hasta 5 MB/)).length,
     ).toBeGreaterThan(0);
-    expect(crear).not.toHaveBeenCalled();
+    expect(altaExcel).not.toHaveBeenCalled();
   });
 
-  it("crea y procesa en orden, avisa con un Snackbar y abre el detalle", async () => {
+  it("previsualiza el Excel vigente y confirma el alta y el procesamiento en un solo pedido", async () => {
     montar();
     await screen.findByLabelText("Número de expediente");
-    adjuntar(excel());
-    fireEvent.click(screen.getByRole("button", { name: "Crear expediente" }));
+    adjuntar(excel("primero.xlsx"));
+    const confirmar = screen.getByRole("button", { name: "Crear expediente" });
+    expect(confirmar).toBeDisabled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Previsualizar Excel" }));
+    expect(await screen.findByText("Sosa")).toBeInTheDocument();
+    expect(confirmar).toBeEnabled();
+    expect(altaExcel).not.toHaveBeenCalled();
+
+    const segundo = excel("segundo.xlsx");
+    adjuntar(segundo);
+    expect(confirmar).toBeDisabled();
+    expect(screen.queryByText("Sosa")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Previsualizar Excel" }));
+    expect(await screen.findByText("Sosa")).toBeInTheDocument();
+    fireEvent.click(confirmar);
 
     expect(await screen.findByText("Detalle del expediente")).toBeInTheDocument();
-    expect(llamadas).toEqual(["crear", "procesar"]);
-    expect(procesar).toHaveBeenCalledWith(258);
+    expect(altaExcel).toHaveBeenCalledExactlyOnceWith({
+      numero_expediente: undefined,
+      observaciones: undefined,
+      excel_masivo: segundo,
+      preview_token: "vista-previa",
+    });
     expect(await screen.findByText("Expediente 258 creado: se cargaron 24 legajos")).toBeInTheDocument();
   });
 

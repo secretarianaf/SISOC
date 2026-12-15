@@ -1,11 +1,26 @@
 import logging
 import json
 from functools import lru_cache
+from hashlib import sha256
 from django.db import transaction
-from django.core.exceptions import ValidationError
+from django.core import signing
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.contrib.auth import get_user_model
 from django.utils import timezone
-from celiaquia.models import EstadoExpediente, Expediente, ExpedienteEstadoHistorial
+from celiaquia import novedades
+from celiaquia.models import TipoNovedad
+from celiaquia.models import (
+    ESTADO_CRUCE_FINALIZADO,
+    ESTADO_FINALIZADO,
+    EstadoExpediente,
+    Expediente,
+    ExpedienteEstadoHistorial,
+)
+from celiaquia.permissions import (
+    bloquear_expediente,
+    puede_reabrir_expediente,
+    tiene_permiso_finalizar_expediente,
+)
 from celiaquia.services.importacion_service import ImportacionService
 from celiaquia.services.legajo_service import LegajoService
 from celiaquia.services.validacion_edad_service import ValidacionEdadService
@@ -164,7 +179,7 @@ ESTADOS_PARA_PROCESAR = ("CREADO",)
 #: "Reprocesar cruce".
 ESTADOS_PARA_CRUCE = ("ASIGNADO", "PROCESO_DE_CRUCE", "CRUCE_FINALIZADO")
 ESTADOS_PARA_ASIGNAR_TECNICO = ("RECEPCIONADO", "ASIGNADO")
-ESTADOS_PARA_NOMINA_SINTYS = ("ASIGNADO", "PROCESO_DE_CRUCE", "CRUCE_FINALIZADO")
+ESTADOS_PARA_NOMINA_SINTYS = (*ESTADOS_PARA_CRUCE, ESTADO_FINALIZADO)
 
 
 def exigir_estado(expediente, estados, accion: str) -> None:
@@ -183,7 +198,46 @@ def exigir_estado(expediente, estados, accion: str) -> None:
         )
 
 
+_PREVIEW_ALTA_SALT = "celiaquia.expediente.preview-alta"
+_PREVIEW_ALTA_MAX_AGE = 60 * 60
+
+
+def _identidad_preview(archivo, usuario):
+    digest = sha256(archivo.name.encode() + b"\0")
+    # Django UploadedFile.chunks starts at offset zero; rewind for the import.
+    for chunk in archivo.chunks():
+        digest.update(chunk)
+    archivo.seek(0)
+    return {"usuario": usuario.pk, "excel": digest.hexdigest()}
+
+
 class ExpedienteService:
+    @staticmethod
+    @transaction.atomic
+    def finalizar(expediente_id, usuario):
+        expediente = bloquear_expediente(expediente_id)
+        if not tiene_permiso_finalizar_expediente(usuario, expediente):
+            raise PermissionDenied(
+                "Solo Coordinación o un técnico activo asignado pueden finalizar."
+            )
+        exigir_estado(expediente, (ESTADO_CRUCE_FINALIZADO,), "finalizar el expediente")
+        _set_estado(expediente, ESTADO_FINALIZADO, usuario)
+        novedades.registrar(expediente.pk, TipoNovedad.FINALIZADO)
+        return expediente
+
+    @staticmethod
+    @transaction.atomic
+    def reabrir(expediente_id, usuario, motivo):
+        if not puede_reabrir_expediente(usuario):
+            raise PermissionDenied("Solo Coordinación puede reabrir el expediente.")
+        expediente = bloquear_expediente(expediente_id)
+        exigir_estado(expediente, (ESTADO_FINALIZADO,), "reabrir el expediente")
+        motivo = (motivo or "").strip()
+        if not motivo:
+            raise ValidationError("El motivo de reapertura es obligatorio.")
+        _set_estado(expediente, ESTADO_CRUCE_FINALIZADO, usuario, observaciones=motivo)
+        return expediente
+
     @staticmethod
     @transaction.atomic
     def create_expediente(usuario_provincia, datos_metadatos, excel_masivo):
@@ -206,14 +260,77 @@ class ExpedienteService:
         return expediente
 
     @staticmethod
+    def previsualizar_alta(archivo, usuario, max_rows=None):
+        preview = ImportacionService.preview_excel(archivo, max_rows=max_rows)
+        preview["preview_token"] = signing.dumps(
+            _identidad_preview(archivo, usuario), salt=_PREVIEW_ALTA_SALT
+        )
+        return preview
+
+    @staticmethod
+    def crear_y_procesar_excel(usuario, datos_metadatos, archivo, preview_token):
+        """Confirma el Excel previsualizado sin dejar un alta parcial."""
+        try:
+            preview = signing.loads(
+                preview_token, salt=_PREVIEW_ALTA_SALT, max_age=_PREVIEW_ALTA_MAX_AGE
+            )
+        except signing.BadSignature:
+            preview = None
+        if preview is None or preview != _identidad_preview(archivo, usuario):
+            raise ValidationError(
+                "Previsualizá el Excel seleccionado antes de guardar."
+            )
+
+        archivo_guardado = None
+        cargado_en = timezone.now()
+        try:
+            with transaction.atomic():
+                expediente = ExpedienteService.create_expediente(
+                    usuario, datos_metadatos, None
+                )
+                resultado = ExpedienteService._procesar_excel(
+                    expediente, usuario, archivo
+                )
+
+                # El storage no participa de la transacción. Guardar el archivo
+                # recién después de importar evita dejarlo ante un Excel ilegible.
+                expediente.excel_masivo.save(archivo.name, archivo, save=False)
+                archivo_guardado = expediente.excel_masivo
+                expediente.excel_masivo_cargado_por = usuario
+                expediente.excel_masivo_cargado_en = cargado_en
+                expediente.save(
+                    update_fields=[
+                        "excel_masivo",
+                        "excel_masivo_cargado_por",
+                        "excel_masivo_cargado_en",
+                    ]
+                )
+        except Exception:
+            if archivo_guardado is not None:
+                try:
+                    archivo_guardado.delete(save=False)
+                except Exception:
+                    logger.exception(
+                        "No se pudo limpiar el archivo de un alta fallida."
+                    )
+            raise
+        return expediente, resultado
+
+    @staticmethod
     @transaction.atomic
     def procesar_expediente(expediente: Expediente, usuario):
         exigir_estado(expediente, ESTADOS_PARA_PROCESAR, "procesar el expediente")
         if not expediente.excel_masivo:
             raise ValidationError("No hay archivo Excel cargado para procesar.")
 
+        return ExpedienteService._procesar_excel(
+            expediente, usuario, expediente.excel_masivo
+        )
+
+    @staticmethod
+    def _procesar_excel(expediente, usuario, archivo):
         result = ImportacionService.importar_legajos_desde_excel(
-            expediente, expediente.excel_masivo, usuario
+            expediente, archivo, usuario
         )
         _set_estado(expediente, "PROCESADO", usuario)
         logger.info(
@@ -315,6 +432,8 @@ class ExpedienteService:
             )
 
         _set_estado(expediente, "CONFIRMACION_DE_ENVIO", usuario)
+        if isinstance(expediente, Expediente) and expediente.pk:
+            novedades.registrar(expediente.pk, TipoNovedad.ENVIADO)
         if expediente is not expediente_recibido:
             # La vista usa la instancia recibida para construir la respuesta.
             expediente_recibido.estado_id = expediente.estado_id
@@ -384,24 +503,14 @@ class ExpedienteService:
         return expediente
 
     @staticmethod
-    @transaction.atomic
     def asignar_tecnico(expediente: Expediente, tecnico, usuario):
-        # La misma regla que `AsignarTecnicoView`: sin recepcionar no se asigna,
-        # y un expediente ya cruzado no vuelve a ASIGNADO.
-        exigir_estado(expediente, ESTADOS_PARA_ASIGNAR_TECNICO, "asignar un técnico")
+        from celiaquia.services.asignacion_service import AsignacionService
+
         if isinstance(tecnico, int):
             tecnico = User.objects.get(pk=tecnico)
 
-        from celiaquia.models import (
-            AsignacionTecnico,
-        )  # pylint: disable=import-outside-toplevel
-
-        asignacion, _ = AsignacionTecnico.objects.get_or_create(
-            expediente=expediente, tecnico=tecnico
-        )
-
-        _set_estado(expediente, "ASIGNADO", usuario)
+        asignacion = AsignacionService.asignar_tecnico(expediente, tecnico, usuario)
         logger.info(
             "Técnico %s asignado al expediente %s", tecnico.username, expediente.pk
         )
-        return expediente
+        return asignacion.expediente

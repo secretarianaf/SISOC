@@ -245,6 +245,30 @@ describe("Dispositivos form", () => {
     expect(geography.load).toHaveBeenCalledWith("/ajax/load-localidades/?municipio_id=5");
   });
 
+  it("keeps the province, municipio and localidad a person picks (the browser fires input before change, #3066)", async () => {
+    serve(form());
+    geography.load = vi.fn((url: string) => Promise.resolve(url.includes("municipio_id") ? [{ id: 8, nombre: "Tolosa" }] : [{ id: 5, nombre: "La Plata" }]));
+    setup();
+    await screen.findByRole("heading", { name: "Identificación del dispositivo" });
+    // A real pick: the browser sets the value, then dispatches `input` and only afterwards `change`.
+    const elegir = (name: string, value: string) => {
+      const select = input(name);
+      select.value = value;
+      fireEvent.input(select);
+      fireEvent.change(select);
+    };
+    elegir("provincia", "1");
+    expect(input("provincia").value).toBe("1");
+    expect(geography.load).toHaveBeenCalledWith("/ajax/load-municipios/?provincia_id=1");
+    await waitFor(() => expect(Array.from(input("municipio").querySelectorAll("option")).map((o) => o.textContent)).toEqual(["---------", "La Plata"]));
+    elegir("municipio", "5");
+    expect(input("municipio").value).toBe("5");
+    await waitFor(() => expect(Array.from(input("localidad").querySelectorAll("option")).map((o) => o.textContent)).toEqual(["---------", "Tolosa"]));
+    elegir("localidad", "8");
+    expect(input("localidad").value).toBe("8");
+    expect(input("provincia").value).toBe("1");
+  });
+
   it("reports a localidades load that fails in the map status", async () => {
     serve(form({}, { municipio: { choices: [empty, { value: "5", label: "La Plata" }] } }));
     geography.load = vi.fn(() => Promise.reject(new Error("x")));

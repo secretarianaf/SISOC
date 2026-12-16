@@ -102,6 +102,24 @@ def test_norm_col_estado_tipo_doc_and_edad(mocker):
     assert ok2 is False and "18" in err2
 
 
+def test_validar_edad_responsable_adulto_mas_joven_que_beneficiario_es_valido():
+    responsable = date.today() - timedelta(days=20 * 366)
+    beneficiario = date.today() - timedelta(days=30 * 366)
+    ok, warnings, err = module.validar_edad_responsable(responsable, beneficiario)
+    assert ok is True and warnings == [] and err is None
+
+
+def test_validar_edad_responsable_menor_falla_sin_fecha_de_beneficiario():
+    responsable = date.today() - timedelta(days=16 * 366)
+    ok, _w, err = module.validar_edad_responsable(responsable, None)
+    assert ok is False and "18" in err
+
+
+def test_validar_edad_responsable_sin_fecha_de_responsable_es_valido():
+    ok, _w, err = module.validar_edad_responsable(None, date.today())
+    assert ok is True and err is None
+
+
 def test_generar_plantilla_and_preview_csv(mocker):
     blob = module.ImportacionService.generar_plantilla_excel()
     assert isinstance(blob, bytes)

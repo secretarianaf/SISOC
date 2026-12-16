@@ -177,28 +177,23 @@ IMPORTACION_EDITABLE_FIELDS = (
 
 
 def validar_edad_responsable(fecha_nac_responsable, fecha_nac_beneficiario):
-    """Valida edad del responsable vs beneficiario. Retorna (ok, warnings, error)."""
-    from datetime import date
+    """Valida que el responsable sea mayor de edad. Retorna (ok, warnings, error).
 
+    El responsable puede ser mas joven que el beneficiario: la unica regla de
+    edad es que tenga 18 anos o mas. La fecha del beneficiario no interviene.
+    """
+    del fecha_nac_beneficiario
     warnings_edad = []
-    error = None
 
-    if not fecha_nac_responsable or not fecha_nac_beneficiario:
+    if not fecha_nac_responsable:
         return True, warnings_edad, None
 
-    try:
-        edad_responsable = (date.today() - fecha_nac_responsable).days // 365
-        edad_beneficiario = (date.today() - fecha_nac_beneficiario).days // 365
+    edad_responsable = ValidacionEdadService.calcular_edad(fecha_nac_responsable)
+    if edad_responsable is not None and edad_responsable < 18:
+        error = f"Responsable debe ser mayor de 18 anos (tiene {edad_responsable})"
+        return False, warnings_edad, error
 
-        if edad_responsable < 18:
-            error = f"Responsable debe ser mayor de 18 anos (tiene {edad_responsable})"
-        elif edad_responsable < edad_beneficiario:
-            error = "Responsable mas joven que beneficiario"
-    except Exception as e:
-        logger.warning("Error validando edad: %s", e)
-        return True, warnings_edad, None
-
-    return error is None, warnings_edad, error
+    return True, warnings_edad, None
 
 
 def _leer_excel_importacion(data: bytes) -> pd.DataFrame:

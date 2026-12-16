@@ -130,6 +130,10 @@ def test_el_tope_de_nomina_descuenta_las_identidades_reservadas():
         "tope": 2,
         "ocupados": 1,
         "completo": False,
+        "texto": (
+            "1 de 2 lugares ocupados "
+            "(5 personas conveniadas, 3 con identidad reservada)"
+        ),
     }
 
 
@@ -165,6 +169,10 @@ def test_el_tope_nunca_es_negativo():
         "tope": 0,
         "ocupados": 0,
         "completo": True,
+        "texto": (
+            "0 de 0 lugares ocupados "
+            "(2 personas conveniadas, 5 con identidad reservada)"
+        ),
     }
 
 
@@ -363,3 +371,106 @@ def test_los_asistentes_de_otros_programas_no_suman_el_dato(admin_client):
 
     assert contexto["nomina_asistentes"] == 2
     assert contexto["nomina_pct_sin_dato"] == 0
+
+
+@pytest.mark.parametrize(
+    "tab, esperado", [("alimentaria", 5), ("todas", 5), ("actividades", 0)]
+)
+def test_la_nomina_suma_las_reservadas_salvo_en_actividades(
+    admin_client, tab, esperado
+):
+    # Las pestañas reconocen Abordaje Comunitario por el id del programa.
+    programa, _ = Programas.objects.update_or_create(
+        pk=3, defaults={"nombre": TRADICIONAL, "usa_admision_para_nomina": False}
+    )
+    comedor = Comedor.objects.create(nombre="Espacio 2917", programa=programa)
+    ComedorDatosConvenioPnud.objects.create(
+        comedor=comedor, personas_conveniadas=8, personas_identidad_reservada=3
+    )
+    _llenar_nomina(comedor, 2)
+    url = reverse("nomina_directa_ver", args=[comedor.pk])
+
+    contexto = admin_client.get(url, {"tab": tab}).context
+
+    assert contexto["nomina_tab"] == tab
+    assert contexto["cantidad_nomina"] == esperado
+
+
+def test_otros_programas_no_descuentan_un_valor_guardado():
+    comedor = _comedor("PNUD")
+    ComedorDatosConvenioPnud.objects.create(
+        comedor=comedor, personas_conveniadas=10, personas_identidad_reservada=4
+    )
+
+    assert resumen_cupo_nomina_alimentaria(comedor_id=comedor.pk) == {
+        "tope": 10,
+        "ocupados": 0,
+        "completo": False,
+        "texto": "0 de 10 lugares ocupados",
+    }
+
+
+@pytest.mark.parametrize(
+    "desde, hacia, esperado",
+    [
+        (TRADICIONAL, "PNUD", 0),
+        (SECOS, None, 0),
+        # Un valor que quedó de antes no puede reaparecer al volver.
+        ("PNUD", SECOS, 0),
+        (TRADICIONAL, SECOS, 4),
+    ],
+)
+def test_cambiar_de_programa_descarta_el_dato_si_deja_de_usarse(desde, hacia, esperado):
+    comedor = _comedor(desde)
+    datos = ComedorDatosConvenioPnud.objects.create(
+        comedor=comedor, personas_conveniadas=10, personas_identidad_reservada=4
+    )
+
+    comedor.programa = _comedor(hacia).programa if hacia else None
+    comedor.save()
+
+    datos.refresh_from_db()
+    assert datos.personas_identidad_reservada == esperado
+    assert datos.personas_conveniadas == 10
+
+
+def test_guardar_el_comedor_sin_cambiar_el_programa_conserva_el_dato():
+    comedor = _comedor(TRADICIONAL)
+    datos = ComedorDatosConvenioPnud.objects.create(
+        comedor=comedor, personas_conveniadas=10, personas_identidad_reservada=4
+    )
+
+    comedor.nombre = "Otro nombre"
+    comedor.save()
+    # El programa cambia en memoria pero no se guarda.
+    comedor.programa = _comedor("PNUD").programa
+    comedor.save(update_fields=["nombre"])
+
+    datos.refresh_from_db()
+    assert datos.personas_identidad_reservada == 4
+
+
+def test_vaciar_el_dato_en_el_admin_guarda_cero(admin_client):
+    datos = ComedorDatosConvenioPnud.objects.create(
+        comedor=_comedor(SECOS), personas_conveniadas=10, personas_identidad_reservada=4
+    )
+    url = reverse("admin:comedores_comedordatosconveniopnud_change", args=[datos.pk])
+    inicial = admin_client.get(url).context["adminform"].form.initial
+    envio = {k: v for k, v in inicial.items() if v is not None}
+
+    respuesta = admin_client.post(url, {**envio, "personas_identidad_reservada": ""})
+
+    assert respuesta.status_code == 302
+    datos.refresh_from_db()
+    assert datos.personas_identidad_reservada == 0
+    assert datos.personas_conveniadas == 10
+
+
+def test_el_script_de_derivacion_espera_a_que_exista_su_modal(admin_client):
+    url = reverse("nomina_directa_ver", args=[_comedor(SECOS).pk])
+
+    html = admin_client.get(url).content.decode()
+
+    script = re.search(r'nomina_derivar[^">]*\.js"( defer)?', html)
+    assert script.group(1) == " defer"
+    assert html.index('id="derivarConfirmarBtn"') > script.start()

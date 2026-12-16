@@ -540,7 +540,7 @@
                                type="search"
                                class="cdf-search"
                                placeholder="Buscar trabajador…" />
-                        {% if puede_editar_trabajadores %}
+                        {% if puede_crear_trabajadores %}
                             <a href="{% url 'centrodeinfancia_trabajador_crear' centro.id %}"
                                class="cdf-btn cdf-btn--gold">Agregar trabajador</a>
                         {% endif %}

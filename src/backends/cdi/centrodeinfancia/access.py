@@ -318,20 +318,26 @@ GRUPOS_SIMEPI_VEN_TRABAJADORES = frozenset(
         UserGroups.SIMEPI_EQUIPO_NACIONAL,
         UserGroups.SIMEPI_AUDITORIA,
         UserGroups.SIMEPI_EGP,
+        UserGroups.SIMEPI_ANALISTA_DATOS,
     )
 )
 FUNCIONES_CDI_VEN_TRABAJADORES = frozenset(("director_coordinador", "administrativo"))
+GRUPOS_NACIONALES_GESTION_TRABAJADORES = frozenset(
+    (UserGroups.SIMEPI_ADMINISTRADOR, UserGroups.SIMEPI_EQUIPO_NACIONAL)
+)
+ACCIONES_GESTION_TRABAJADORES = frozenset(("add", "change", "delete"))
 
 
 def ids_centros_trabajadores_visibles(user):
     """CDI cuyos trabajadores puede ver ``user``; ``None`` = todos los de su alcance.
 
-    - Superusuario y SIMEPI Administrador, Equipo Nacional, Auditoría y EGP: todos
-      (el alcance territorial lo aplica quien busca el centro).
+    - Superusuario y SIMEPI Administrador, Equipo Nacional, Auditoría, EGP y
+      Analista de datos: todos (el alcance territorial lo aplica quien busca el
+      centro).
     - Referente CDI: los centros con su acceso activo.
     - Trabajador CDI: los centros donde su legajo vinculado es del subcomponente
       CDI con función Director/a o coordinador/a o Administrativo/a.
-    - Resto (Analista de datos incluido) o vínculo incompleto: ninguno.
+    - Resto o vínculo incompleto: ninguno.
     """
     if not user or not getattr(user, "is_authenticated", False):
         return set()
@@ -341,6 +347,10 @@ def ids_centros_trabajadores_visibles(user):
     if grupos & GRUPOS_SIMEPI_VEN_TRABAJADORES:
         return None
 
+    return _ids_cdi_con_rol_local_trabajadores(user, grupos)
+
+
+def _ids_cdi_con_rol_local_trabajadores(user, grupos):
     from centrodeinfancia.models import AccesoCDI, Trabajador  # noqa: PLC0415
 
     ids = set()
@@ -365,6 +375,56 @@ def puede_ver_trabajadores_cdi(user, centro):
     """Regla única de la Fuerza de Trabajo (#2943) para un CDI ya acotado por alcance."""
     ids = ids_centros_trabajadores_visibles(user)
     return ids is None or centro.pk in ids
+
+
+def acciones_gestion_trabajadores_cdi(user, centro):
+    """Acciones autorizadas sobre un CDI ya acotado por la regla de lectura."""
+    if not user or not getattr(user, "is_authenticated", False):
+        return set()
+    acciones = {
+        accion
+        for accion in ACCIONES_GESTION_TRABAJADORES
+        if user.has_perm(f"centrodeinfancia.{accion}_trabajador")
+    }
+    if not acciones or user.is_superuser:
+        return acciones
+    if not user.groups.filter(name=UserGroups.SIMEPI_ANALISTA_DATOS).exists():
+        return acciones
+
+    # En ambientes existentes Analista puede conservar permisos de escritura.
+    # Cada acción debe estar concedida por otro grupo en su propio alcance.
+    grupos_gestores = GRUPOS_NACIONALES_GESTION_TRABAJADORES | {
+        UserGroups.SIMEPI_EGP,
+        UserGroups.CDI_REFERENTE_CENTRO,
+        UserGroups.CDI_TRABAJADOR,
+    }
+    permisos = user.groups.filter(
+        name__in=grupos_gestores,
+        permissions__content_type__app_label="centrodeinfancia",
+        permissions__content_type__model="trabajador",
+        permissions__codename__in=[f"{accion}_trabajador" for accion in acciones],
+    ).values_list("name", "permissions__codename")
+
+    acciones_por_grupo = {}
+    for grupo, codename in permisos:
+        acciones_por_grupo.setdefault(grupo, set()).add(codename.split("_", 1)[0])
+
+    autorizadas = set()
+    for grupo, concedidas in acciones_por_grupo.items():
+        if grupo in GRUPOS_NACIONALES_GESTION_TRABAJADORES:
+            autorizado = True
+        elif grupo == UserGroups.SIMEPI_EGP:
+            autorizado = (
+                is_territorial_user(user)
+                and aplicar_filtro_provincia_usuario(
+                    type(centro).objects.filter(pk=centro.pk), user
+                ).exists()
+            )
+        else:
+            autorizado = centro.pk in _ids_cdi_con_rol_local_trabajadores(user, {grupo})
+        if autorizado:
+            autorizadas.update(concedidas)
+    return autorizadas & acciones
 
 
 PERMISO_CAMBIAR_ESTADO_CDI = "centrodeinfancia.cambiar_estado_centrodeinfancia"

@@ -41,6 +41,7 @@ WRITES = ("INSERT", "UPDATE", "DELETE")
 VER = "centrodeinfancia.view_centrodeinfancia"
 BAJA_TRABAJADOR = "centrodeinfancia.delete_trabajador"
 EDITAR_TRABAJADOR = "centrodeinfancia.change_trabajador"
+ALTA_TRABAJADOR = "centrodeinfancia.add_trabajador"
 VETO = "El rol Auditoría tiene acceso de solo lectura."
 
 pytestmark = pytest.mark.django_db
@@ -359,16 +360,18 @@ def test_workers_and_actions_follow_the_native_permissions(datos):
     # dependiendo del permiso.
     en = [UserGroups.SIMEPI_EQUIPO_NACIONAL]
     solo = _cliente(_usuario("leg-trab-solo", grupos=en))
-    todo = _cliente(
+    editar_y_baja = _cliente(
         _usuario(
-            "leg-trab-todo",
+            "leg-trab-editar-baja",
             perms=(VER, EDITAR_TRABAJADOR, BAJA_TRABAJADOR),
             grupos=en,
         )
     )
+    alta = _cliente(_usuario("leg-trab-alta", perms=(VER, ALTA_TRABAJADOR), grupos=en))
 
     sin = solo.get(_detalle(centro.pk)).json()["trabajadores"]
-    con = todo.get(_detalle(centro.pk)).json()["trabajadores"]
+    con = editar_y_baja.get(_detalle(centro.pk)).json()["trabajadores"]
+    solo_alta = alta.get(_detalle(centro.pk)).json()["trabajadores"]
 
     fila = sin["filas"][0]
     assert fila["nombre"] == "Gómez, Lucía"
@@ -377,7 +380,10 @@ def test_workers_and_actions_follow_the_native_permissions(datos):
     fila = con["filas"][0]
     assert fila["editar"].endswith(f"/trabajadores/{datos['trabajador'].pk}/editar/")
     assert fila["eliminar"] == _baja_url(centro.pk, datos["trabajador"].pk)
-    assert con["crear_url"].endswith(f"/{centro.pk}/trabajadores/crear/")
+    assert con["crear_url"] is None
+    assert solo_alta["crear_url"].endswith(f"/{centro.pk}/trabajadores/crear/")
+    assert solo_alta["filas"][0]["editar"] is None
+    assert solo_alta["filas"][0]["eliminar"] is None
 
 
 def test_users_table_follows_the_native_per_row_credential_rule(datos):

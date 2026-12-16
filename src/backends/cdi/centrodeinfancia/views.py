@@ -52,6 +52,7 @@ from iam.services import user_has_permission_code
 from users.rate_limits import hit_rate_limit
 
 from centrodeinfancia.access import (
+    acciones_gestion_trabajadores_cdi,
     aplicar_scope_centros_cdi as _aplicar_scope_centros_cdi,
     es_auditor_simepi,
     es_egp_simepi,
@@ -287,6 +288,9 @@ def _build_trabajadores_context(request, centro):
     # Sin la regla de la Fuerza de Trabajo (#2943) no se muestran el contador, la
     # tarjeta ni sus botones.
     puede_ver = puede_ver_trabajadores_cdi(request.user, centro)
+    acciones = (
+        acciones_gestion_trabajadores_cdi(request.user, centro) if puede_ver else set()
+    )
     return {
         "puede_ver_trabajadores": puede_ver,
         "trabajadores": (
@@ -294,10 +298,9 @@ def _build_trabajadores_context(request, centro):
             if puede_ver
             else Trabajador.objects.none()
         ),
-        "puede_editar_trabajadores": puede_ver
-        and request.user.has_perm("centrodeinfancia.change_trabajador"),
-        "puede_eliminar_trabajadores": puede_ver
-        and request.user.has_perm("centrodeinfancia.delete_trabajador"),
+        "puede_crear_trabajadores": "add" in acciones,
+        "puede_editar_trabajadores": "change" in acciones,
+        "puede_eliminar_trabajadores": "delete" in acciones,
     }
 
 
@@ -322,6 +325,23 @@ class _AuditoriaSoloLecturaMixin:
         ):
             raise PermissionDenied("El rol Auditoría tiene acceso de solo lectura.")
         return super().dispatch(request, *args, **kwargs)
+
+
+class _GestionTrabajadorCDIMixin:
+    """Valida la acción independientemente del alcance de consulta."""
+
+    def _validar_accion_trabajador(self, centro):
+        if self.accion_trabajador not in acciones_gestion_trabajadores_cdi(
+            self.request.user, centro
+        ):
+            raise PermissionDenied(
+                "No tiene permiso para gestionar trabajadores en este CDI."
+            )
+
+    def get_object(self, queryset=None):
+        trabajador = super().get_object(queryset)
+        self._validar_accion_trabajador(trabajador.centro)
+        return trabajador
 
 
 def _unir_valores_renaper(valores_por_bloque):
@@ -956,9 +976,11 @@ class CentroDeInfanciaDeleteView(
 
 class TrabajadorCentroInfanciaCreateView(
     _AuditoriaSoloLecturaMixin,
+    _GestionTrabajadorCDIMixin,
     LoginRequiredMixin,
     CreateView,
 ):
+    accion_trabajador = "add"
     model = Trabajador
     form_class = TrabajadorCDIForm
     template_name = "centrodeinfancia/trabajador_form.html"
@@ -977,6 +999,7 @@ class TrabajadorCentroInfanciaCreateView(
         self.centro = _get_centro_cdi_scoped_or_404(request.user, pk=kwargs["pk"])
         if not puede_ver_trabajadores_cdi(request.user, self.centro):
             raise Http404
+        self._validar_accion_trabajador(self.centro)
         return super().dispatch(request, *args, **kwargs)
 
     def _get_form_initial(self, initial=None):
@@ -1216,9 +1239,11 @@ class TrabajadorCentroInfanciaCreateView(
 
 class TrabajadorCentroInfanciaUpdateView(
     _AuditoriaSoloLecturaMixin,
+    _GestionTrabajadorCDIMixin,
     LoginRequiredMixin,
     UpdateView,
 ):
+    accion_trabajador = "change"
     model = Trabajador
     form_class = TrabajadorCDIForm
     template_name = "centrodeinfancia/trabajador_form.html"
@@ -1270,21 +1295,22 @@ class TrabajadorCentroInfanciaDetailView(LoginRequiredMixin, DetailView):
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         context["centro"] = self.object.centro
-        context["puede_editar_trabajadores"] = self.request.user.has_perm(
-            "centrodeinfancia.change_trabajador"
+        acciones = acciones_gestion_trabajadores_cdi(
+            self.request.user, self.object.centro
         )
-        context["puede_eliminar_trabajadores"] = self.request.user.has_perm(
-            "centrodeinfancia.delete_trabajador"
-        )
+        context["puede_editar_trabajadores"] = "change" in acciones
+        context["puede_eliminar_trabajadores"] = "delete" in acciones
         return context
 
 
 class TrabajadorCentroInfanciaDeleteView(
     _AuditoriaSoloLecturaMixin,
+    _GestionTrabajadorCDIMixin,
     SoftDeleteDeleteViewMixin,
     LoginRequiredMixin,
     DeleteView,
 ):
+    accion_trabajador = "delete"
     model = Trabajador
     pk_url_kwarg = "trabajador_id"
     template_name = "centrodeinfancia/trabajador_confirm_delete.html"

@@ -239,7 +239,7 @@ def _trabajadores(context):
     return {
         "crear_url": (
             reverse("centrodeinfancia_trabajador_crear", args=[centro.pk])
-            if editar
+            if context["puede_crear_trabajadores"]
             else None
         ),
         "filas": filas,

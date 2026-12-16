@@ -1,7 +1,7 @@
 import json
 import os
 
-from django.http import JsonResponse
+from django.http import FileResponse, JsonResponse
 from django.shortcuts import get_object_or_404
 from django.views import View
 
@@ -10,6 +10,7 @@ from django.contrib.auth.mixins import LoginRequiredMixin
 from django.db.models import ProtectedError, Q
 from django.http import HttpResponseRedirect
 from django.urls import reverse
+from django.utils.cache import patch_cache_control
 from django.views.generic.detail import SingleObjectMixin
 from django.views.generic import (
     CreateView,
@@ -33,6 +34,7 @@ from .forms import DispositivoForm, DispositivoUbicacionForm
 from .models import Dispositivo
 from .services import (
     BajaBloqueadaError,
+    abrir_documentacion,
     apply_dispositivos_scope,
     cambiar_estado_dispositivo,
     delete_dispositivo,
@@ -41,6 +43,7 @@ from .services import (
     get_saved_dispositivo_location,
     geolocate_dispositivo,
     save_dispositivo_from_form,
+    url_documentacion,
 )
 
 
@@ -57,12 +60,13 @@ def _format_display_list(values, choices):
     return [labels.get(v, v) for v in values]
 
 
-def _format_file(file_field):
+def _format_file(dispositivo, campo):
+    file_field = getattr(dispositivo, campo)
     if not file_field:
         return None
     return {
         "name": os.path.basename(file_field.name),
-        "url": file_field.url,
+        "url": url_documentacion(dispositivo, campo),
     }
 
 
@@ -417,34 +421,34 @@ def build_detalle_secciones(dispositivo):
                 },
                 {
                     "label": "Documentación del dispositivo",
-                    "value": _format_file(dispositivo.documentacion_dispositivo),
+                    "value": _format_file(dispositivo, "documentacion_dispositivo"),
                     "kind": "file",
                 },
                 {
                     "label": "Documentación adicional 1",
                     "value": _format_file(
-                        dispositivo.documentacion_dispositivo_adicional_1
+                        dispositivo, "documentacion_dispositivo_adicional_1"
                     ),
                     "kind": "file",
                 },
                 {
                     "label": "Documentación adicional 2",
                     "value": _format_file(
-                        dispositivo.documentacion_dispositivo_adicional_2
+                        dispositivo, "documentacion_dispositivo_adicional_2"
                     ),
                     "kind": "file",
                 },
                 {
                     "label": "Documentación adicional 3",
                     "value": _format_file(
-                        dispositivo.documentacion_dispositivo_adicional_3
+                        dispositivo, "documentacion_dispositivo_adicional_3"
                     ),
                     "kind": "file",
                 },
                 {
                     "label": "Documentación adicional 4",
                     "value": _format_file(
-                        dispositivo.documentacion_dispositivo_adicional_4
+                        dispositivo, "documentacion_dispositivo_adicional_4"
                     ),
                     "kind": "file",
                 },
@@ -651,6 +655,34 @@ class _DispositivoEstadoView(LoginRequiredMixin, SingleObjectMixin, View):
         return HttpResponseRedirect(
             reverse("dispositivos_detalle", kwargs={"pk": dispositivo.pk})
         )
+
+
+class DispositivoDocumentacionView(LoginRequiredMixin, SingleObjectMixin, View):
+    """Serve one saved document with the territorial scope (404 outside it).
+
+    The URL permission is ``view_dispositivo`` or ``change_dispositivo``, the
+    same that open the detail and the edit form. Not served through ``/media/``.
+    """
+
+    model = Dispositivo
+    http_method_names = ["get", "head"]
+
+    def get_queryset(self):
+        return apply_dispositivos_scope(get_dispositivos_queryset(), self.request.user)
+
+    def get(self, request, *args, **kwargs):
+        archivo, nombre, content_type, en_linea = abrir_documentacion(
+            self.get_object(), kwargs["campo"]
+        )
+        response = FileResponse(
+            archivo,
+            as_attachment=not en_linea,
+            filename=nombre,
+            content_type=content_type,
+        )
+        response["X-Content-Type-Options"] = "nosniff"
+        patch_cache_control(response, private=True, no_store=True)
+        return response
 
 
 class DispositivoDarDeBajaView(_DispositivoEstadoView):

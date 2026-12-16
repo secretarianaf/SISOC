@@ -7,8 +7,8 @@ Rama del PR contra homologacion; un solo PR existente. Runner: pytest/SQLite, Do
 - S3: Verificar candidato y CI del PR sin fusionar, desplegar ni operar sobre bases de datos remotas.
 
 ## Tasks
-- [x] T1 · S1 · inline · ; riesgo 2, revisión independiente y probe de roles locales verificado.
-- [x] T2 · S2 · inline · ; reversión y permisos persistidos documentados.
+- [x] T1 · S1 · inline · `9fa7ca6d3`; riesgo 2, revisión independiente y probe de roles locales verificado.
+- [x] T2 · S2 · inline · `9fa7ca6d3`; reversión y permisos persistidos documentados.
 - [ ] T3 · S3 · inline · checks, push ordinario y estado GitHub.
 
 ## Log

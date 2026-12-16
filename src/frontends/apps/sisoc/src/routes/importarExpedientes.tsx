@@ -1,5 +1,5 @@
 /* eslint-disable react-refresh/only-export-components -- route module: validators and the navigation seam are exported for the tests. */
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type FormEvent, type MouseEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent, type MouseEvent, type ReactNode } from "react";
 import { leerCookie } from "@sisoc/api";
 import { Filters, Pagination, filtersConfigValid, type Favorites, type FiltersConfig } from "./listControls";
 import { accepted, internal, record, renderMain, text, useMainResource, webClient } from "./MainFrame";
@@ -130,19 +130,35 @@ function useSort<T>(rows: T[], columns: string[], cells: (r: T) => string[], att
 
 // --- List --------------------------------------------------------------------
 
-/** Gray button that keeps its colors on hover (Bootstrap 5.3 button variables). */
-const SIN_HOVER = { "--bs-btn-hover-bg": "var(--bs-btn-bg)", "--bs-btn-hover-border-color": "var(--bs-btn-border-color)", "--bs-btn-hover-color": "var(--bs-btn-color)" } as CSSProperties;
-const LIST_COLUMNS = ["numero_expediente_pago", "nombre", "periodo_pago", "tipo_lote", "cuit", "telefono", "email", "email", "email"];
-const LIST_TITLES = ["Nº Expediente de Pago", "Archivo", "Periodo", "Tipo", "Usuario", "Fecha de Subida", "Válidos", "Errores", "Importacion Completada"];
-const listCells = (r: Row) => [r.numero_expediente_pago, r.archivo, r.periodo_pago, r.tipo_lote ?? "", r.usuario, r.fecha_subida, r.count_exitos, r.count_errores, r.importacion_completada];
+/** Same visual language as `cdfCargaMasiva` (#3024): `cdf.css` plus the module adjustments. */
+const ESTILOS = (
+  <>
+    <link rel="stylesheet" href="/static/custom/css/cdf.css" />
+    <link rel="stylesheet" href="/static/custom/css/importarexpediente.css" />
+  </>
+);
+const LIST_COLUMNS = ["numero_expediente_pago", "nombre", "periodo_pago", "tipo_lote"];
+const LIST_TITLES = ["Expediente", "Archivo", "Período", "Tipo"];
+const listCells = (r: Row) => [r.numero_expediente_pago, r.archivo, r.periodo_pago, r.tipo_lote ?? ""];
+const plural = (n: number, palabra: string) => `${n} ${palabra}${n === 1 ? "" : "s"}`;
+
+function Vacio({ icon, titulo, texto, columnas }: { icon: string; titulo: string; texto: string; columnas: number }) {
+  return (
+    <tr><td colSpan={columnas}><div className="cdf-empty">
+      <i className={`fas ${icon}`} aria-hidden="true" />
+      <p className="cdf-empty-t">{titulo}</p>
+      <p className="cdf-empty-s">{texto}</p>
+    </div></td></tr>
+  );
+}
 
 export function ListContent({ data }: { data: ListData }) {
   const { shown, header } = useSort(data.results, LIST_COLUMNS, listCells, (r, c) => (c === "periodo_pago" ? r.periodo_orden : ""));
   return (
     <>
-      <link rel="stylesheet" href="/static/custom/css/listModerno.css" />
       <link rel="stylesheet" href="/static/custom/css/comedoresSearchBar.css" />
       <link rel="stylesheet" href="/static/custom/css/poncho_listados.css" />
+      {ESTILOS}
       <NativeToasts messages={data.messages} />
       <h2 className="text-center mb-4 poncho-titulo">Buscar Expedientes de Pago</h2>
       <Filters config={data.filters_config} action={data.urls.list} favorites={data.favorites} />
@@ -151,46 +167,55 @@ export function ListContent({ data }: { data: ListData }) {
           <a href={LIST} className="poncho-btn poncho-btn--neutro" data-restablecer-filtros-favoritos="true">Resetear</a>
         </div>
       </div>
-      <div className="row mt-4 max-width-100">
-        <div className="col-12">
-          <div className="card">
-            <div className="card-body">
-              <table className="table table-bordered table-striped projects">
-                <thead>
-                  <tr>
-                    {LIST_COLUMNS.map((c, i) => header(c, i, LIST_TITLES[i]))}
-                    <th style={{ width: "15%" }} className="notexport">Acciones</th>
-                  </tr>
-                </thead>
-                <tbody id="importarexpedientes-tbody">
-                  {shown.length ? shown.map((r) => (
-                    <tr key={r.id}>
-                      <td>{r.numero_expediente_pago}</td>
-                      <td><a href={r.detail_url} className="font-weight-bold link-handler" title="Ver detalles">{r.archivo}</a></td>
-                      <td data-periodo={r.periodo_orden}>{r.periodo_pago}</td>
-                      <td>{r.tipo_lote ?? ""}</td>
-                      <td>{r.usuario}</td>
-                      <td>{r.fecha_subida}</td>
-                      <td>{r.count_exitos}</td>
-                      <td>{r.count_errores}</td>
-                      <td>{r.importacion_completada}</td>
-                      <td className="project-actions text-right">
-                        <div className="action-buttons" role="group">
-                          <a href={r.detail_url} className="btn btn-primary link-handler" title="Ver detalle"><i className="fas fa-eye" />{" "}Ver</a>
-                          <a href={r.download_url} className="btn btn-secondary" title="Descargar archivo adjunto"><i className="fas fa-download" />{" "}Descargar</a>
-                        </div>
-                      </td>
-                    </tr>
-                  )) : <tr><td colSpan={10} className="text-center text-muted py-4">No hay expedientes disponibles.</td></tr>}
-                </tbody>
-              </table>
-            </div>
+      <div className="cdf-page mt-4">
+        <section className="cdf-card" aria-labelledby="exp-lotes">
+          <div className="cdf-card-head" id="exp-lotes">
+            <i className="fas fa-history" aria-hidden="true" />Lotes importados
+            {data.page.count > 0 && <span className="cdf-head-tools cdf-cm-head-count">{plural(data.page.count, "lote")}</span>}
           </div>
-        </div>
-      </div>
-      <div id="pagination-container">
-        <Pagination paginated={data.page.is_paginated} number={data.page.number} previous={data.page.previous} next={data.page.next} range={data.page.range}
-          href={(n) => `?${data.page.query_without_page}page=${n}`} count={shown.length ? data.page.count : null} />
+          <div className="cdf-card-body--flush cdf-tbl-scroll">
+            <table className="cdf-table table-comedor-moderno">
+              <thead>
+                <tr>
+                  {LIST_COLUMNS.map((c, i) => header(c, i, LIST_TITLES[i]))}
+                  <th>Resultado de la validación</th>
+                  <th>Importación</th>
+                  <th className="text-end notexport">Acciones</th>
+                </tr>
+              </thead>
+              <tbody id="importarexpedientes-tbody">
+                {shown.length ? shown.map((r) => (
+                  <tr key={r.id}>
+                    <td className="fw-bold text-nowrap">{r.numero_expediente_pago}</td>
+                    <td>
+                      <a href={r.detail_url} className="link-handler" title="Ver detalles">{r.archivo}</a>
+                      <div className="cdf-td-muted small">Subido el {r.fecha_subida} por {r.usuario}</div>
+                    </td>
+                    <td data-periodo={r.periodo_orden} className="text-nowrap">{r.periodo_pago}</td>
+                    <td>{r.tipo_lote && <span className={`cdf-pill ${r.tipo_lote === "Complementario" ? "cdf-pill--gold" : "cdf-pill--teal"}`}>{r.tipo_lote}</span>}</td>
+                    <td>
+                      <span className="cdf-cm-conteo">
+                        <span className="cdf-cm-chip cdf-cm-chip--ok" title="Registros válidos"><i className="fas fa-check" aria-hidden="true" /><span className="visually-hidden">Válidos:</span>{r.count_exitos}</span>
+                        <span className="cdf-cm-chip cdf-cm-chip--error" title="Registros con errores"><i className="fas fa-times" aria-hidden="true" /><span className="visually-hidden">Con errores:</span>{r.count_errores}</span>
+                      </span>
+                    </td>
+                    <td>{r.importacion_completada === "Si" ? <span className="cdf-pill cdf-pill--success">Completada</span> : <span className="cdf-pill cdf-pill--muted">Pendiente</span>}</td>
+                    <td className="text-end">
+                      <div className="cdf-actions justify-content-end flex-nowrap">
+                        <a href={r.detail_url} className="cdf-btn cdf-btn--primary link-handler" title="Ver detalle"><i className="fas fa-eye" aria-hidden="true" />Ver</a>
+                        <a href={r.download_url} className="cdf-btn" title="Descargar archivo adjunto" aria-label="Descargar archivo adjunto"><i className="fas fa-download" aria-hidden="true" /><span className="visually-hidden">Descargar</span></a>
+                      </div>
+                    </td>
+                  </tr>
+                )) : <Vacio columnas={7} icon="fa-inbox" titulo="No hay expedientes disponibles" texto="Cuando importe un archivo, va a aparecer acá para revisarlo y completar la importación." />}
+              </tbody>
+            </table>
+          </div>
+          <div id="pagination-container" className="cdf-card-foot">
+            <Pagination paginated={data.page.is_paginated} number={data.page.number} previous={data.page.previous} next={data.page.next} range={data.page.range}
+              href={(n) => `?${data.page.query_without_page}page=${n}`} count={shown.length ? data.page.count : null} />
+          </div>
+        </section>
       </div>
     </>
   );
@@ -201,11 +226,9 @@ function ListPage() {
   return renderMain(state, "Cargando lotes…", (data) => ({
     title: "Importar Expedientes", breadcrumb: <Migas actual="Listar" />, content: <ListContent data={data} />,
     appHeader: (
-      <div className="row g-2 align-items-center">
-        <div className="col-12 col-lg d-flex flex-wrap justify-content-start justify-content-lg-end gap-2 align-items-center">
-          {data.urls.plantilla && <a href={data.urls.plantilla} className="btn btn-md btn-secondary" style={SIN_HOVER} title="Descargar un Excel de ejemplo con las columnas que lleva el archivo"><i className="fas fa-file-excel me-1" />Descargar planilla de ejemplo</a>}
-          <a href={data.urls.upload} className="btn btn-md btn-primary" title="Importar Nuevo Archivo"><i className="fas fa-upload me-1" />Importar Nuevo Archivo</a>
-        </div>
+      <div className="cdf-page cdf-actions justify-content-start justify-content-lg-end">
+        {data.urls.plantilla && <a href={data.urls.plantilla} className="cdf-btn cdf-btn--gold" title="Descargar un Excel de ejemplo con las columnas que lleva el archivo"><i className="fas fa-file-excel" aria-hidden="true" />Descargar planilla de ejemplo</a>}
+        <a href={data.urls.upload} className="cdf-btn cdf-btn--primary" title="Importar Nuevo Archivo"><i className="fas fa-upload" aria-hidden="true" />Importar Nuevo Archivo</a>
       </div>
     ),
   }));
@@ -214,7 +237,7 @@ function ListPage() {
 // --- Detail ------------------------------------------------------------------
 
 const UNCERTAIN = "No se pudo confirmar el resultado. Revise el listado de lotes antes de volver a intentar.";
-const DETAIL_COLUMNS = ["nombre", "telefono", "email"];
+const DETAIL_COLUMNS = ["fila"];
 
 /** The two native `data-confirm-click` forms: confirm, post once, follow the native redirect. */
 function ActionButton({ endpoint, confirm, className, icon, label, title, busy, setBusy, setError, native = false }: {
@@ -237,40 +260,84 @@ function ActionButton({ endpoint, confirm, className, icon, label, title, busy, 
   return (
     <form method="post" action={native ? endpoint : ""} className="d-inline" onSubmit={(e) => void submit(e)}>
       <input type="hidden" name="csrfmiddlewaretoken" value={leerCookie("csrftoken") ?? ""} />
-      <button type="submit" className={className} title={title} disabled={busy}><i className={`${icon} me-1`} />{label}</button>
+      <button type="submit" className={className} title={title} disabled={busy}><i className={icon} aria-hidden="true" />{label}</button>
     </form>
   );
 }
 
-function DetailHeader({ data, setError }: { data: DetailData; setError: (e: string) => void }) {
+/** The batch actions, with the same conditions as before, in the footer of the batch card. */
+function LoteAcciones({ data, setError }: { data: DetailData; setError: (e: string) => void }) {
   const [busy, setBusy] = useState(false);
   const id = data.batch.id;
   return (
-    <div className="row g-2 align-items-center">
-      <div className="col-12 col-lg d-flex flex-wrap justify-content-start justify-content-lg-end gap-2 align-items-center">
-        {!data.batch.importacion_completada && <ActionButton endpoint={`${API}${id}/importar/`} confirm="¿Confirmar importación del lote?" className="btn btn-md btn-primary" icon="fas fa-upload" label="Completar Importación" title="Importar datos" busy={busy} setBusy={setBusy} setError={setError} />}
-        {" "}
-        {data.can_update_acreditacion && <><a href={`/importarexpedientes/${id}/fechas-acreditacion/`} className="btn btn-md btn-primary" title="Actualizar fechas de acreditación"><i className="fas fa-calendar-check me-1" />Actualizar fechas de acreditación</a>{" "}</>}
-        {data.delete_unimported_url && <ActionButton native endpoint={data.delete_unimported_url} confirm="¿Eliminar este archivo? Se borra el lote completo y no se puede recuperar." className="btn btn-md btn-danger" icon="fas fa-trash" label="Eliminar Archivo" title="Eliminar Archivo" busy={busy} setBusy={setBusy} setError={setError} />}
-        {data.can_undo_import && <ActionButton endpoint={`${API}${id}/borrar-datos/`} confirm="¿Deshacer la importación? Se borran los expedientes de este lote y los comedores vuelven al estado que tenían antes de importarlo." className="btn btn-md btn-danger" icon="fas fa-undo" label="Deshacer importación" title="Deshacer importación" busy={busy} setBusy={setBusy} setError={setError} />}
+    <div className="cdf-card-foot exp-acciones">
+      <div className="cdf-actions">
+        {data.delete_unimported_url && <ActionButton native endpoint={data.delete_unimported_url} confirm="¿Eliminar este archivo? Se borra el lote completo y no se puede recuperar." className="cdf-btn cdf-btn--danger" icon="fas fa-trash" label="Eliminar Archivo" title="Eliminar Archivo" busy={busy} setBusy={setBusy} setError={setError} />}
+        {data.can_undo_import && <ActionButton endpoint={`${API}${id}/borrar-datos/`} confirm="¿Deshacer la importación? Se borran los expedientes de este lote y los comedores vuelven al estado que tenían antes de importarlo." className="cdf-btn cdf-btn--danger" icon="fas fa-undo" label="Deshacer importación" title="Deshacer importación" busy={busy} setBusy={setBusy} setError={setError} />}
+        {data.undo_unavailable_reason && <span className="cdf-td-muted small">{data.undo_unavailable_reason}</span>}
       </div>
-      {data.undo_unavailable_reason && <div className="col-12 text-lg-end"><small className="text-muted">{data.undo_unavailable_reason}</small></div>}
+      <div className="cdf-actions">
+        {data.can_update_acreditacion && <a href={`/importarexpedientes/${id}/fechas-acreditacion/`} className="cdf-btn cdf-btn--gold" title="Actualizar fechas de acreditación"><i className="fas fa-calendar-check" aria-hidden="true" />Actualizar fechas de acreditación</a>}
+        {!data.batch.importacion_completada && <ActionButton endpoint={`${API}${id}/importar/`} confirm="¿Confirmar importación del lote?" className="cdf-btn cdf-btn--primary" icon="fas fa-upload" label="Completar Importación" title="Importar datos" busy={busy} setBusy={setBusy} setError={setError} />}
+      </div>
     </div>
   );
 }
 
-function Counter({ color, title, value, strong }: { color: string; title: string; value: number; strong?: string }) {
+function Destacado({ icon, titulo, valor, oro }: { icon: string; titulo: string; valor: ReactNode; oro?: boolean }) {
   return (
-    <div className="card mb-0" style={{ borderLeft: `4px solid ${color}` }}>
-      <div className="card-body py-2 px-3">
-        <small className="text-muted d-block">{title}</small>
-        <span className={`fw-semibold fs-4${strong ? ` ${strong}` : ""}`}>{value}</span>
+    <div className={`exp-destacado ${oro ? "exp-destacado--gold" : "exp-destacado--teal"}`}>
+      <i className={`fas ${icon} exp-destacado-i`} aria-hidden="true" />
+      <div>
+        <div className="exp-destacado-label">{titulo}</div>
+        <div className="exp-destacado-valor">{valor}</div>
       </div>
     </div>
   );
 }
 
-export function DetailContent({ initial, error }: { initial: DetailData; error: string }) {
+function Dato({ icon, titulo, valor }: { icon: string; titulo: string; valor: ReactNode }) {
+  return (
+    <div className="cdf-info-item">
+      <i className={`fas ${icon}`} aria-hidden="true" />
+      <div>
+        <div className="cdf-info-label">{titulo}</div>
+        <div className="cdf-info-value">{valor}</div>
+      </div>
+    </div>
+  );
+}
+
+function LoteResumen({ lote }: { lote: Lote }) {
+  return (
+    <>
+      <div className="exp-destacados">
+        <Destacado icon="fa-layer-group" titulo="Tipo de lote" valor={lote.tipo} oro={lote.es_complementario} />
+        <Destacado icon="fa-calendar-alt" titulo="Período" valor={<>{lote.periodo}{lote.periodo_cerrado !== null && <>{" "}<span className={`cdf-pill ${lote.periodo_cerrado ? "cdf-pill--muted" : "cdf-pill--success"}`}>{lote.periodo_cerrado ? "Cerrado" : "Abierto"}</span></>}</>} />
+      </div>
+      {lote.es_complementario && (
+        <div className="cdf-info-grid mb-4">
+          <Dato icon="fa-link" titulo="Principal asociada" valor={lote.principal_url ? <a href={lote.principal_url}>{lote.principal_label}</a> : "Sin principal"} />
+          <Dato icon="fa-comment-alt" titulo="Motivo" valor={lote.motivo || "Sin información"} />
+        </div>
+      )}
+    </>
+  );
+}
+
+function Stat({ tono, icon, value, title }: { tono: "ok" | "error" | "gold"; icon: string; value: number; title: string }) {
+  return (
+    <div className="exp-stat">
+      <span className={`exp-stat-i exp-stat-i--${tono}`}><i className={`fas ${icon}`} aria-hidden="true" /></span>
+      <div>
+        <div className="exp-stat-v">{value}</div>
+        <div className="exp-stat-l">{title}</div>
+      </div>
+    </div>
+  );
+}
+
+export function DetailContent({ initial, error, setError = () => undefined }: { initial: DetailData; error: string; setError?: (e: string) => void }) {
   const [data, setData] = useState(initial);
   const [consulta, setConsulta] = useState(initial.query);
   const [termino, setTermino] = useState(initial.query);
@@ -299,7 +366,7 @@ export function DetailContent({ initial, error }: { initial: DetailData; error: 
     const start = initial.query.trim() ? setTimeout(() => buscar(initial.query.trim()), 0) : undefined;
     return () => { clearTimeout(start); clearTimeout(timer.current); control.current?.abort(); };
   }, [initial.query, buscar]);
-  const cells = useCallback((r: ErrorRow) => [r.archivo, r.fila, r.mensaje], []);
+  const cells = useCallback((r: ErrorRow) => [r.fila], []);
   const none = useCallback(() => "", []);
   const { shown, header } = useSort(data.results, DETAIL_COLUMNS, cells, none);
   const onPagination = (e: MouseEvent<HTMLDivElement>) => {
@@ -311,67 +378,71 @@ export function DetailContent({ initial, error }: { initial: DetailData; error: 
   const page = data.page;
   return (
     <>
-      <link rel="stylesheet" href="/static/custom/css/cardsDetail.css" />
-      <link rel="stylesheet" href="/static/custom/css/listModerno.css" />
       <link rel="stylesheet" href="/static/custom/css/comedoresSearchBar.css" />
       <link rel="stylesheet" href="/static/custom/css/poncho_listados.css" />
+      {ESTILOS}
       <NativeToasts messages={[...data.messages, ...(error ? [{ message: error, level: "error" as const }] : [])]} />
-      {data.lote && <LoteResumen lote={data.lote} />}
-      <div className="d-flex flex-wrap gap-3 mb-4">
-        <Counter color="#198754" title="Registros Válidos" value={data.counts.validos} strong="text-success" />
-        <Counter color="#dc3545" title="Registros con Errores" value={data.counts.errores} strong="text-danger" />
-        <Counter color="#6f42c1" title="Con Acreditación" value={data.counts.con_acreditacion} />
-      </div>
-      <h2 className="text-center mb-4 poncho-titulo">Buscar Errores</h2>
-      <div className="poncho-search poncho-search--solo">
-        <div className="poncho-search__box">
-          <input type="search" id="ajax-search-input" className="poncho-search__input" placeholder="Buscar por Fila" title="Ingresar una Fila." autoComplete="off" aria-label="Ingresar una Fila."
-            value={consulta}
-            onChange={(e) => { const v = e.target.value; setConsulta(v); clearTimeout(timer.current); timer.current = setTimeout(() => buscar(v.trim()), 300); }}
-            onKeyDown={(e) => { if (e.key === "Escape") { clearTimeout(timer.current); setConsulta(""); buscar(""); } }} />
-          <button type="button" id="ajax-search-go" className="poncho-search__go" aria-label="Buscar" onClick={() => { clearTimeout(timer.current); buscar(consulta.trim()); }}>
-            <i className="fas fa-search" aria-hidden="true" />
-          </button>
-        </div>
-      </div>
-      <div className="poncho-search__meta"><span id="ajax-results-count">{consultada && termino.trim() ? `${data.page.count} resultado(s) encontrado(s)` : ""}</span></div>
-      <div id="ajax-loading-indicator" className="text-center py-3" style={{ display: cargando ? "block" : "none" }}>
-        <div className="spinner-border" role="status"><span className="sr-only">Cargando...</span></div>
-      </div>
-      <div className="row mt-3">
-        <div className="col-12 d-flex flex-wrap justify-content-end gap-2 search-actions">
-          <a href={initial.urls.list} className="poncho-btn poncho-btn--neutro">Resetear</a>
-        </div>
-      </div>
-      <div className="row mt-4 max-width-100">
-        <div className="col-12">
-          <div className="card">
-            <div className="card-body">
-              <table className="table table-bordered table-striped projects">
-                <thead><tr>{DETAIL_COLUMNS.map((c, i) => header(c, i, ["Archivo", "Fila", "Error"][i]))}</tr></thead>
-                <tbody id="importarexpedientes-tbody" style={{ opacity: cargando ? 0.5 : 1 }}>
-                  {fallo ? <tr><td colSpan={3} className="text-center text-danger py-4">Error al cargar los datos. Intente nuevamente.</td></tr>
-                    : shown.length ? shown.map((r) => (
-                      <tr key={r.id}>
-                        <td><a href={r.detail_url} className="font-weight-bold link-handler" title="Ver detalles">{r.archivo}</a></td>
-                        <td>{r.fila}</td>
-                        <td>
-                          <div className="alert alert-danger py-1 px-2 mb-0 d-inline-flex align-items-center" role="alert">
-                            <i className="fas fa-exclamation-circle mr-2" aria-hidden="true" />
-                            <span>{r.mensaje}</span>
-                          </div>
-                        </td>
-                      </tr>
-                    )) : <tr><td colSpan={5} className="text-center text-muted py-4">No hay errores registrados para este archivo.</td></tr>}
-                </tbody>
-              </table>
+      <div className="cdf-page cdf-cm">
+        <section className="cdf-card" aria-labelledby="exp-lote">
+          <div className="cdf-card-head" id="exp-lote">
+            <i className="fas fa-file-invoice-dollar" aria-hidden="true" />Detalle del lote
+            <span className="cdf-head-tools">
+              {data.batch.importacion_completada ? <span className="cdf-pill cdf-pill--success">Importación completada</span> : <span className="cdf-pill cdf-pill--muted">Pendiente de importar</span>}
+            </span>
+          </div>
+          <div className="cdf-card-body">
+            <p className="cdf-td-muted small text-break mb-3">{data.batch.label}</p>
+            {data.lote && <LoteResumen lote={data.lote} />}
+            <div className="exp-stats">
+              <Stat tono="ok" icon="fa-check" value={data.counts.validos} title="Registros válidos" />
+              <Stat tono="error" icon="fa-times" value={data.counts.errores} title="Registros con errores" />
+              <Stat tono="gold" icon="fa-calendar-check" value={data.counts.con_acreditacion} title="Con acreditación" />
             </div>
           </div>
-        </div>
-      </div>
-      <div id="pagination-container" onClick={onPagination}>
-        <Pagination paginated={page.is_paginated} number={page.number} previous={page.previous} next={page.next} range={page.range} count={shown.length ? page.count : null}
-          href={(n) => `?${termino ? `busqueda=${encodeURIComponent(termino)}&` : ""}${page.query_without_page}page=${n}`} />
+          <LoteAcciones data={initial} setError={setError} />
+        </section>
+
+        <section className="cdf-card exp-errores" aria-labelledby="exp-errores">
+          <div className="cdf-card-head" id="exp-errores">
+            <i className="fas fa-exclamation-triangle" aria-hidden="true" />Errores de validación
+            <span className="cdf-head-tools cdf-cm-head-count">{plural(data.counts.errores, "fila")}</span>
+          </div>
+          <div className="cdf-card-body pb-0">
+            <div className="poncho-search poncho-search--solo">
+              <div className="poncho-search__box">
+                <input type="search" id="ajax-search-input" className="poncho-search__input" placeholder="Buscar por Fila" title="Ingresar una Fila." autoComplete="off" aria-label="Ingresar una Fila."
+                  value={consulta}
+                  onChange={(e) => { const v = e.target.value; setConsulta(v); clearTimeout(timer.current); timer.current = setTimeout(() => buscar(v.trim()), 300); }}
+                  onKeyDown={(e) => { if (e.key === "Escape") { clearTimeout(timer.current); setConsulta(""); buscar(""); } }} />
+                <button type="button" id="ajax-search-go" className="poncho-search__go" aria-label="Buscar" onClick={() => { clearTimeout(timer.current); buscar(consulta.trim()); }}>
+                  <i className="fas fa-search" aria-hidden="true" />
+                </button>
+              </div>
+            </div>
+            <div className="poncho-search__meta"><span id="ajax-results-count">{consultada && termino.trim() ? `${data.page.count} resultado(s) encontrado(s)` : ""}</span></div>
+            <div id="ajax-loading-indicator" className="text-center py-3" style={{ display: cargando ? "block" : "none" }}>
+              <div className="spinner-border" role="status"><span className="sr-only">Cargando...</span></div>
+            </div>
+          </div>
+          <div className="cdf-card-body--flush cdf-tbl-scroll">
+            <table className="cdf-table table-comedor-moderno">
+              <thead><tr>{header("fila", 0, "Fila")}<th>Error</th></tr></thead>
+              <tbody id="importarexpedientes-tbody" style={{ opacity: cargando ? 0.5 : 1 }}>
+                {fallo ? <tr><td colSpan={2} className="text-center text-danger py-4">Error al cargar los datos. Intente nuevamente.</td></tr>
+                  : shown.length ? shown.map((r) => (
+                    <tr key={r.id}>
+                      <td className="fw-bold">{r.fila}</td>
+                      <td><span className="exp-error"><i className="fas fa-times-circle" aria-hidden="true" /><span>{r.mensaje}</span></span></td>
+                    </tr>
+                  )) : <Vacio columnas={2} icon="fa-check-circle" titulo="No hay errores para mostrar" texto="No hay filas con error en este archivo o en esta búsqueda." />}
+              </tbody>
+            </table>
+          </div>
+          <div id="pagination-container" className="cdf-card-foot" onClick={onPagination}>
+            <Pagination paginated={page.is_paginated} number={page.number} previous={page.previous} next={page.next} range={page.range} count={shown.length ? page.count : null}
+              href={(n) => `?${termino ? `busqueda=${encodeURIComponent(termino)}&` : ""}${page.query_without_page}page=${n}`} />
+          </div>
+        </section>
       </div>
     </>
   );
@@ -381,12 +452,11 @@ function DetailPage({ id }: { id: string }) {
   const [state] = useMainResource(`${API}${id}/${window.location.search}`, detailValid);
   const [error, setError] = useState("");
   return renderMain(state, "Cargando lote…", (data) => ({
-    title: "Importar Expedientes - Detalle", breadcrumb: <Migas actual="Detalle" />, content: <DetailContent initial={data} error={error} />,
-    appHeader: <DetailHeader data={data} setError={setError} />,
+    title: "Importar Expedientes - Detalle", breadcrumb: <Migas actual="Detalle" />, content: <DetailContent initial={data} error={error} setError={setError} />,
   }));
 }
 
-// --- Upload and accreditation dates (crispy markup) ----------------------------
+// --- Upload and accreditation dates -------------------------------------------
 
 /** `upload.html` icons the alert; `importarexpediente_acreditacion_upload.html` prints the text only (and its error class is `alert-error`). */
 function Alerts({ messages, close, icons }: { messages: Message[]; close: (i: number) => void; icons: boolean }) {
@@ -407,15 +477,24 @@ function Alerts({ messages, close, icons }: { messages: Message[]; close: (i: nu
   );
 }
 
-function LoteResumen({ lote }: { lote: Lote }) {
-  const dato = (titulo: string, valor: ReactNode) => <div><small className="text-muted d-block">{titulo}</small><span className="fw-semibold">{valor}</span></div>;
+/** Drop zone like `cdfCargaMasiva`: the input covers it, so a click or a drop fills the form's own input. */
+function ZonaArchivo({ field }: { field: Field }) {
+  const [archivo, setArchivo] = useState<File | null>(null);
+  const [encima, setEncima] = useState(false);
+  const id = `id_${field.name}`;
   return (
-    <div className="card mb-3"><div className="card-body py-2 px-3"><div className="d-flex flex-wrap gap-4">
-      {dato("Tipo de lote", lote.tipo)}
-      {dato("Período", <>{lote.periodo}{lote.periodo_cerrado !== null && <span className={`badge ms-1 ${lote.periodo_cerrado ? "bg-secondary" : "bg-success"}`}>{lote.periodo_cerrado ? "Cerrado" : "Abierto"}</span>}</>)}
-      {lote.es_complementario && dato("Principal asociada", lote.principal_url ? <a href={lote.principal_url}>{lote.principal_label}</a> : "Sin principal")}
-      {lote.es_complementario && dato("Motivo", lote.motivo || "Sin información")}
-    </div></div></div>
+    <div id={`div_${id}`} className="mb-3">
+      <label htmlFor={id} className={`cdf-cm-drop exp-drop${encima ? " is-over" : ""}${archivo ? " is-ready" : ""}`} id="exp-drop">
+        <input type="file" name={field.name} className="form-control" accept={field.accept} id={id} required
+          onChange={(e) => setArchivo(e.target.files?.[0] ?? null)}
+          onDragEnter={() => setEncima(true)} onDragOver={() => setEncima(true)} onDragLeave={() => setEncima(false)} onDrop={() => setEncima(false)} />
+        <i className="fas fa-cloud-upload-alt" aria-hidden="true" />
+        <span className="cdf-cm-drop-t" id="exp-drop-texto">
+          {archivo ? `${archivo.name} (${Math.max(1, Math.round(archivo.size / 1024))} KB)` : <>Arrastre el archivo acá o <u>elíjalo desde su equipo</u></>}
+        </span>
+        <span className="cdf-cm-drop-s">{field.label}</span>
+      </label>
+    </div>
   );
 }
 
@@ -423,38 +502,45 @@ function CrispyFields({ fields, fileKey }: { fields: Field[]; fileKey: number })
   const inicial = fields.find((f) => f.name === "tipo_lote")?.value;
   const [tipo, setTipo] = useState(typeof inicial === "string" ? inicial : "");
   const tieneTipo = fields.some((f) => f.name === "tipo_lote");
+  const campo = (f: Field) => {
+    const id = `id_${f.name}`;
+    const oculto = tieneTipo && SOLO_COMPLEMENTARIO.includes(f.name) && tipo !== "complementario";
+    const ayuda = f.help_text ? <div className="form-text">{f.help_text}</div> : null;
+    if (f.type === "file") return <ZonaArchivo key={`${f.name}:${fileKey}`} field={f} />;
+    if (f.type === "checkbox") {
+      return <div key={f.name} className="mb-3"><div id={`div_${id}`} className="form-check">
+        <input type="checkbox" name={f.name} className="checkboxinput form-check-input" id={id} defaultChecked={f.value === true} />{" "}
+        <label htmlFor={id} className="form-check-label">{f.label}</label>
+      </div></div>;
+    }
+    const label = <label htmlFor={id} className={`form-label${f.required ? " requiredField" : ""}`}>{f.label}{f.required && <span className="asteriskField">*</span>}</label>;
+    const control = f.type === "textarea"
+      ? <textarea name={f.name} className="textarea form-control" id={id} rows={2} defaultValue={String(f.value ?? "")} />
+      : <><select name={f.name} className="select form-select" id={id} defaultValue={String(f.value ?? "")}
+        onChange={f.name === "tipo_lote" ? (e) => setTipo(e.target.value) : undefined}>
+        {(f.choices ?? []).map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
+      </select>{" "}</>;
+    return <div key={f.name} id={`div_${id}`} className="mb-3" hidden={oculto}>
+      {label}{" "}
+      {control}
+      {ayuda}
+    </div>;
+  };
+  // The options that follow the file (delimiter and header) go side by side, as in `upload.html`.
+  const corte = fields.findIndex((f) => f.type === "file") + 1;
+  const despues = corte > 0 ? fields.slice(corte) : [];
   return (
     <>
-      {fields.map((f) => {
-        const id = `id_${f.name}`;
-        const oculto = tieneTipo && SOLO_COMPLEMENTARIO.includes(f.name) && tipo !== "complementario";
-        const ayuda = f.help_text ? <div className="form-text">{f.help_text}</div> : null;
-        if (f.type === "checkbox") {
-          return <div key={f.name} className="mb-3"><div id={`div_${id}`} className="form-check">
-            <input type="checkbox" name={f.name} className="checkboxinput form-check-input" id={id} defaultChecked={f.value === true} />{" "}
-            <label htmlFor={id} className="form-check-label">{f.label}</label>
-          </div></div>;
-        }
-        const label = <label htmlFor={id} className={`form-label${f.required ? " requiredField" : ""}`}>{f.label}{f.required && <span className="asteriskField">*</span>}</label>;
-        let control: ReactNode;
-        if (f.type === "file") control = <div><input key={fileKey} type="file" name={f.name} className="form-control" accept={f.accept} id={id} required />{" "}</div>;
-        else if (f.type === "textarea") control = <textarea name={f.name} className="textarea form-control" id={id} rows={2} defaultValue={String(f.value ?? "")} />;
-        else control = <><select name={f.name} className="select form-select" id={id} defaultValue={String(f.value ?? "")}
-          onChange={f.name === "tipo_lote" ? (e) => setTipo(e.target.value) : undefined}>
-          {(f.choices ?? []).map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
-        </select>{" "}</>;
-        return <div key={f.name} id={`div_${id}`} className="mb-3" hidden={oculto}>
-          {label}{" "}
-          {control}
-          {ayuda}
-        </div>;
-      })}
+      {(corte > 0 ? fields.slice(0, corte) : fields).map(campo)}
+      {despues.length > 0 && <div className="row g-3 mt-1 align-items-end">{despues.map((f) => <div key={f.name} className="col-sm-6">{campo(f)}</div>)}</div>}
     </>
   );
 }
 
-/** `busyLabel` marks the upload page: its rejected POST is a redirect (alerts and toast); the dates page re-renders (alerts above its notice); both also raise the layout toast. */
-function UploadForm({ fields, endpoint, initial, busyLabel, submit, notice }: { fields: Field[]; endpoint: string; initial: Message[]; busyLabel?: boolean; submit: ReactNode; notice?: ReactNode }) {
+/** `busyLabel` marks the upload page: its rejected POST is a redirect (alerts and toast); the dates page re-renders (alerts above its form); both also raise the layout toast. */
+function UploadForm({ fields, endpoint, initial, busyLabel, submit, cancel, children }: {
+  fields: Field[]; endpoint: string; initial: Message[]; busyLabel?: boolean; submit: ReactNode; cancel: string; children: (form: ReactNode) => ReactNode;
+}) {
   const [messages, setMessages] = useState(initial);
   const [fileKey, setFileKey] = useState(0);
   const [pending, setPending] = useState(false);
@@ -472,19 +558,48 @@ function UploadForm({ fields, endpoint, initial, busyLabel, submit, notice }: { 
     } catch { setMessages([{ level: "error", message: UNCERTAIN }]); }
     busy.current = false; setPending(false);
   }
+  const controles = (
+    <>
+      <CrispyFields fields={fields} fileKey={fileKey} />
+      <div className="cdf-actions mt-3">
+        {busyLabel ? <button id="csv-upload-btn" className={`cdf-btn cdf-btn--primary${pending ? " disabled" : ""}`} type="submit" disabled={pending}>
+          {pending ? <><span className="spinner-border spinner-border-sm" role="status" aria-hidden="true" /> Procesando…</> : <><i className="fas fa-check-double" aria-hidden="true" />Subir y validar</>}
+        </button> : <button className="cdf-btn cdf-btn--primary" type="submit" disabled={pending}>{submit}</button>}
+        <a href={cancel} className="cdf-btn">Cancelar</a>
+      </div>
+    </>
+  );
   return (
     <>
       <NativeToasts messages={messages} />
       <Alerts messages={messages} icons={Boolean(busyLabel)} close={(i) => setMessages((m) => m.filter((_, j) => j !== i))} />
-      {notice}
       <form id={busyLabel ? "csv-upload-form" : undefined} method="post" encType="multipart/form-data" onSubmit={(e) => void send(e)}>
         <input type="hidden" name="csrfmiddlewaretoken" value={leerCookie("csrftoken") ?? ""} />
-        <CrispyFields fields={fields} fileKey={fileKey} />
-        {busyLabel ? <button id="csv-upload-btn" className={`btn btn-primary${pending ? " disabled" : ""}`} type="submit" disabled={pending}>
-          {pending ? <><span className="spinner-border spinner-border-sm" role="status" aria-hidden="true" /> Procesando…</> : "Importar"}
-        </button> : <button className="btn btn-primary" type="submit" disabled={pending}>{submit}</button>}
+        {children(controles)}
       </form>
     </>
+  );
+}
+
+function Paso({ n, titulo, texto, children }: { n: number; titulo: string; texto: ReactNode; children?: ReactNode }) {
+  return (
+    <li className="cdf-cm-paso">
+      <span className="cdf-cm-paso-n" aria-hidden="true">{n}</span>
+      <div>
+        <h2 className="cdf-cm-paso-t">{titulo}</h2>
+        <p className={`cdf-cm-paso-s${children ? "" : " mb-0"}`}>{texto}</p>
+        {children}
+      </div>
+    </li>
+  );
+}
+
+function Tarjeta({ id, icon, titulo, children }: { id: string; icon: string; titulo: string; children: ReactNode }) {
+  return (
+    <section className="cdf-card" aria-labelledby={id}>
+      <h3 className="cdf-card-head mb-0" id={id}><i className={`fas ${icon}`} aria-hidden="true" />{titulo}</h3>
+      <div className="cdf-card-body">{children}</div>
+    </section>
   );
 }
 
@@ -493,10 +608,22 @@ function UploadPage() {
   return renderMain(state, "Cargando formulario…", (data) => ({
     title: "Importar Expedientes desde CSV o XLSX", breadcrumb: <Migas actual="Importar Archivo" />,
     content: (
-      <div className="container-fluid"><div className="card">
-        <div className="card-header"><h3 className="card-title">Importar Expedientes desde CSV o XLSX</h3></div>
-        <div className="card-body"><UploadForm fields={data.fields} endpoint={`${API}subir/`} initial={data.messages} busyLabel submit={null} /></div>
-      </div></div>
+      <div className="container-fluid cdf-page cdf-cm">
+        {ESTILOS}
+        <UploadForm fields={data.fields} endpoint={`${API}subir/`} initial={data.messages} busyLabel submit={null} cancel={data.list_url}>
+          {(controles) => (
+            <Tarjeta id="exp-nuevo-lote" icon="fa-file-upload" titulo="Nuevo lote de expedientes">
+              <ol className="cdf-cm-pasos">
+                <Paso n={1} titulo="Descargue la planilla" texto="Tiene las columnas que lleva el archivo. Complete una fila por comedor.">
+                  <a className="cdf-btn cdf-btn--gold" href="/importarexpedientes/plantilla/"><i className="fas fa-download" aria-hidden="true" />Descargar planilla</a>
+                </Paso>
+                <Paso n={2} titulo="Suba el archivo" texto="Indique el tipo de lote y elija el archivo: se valida cada fila.">{controles}</Paso>
+                <Paso n={3} titulo="Revise y complete" texto="En el detalle del lote revise las filas con error y confirme con «Completar importación»." />
+              </ol>
+            </Tarjeta>
+          )}
+        </UploadForm>
+      </div>
     ),
   }));
 }
@@ -506,22 +633,26 @@ function DatesPage({ id }: { id: string }) {
   return renderMain(state, "Cargando formulario…", (data) => ({
     title: "Actualizar fechas de acreditación", breadcrumb: <Migas actual="Fechas de acreditación" />,
     content: (
-      <div className="container-fluid"><div className="card">
-        <div className="card-header"><h3 className="card-title">Actualizar fechas de acreditación</h3></div>
-        <div className="card-body">
-          <UploadForm fields={data.fields} endpoint={`${API}${id}/fechas-acreditacion/`} initial={data.messages}
-            notice={
-            <div className="alert alert-info">
-            El archivo debe ser CSV o XLSX y contener las columnas <strong>ID</strong> y{" "}
-            <strong>Fecha de Acreditación</strong>. La fecha debe cargarse con
-            formato <strong>DD/MM/AAAA</strong>. Todas las filas deben informar la
-            misma fecha; solo se actualizarán los expedientes de los comedores
-            informados en el archivo.
-          </div>
-            }
-            submit={<><i className="fas fa-calendar-check me-1" />Actualizar fechas</>} />
-        </div>
-      </div></div>
+      <div className="container-fluid cdf-page cdf-cm">
+        {ESTILOS}
+        <UploadForm fields={data.fields} endpoint={`${API}${id}/fechas-acreditacion/`} initial={data.messages}
+          submit={<><i className="fas fa-calendar-check" aria-hidden="true" />Actualizar fechas</>} cancel={`/importarexpedientes/${id}/`}>
+          {(controles) => (
+            <Tarjeta id="exp-fechas" icon="fa-calendar-check" titulo="Actualizar fechas de acreditación">
+              <ol className="cdf-cm-pasos exp-pasos--2">
+                <Paso n={1} titulo="Prepare el archivo" texto={<>
+                  El archivo debe ser CSV o XLSX y contener las columnas <strong>ID</strong> y{" "}
+                  <strong>Fecha de Acreditación</strong>. La fecha debe cargarse con
+                  formato <strong>DD/MM/AAAA</strong>. Todas las filas deben informar la
+                  misma fecha; solo se actualizarán los expedientes de los comedores
+                  informados en el archivo.
+                </>} />
+                <Paso n={2} titulo="Suba el archivo" texto="Se actualiza la fecha de acreditación de los expedientes del lote.">{controles}</Paso>
+              </ol>
+            </Tarjeta>
+          )}
+        </UploadForm>
+      </div>
     ),
   }));
 }

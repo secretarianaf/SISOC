@@ -364,3 +364,45 @@ def test_un_seguimiento_sin_documento_explica_de_donde_sale_el_pdf(client):
     assert reverse("seguimiento_pdf", kwargs=kwargs) not in detalle.content.decode()
     assert "cuando el territorial lo envía desde Gestionar" in detalle.content.decode()
     assert pdf.status_code == 404
+
+
+# ------------------------------------------- descarga desde la app (#3052)
+# El PDF del seguimiento salía solo en el dispositivo que lo envió: los demás no
+# tienen las respuestas. La app ahora baja el documento que SISOC ya guardó.
+
+
+def test_otro_territorial_del_alcance_descarga_el_pdf_del_seguimiento():
+    comedor, relevamiento, _, autor = _escenario("descarga_seg")
+    seguimiento = PrimerSeguimiento.objects.create(id_relevamiento=relevamiento)
+    _subir(autor, URL_SEGUIMIENTO, sisoc_id=seguimiento.id)
+    _, otro = _territorial("otro_descarga_seg", comedor.provincia)
+
+    response = otro.get(URL_SEGUIMIENTO, {"sisoc_id": seguimiento.id})
+
+    assert response.status_code == 200
+    assert response["Content-Type"] == "application/pdf"
+    assert f"seguimiento-{seguimiento.id}.pdf" in response["Content-Disposition"]
+    assert "Formato oficial de Gestionar" in _texto_pdf(response.content)
+
+
+def test_descargar_un_seguimiento_sin_documento_es_404():
+    _, relevamiento, _, client = _escenario("sin_documento_seg")
+    seguimiento = PrimerSeguimiento.objects.create(id_relevamiento=relevamiento)
+
+    response = client.get(URL_SEGUIMIENTO, {"sisoc_id": seguimiento.id})
+
+    assert response.status_code == 404
+
+
+def test_el_territorial_no_descarga_seguimientos_fuera_de_su_alcance():
+    _, relevamiento, _, autor = _escenario("ajeno_descarga")
+    seguimiento = PrimerSeguimiento.objects.create(id_relevamiento=relevamiento)
+    _subir(autor, URL_SEGUIMIENTO, sisoc_id=seguimiento.id)
+    _, intruso = _territorial(
+        "intruso_descarga", Provincia.objects.create(nombre="Prov ajena descarga")
+    )
+
+    response = intruso.get(URL_SEGUIMIENTO, {"sisoc_id": seguimiento.id})
+
+    assert response.status_code == 404
+    assert response["Content-Type"] != "application/pdf"

@@ -3,6 +3,7 @@ import logging
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import IntegrityError, transaction
 from django.db.models import Q
+from django.http import HttpResponse
 from rest_framework import status
 from rest_framework.exceptions import ValidationError
 from rest_framework.parsers import FormParser, MultiPartParser
@@ -458,24 +459,54 @@ class RelevamientoPdfOficialApiView(APIView):
 
 
 class SeguimientoPdfOficialApiView(PrimerSeguimientoApiView):
-    """``POST /api/relevamiento/seguimiento/pdf-oficial`` — PDF de una instancia.
+    """``/api/relevamiento/seguimiento/pdf-oficial`` — PDF de una instancia.
 
     Identifica la instancia igual que su PATCH: ``sisoc_id`` (id de la
-    instancia) o ``id_relevamiento`` (la nº1 del ciclo). Multipart con
-    ``html`` y ``version_app``.
+    instancia) o ``id_relevamiento`` (la nº1 del ciclo).
+
+    - ``POST`` (multipart con ``html`` y ``version_app``): la app sube el
+      documento después de enviar la instancia.
+    - ``GET`` (#3052): devuelve ese documento como PDF, para descargarlo desde
+      cualquier dispositivo del alcance y no solo desde el que lo envió.
     """
 
-    http_method_names = ["post", "options"]
+    http_method_names = ["get", "post", "options"]
     parser_classes = [MultiPartParser, FormParser]
 
-    def post(self, request):
+    def _seguimiento_del_alcance(self, request, data):
         queryset = _scope_relevamientos_for_authenticated_user(
             request,
             PrimerSeguimiento.objects.select_related("id_relevamiento__comedor"),
             comedor_lookup="id_relevamiento__comedor",
             territorial_user_lookup="id_relevamiento__territorial_user",
         )
-        seguimiento, error_response = self._resolve_seguimiento(request.data, queryset)
+        return self._resolve_seguimiento(data, queryset)
+
+    def get(self, request):
+        seguimiento, error_response = self._seguimiento_del_alcance(
+            request, request.query_params
+        )
+        if error_response is not None:
+            return error_response
+        oficial = PdfOficialGestionar.objects.filter(seguimiento=seguimiento).first()
+        if oficial is None:
+            return Response(
+                "SISOC no tiene el PDF de este seguimiento.",
+                status=status.HTTP_404_NOT_FOUND,
+            )
+        response = HttpResponse(
+            pdf_oficial.pdf_de(oficial, request.build_absolute_uri("/")),
+            content_type="application/pdf",
+        )
+        response["Content-Disposition"] = (
+            f'attachment; filename="seguimiento-{seguimiento.id}.pdf"'
+        )
+        return response
+
+    def post(self, request):
+        seguimiento, error_response = self._seguimiento_del_alcance(
+            request, request.data
+        )
         if error_response is not None:
             return error_response
         return _guardar_pdf_oficial(request, "seguimiento", seguimiento)

@@ -16,11 +16,11 @@ Assumption (S6-B): processing the single row on save follows the modal copy alre
 
 | ID | Specs | Route | Status | Commit |
 |---|---|---|---|---|
-| T1 | S1, S2 | delegated writer (FE, parallel) | pending | |
-| T2 | S4 | delegated writer (BE, parallel) | pending | |
-| T3 | S3, S6 | delegated writer (BE+FE+schema, parallel) | pending | |
-| T4 | S5 | delegated writer (BE+FE+schema, after T3: shares `api_views.py`/schema) | pending | |
-| T5 | all | parent: full suites, docs/registro, local stack for manual test | pending | |
+| T1 | S1, S2 | delegated writer (FE, parallel) | done (RED 5 → GREEN 54) | c56869811 |
+| T2 | S4 | delegated writer (BE, parallel) | done (RED 3 verified by parent) | abe19f058 |
+| T3 | S3, S6 | delegated writer (BE+FE+schema, parallel) | done (RED BE 4, FE 5 verified by parent); browser fix fe801dc9b | 3eb52d336, fe801dc9b |
+| T4 | S5 | delegated writer (BE+FE+schema, after T3: shares `api_views.py`/schema) | done (RED BE 2, FE 2) | 3eb52d336 (shared files with T3) |
+| T5 | all | parent: full suites, docs/registro, local stack for manual test | done | this commit |
 
 Route evidence: Layered delegation (user override) — coordinator delegates code writing to cheap-tier writers; T1–T3 have disjoint edit surfaces and run together; T4 waits for T3.
 
@@ -28,3 +28,6 @@ Route evidence: Layered delegation (user override) — coordinator delegates cod
 
 - L1 (2026-12-16, user): "wanda volvio a encontrar errores en el issue 3004. Esta en [este comentario](https://github.com/secretarianaf/SISOC/issues/3004#issuecomment-7776039636). Quiero que lo analices, planifiques su implementacion y orquestes su desarrollo. Al final debes preparar todo para que yo lo prueba manualmente"
 - L2: Explorer mapped causes; parent spot-checked S2 (`ArchivosLegajo.tsx:56`), S3/S6 (`RegistrosErroneos.tsx:185-200`, `registros_erroneos_service/impl.py:477-507`), S5 (`ComentariosTecnicos.tsx:39`). Screenshots show the first S3 symptom is the stale row left by S6-B (empty `mensaje_error` → generic "revisá los datos de la fila"). RDD is off (global).
+- L3: Seam checks: `pytest src/backends/celiaquia` 1084 passed; Vitest celiaquia + packages/api 292 passed; `tsc` and ESLint clean; OpenAPI regenerated equals committed; url_registry regenerated (adds the new route plus a Dispositivos route missing on development). Rebased on origin/development after #3074.
+- L4: Orca browser journey on an isolated stack (MySQL 8.4 synthetic, Django runserver, `vite preview` of the production build) verified S1–S6; it found that `localidad_responsable` was not preselected by name and sexo "F"/"M" did not match "Femenino"/"Masculino" → fixed in fe801dc9b with tests. Known limitation: after a 400 the fields marked from the row's original error stay marked until the modal is reopened; backend age text keeps the pre-existing "anos" spelling.
+- L5: Next: user manual test on the local stack; push/PR only when the user asks.

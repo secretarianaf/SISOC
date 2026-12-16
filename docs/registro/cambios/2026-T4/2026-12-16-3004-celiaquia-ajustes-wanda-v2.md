@@ -33,4 +33,12 @@ Todo se corrió en local; CI y la aceptación de QA siguen pendientes.
 - `pytest src/backends/celiaquia`: 1084 pasaron.
 - Vitest de `apps/celiaquia` y `packages/api`: 292 pasaron. `tsc` y ESLint sin errores.
 - El esquema OpenAPI regenerado coincide con el commiteado.
-- La prueba en navegador y la de QA se registran en el PR.
+- Recorrido en navegador (Orca), con base MySQL sintética y build de producción del front:
+  - Alta con Excel: la vista previa apareció sola y habilitó «Crear expediente».
+  - Fila con «ARGENTINA», «F/M» y nombres de municipio y localidad: quedaron preseleccionados.
+  - Fila con responsable adulto más joven: al guardar se crearon los legajos y la fila salió de la lista.
+  - Fila con responsable de 14 años: mensaje legible y fecha del responsable marcada.
+  - Archivo subido: visible sin recargar.
+  - Comentario ANSES con respuesta precargada, elegida con teclado: guardado. El diálogo se revisó también en móvil.
+- Durante ese recorrido apareció un caso que los tests no cubrían: la localidad del responsable no se preseleccionaba. Se corrigió y se agregó su test.
+- Pendiente: la prueba de QA en homologación.

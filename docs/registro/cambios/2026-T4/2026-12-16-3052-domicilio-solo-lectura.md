@@ -27,8 +27,8 @@ El domicilio se corrige desde SISOC. Las API keys de integración no cambian.
 - La lista de campos vive en `comedores/services/domicilio_comedor.py`.
 
 En Gestionar (`secretarianaf/Gestionar`, 1.1.79) los campos de Domicilio de la
-Visita Inicial, del seguimiento (1.2) y de los formularios PNUD quedan de solo
-lectura.
+Visita Inicial, del seguimiento (1.2), del Acta complementaria (1.2) y de los
+formularios PNUD quedan de solo lectura.
 
 ## Trade-off
 

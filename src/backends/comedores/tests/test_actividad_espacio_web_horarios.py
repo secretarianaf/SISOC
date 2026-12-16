@@ -1,8 +1,8 @@
 """Alta web de actividades de Abordaje Comunitario: días agrupados y datos nuevos.
 
 Un horario agrupa varios días con la misma hora de inicio y fin; cada día se
-guarda como una actividad. "Nombre de fantasía" y "Número de personas" son
-datos informativos.
+guarda como una actividad. Categoría, actividad, número de personas y vigencia
+son obligatorios.
 """
 
 import datetime
@@ -42,6 +42,8 @@ def _post(catalogo, grupos, **extra):
         {
             "categoria": [catalogo.categoria],
             "catalogo_actividad": [str(catalogo.pk)],
+            "cantidad_personas": ["15"],
+            "vigencia_actividad_meses": ["6"],
             "schedule_grupo": [clave for clave, *_ in grupos],
             "schedule_hora_inicio": [inicio for *_, inicio, _fin in grupos],
             "schedule_hora_fin": [fin for *_, fin in grupos],
@@ -134,6 +136,8 @@ def test_sigue_aceptando_el_formato_anterior_de_un_dia_por_fila(
         {
             "categoria": ["Salud"],
             "catalogo_actividad": [str(catalogo.pk)],
+            "cantidad_personas": ["15"],
+            "vigencia_actividad_meses": ["6"],
             "schedule_dia_actividad": [str(dias["Lunes"].pk), str(dias["Jueves"].pk)],
             "schedule_hora_inicio": ["10:00", "10:00"],
             "schedule_hora_fin": ["11:00", "11:00"],
@@ -154,6 +158,36 @@ def test_numero_de_personas_solo_acepta_enteros_no_negativos(comedor, catalogo, 
         )
         assert not form.is_valid()
         assert "cantidad_personas" in form.errors
+
+
+@pytest.mark.django_db
+def test_pantalla_marca_los_campos_obligatorios_y_muestra_sus_errores(client, comedor):
+    admin = get_user_model().objects.create_superuser("admin_obl", "o@a.com", "x")
+    client.force_login(admin)
+    url = reverse("actividad_espacio_pwa_crear", kwargs={"pk": comedor.pk})
+
+    contenido = " ".join(client.get(url).content.decode().split())
+    for etiqueta in (
+        "Categoría",
+        "Actividad",
+        "Número de personas",
+        "Vigencia en meses",
+    ):
+        assert f'> {etiqueta} <span class="text-danger">*</span> </label>' in contenido
+    for etiqueta in ("Nombre de fantasía", "Responsable"):
+        assert f"> {etiqueta} </label>" in contenido
+
+    response = client.post(url, {})
+
+    assert response.status_code == 200
+    assert set(response.context["form"].errors) == {
+        "categoria",
+        "catalogo_actividad",
+        "cantidad_personas",
+        "vigencia_actividad_meses",
+        "__all__",
+    }
+    assert not ActividadEspacioPWA.objects.filter(comedor=comedor).exists()
 
 
 @pytest.mark.django_db

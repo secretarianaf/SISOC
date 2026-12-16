@@ -2,10 +2,14 @@
 Fila del listado de Datos del Convenio (#2843).
 Con "campo" muestra el input editable; sin "campo", "etiqueta" y "valor" de solo lectura.
 "monto" antepone el signo $ al input.
+"marcar_obligatorio" agrega el asterisco a la etiqueta de los campos requeridos.
 {% endcomment %}
 {% if campo %}
     <div class="row mb-2 align-items-center">
-        <label for="{{ campo.id_for_label }}" class="col-md-5 col-form-label">{{ campo.label }}</label>
+        <label for="{{ campo.id_for_label }}" class="col-md-5 col-form-label">
+            {{ campo.label }}
+            {% if marcar_obligatorio and campo.field.required %}<span class="text-danger">*</span>{% endif %}
+        </label>
         <div class="col-md-7">
             {% if monto %}
                 <div class="input-group convenio-campo convenio-campo--monto">

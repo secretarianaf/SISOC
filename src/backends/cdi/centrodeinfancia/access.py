@@ -322,16 +322,10 @@ GRUPOS_SIMEPI_VEN_TRABAJADORES = frozenset(
     )
 )
 FUNCIONES_CDI_VEN_TRABAJADORES = frozenset(("director_coordinador", "administrativo"))
-# Grupos que, además de ver, cargan, editan o dan de baja trabajadores.
-GRUPOS_GESTIONAN_TRABAJADORES = frozenset(
-    (
-        UserGroups.SIMEPI_ADMINISTRADOR,
-        UserGroups.SIMEPI_EQUIPO_NACIONAL,
-        UserGroups.SIMEPI_EGP,
-        UserGroups.CDI_REFERENTE_CENTRO,
-        UserGroups.CDI_TRABAJADOR,
-    )
+GRUPOS_NACIONALES_GESTION_TRABAJADORES = frozenset(
+    (UserGroups.SIMEPI_ADMINISTRADOR, UserGroups.SIMEPI_EQUIPO_NACIONAL)
 )
+ACCIONES_GESTION_TRABAJADORES = frozenset(("add", "change", "delete"))
 
 
 def ids_centros_trabajadores_visibles(user):
@@ -353,6 +347,10 @@ def ids_centros_trabajadores_visibles(user):
     if grupos & GRUPOS_SIMEPI_VEN_TRABAJADORES:
         return None
 
+    return _ids_cdi_con_rol_local_trabajadores(user, grupos)
+
+
+def _ids_cdi_con_rol_local_trabajadores(user, grupos):
     from centrodeinfancia.models import AccesoCDI, Trabajador  # noqa: PLC0415
 
     ids = set()
@@ -379,22 +377,54 @@ def puede_ver_trabajadores_cdi(user, centro):
     return ids is None or centro.pk in ids
 
 
-def es_solo_lectura_trabajadores(user):
-    """Analista de datos ve la Fuerza de Trabajo pero no la gestiona.
-
-    Se resuelve por código y no solo en la semilla: ``create_groups`` no quita
-    permisos, así que en los ambientes existentes el grupo conserva alta,
-    edición y baja de trabajadores. Si el usuario tiene además un grupo que
-    gestiona trabajadores, vale ese.
-    """
+def acciones_gestion_trabajadores_cdi(user, centro):
+    """Acciones autorizadas sobre un CDI ya acotado por la regla de lectura."""
     if not user or not getattr(user, "is_authenticated", False):
-        return False
-    if user.is_superuser:
-        return False
-    grupos = set(user.groups.values_list("name", flat=True))
-    return UserGroups.SIMEPI_ANALISTA_DATOS in grupos and not (
-        grupos & GRUPOS_GESTIONAN_TRABAJADORES
-    )
+        return set()
+    acciones = {
+        accion
+        for accion in ACCIONES_GESTION_TRABAJADORES
+        if user.has_perm(f"centrodeinfancia.{accion}_trabajador")
+    }
+    if not acciones or user.is_superuser:
+        return acciones
+    if not user.groups.filter(name=UserGroups.SIMEPI_ANALISTA_DATOS).exists():
+        return acciones
+
+    # En ambientes existentes Analista puede conservar permisos de escritura.
+    # Cada acción debe estar concedida por otro grupo en su propio alcance.
+    grupos_gestores = GRUPOS_NACIONALES_GESTION_TRABAJADORES | {
+        UserGroups.SIMEPI_EGP,
+        UserGroups.CDI_REFERENTE_CENTRO,
+        UserGroups.CDI_TRABAJADOR,
+    }
+    permisos = user.groups.filter(
+        name__in=grupos_gestores,
+        permissions__content_type__app_label="centrodeinfancia",
+        permissions__content_type__model="trabajador",
+        permissions__codename__in=[f"{accion}_trabajador" for accion in acciones],
+    ).values_list("name", "permissions__codename")
+
+    acciones_por_grupo = {}
+    for grupo, codename in permisos:
+        acciones_por_grupo.setdefault(grupo, set()).add(codename.split("_", 1)[0])
+
+    autorizadas = set()
+    for grupo, concedidas in acciones_por_grupo.items():
+        if grupo in GRUPOS_NACIONALES_GESTION_TRABAJADORES:
+            autorizado = True
+        elif grupo == UserGroups.SIMEPI_EGP:
+            autorizado = (
+                is_territorial_user(user)
+                and aplicar_filtro_provincia_usuario(
+                    type(centro).objects.filter(pk=centro.pk), user
+                ).exists()
+            )
+        else:
+            autorizado = centro.pk in _ids_cdi_con_rol_local_trabajadores(user, {grupo})
+        if autorizado:
+            autorizadas.update(concedidas)
+    return autorizadas & acciones
 
 
 PERMISO_CAMBIAR_ESTADO_CDI = "centrodeinfancia.cambiar_estado_centrodeinfancia"

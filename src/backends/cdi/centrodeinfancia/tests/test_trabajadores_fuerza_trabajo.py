@@ -14,7 +14,7 @@ from django.test import Client
 from django.urls import reverse
 
 from centrodeinfancia.access import (
-    es_solo_lectura_trabajadores,
+    acciones_gestion_trabajadores_cdi,
     puede_ver_trabajadores_cdi,
 )
 from centrodeinfancia.models import AccesoCDI, CentroDeInfancia, Trabajador
@@ -158,10 +158,18 @@ def test_analista_de_datos_ve_pero_es_solo_lectura(datos):
     )
 
     assert puede_ver_trabajadores_cdi(analista, datos["a"])
-    assert es_solo_lectura_trabajadores(analista)
-    # Con otro grupo que gestiona trabajadores, vale ese.
-    assert not es_solo_lectura_trabajadores(analista_y_admin)
-    assert not es_solo_lectura_trabajadores(_usuario("r1-solo-super", superuser=True))
+    assert acciones_gestion_trabajadores_cdi(analista, datos["a"]) == set()
+    assert acciones_gestion_trabajadores_cdi(analista_y_admin, datos["a"]) == {
+        "add",
+        "change",
+        "delete",
+    }
+    superusuario = _usuario("r1-solo-super", superuser=True)
+    assert acciones_gestion_trabajadores_cdi(superusuario, datos["a"]) == {
+        "add",
+        "change",
+        "delete",
+    }
 
 
 def test_referente_solo_con_acceso_activo_a_ese_cdi(datos):
@@ -299,6 +307,119 @@ def test_api_web_del_legajo_del_analista_sin_acciones(datos):
     assert [fila["nombre"] for fila in tarjeta["filas"]] == ["Sala, Ana"]
     assert all(
         fila["editar"] is None and fila["eliminar"] is None for fila in tarjeta["filas"]
+    )
+
+
+def test_alcance_de_lectura_no_amplia_acciones_en_la_tarjeta(datos):
+    user = _analista_con_permisos_heredados("r2-analista-director")
+    user.groups.add(_grupo_sembrado(TRABAJADOR))
+    _legajo(datos["a"], user, "director_coordinador")
+    cliente = _cliente(user)
+
+    def tarjeta(centro):
+        return cliente.get(f"/api/web/cdi/centros/{centro.pk}/").json()["trabajadores"]
+
+    propia = tarjeta(datos["a"])
+    assert propia["crear_url"]
+    assert all(fila["editar"] and fila["eliminar"] for fila in propia["filas"])
+
+    ajena = tarjeta(datos["b"])
+    assert [fila["nombre"] for fila in ajena["filas"]] == ["Cocina, Beto"]
+    assert ajena["crear_url"] is None
+    assert all(not fila["editar"] and not fila["eliminar"] for fila in ajena["filas"])
+
+
+def test_analista_no_combina_acciones_entre_roles_locales(datos):
+    user = _analista_con_permisos_heredados("analista-referente-trabajador")
+    referente = _grupo_sembrado(REFERENTE)
+    trabajador = _grupo_sembrado(TRABAJADOR)
+    user.groups.add(referente, trabajador)
+    # Limitar los permisos después de asociar grupos: la señal los resincroniza.
+    referente.permissions.set(
+        Permission.objects.filter(
+            content_type__app_label="centrodeinfancia", codename="add_trabajador"
+        )
+    )
+    trabajador.permissions.set(
+        Permission.objects.filter(
+            content_type__app_label="centrodeinfancia", codename="change_trabajador"
+        )
+    )
+    acceso = AccesoCDI.objects.create(user=user, centro=datos["a"])
+    _legajo(datos["b"], user, "administrativo")
+
+    assert acciones_gestion_trabajadores_cdi(user, datos["a"]) == {"add"}
+    assert acciones_gestion_trabajadores_cdi(user, datos["b"]) == {"change"}
+
+    acceso.estado = AccesoCDI.Estado.SUSPENDIDO
+    acceso.save()
+    assert puede_ver_trabajadores_cdi(user, datos["a"])
+    assert acciones_gestion_trabajadores_cdi(user, datos["a"]) == set()
+    assert acciones_gestion_trabajadores_cdi(user, datos["b"]) == {"change"}
+
+
+def test_analista_egp_gestiona_solo_en_su_alcance_territorial(datos):
+    user = _usuario(
+        "analista-egp", ANALISTA, UserGroups.SIMEPI_EGP, provincia=datos["provincia"]
+    )
+    otro = CentroDeInfancia.objects.create(
+        nombre="Otro CDI", provincia=Provincia.objects.create(nombre="Chubut")
+    )
+
+    assert acciones_gestion_trabajadores_cdi(user, datos["a"]) == {
+        "add",
+        "change",
+        "delete",
+    }
+    assert acciones_gestion_trabajadores_cdi(user, otro) == set()
+
+
+def test_analista_docente_no_recibe_acciones_de_gestion(datos):
+    user = _analista_con_permisos_heredados("analista-docente")
+    user.groups.add(_grupo_sembrado(TRABAJADOR))
+    _legajo(datos["a"], user, "educador_docente_sala")
+
+    assert acciones_gestion_trabajadores_cdi(user, datos["a"]) == set()
+
+
+def test_formularios_no_ofrecen_gestion_en_un_cdi_de_solo_lectura(datos):
+    user = _analista_con_permisos_heredados("analista-director-formularios")
+    user.groups.add(_grupo_sembrado(TRABAJADOR))
+    _legajo(datos["a"], user, "director_coordinador")
+    cliente = _cliente(user)
+    centro = datos["b"]
+    trabajador = datos["trabajador_b"]
+    rutas = (
+        ("crear", [centro.pk]),
+        ("editar", [centro.pk, trabajador.pk]),
+    )
+    for accion, args in rutas:
+        assert (
+            cliente.get(
+                reverse(f"centrodeinfancia_trabajador_{accion}", args=args)
+            ).status_code
+            == 403
+        )
+        assert (
+            cliente.get(
+                reverse(f"centrodeinfancia_web_trabajador_{accion}", args=args)
+            ).status_code
+            == 403
+        )
+
+    assert (
+        cliente.get(
+            reverse(
+                "centrodeinfancia_trabajador_eliminar", args=[centro.pk, trabajador.pk]
+            )
+        ).status_code
+        == 403
+    )
+    assert (
+        cliente.get(
+            reverse("centrodeinfancia_trabajador_ver", args=[centro.pk, trabajador.pk])
+        ).status_code
+        == 200
     )
 
 

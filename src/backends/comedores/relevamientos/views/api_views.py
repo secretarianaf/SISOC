@@ -426,20 +426,49 @@ def _guardar_pdf_oficial(request, campo, registro):
     )
 
 
-class RelevamientoPdfOficialApiView(APIView):
-    """``POST /api/relevamiento/pdf-oficial`` — PDF oficial de un relevamiento.
+def _descargar_pdf_oficial(request, campo, registro):
+    """PDF del documento que subió Gestionar para ``registro`` (#3052).
 
-    Multipart: ``sisoc_id`` (id del relevamiento), ``html`` (documento
-    autocontenido) y ``version_app``. Mismo alcance que el PATCH.
+    La app lo baja cuando no tiene las respuestas en el dispositivo (otro
+    equipo u otro usuario): rearmarlo con lo que expone SISOC pierde firmas,
+    geolocalización y fotos. 404 si SISOC no tiene el documento.
+    """
+    oficial = PdfOficialGestionar.objects.filter(**{campo: registro}).first()
+    if oficial is None:
+        return Response(
+            f"SISOC no tiene el PDF de este {campo}.",
+            status=status.HTTP_404_NOT_FOUND,
+        )
+    response = HttpResponse(
+        pdf_oficial.pdf_de(oficial, request.build_absolute_uri("/")),
+        content_type="application/pdf",
+    )
+    response["Content-Disposition"] = (
+        f'attachment; filename="{campo}-{registro.pk}.pdf"'
+    )
+    return response
+
+
+class RelevamientoPdfOficialApiView(APIView):
+    """``/api/relevamiento/pdf-oficial`` — PDF oficial de un relevamiento.
+
+    ``sisoc_id`` (id del relevamiento) identifica el registro. Mismo alcance
+    que el PATCH.
+
+    - ``POST`` (multipart con ``html`` y ``version_app``): la app sube el
+      documento autocontenido después de enviar el relevamiento.
+    - ``GET`` (#3052): devuelve ese documento como PDF.
     """
 
     permission_classes = [HasAPIKeyOrToken]
     parser_classes = [MultiPartParser, FormParser]
 
-    def post(self, request):
-        sisoc_id = str(request.data.get("sisoc_id") or "").strip()
+    @staticmethod
+    def _relevamiento_del_alcance(request, data):
+        """Devuelve ``(relevamiento, error_response)``."""
+        sisoc_id = str(data.get("sisoc_id") or "").strip()
         if not sisoc_id.isdigit():
-            return Response(
+            return None, Response(
                 "Falta 'sisoc_id' (id del relevamiento) en la solicitud.",
                 status=status.HTTP_400_BAD_REQUEST,
             )
@@ -451,10 +480,26 @@ class RelevamientoPdfOficialApiView(APIView):
             .first()
         )
         if relevamiento is None:
-            return Response(
+            return None, Response(
                 f"Relevamiento {sisoc_id} no encontrado",
                 status=status.HTTP_404_NOT_FOUND,
             )
+        return relevamiento, None
+
+    def get(self, request):
+        relevamiento, error_response = self._relevamiento_del_alcance(
+            request, request.query_params
+        )
+        if error_response is not None:
+            return error_response
+        return _descargar_pdf_oficial(request, "relevamiento", relevamiento)
+
+    def post(self, request):
+        relevamiento, error_response = self._relevamiento_del_alcance(
+            request, request.data
+        )
+        if error_response is not None:
+            return error_response
         return _guardar_pdf_oficial(request, "relevamiento", relevamiento)
 
 
@@ -488,20 +533,7 @@ class SeguimientoPdfOficialApiView(PrimerSeguimientoApiView):
         )
         if error_response is not None:
             return error_response
-        oficial = PdfOficialGestionar.objects.filter(seguimiento=seguimiento).first()
-        if oficial is None:
-            return Response(
-                "SISOC no tiene el PDF de este seguimiento.",
-                status=status.HTTP_404_NOT_FOUND,
-            )
-        response = HttpResponse(
-            pdf_oficial.pdf_de(oficial, request.build_absolute_uri("/")),
-            content_type="application/pdf",
-        )
-        response["Content-Disposition"] = (
-            f'attachment; filename="seguimiento-{seguimiento.id}.pdf"'
-        )
-        return response
+        return _descargar_pdf_oficial(request, "seguimiento", seguimiento)
 
     def post(self, request):
         seguimiento, error_response = self._seguimiento_del_alcance(

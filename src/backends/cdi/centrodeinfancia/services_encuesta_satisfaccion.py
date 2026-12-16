@@ -25,10 +25,12 @@ import requests
 from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
+from django.utils.html import strip_tags
 
 from centrodeinfancia.encuesta_satisfaccion_schema import (
     CAMPOS_CON_NO_BRINDA,
     CAMPOS_PREGUNTAS,
+    COMENTARIOS_MAX,
     ESCALA_FRECUENCIA,
     PREGUNTAS,
     SALA_DESDE_NOMINA,
@@ -311,8 +313,19 @@ def _entero(valor):
         return None
 
 
+def _limpiar_comentarios(texto):
+    if texto is None:
+        return None
+    if not isinstance(texto, str):
+        return False
+    limpio = strip_tags(texto).strip()
+    if len(limpio) > COMENTARIOS_MAX:
+        return False
+    return limpio or None
+
+
 def _validar_respuestas(datos):
-    """Devuelve (respuestas, campos faltantes o inválidos)."""
+    """Devuelve (respuestas, comentarios, campos faltantes o inválidos)."""
     respuestas = datos.get("respuestas")
     if not isinstance(respuestas, dict):
         respuestas = {}
@@ -330,10 +343,10 @@ def _validar_respuestas(datos):
     for selector in ("provincia", "departamento", "centro", "sala"):
         if _entero(datos.get(selector)) is None:
             faltantes.append(selector)
-    # Acepta el valor vacío que incluían los clientes anteriores sin captar texto libre.
-    if datos.get("comentarios") not in (None, ""):
+    comentarios = _limpiar_comentarios(datos.get("comentarios"))
+    if comentarios is False:
         faltantes.append("comentarios")
-    return validas, faltantes
+    return validas, comentarios, faltantes
 
 
 def _token_vigente(token_hash, ahora, bloquear=False):
@@ -406,6 +419,7 @@ class EnvioValido:
     sala: int
     origen: int
     respuestas: dict
+    comentarios: str | None
     ip_hash: str | None
     dispositivo: int
 
@@ -439,7 +453,7 @@ def _validar_envio(datos, ip_hash, user_agent, rechazo_contexto):
         raise EnvioRechazado(ERROR_CAPTCHA, MotivoRechazo.CAPTCHA)
     if _limite_ip_superado(ip_hash, timezone.now()):
         raise EnvioRechazado(ERROR_LIMITE, MotivoRechazo.LIMITE_IP)
-    respuestas, faltantes = _validar_respuestas(datos)
+    respuestas, comentarios, faltantes = _validar_respuestas(datos)
     if faltantes:
         raise EnvioRechazado(
             ERROR_FALTAN_RESPUESTAS,
@@ -454,6 +468,7 @@ def _validar_envio(datos, ip_hash, user_agent, rechazo_contexto):
         sala=sala,
         origen=origen,
         respuestas=respuestas,
+        comentarios=comentarios,
         ip_hash=ip_hash,
         dispositivo=tipo_dispositivo(user_agent),
     )
@@ -498,6 +513,7 @@ def _guardar(envio):
             sala=envio.sala,
             sala_origen=envio.origen,
             fecha_carga=ahora,
+            comentarios=envio.comentarios,
             ts_inicio=token.emitido_en,
             ts_envio=ahora,
             duracion_seg=max(0, int((ahora - token.emitido_en).total_seconds())),

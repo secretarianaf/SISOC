@@ -537,9 +537,13 @@
                                             </div>
                                         </div>
                                         <div class="doc-file-actions">
-                                            <a href="{{ form.instance.documentacion_dispositivo.url }}"
-                                               target="_blank"
-                                               class="btn btn-sm btn-outline-secondary"><i class="fas fa-eye"></i></a>
+                                            {% with guardado=form.documentacion_guardada.documentacion_dispositivo %}
+                                                {% if guardado %}
+                                                    <a href="{{ guardado.url }}"
+                                                       target="_blank"
+                                                       class="btn btn-sm btn-outline-secondary"><i class="fas fa-eye"></i></a>
+                                                {% endif %}
+                                            {% endwith %}
                                             <button type="button"
                                                     class="btn btn-sm btn-outline-danger btn-eliminar-doc"
                                                     data-field="documentacion_dispositivo">
@@ -607,9 +611,13 @@
                                             </div>
                                         </div>
                                         <div class="doc-file-actions">
-                                            <a href="{{ form.instance.documentacion_dispositivo_adicional_1.url }}"
-                                               target="_blank"
-                                               class="btn btn-sm btn-outline-secondary"><i class="fas fa-eye"></i></a>
+                                            {% with guardado=form.documentacion_guardada.documentacion_dispositivo_adicional_1 %}
+                                                {% if guardado %}
+                                                    <a href="{{ guardado.url }}"
+                                                       target="_blank"
+                                                       class="btn btn-sm btn-outline-secondary"><i class="fas fa-eye"></i></a>
+                                                {% endif %}
+                                            {% endwith %}
                                             <button type="button"
                                                     class="btn btn-sm btn-outline-danger btn-eliminar-doc"
                                                     data-field="documentacion_dispositivo_adicional_1">
@@ -678,9 +686,13 @@
                                             </div>
                                         </div>
                                         <div class="doc-file-actions">
-                                            <a href="{{ form.instance.documentacion_dispositivo_adicional_2.url }}"
-                                               target="_blank"
-                                               class="btn btn-sm btn-outline-secondary"><i class="fas fa-eye"></i></a>
+                                            {% with guardado=form.documentacion_guardada.documentacion_dispositivo_adicional_2 %}
+                                                {% if guardado %}
+                                                    <a href="{{ guardado.url }}"
+                                                       target="_blank"
+                                                       class="btn btn-sm btn-outline-secondary"><i class="fas fa-eye"></i></a>
+                                                {% endif %}
+                                            {% endwith %}
                                             <button type="button"
                                                     class="btn btn-sm btn-outline-danger btn-eliminar-doc"
                                                     data-field="documentacion_dispositivo_adicional_2">
@@ -749,9 +761,13 @@
                                             </div>
                                         </div>
                                         <div class="doc-file-actions">
-                                            <a href="{{ form.instance.documentacion_dispositivo_adicional_3.url }}"
-                                               target="_blank"
-                                               class="btn btn-sm btn-outline-secondary"><i class="fas fa-eye"></i></a>
+                                            {% with guardado=form.documentacion_guardada.documentacion_dispositivo_adicional_3 %}
+                                                {% if guardado %}
+                                                    <a href="{{ guardado.url }}"
+                                                       target="_blank"
+                                                       class="btn btn-sm btn-outline-secondary"><i class="fas fa-eye"></i></a>
+                                                {% endif %}
+                                            {% endwith %}
                                             <button type="button"
                                                     class="btn btn-sm btn-outline-danger btn-eliminar-doc"
                                                     data-field="documentacion_dispositivo_adicional_3">
@@ -820,9 +836,13 @@
                                             </div>
                                         </div>
                                         <div class="doc-file-actions">
-                                            <a href="{{ form.instance.documentacion_dispositivo_adicional_4.url }}"
-                                               target="_blank"
-                                               class="btn btn-sm btn-outline-secondary"><i class="fas fa-eye"></i></a>
+                                            {% with guardado=form.documentacion_guardada.documentacion_dispositivo_adicional_4 %}
+                                                {% if guardado %}
+                                                    <a href="{{ guardado.url }}"
+                                                       target="_blank"
+                                                       class="btn btn-sm btn-outline-secondary"><i class="fas fa-eye"></i></a>
+                                                {% endif %}
+                                            {% endwith %}
                                             <button type="button"
                                                     class="btn btn-sm btn-outline-danger btn-eliminar-doc"
                                                     data-field="documentacion_dispositivo_adicional_4">

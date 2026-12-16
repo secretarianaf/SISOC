@@ -30,8 +30,8 @@ EOF
 printf public > /sisoc/SISOC/media/public.txt
 printf private > /sisoc/SISOC/media/centrodefamilia/cargas_masivas/private.xlsx
 printf private > /sisoc/SISOC/media/inspecciones/private.txt
-mkdir -p /sisoc/SISOC/media/cdi /sisoc/SISOC/media/pas/ddjj /sisoc/SISOC/media/adjuntos
-for path in cdi pas/ddjj adjuntos; do printf private > "/sisoc/SISOC/media/$path/private.txt"; done
+mkdir -p /sisoc/SISOC/media/cdi /sisoc/SISOC/media/pas/ddjj /sisoc/SISOC/media/adjuntos /sisoc/SISOC/media/dispositivos
+for path in cdi pas/ddjj adjuntos dispositivos; do printf private > "/sisoc/SISOC/media/$path/private.txt"; done
 cp -r /sisoc/SISOC/media/. /home/admin-ssies/sisoc-comedores-test/BACKOFFICE/media/
 cat > /etc/nginx/nginx.conf <<'EOF'
 events {}
@@ -86,6 +86,7 @@ if [ "$ENVIRONMENT" != qa ]; then
     tr -d '\r' < /tmp/cdf-headers | grep -Fxi 'Strict-Transport-Security: max-age=31536000; includeSubDomains' >/dev/null
 fi
 test "$(curl -sk -o /dev/null -w '%{http_code}' -H "Host: $host" "$base/media/inspecciones/private.txt")" = 404
+test "$(curl -sk -o /dev/null -w '%{http_code}' -H "Host: $host" "$base/media/dispositivos/private.txt")" = 404
 test "$(curl -sk -w ' %{http_code}' -H "Host: $host" "$base/media/public.txt")" = 'public 200'
 test "$(curl -sk -o /dev/null -w '%{http_code}' -H "Host: $host" "$base/mobile")" = 302
 form="$base/pas/ddjj/formulario/00000000-0000-4000-8000-000000000001"

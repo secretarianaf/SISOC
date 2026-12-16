@@ -428,7 +428,10 @@ def test_detail_projects_the_native_legajo(web, geo, settings, tmp_path):
     assert items["Observaciones adicionales"]["wide"] is True
     archivo = items["Documentación del dispositivo"]
     assert archivo["kind"] == "file" and archivo["value"]["name"] == "acta.pdf"
-    assert archivo["value"]["url"] == dispositivo.documentacion_dispositivo.url
+    assert archivo["value"]["url"] == reverse(
+        "dispositivos_documentacion",
+        args=[dispositivo.pk, "documentacion_dispositivo"],
+    )
     assert items["Documentación adicional 1"]["value"] is None
 
 

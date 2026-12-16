@@ -227,7 +227,7 @@ def _multiple(form, nombre):
 
 def _archivo(form, nombre):
     """One document slot as ``form.instance`` shows it (``saved`` is ``None`` when empty)."""
-    guardado = getattr(form.instance, nombre)
+    guardado = form.documentacion_guardada.get(nombre)
     datos = {
         "name": nombre,
         "accept": _atributos(form.fields[nombre]).get("accept", ""),

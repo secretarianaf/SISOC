@@ -18,6 +18,11 @@ vive en `src/backends/celiaquia/celiaquia/comentarios_tecnicos.py`; el servicio 
 corresponda al tipo de documento y guarda el texto resuelto como snapshot
 histórico. No se sobrescriben comentarios anteriores.
 
+La pantalla v2 (`/v2/celiaquia`) lee el mismo catálogo desde
+`GET /api/celiaquia/legajos/comentarios-tecnicos/catalogo/`, reservado a los
+roles de Nación que pueden comentar. Con «¿Tiene observaciones?» en Sí ofrece
+las respuestas precargadas del tipo elegido; «Otros» habilita el texto libre.
+
 Los comentarios sin observaciones permanecen internos. Las observaciones
 repetidas se conservan en el historial interno, pero se deduplican al armar el
 motivo que se comunica.
@@ -44,3 +49,4 @@ exige comentarios.
 - Vistas y permisos de territorio: `src/backends/celiaquia/celiaquia/views/comentarios.py` y
   `src/backends/kernel/users/territorial_scope.py`.
 - Registro de implementación: `docs/registro/cambios/2026-T3/2026-09-03-celiaquia-comentarios-tecnicos-subsanacion.md`.
+- Catálogo en v2: `docs/registro/cambios/2026-T4/2026-12-16-3004-celiaquia-ajustes-wanda-v2.md`.

@@ -950,6 +950,35 @@ class CrearComentarioTecnicoSerializer(_EntradaSerializer):
     observacion_libre = serializers.CharField(required=False, allow_blank=True)
 
 
+class ObservacionCatalogoSerializer(serializers.Serializer):
+    """Una respuesta precargada del catálogo de comentarios técnicos."""
+
+    codigo = serializers.CharField()
+    texto = serializers.CharField()
+    # Marca la opción "Otros": habilita la redacción libre.
+    libre = serializers.BooleanField()
+
+    def create(self, validated_data):
+        raise serializers.ValidationError("Serializer de solo lectura.")
+
+    def update(self, instance, validated_data):
+        raise serializers.ValidationError("Serializer de solo lectura.")
+
+
+class TipoComentarioCatalogoSerializer(serializers.Serializer):
+    """Un tipo de documento con las respuestas precargadas que admite."""
+
+    tipo = serializers.CharField()
+    etiqueta = serializers.CharField()
+    observaciones = ObservacionCatalogoSerializer(many=True)
+
+    def create(self, validated_data):
+        raise serializers.ValidationError("Serializer de solo lectura.")
+
+    def update(self, instance, validated_data):
+        raise serializers.ValidationError("Serializer de solo lectura.")
+
+
 class OpcionMotivoSerializer(serializers.Serializer):
     """Una observacion tecnica que se puede elegir como motivo."""
 
@@ -1112,11 +1141,26 @@ class CrearLegajosSerializer(_EntradaSerializer):
     rows = serializers.ListField(child=serializers.DictField(), allow_empty=False)
 
 
+class ActualizarRegistroErroneoResultadoSerializer(ReprocesoResultadoSerializer):
+    """Respuesta de corregir una fila: el resumen de procesar esa sola fila."""
+
+    detalle = serializers.CharField()
+
+
 class RegistroErroneoSerializer(serializers.ModelSerializer):
     """Fila del Excel que no pudo importarse.
 
     `datos_raw` sale tal cual entro: es lo que el usuario tiene que corregir.
+    `invalid_fields` son los campos que `mensaje_error` senala, para marcarlos.
     """
+
+    invalid_fields = serializers.SerializerMethodField()
+
+    @extend_schema_field(serializers.ListField(child=serializers.CharField()))
+    def get_invalid_fields(self, obj) -> list:
+        from celiaquia.services import registros_erroneos_service
+
+        return registros_erroneos_service.campos_invalidos(obj.mensaje_error)
 
     class Meta:
         model = RegistroErroneo
@@ -1130,4 +1174,5 @@ class RegistroErroneoSerializer(serializers.ModelSerializer):
             "procesado",
             "creado_en",
             "procesado_en",
+            "invalid_fields",
         ]

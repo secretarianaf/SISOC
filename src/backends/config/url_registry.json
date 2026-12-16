@@ -1375,6 +1375,11 @@
   "regex": "^api/celiaquia/legajos/(?P<pk>[^/.]+)/archivos/$"
  },
  {
+  "name": "celiaquia-legajo-catalogo-comentarios-tecnicos",
+  "namespace": "",
+  "regex": "^api/celiaquia/legajos/comentarios-tecnicos/catalogo/$"
+ },
+ {
   "name": "celiaquia-legajo-comentarios",
   "namespace": "",
   "regex": "^api/celiaquia/legajos/(?P<pk>[^/.]+)/comentarios/$"

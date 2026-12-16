@@ -1,0 +1,36 @@
+# Cambio: ajustes de QA en la v2 de Celiaquía (#3004)
+
+## Alcance
+
+Seis observaciones de QA sobre `/v2/celiaquia` ([comentario del 16/12](https://github.com/secretarianaf/SISOC/issues/3004#issuecomment-7776039636)):
+
+1. Vista previa automática del Excel al crear el expediente: `src/frontends/apps/celiaquia/src/pages/ExpedienteFormPage.tsx`.
+2. La documentación adjunta aparece sin recargar: `src/frontends/apps/celiaquia/src/componentes/ArchivosLegajo.tsx`.
+3. Al corregir una fila del Excel se marcan los campos con error: `src/frontends/apps/celiaquia/src/componentes/RegistrosErroneos.tsx` y `src/backends/celiaquia/celiaquia/api_serializers.py`.
+4. Edad del responsable: `src/backends/celiaquia/celiaquia/services/importacion_service/impl.py`.
+5. Respuestas precargadas en comentarios técnicos: `src/frontends/apps/celiaquia/src/componentes/legajo/ComentariosTecnicos.tsx` y `src/backends/celiaquia/celiaquia/api_views.py`.
+6. Nacionalidad «ARGENTINA» y estado de la fila corregida: `src/backends/celiaquia/celiaquia/services/registros_erroneos_service/impl.py` y `RegistrosErroneos.tsx`.
+
+## Comportamiento
+
+- **Crear expediente.** Al adjuntar un Excel válido se genera la vista previa sola y, si sale bien, se habilita «Crear expediente». «Previsualizar Excel» queda como reintento.
+- **Documentación.** Al subir un archivo se invalida todo el expediente en caché, así que el detalle del legajo muestra el archivo sin recargar.
+- **Edad del responsable.** La única regla es que tenga 18 años o más; puede ser menor que el beneficiario. El control de 18 años corre aunque falte la fecha del beneficiario. Se eliminó `validar_relacion_responsable_beneficiario`, que solo usaban sus tests.
+- **Corregir una fila.**
+  - El listado v2 de registros erróneos devuelve `invalid_fields` y el modal marca esos campos desde que se abre. Los errores de edad del responsable apuntan a `fecha_nacimiento_responsable`.
+  - Un 400 trae texto legible en `detail`, sin la representación de lista de Python.
+  - Los desplegables preseleccionan la opción cuyo nombre coincide con el texto del Excel (sin distinguir mayúsculas ni tildes). Así «ARGENTINA» queda elegida y se envía su id.
+- **Guardar y validar.** Una fila corregida ahora se procesa como en «Reprocesar todos», pero solo esa fila: crea el legajo o lo excluye por conflicto, y sale de la lista. La respuesta suma el resumen del reproceso (`creados`, `excluidos`, `errores`, etc.) y el aviso informa el resultado real. Esto cumple lo que el modal ya prometía («si está bien, se crea el legajo»). La pantalla Django clásica no cambia. Esta decisión la propuso el agente a partir del texto del modal y del pedido de QA.
+- **Comentarios técnicos.** Nuevo `GET /api/celiaquia/legajos/comentarios-tecnicos/catalogo/` para roles de Nación. El diálogo v2 ofrece las respuestas del tipo elegido, y «Otros» exige texto. Si el catálogo no carga, queda el comportamiento anterior (solo texto libre). Ver `docs/implementaciones/celiaquia_comentarios_tecnicos.md`.
+
+Los cambios de API son aditivos: un campo nuevo en el listado, campos nuevos en la respuesta de `actualizar` y un endpoint nuevo. Se regeneraron `src/frontends/packages/api/openapi.celiaquia.yaml` y `src/backends/config/url_registry.json`. El registro de URLs también suma una ruta de Dispositivos que ya faltaba en `development`.
+
+## Verificación
+
+Todo se corrió en local; CI y la aceptación de QA siguen pendientes.
+
+- Se observó RED antes del cambio en los tests nuevos de edad (3), registros erróneos backend (4), registros erróneos front (5), vista previa y documentación (5) y catálogo (2 backend y 2 front).
+- `pytest src/backends/celiaquia`: 1084 pasaron.
+- Vitest de `apps/celiaquia` y `packages/api`: 292 pasaron. `tsc` y ESLint sin errores.
+- El esquema OpenAPI regenerado coincide con el commiteado.
+- La prueba en navegador y la de QA se registran en el PR.

@@ -1,0 +1,30 @@
+# Celiaquía v2: ajustes del comentario de Wanda (#3004, 2026-12-16)
+Objective: fix the six findings of https://github.com/secretarianaf/SISOC/issues/3004#issuecomment-7776039636 in the v2 UI (`/v2/celiaquia`). Branch `fix/3004-celiaquia-ajustes-wanda-v2` from `origin/development`. Delivery: local commits, then PR to `development` only when the user asks. Runners: pytest (Docker image `sisoc-conger-backend:3004`), Vitest (`src/frontends/apps/celiaquia`).
+
+## Specs
+
+- **S1 — Vista previa automática.** Wanda: "Actualmente, para que se habilite el botón «Crear expediente», es necesario visualizar previamente el archivo adjunto." / "Al adjuntar el archivo, el sistema debe generar automáticamente la vista previa del archivo y habilitar el botón «Crear expediente»." Cause: `pages/ExpedienteFormPage.tsx` only calls `previsualizar.mutate` from the «Previsualizar Excel» button. Acceptance: choosing a valid file triggers the preview; when it succeeds the button enables without another click; an invalid file (size/extension) does not trigger it; the manual button stays as a retry.
+- **S2 — Refrescar al cargar documentación.** Wanda: "Al finalizar la carga del archivo, la pantalla debe actualizarse automáticamente y mostrar el documento adjunto, sin necesidad de salir y volver a ingresar." Cause: `componentes/ArchivosLegajo.tsx` invalidates only `["expediente", id, "legajos"]`, while `LegajoPage` reads `["expediente", id, "legajo", numero]`. Acceptance: after a successful upload the legajo detail query is invalidated and the file shows without reload.
+- **S3 — Marcar el campo con error.** Wanda: "Al ingresar a editar los datos, el sistema debería identificar y marcar visualmente el campo que requiere corrección, facilitando su localización." Evidence: screenshots show the «Corregir la fila 3 del Excel» modal (`componentes/RegistrosErroneos.tsx`), the row listed as "Fila: revisá los datos de la fila" and, after saving, the raw banner `['Responsable mas joven que beneficiario'] · invalid_fields:`. Acceptance: the modal highlights the fields named by the row's stored error from the start (same `invalid_fields` mapping the classic screen uses); a 400 shows a clean, human message (no Python list repr, no `invalid_fields:` suffix) and marks the returned fields; responsable age errors mark `fecha_nacimiento_responsable`.
+- **S4 — Edad del responsable.** Wanda: "El responsable puede tener menos edad que el beneficiario." / "El responsable no puede ser menor de 18 años." / "La validación debe contemplar la mayoría de edad del responsable, sin establecer una restricción por diferencia de edad respecto del beneficiario." Cause: `validar_edad_responsable` in `services/importacion_service/impl.py` rejects "Responsable mas joven que beneficiario". Acceptance: responsable 20 with beneficiario 30 passes (import and row correction); responsable under 18 fails even when the beneficiario birth date is missing.
+- **S5 — Respuestas precargadas en Comentarios Técnicos.** Wanda: "El desplegable debe estar habilitado y permitir seleccionar las respuestas precargadas para registrar el comentario técnico." (ANSES, RENAPER y CONDICION DIAGNOSTICA). Cause: v2 `componentes/legajo/ComentariosTecnicos.tsx` has no catalog select and always sends `observacion_codigo: "OTROS"`; the catalog (`comentarios_tecnicos.catalogo_serializable()`) is only embedded in the classic screen. Acceptance: with «¿Tiene observaciones?» = Sí, a select lists the preloaded answers of the chosen tipo; picking one sends its code; picking «Otros» (`libre`) shows the free-text field and requires it.
+- **S6 — Nacionalidad y estado del registro.** Wanda: "El sistema debe reconocer correctamente el valor \"ARGENTINA\" como una nacionalidad válida." / "Una vez corregido el dato, debe actualizarse el estado de validación." / "Si el campo ya no presenta errores, el registro debe dejar de figurar como observado o con error." Causes: (A) the v2 modal compares catalog ids with the raw Excel text, so "ARGENTINA" never matches and the field is shown red; (B) `registros_erroneos_service.actualizar` validates and clears the message but never creates the legajo nor sets `procesado`, so the row stays listed while the toast says "se creó el legajo". Acceptance: catalog fields preselect by normalized name (case/accents) when the raw value is text; a successful «Guardar y validar» processes that single row (creates the legajo, or excludes it on conflict like «Reprocesar todos») and the row leaves the list; the toast reflects the real outcome.
+
+Assumption (S6-B): processing the single row on save follows the modal copy already shipped ("al guardar, la fila se vuelve a validar y, si está bien, se crea el legajo"); the classic Django screen keeps its current behavior.
+
+## Tasks
+
+| ID | Specs | Route | Status | Commit |
+|---|---|---|---|---|
+| T1 | S1, S2 | delegated writer (FE, parallel) | pending | |
+| T2 | S4 | delegated writer (BE, parallel) | pending | |
+| T3 | S3, S6 | delegated writer (BE+FE+schema, parallel) | pending | |
+| T4 | S5 | delegated writer (BE+FE+schema, after T3: shares `api_views.py`/schema) | pending | |
+| T5 | all | parent: full suites, docs/registro, local stack for manual test | pending | |
+
+Route evidence: Layered delegation (user override) — coordinator delegates code writing to cheap-tier writers; T1–T3 have disjoint edit surfaces and run together; T4 waits for T3.
+
+## Log
+
+- L1 (2026-12-16, user): "wanda volvio a encontrar errores en el issue 3004. Esta en [este comentario](https://github.com/secretarianaf/SISOC/issues/3004#issuecomment-7776039636). Quiero que lo analices, planifiques su implementacion y orquestes su desarrollo. Al final debes preparar todo para que yo lo prueba manualmente"
+- L2: Explorer mapped causes; parent spot-checked S2 (`ArchivosLegajo.tsx:56`), S3/S6 (`RegistrosErroneos.tsx:185-200`, `registros_erroneos_service/impl.py:477-507`), S5 (`ComentariosTecnicos.tsx:39`). Screenshots show the first S3 symptom is the stale row left by S6-B (empty `mensaje_error` → generic "revisá los datos de la fila"). RDD is off (global).

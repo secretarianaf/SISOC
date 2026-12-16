@@ -12,31 +12,53 @@ import { mensajeDeError } from "@sisoc/api";
 import { api } from "../../api";
 import { SeccionLegajo } from "./SeccionLegajo";
 
+// Respaldo si el catálogo del servidor no carga: permite al menos redactar con "Otros".
 const TIPOS_DOCUMENTO = [
   { valor: "RENAPER", etiqueta: "RENAPER" },
   { valor: "ANSES", etiqueta: "ANSES" },
   { valor: "CONDICION_DIAGNOSTICA", etiqueta: "Condición diagnóstica" },
 ];
 
+const CODIGO_OTROS = "OTROS";
+
 /**
  * Alta de un comentario técnico. Nace interno (solo Nación lo ve): el back lo publica a la
- * provincia al pedir una subsanación o rechazar. La observación se redacta con la opción
- * "Otros" del catálogo, que vale para todos los tipos de documento.
+ * provincia al pedir una subsanación o rechazar. Con observaciones se elige una respuesta
+ * precargada del catálogo del tipo de documento; "Otros" habilita la redacción libre.
  */
 function NuevoComentario({ legajoId, abierto, onCerrar }: { legajoId: number; abierto: boolean; onCerrar: () => void }) {
   const queryClient = useQueryClient();
   const notify = useNotify();
   const [tipo, setTipo] = useState("");
   const [conObservaciones, setConObservaciones] = useState("NO");
+  const [codigo, setCodigo] = useState("");
   const [texto, setTexto] = useState("");
   const [error, setError] = useState("");
+
+  const catalogo = useQuery({
+    queryKey: ["legajos", "comentarios-tecnicos", "catalogo"],
+    queryFn: () => api.legajos.catalogoComentariosTecnicos(),
+    staleTime: Infinity,
+    retry: false,
+    enabled: abierto,
+  });
+  const tipos = catalogo.data?.length
+    ? catalogo.data.map((t) => ({ valor: t.tipo, etiqueta: t.etiqueta }))
+    : TIPOS_DOCUMENTO;
+  const observaciones = catalogo.data?.find((t) => t.tipo === tipo)?.observaciones ?? [];
+  // Sin catálogo (falló la carga) solo se puede redactar: equivale a elegir "Otros".
+  const esLibre = catalogo.data ? !!observaciones.find((o) => o.codigo === codigo)?.libre : true;
+  const codigoEnviado = catalogo.data ? codigo : CODIGO_OTROS;
+  const faltaRespuesta = conObservaciones === "SI" && (!codigoEnviado || (esLibre && !texto.trim()));
 
   const crear = useMutation({
     mutationFn: () =>
       api.legajos.crearComentarioTecnico(legajoId, {
         tipo_documento: tipo,
         tiene_observaciones: conObservaciones,
-        ...(conObservaciones === "SI" ? { observacion_codigo: "OTROS", observacion_libre: texto.trim() } : {}),
+        ...(conObservaciones === "SI"
+          ? { observacion_codigo: codigoEnviado, ...(esLibre ? { observacion_libre: texto.trim() } : {}) }
+          : {}),
       }),
     onSuccess: () => {
       notify("Comentario agregado");
@@ -49,6 +71,7 @@ function NuevoComentario({ legajoId, abierto, onCerrar }: { legajoId: number; ab
   const cerrar = () => {
     setTipo("");
     setConObservaciones("NO");
+    setCodigo("");
     setTexto("");
     setError("");
     onCerrar();
@@ -61,13 +84,22 @@ function NuevoComentario({ legajoId, abierto, onCerrar }: { legajoId: number; ab
       body="El comentario queda interno: solo lo ve Nación. Se publica a la provincia al pedir una subsanación o rechazar."
       confirmLabel="Agregar comentario"
       loading={crear.isPending}
-      confirmDisabled={!tipo || (conObservaciones === "SI" && !texto.trim())}
+      confirmDisabled={!tipo || faltaRespuesta}
       onClose={cerrar}
       onConfirm={() => crear.mutate()}
     >
       <Stack spacing={2} sx={{ mt: 2 }}>
-        <TextField select label="Tipo de documento" required value={tipo} onChange={(e) => setTipo(e.target.value)}>
-          {TIPOS_DOCUMENTO.map((t) => (
+        <TextField
+          select
+          label="Tipo de documento"
+          required
+          value={tipo}
+          onChange={(e) => {
+            setTipo(e.target.value);
+            setCodigo("");
+          }}
+        >
+          {tipos.map((t) => (
             <MenuItem key={t.valor} value={t.valor}>
               {t.etiqueta}
             </MenuItem>
@@ -82,7 +114,24 @@ function NuevoComentario({ legajoId, abierto, onCerrar }: { legajoId: number; ab
           <MenuItem value="NO">No</MenuItem>
           <MenuItem value="SI">Sí</MenuItem>
         </TextField>
-        {conObservaciones === "SI" ? (
+        {conObservaciones === "SI" && catalogo.data ? (
+          <TextField
+            select
+            label="Respuesta precargada"
+            required
+            value={codigo}
+            disabled={!tipo}
+            helperText={tipo ? undefined : "Elegí primero el tipo de documento."}
+            onChange={(e) => setCodigo(e.target.value)}
+          >
+            {observaciones.map((o) => (
+              <MenuItem key={o.codigo} value={o.codigo} sx={{ whiteSpace: "normal" }}>
+                {o.libre ? "Otros" : o.texto}
+              </MenuItem>
+            ))}
+          </TextField>
+        ) : null}
+        {conObservaciones === "SI" && esLibre ? (
           <TextField
             label="Observación"
             required

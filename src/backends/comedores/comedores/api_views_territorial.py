@@ -42,6 +42,10 @@ from comedores.api_views_territorial_validaciones import (
     leer_texto,
 )
 from comedores.services.alcance_programa import apply_programa_scope
+from comedores.services.domicilio_comedor import (
+    MENSAJE_DOMICILIO_SOLO_LECTURA,
+    campos_de_domicilio,
+)
 from comedores.models import (
     Comedor,
     ComedorPwaCreateOperation,
@@ -535,6 +539,13 @@ class TerritorialComedorViewSet(
         comedor = self._comedor_de_mi_zona()
         if comedor is None:
             return self._fuera_de_zona()
+        # El domicilio se ve pero no se edita desde la app (#3052, REQ-03).
+        campos = campos_de_domicilio(request.data)
+        if campos:
+            return Response(
+                {campo: [MENSAJE_DOMICILIO_SOLO_LECTURA] for campo in campos},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
         serializer = self.get_serializer(comedor, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
         serializer.save()

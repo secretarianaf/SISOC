@@ -11,6 +11,7 @@ from dispositivos.views import (
     DispositivoLocationView,
     DispositivoLocationPreviewView,
     DispositivoDetailView,
+    DispositivoDocumentacionView,
 )
 
 MAPA_PERMISSIONS = [
@@ -50,6 +51,14 @@ urlpatterns = [
             DispositivoDetailView.as_view()
         ),
         name="dispositivos_detalle",
+    ),
+    # Documentos guardados: alcance territorial y permiso, nunca /media/ (#3068).
+    path(
+        "dispositivos/<int:pk>/documentacion/<str:campo>/",
+        permissions_any_required(
+            ["dispositivos.view_dispositivo", "dispositivos.change_dispositivo"]
+        )(DispositivoDocumentacionView.as_view()),
+        name="dispositivos_documentacion",
     ),
     path(
         "dispositivos/<int:pk>/editar",

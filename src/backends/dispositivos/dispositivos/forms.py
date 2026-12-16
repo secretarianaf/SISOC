@@ -1,11 +1,36 @@
+from dataclasses import dataclass
+
 from django import forms
 from django.core.exceptions import ValidationError
 
 from core.models import Localidad, Municipio, Provincia
 
 from .models import Dispositivo
-from .services import get_dispositivos_geography_scope
+from .services import get_dispositivos_geography_scope, url_documentacion
 from .validators import DOCUMENTACION_ACCEPT_ATTR, DOCUMENTACION_UPLOAD_FIELDS
+
+
+@dataclass(frozen=True)
+class DocumentoGuardado:
+    """A stored document: its storage name and its authorized route (#3068)."""
+
+    name: str
+    url: str
+
+    def __str__(self):
+        return self.name
+
+
+class DocumentacionInput(forms.ClearableFileInput):
+    """Link the stored file through the authorized route, never ``/media/``."""
+
+    documento_guardado = None
+
+    def get_context(self, name, value, attrs):
+        context = super().get_context(name, value, attrs)
+        context["widget"]["is_initial"] = self.documento_guardado is not None
+        context["widget"]["value"] = self.documento_guardado
+        return context
 
 
 class DispositivoForm(forms.ModelForm):
@@ -491,7 +516,18 @@ class DispositivoForm(forms.ModelForm):
                 self.fields[field_name].help_text = texts["help_text"]
 
     def _configure_upload_fields(self):
+        # Taken before binding: a rejected upload never replaces the stored file.
+        self.documentacion_guardada = {}
         for field_name in DOCUMENTACION_UPLOAD_FIELDS:
+            guardado = getattr(self.instance, field_name)
+            if self.instance.pk and guardado:
+                self.documentacion_guardada[field_name] = DocumentoGuardado(
+                    name=guardado.name,
+                    url=url_documentacion(self.instance, field_name),
+                )
+            widget = DocumentacionInput(attrs=self.fields[field_name].widget.attrs)
+            widget.documento_guardado = self.documentacion_guardada.get(field_name)
+            self.fields[field_name].widget = widget
             self.fields[field_name].widget.attrs["accept"] = DOCUMENTACION_ACCEPT_ATTR
             if not self.fields[field_name].help_text:
                 self.fields[field_name].help_text = "PDF, JPG o PNG. Máximo 10 MB."

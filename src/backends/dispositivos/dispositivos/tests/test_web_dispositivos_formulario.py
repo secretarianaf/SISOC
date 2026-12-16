@@ -399,7 +399,10 @@ def test_edit_projects_the_saved_values_and_files(web, geo):
     guardado = data["files"][0]["saved"]
     assert guardado["pdf"] is True
     assert guardado["label"].endswith("guardado.pdf")
-    assert guardado["url"].endswith("guardado.pdf")
+    assert guardado["url"] == reverse(
+        "dispositivos_documentacion",
+        args=[dispositivo.pk, "documentacion_dispositivo"],
+    )
     assert data["files"][1]["saved"] is None
     assert data["urls"]["saved_location"] == reverse(
         "dispositivos_ubicacion", args=[dispositivo.pk]

@@ -2,12 +2,15 @@ import hashlib
 import json
 import logging
 import math
+import os
 from urllib.parse import quote
 
 from django.conf import settings
 from django.core.cache import cache
 from django.db import transaction
 from django.db.models import Count, Q
+from django.http import Http404
+from django.urls import reverse
 from django.utils import timezone
 
 from users.territorial_scope import (
@@ -19,6 +22,7 @@ from users.territorial_scope import (
 from core.services.geolocation import locate_address
 
 from .models import Dispositivo
+from .validators import DOCUMENTACION_UPLOAD_FIELDS
 
 
 def get_dispositivos_queryset():
@@ -350,3 +354,39 @@ def get_dispositivo_map_query(device):
             )
         )
     return quote(query)
+
+
+# Types the browser may render inline; anything else is downloaded (#3068).
+DOCUMENTACION_TIPOS_EN_LINEA = {
+    ".pdf": "application/pdf",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".png": "image/png",
+}
+
+
+def url_documentacion(dispositivo, campo):
+    """Authorized route of one document slot; never the public ``/media/`` URL."""
+    return reverse("dispositivos_documentacion", args=[dispositivo.pk, campo])
+
+
+def abrir_documentacion(dispositivo, campo):
+    """Open a saved document as ``(file, name, content_type, inline)``.
+
+    Raises ``Http404`` for a field that is not a document slot, an empty slot
+    or a file missing from storage.
+    """
+    if campo not in DOCUMENTACION_UPLOAD_FIELDS:
+        raise Http404
+    archivo = getattr(dispositivo, campo)
+    if not archivo:
+        raise Http404
+    try:
+        abierto = archivo.open("rb")
+    except (OSError, ValueError) as exc:
+        raise Http404 from exc
+    nombre = os.path.basename(archivo.name)
+    content_type = DOCUMENTACION_TIPOS_EN_LINEA.get(os.path.splitext(nombre)[1].lower())
+    if content_type is None:
+        return abierto, nombre, "application/octet-stream", False
+    return abierto, nombre, content_type, True

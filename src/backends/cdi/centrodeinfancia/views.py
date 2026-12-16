@@ -39,10 +39,6 @@ from ciudadanos.api import (
     resolver_nacionalidad_desde_renaper,
 )
 from ciudadanos.models import Ciudadano
-from ciudadanos.services_renaper_validacion import (
-    build_validacion_renaper_payload,
-    identidad_coincide,
-)
 from core.decorators import permissions_any_required
 from core.models import Nacionalidad, Provincia, Sexo
 from core.security import safe_redirect
@@ -112,6 +108,11 @@ from centrodeinfancia.services_dias_apertura import (
     anotar_dias_apertura,
     meses_ventana,
     resumen_dias_apertura,
+)
+from centrodeinfancia.services_renaper_intentos import (
+    evaluar_intento_renaper,
+    intentos_para_ficha,
+    registrar_intento_renaper,
 )
 from centrodeinfancia.services_renaper_bloques import (
     BLOQUE_NINO,
@@ -1823,25 +1824,15 @@ class NominaCentroInfanciaCreateView(
         return payload, token
 
     def _payload_validacion_renaper(self, cleaned_data):
-        values = self._valores_renaper_nino(None)
-        if (
-            not cleaned_data.get("dni")
-            or str(cleaned_data["dni"]) != str(values.get("dni"))
-            or not identidad_coincide(cleaned_data, values)
-        ):
+        """Payload del ciudadano a crear; deja el intento en ``_intento_renaper``."""
+        self._intento_renaper = evaluar_intento_renaper(
+            cleaned_data,
+            self._valores_renaper_nino(None),
+            obtener_datos_ciudadano_desde_renaper,
+        )
+        if self._intento_renaper is None:
             return {"origen_dato": "manual"}
-        try:
-            result = obtener_datos_ciudadano_desde_renaper(str(values["dni"]))
-            data = result.get("data") or {}
-            if (
-                result.get("success")
-                and str(data.get("documento") or data.get("dni")) == str(values["dni"])
-                and identidad_coincide(values, data)
-            ):
-                return build_validacion_renaper_payload(result)
-        except Exception:  # pylint: disable=broad-exception-caught
-            logger.warning("No se pudo revalidar la precarga RENAPER de nómina CDI.")
-        return {"origen_dato": "manual"}
+        return self._intento_renaper.payload
 
     def _get_centro(self):
         if not hasattr(self, "_centro_cache"):
@@ -2120,6 +2111,7 @@ class NominaCentroInfanciaCreateView(
                 context = self.get_context_data(form=form)
                 return self.render_to_response(context)
         validacion_payload = {"origen_dato": "manual"}
+        self._intento_renaper = None
         if (
             ciudadano is None
             and not Ciudadano.objects.filter(
@@ -2173,6 +2165,10 @@ class NominaCentroInfanciaCreateView(
                     ciudadano=ciudadano,
                     form=form,
                 )
+                if creado:
+                    registrar_intento_renaper(
+                        form.instance, self._intento_renaper, request.user
+                    )
         except Exception:  # noqa: BLE001
             logger.exception(
                 "Error al guardar ficha en nómina de CDI",
@@ -2241,6 +2237,7 @@ class NominaCentroInfanciaDestinatariosDetailView(LoginRequiredMixin, DetailView
         context["puede_editar"] = self.request.user.has_perm(
             "centrodeinfancia.change_nominacentroinfancia"
         )
+        context["intentos_renaper"] = intentos_para_ficha(self.object)
         return context
 
 

@@ -156,14 +156,28 @@ def _consultar_por_dni(dni: str, sexo: str | None) -> dict[str, Any]:
         )
     )
     ultimo_error = "No se encontraron datos en RENAPER."
+    ultimo_tipo = None
     for sexo_consulta in sexos:
         resultado = consultar_datos_renaper(dni, sexo_consulta, client=client)
         if resultado.get("success"):
             return resultado
         ultimo_error = resultado.get("error") or ultimo_error
-        if resultado.get("error_type") != "no_match":
+        ultimo_tipo = resultado.get("error_type")
+        if ultimo_tipo != "no_match":
             break
-    return {"success": False, "error": ultimo_error}
+    return {"success": False, "error": ultimo_error, "error_type": ultimo_tipo}
+
+
+def _campos_identidad_faltantes(datos: dict[str, Any]) -> list[str]:
+    """Nombres de los campos mínimos de identidad que RENAPER no informó."""
+    faltantes = [
+        campo
+        for campo in ("nombre", "apellido")
+        if not " ".join(str(datos.get(campo) or "").split())
+    ]
+    if not _parse_fecha(datos.get("fecha_nacimiento")):
+        faltantes.append("fecha_nacimiento")
+    return faltantes
 
 
 def _datos_para_ciudadano(
@@ -236,7 +250,15 @@ def obtener_datos_ciudadano_desde_renaper(
         resultado.get("data") or {}, dni
     )
     if not ciudadano_data:
-        return {"success": False, "message": error}
+        # Solo los nombres de los campos faltantes: nunca valores de RENAPER.
+        return {
+            "success": False,
+            "message": error,
+            "error_type": "datos_incompletos",
+            "campos_faltantes": _campos_identidad_faltantes(
+                resultado.get("data") or {}
+            ),
+        }
 
     datos_formulario = dict(ciudadano_data)
     for field_name in ("sexo", "provincia", "municipio", "localidad", "nacionalidad"):
@@ -290,7 +312,11 @@ def consultar_ciudadano_renaper(dni: object, sexo: str | None = None) -> dict[st
         return {"success": False, "message": "Debe ingresar un DNI válido."}
     resultado = _consultar_por_dni(dni_texto, sexo)
     if not resultado.get("success"):
-        return {"success": False, "message": resultado.get("error")}
+        return {
+            "success": False,
+            "message": resultado.get("error"),
+            "error_type": resultado.get("error_type"),
+        }
     return {
         "success": True,
         "message": "Datos obtenidos desde RENAPER.",

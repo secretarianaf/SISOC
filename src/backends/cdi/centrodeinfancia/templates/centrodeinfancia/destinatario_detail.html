@@ -525,6 +525,37 @@
         </div>
     </div>
 
+    {# ── Validación RENAPER ────────────────────────────────── #}
+    <div class="section-card" data-section="validacion_renaper">
+        <div class="section-header" data-toggle-section="validacion_renaper">
+            <div class="section-header-left">
+                <div class="section-icon">
+                    <i class="fas fa-id-card"></i>
+                </div>
+                <div class="section-title-group">
+                    <h3 class="section-title">Validación RENAPER</h3>
+                    <p class="section-subtitle">Resultado de cada intento al dar de alta la ficha</p>
+                </div>
+            </div>
+            <div class="section-status">
+                <div class="collapse-indicator">
+                    <i class="fas fa-chevron-down"></i>
+                </div>
+            </div>
+        </div>
+        <div class="section-body collapse show" id="section-validacion_renaper">
+            {% if intentos_renaper %}
+                <div class="row g-3">
+                    {% for intento in intentos_renaper %}
+                        {% include "centrodeinfancia/_nomina_campo.html" with label=intento.titulo value=intento.detalle %}
+                    {% endfor %}
+                </div>
+            {% else %}
+                <p style="color:#9ca3af;" class="mb-0">Sin intentos registrados</p>
+            {% endif %}
+        </div>
+    </div>
+
     {# ── Observaciones ─────────────────────────────────────── #}
     {% if nomina.observaciones %}
         <div class="section-card mb-4" data-section="observaciones">

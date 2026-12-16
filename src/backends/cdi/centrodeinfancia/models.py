@@ -2109,6 +2109,52 @@ class NominaCentroInfanciaDerivacion(models.Model):
         ordering = ["-fecha"]
 
 
+class ValidacionRenaperNomina(models.Model):
+    """Resultado de un intento de validación RENAPER hecho al dar de alta una ficha.
+
+    Guarda solo el resultado, los nombres de los campos que no coincidieron o
+    faltaron y un código de error técnico. Nunca guarda valores de RENAPER.
+    """
+
+    RESULTADO_VALIDADO = "validado"
+    RESULTADO_DISCREPANCIA = "discrepancia"
+    RESULTADO_SIN_COINCIDENCIA = "sin_coincidencia"
+    RESULTADO_FALLECIDO = "fallecido"
+    RESULTADO_ERROR_TECNICO = "error_tecnico"
+    RESULTADO_CHOICES = [
+        (RESULTADO_VALIDADO, "Validado"),
+        (RESULTADO_DISCREPANCIA, "Discrepancia"),
+        (RESULTADO_SIN_COINCIDENCIA, "Sin coincidencia"),
+        (RESULTADO_FALLECIDO, "Fallecimiento informado"),
+        (RESULTADO_ERROR_TECNICO, "Error técnico"),
+    ]
+
+    nomina = models.ForeignKey(
+        NominaCentroInfancia,
+        on_delete=models.CASCADE,
+        related_name="validaciones_renaper",
+    )
+    resultado = models.CharField(max_length=20, choices=RESULTADO_CHOICES)
+    campos = models.JSONField(default=list, blank=True)
+    error_tipo = models.CharField(max_length=40, blank=True, default="")
+    usuario = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+    )
+    fecha = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "Validación RENAPER de nómina CDI"
+        verbose_name_plural = "Validaciones RENAPER de nómina CDI"
+        ordering = ["-fecha", "-pk"]
+
+    def __str__(self):
+        return f"{self.get_resultado_display()} ({self.fecha:%d/%m/%Y})"
+
+
 class FormularioCDI(SoftDeleteModelMixin, models.Model):
     centro = models.ForeignKey(
         CentroDeInfancia,

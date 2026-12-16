@@ -2980,6 +2980,11 @@
   "regex": "^dispositivos/(?P<pk>[0-9]+)/\\Z"
  },
  {
+  "name": "dispositivos_documentacion",
+  "namespace": "",
+  "regex": "^dispositivos/(?P<pk>[0-9]+)/documentacion/(?P<campo>[^/]+)/\\Z"
+ },
+ {
   "name": "dispositivos_editar",
   "namespace": "",
   "regex": "^dispositivos/(?P<pk>[0-9]+)/editar\\Z"

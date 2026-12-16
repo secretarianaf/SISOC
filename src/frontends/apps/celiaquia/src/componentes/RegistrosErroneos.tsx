@@ -145,11 +145,18 @@ function ModalEdicion({
   const resolverPorNombre = (
     valor: string,
     lista: { id: number; nombre: string }[],
+    admiteInicial = false,
   ) => {
     if (!valor || lista.some((o) => String(o.id) === valor)) return valor;
     const buscado = normalizarTexto(valor);
-    const coincidencias = lista.filter((o) => normalizarTexto(o.nombre) === buscado);
-    return coincidencias.length === 1 ? String(coincidencias[0].id) : valor;
+    const exactas = lista.filter((o) => normalizarTexto(o.nombre) === buscado);
+    if (exactas.length === 1) return String(exactas[0].id);
+    // El Excel abrevia el sexo ("F", "M"): una letra que identifica una sola opcion.
+    if (admiteInicial && exactas.length === 0 && buscado.length === 1) {
+      const porInicial = lista.filter((o) => normalizarTexto(o.nombre).startsWith(buscado));
+      if (porInicial.length === 1) return String(porInicial[0].id);
+    }
+    return valor;
   };
   // Las localidades son 15.394: se piden solo las del municipio elegido, y solo
   // si ese municipio existe de verdad. El Excel suele traer un codigo de otro
@@ -201,8 +208,11 @@ function ModalEdicion({
         id: l.localidad_id,
         nombre: l.localidad_nombre,
       })),
+      localidad_responsable: (localidadesResponsable.data ?? [])
+        .filter((l) => !municipioResponsableValido || l.municipio_id === municipioResponsableId)
+        .map((l) => ({ id: l.localidad_id, nombre: l.localidad_nombre })),
     }),
-    [catalogos.data, municipios.data, localidades.data],
+    [catalogos.data, municipios.data, localidades.data, localidadesResponsable.data, municipioResponsableValido, municipioResponsableId],
   );
 
   // Valores con los catalogos ya resueltos por nombre: lo que se ve y lo que se envia.
@@ -213,10 +223,16 @@ function ModalEdicion({
         resultado[campo] = resolverPorNombre(
           resultado[campo],
           opciones[campo as keyof typeof opciones],
+          campo === "sexo" || campo === "sexo_responsable",
         );
     }
     if ("localidad" in resultado)
       resultado.localidad = resolverPorNombre(resultado.localidad, opciones.localidad);
+    if (CAMPO_LOCALIDAD_RESPONSABLE in resultado)
+      resultado[CAMPO_LOCALIDAD_RESPONSABLE] = resolverPorNombre(
+        resultado[CAMPO_LOCALIDAD_RESPONSABLE],
+        opciones.localidad_responsable,
+      );
     return resultado;
   }, [valores, opciones]);
 

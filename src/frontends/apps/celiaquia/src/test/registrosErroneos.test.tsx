@@ -333,3 +333,48 @@ describe("marcar y corregir el campo con error", () => {
     expect(await screen.findByText(/no se creó el legajo/)).toBeInTheDocument();
   });
 });
+
+describe("catálogos del Excel resueltos por nombre", () => {
+  const conResponsable: RegistroErroneo = {
+    ...registro,
+    datos_raw: {
+      ...(registro.datos_raw as Record<string, unknown>),
+      municipio: "La Plata",
+      municipio_responsable: "La Plata",
+      localidad_responsable: "Tolosa",
+      sexo: "F",
+    },
+  };
+
+  it("preselecciona la localidad del responsable y envía su id", async () => {
+    montar([conResponsable]);
+    const modal = await abrirEditor();
+    const control = await within(modal).findByRole("combobox", {
+      name: /Localidad del responsable/,
+    });
+    await vi.waitFor(() => expect(control).toHaveValue("Tolosa (La Plata)"));
+    expect(within(modal).queryByText(/El archivo traía "Tolosa"/)).toBeNull();
+
+    fireEvent.click(within(modal).getByRole("button", { name: "Guardar y validar" }));
+    await vi.waitFor(() =>
+      expect(api.expedientes.actualizarRegistroErroneo).toHaveBeenCalled(),
+    );
+    const datos = vi.mocked(api.expedientes.actualizarRegistroErroneo).mock.calls.at(-1)![2];
+    expect(datos.localidad_responsable).toBe("4468");
+  });
+
+  it("preselecciona el sexo abreviado del Excel (F) y envía su id", async () => {
+    montar([conResponsable]);
+    const modal = await abrirEditor();
+    const sexo = within(modal).getByLabelText("Sexo *");
+    await vi.waitFor(() => expect(sexo).toHaveTextContent("Femenino"));
+
+    fireEvent.click(within(modal).getByRole("button", { name: "Guardar y validar" }));
+    await vi.waitFor(() =>
+      expect(api.expedientes.actualizarRegistroErroneo).toHaveBeenCalled(),
+    );
+    const datos = vi.mocked(api.expedientes.actualizarRegistroErroneo).mock.calls.at(-1)![2];
+    expect(datos.sexo).toBe("1");
+    expect(datos.sexo_responsable).toBe("2");
+  });
+});

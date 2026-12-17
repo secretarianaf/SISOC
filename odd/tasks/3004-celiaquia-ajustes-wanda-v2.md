@@ -21,6 +21,7 @@ Assumption (S6-B): processing the single row on save follows the modal copy alre
 | T3 | S3, S6 | delegated writer (BE+FE+schema, parallel) | done (RED BE 4, FE 5 verified by parent); browser fix fe801dc9b | 3eb52d336, fe801dc9b |
 | T4 | S5 | delegated writer (BE+FE+schema, after T3: shares `api_views.py`/schema) | done (RED BE 2, FE 2) | 3eb52d336 (shared files with T3) |
 | T5 | all | parent: full suites, docs/registro, local stack for manual test | done | this commit |
+| T6 | S3, S4 | parent inline (small: 2 understood fixes) | done (RED FE 2, BE 1) | see L6 |
 
 Route evidence: Layered delegation (user override) — coordinator delegates code writing to cheap-tier writers; T1–T3 have disjoint edit surfaces and run together; T4 waits for T3.
 
@@ -31,3 +32,4 @@ Route evidence: Layered delegation (user override) — coordinator delegates cod
 - L3: Seam checks: `pytest src/backends/celiaquia` 1084 passed; Vitest celiaquia + packages/api 292 passed; `tsc` and ESLint clean; OpenAPI regenerated equals committed; url_registry regenerated (adds the new route plus a Dispositivos route missing on development). Rebased on origin/development after #3074.
 - L4: Orca browser journey on an isolated stack (MySQL 8.4 synthetic, Django runserver, `vite preview` of the production build) verified S1–S6; it found that `localidad_responsable` was not preselected by name and sexo "F"/"M" did not match "Femenino"/"Masculino" → fixed in fe801dc9b with tests. Known limitation: after a 400 the fields marked from the row's original error stay marked until the modal is reopened; backend age text keeps the pre-existing "anos" spelling.
 - L5: Next: user manual test on the local stack; push/PR only when the user asks.
+- L6 (2026-12-17): User: "arregla los pendientes . luego crea el pr y adjunta capturas de los cambios (tanto en el pr como en el issue)". Fixed: modal marks now follow the latest server validation (400 or unprocessed save); age message spelled "años". RED 2 front + 1 back observed. pytest celiaquia 1081 passed, 3 admin `test_listados_sin_n_mas_1` failures reproduced on clean origin/development (pre-existing, unrelated); Vitest 296 passed; tsc/ESLint clean. Screenshots committed under `docs/registro/cambios/2026-T4/capturas/3004/` so the PR and issue can embed them.

@@ -19,6 +19,8 @@ Seis observaciones de QA sobre `/v2/celiaquia` ([comentario del 16/12](https://g
 - **Corregir una fila.**
   - El listado v2 de registros erróneos devuelve `invalid_fields` y el modal marca esos campos desde que se abre. Los errores de edad del responsable apuntan a `fecha_nacimiento_responsable`.
   - Un 400 trae texto legible en `detail`, sin la representación de lista de Python.
+  - Las marcas siguen a la última validación: tras un 400, o si la fila se guarda pero no se procesa, se marcan solo los campos del error nuevo.
+  - El mensaje de edad dice «Responsable debe ser mayor de 18 años (tiene N)»; antes decía «anos».
   - Los desplegables preseleccionan la opción cuyo nombre coincide con el texto del Excel (sin distinguir mayúsculas ni tildes). Así «ARGENTINA» queda elegida y se envía su id.
 - **Guardar y validar.** Una fila corregida ahora se procesa como en «Reprocesar todos», pero solo esa fila: crea el legajo o lo excluye por conflicto, y sale de la lista. La respuesta suma el resumen del reproceso (`creados`, `excluidos`, `errores`, etc.) y el aviso informa el resultado real. Esto cumple lo que el modal ya prometía («si está bien, se crea el legajo»). La pantalla Django clásica no cambia. Esta decisión la propuso el agente a partir del texto del modal y del pedido de QA.
 - **Comentarios técnicos.** Nuevo `GET /api/celiaquia/legajos/comentarios-tecnicos/catalogo/` para roles de Nación. El diálogo v2 ofrece las respuestas del tipo elegido, y «Otros» exige texto. Si el catálogo no carga, queda el comportamiento anterior (solo texto libre). Ver `docs/implementaciones/celiaquia_comentarios_tecnicos.md`.
@@ -29,9 +31,9 @@ Los cambios de API son aditivos: un campo nuevo en el listado, campos nuevos en 
 
 Todo se corrió en local; CI y la aceptación de QA siguen pendientes.
 
-- Se observó RED antes del cambio en los tests nuevos de edad (3), registros erróneos backend (4), registros erróneos front (5), vista previa y documentación (5) y catálogo (2 backend y 2 front).
-- `pytest src/backends/celiaquia`: 1084 pasaron.
-- Vitest de `apps/celiaquia` y `packages/api`: 292 pasaron. `tsc` y ESLint sin errores.
+- Se observó RED antes del cambio en los tests nuevos de edad (3 más 1 por el texto «años»), registros erróneos backend (4), registros erróneos front (5 más 2 por las marcas tras guardar), vista previa y documentación (5) y catálogo (2 backend y 2 front).
+- `pytest src/backends/celiaquia`: 1081 pasaron. Fallan 3 de `test_listados_sin_n_mas_1` (admin): fallan igual sobre `origin/development` limpio en el mismo entorno, así que no son de este cambio.
+- Vitest de `apps/celiaquia` y `packages/api`: 296 pasaron. `tsc` y ESLint sin errores.
 - El esquema OpenAPI regenerado coincide con el commiteado.
 - Recorrido en navegador (Orca), con base MySQL sintética y build de producción del front:
   - Alta con Excel: la vista previa apareció sola y habilitó «Crear expediente».
@@ -41,4 +43,6 @@ Todo se corrió en local; CI y la aceptación de QA siguen pendientes.
   - Archivo subido: visible sin recargar.
   - Comentario ANSES con respuesta precargada, elegida con teclado: guardado. El diálogo se revisó también en móvil.
 - Durante ese recorrido apareció un caso que los tests no cubrían: la localidad del responsable no se preseleccionaba. Se corrigió y se agregó su test.
+- El 17/12 se repitió el recorrido después de corregir las marcas: en la fila con responsable de 14 años, antes de guardar estaba marcado «Municipio»; al guardar, el municipio se resolvió por nombre y quedó marcada solo la fecha del responsable, con el texto «años».
+- Capturas del recorrido: carpeta [`capturas/3004/`](capturas/3004/).
 - Pendiente: la prueba de QA en homologación.

@@ -667,17 +667,27 @@ class TerritorialComedorViewSet(
                 status=status.HTTP_409_CONFLICT,
             )
 
-        ultimo_orden = (
-            PrimerSeguimiento.objects.filter(id_relevamiento=relevamiento)
-            .order_by("-numero_orden")
-            .values_list("numero_orden", flat=True)
-            .first()
-        ) or 0
+        del_ciclo = PrimerSeguimiento.objects.filter(id_relevamiento=relevamiento)
+        if tipo == PrimerSeguimiento.TIPO_PRIMER:
+            # Uno por relevamiento y siempre el nº1, como el alta del backoffice.
+            if del_ciclo.filter(numero_orden=1).exists():
+                return Response(
+                    {"detail": "Este relevamiento ya tiene un primer seguimiento."},
+                    status=status.HTTP_409_CONFLICT,
+                )
+            numero_orden = 1
+        else:
+            ultimo_orden = (
+                del_ciclo.order_by("-numero_orden")
+                .values_list("numero_orden", flat=True)
+                .first()
+            ) or 0
+            numero_orden = ultimo_orden + 1
 
         seguimiento = PrimerSeguimiento(
             id_relevamiento=relevamiento,
             tipo=tipo,
-            numero_orden=ultimo_orden + 1,
+            numero_orden=numero_orden,
             estado=PrimerSeguimiento.ESTADO_ASIGNADO,
             origen=PrimerSeguimiento.ORIGEN_APP,
             asignado_desde_sisoc=False,

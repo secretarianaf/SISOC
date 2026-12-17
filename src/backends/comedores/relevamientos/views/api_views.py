@@ -16,6 +16,7 @@ from relevamientos import pdf_oficial
 from relevamientos.models import PdfOficialGestionar, PrimerSeguimiento, Relevamiento
 from relevamientos.serializer import PrimerSeguimientoSerializer, RelevamientoSerializer
 from comedores.services.alcance_programa import apply_programa_scope
+from comedores.services.domicilio_comedor import es_usuario, sin_domicilio
 from pwa.services.accesos import get_territorial_comedor_provincia_ids
 
 logger = logging.getLogger("django")
@@ -48,6 +49,20 @@ def _scope_relevamientos_for_authenticated_user(
     )
     # El alcance por programa del usuario se suma (AND) al de zona/asignación.
     return apply_programa_scope(scoped, user, lookup=f"{comedor_lookup}__programa")
+
+
+def _datos_sin_domicilio_del_territorial(request):
+    """El bloque ``comedor`` de un usuario llega sin domicilio (#3052, REQ-03).
+
+    No se rechaza: las versiones anteriores de la app lo mandan en cada envío.
+    """
+    datos = request.data
+    bloque = datos.get("comedor")
+    if not es_usuario(request) or not isinstance(bloque, dict):
+        return datos
+    datos = datos.copy()
+    datos["comedor"] = sin_domicilio(bloque)
+    return datos
 
 
 def _validado_bloquea_edicion(request, instance):
@@ -138,7 +153,9 @@ class RelevamientoApiView(APIView):
             estado_validacion_previo = relevamiento.estado_validacion
             try:
                 relevamiento_serializer = RelevamientoSerializer(
-                    relevamiento, data=request.data, partial=True
+                    relevamiento,
+                    data=_datos_sin_domicilio_del_territorial(request),
+                    partial=True,
                 )
                 with transaction.atomic():
                     try:

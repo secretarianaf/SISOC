@@ -108,7 +108,11 @@ def test_identidad_reservada_vale_cero_sin_datos_cargados(admin):
         )[0],
     )
 
-    assert _ficha(admin, comedor)["nomina"]["identidad_reservada"] == "0"
+    ficha = _ficha(admin, comedor)
+
+    assert ficha["nomina"]["identidad_reservada"] == "0"
+    valores = {f["label"]: f["value"] for f in ficha["tablero"]["detalles"]["filas"]}
+    assert valores["Cantidad de personas con identidad reservada"] == "0"
 
 
 def test_identidad_reservada_no_se_informa_fuera_de_abordaje(admin, comedor):

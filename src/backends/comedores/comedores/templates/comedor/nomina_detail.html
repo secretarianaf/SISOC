@@ -484,9 +484,9 @@
 {% block customJS %}
     {% csrf_token %}
     <script src="{% static 'custom/js/nomina_detail.js' %}"></script>
-    <script src="{% static 'custom/js/nomina_derivar.js' %}"></script>
+    {# base.html dibuja los modales después de este bloque: los scripts que los usan van con defer. #}
+    <script src="{% static 'custom/js/nomina_derivar.js' %}" defer></script>
     {% if identidad_reservada.puede_editar %}
-        {# base.html dibuja los modales después de este bloque: por eso va con defer. #}
         <script src="{% static 'custom/js/convenio_pnud.js' %}"></script>
         <script src="{% static 'custom/js/nomina_identidad_reservada.js' %}" defer></script>
     {% endif %}

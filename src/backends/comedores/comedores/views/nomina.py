@@ -81,8 +81,16 @@ def _get_admision_del_comedor_or_404(comedor_pk, admision_pk, user):
     return get_object_or_404(Admision, pk=admision_pk, comedor_id=comedor.id)
 
 
-def _get_cantidad_asistentes_activos(rangos):
-    return (rangos or {}).get("cantidad_activos") or 0
+def _get_cantidad_asistentes_activos(rangos, identidad_reservada, nomina_tab):
+    """Asistentes activos, con las personas con identidad reservada (#2917).
+
+    Es el mismo total que informa el legajo. En "Actividades" no se suman: no
+    están registradas como inscriptas en ninguna actividad.
+    """
+    cantidad = (rangos or {}).get("cantidad_activos") or 0
+    if identidad_reservada and nomina_tab != "actividades":
+        cantidad += identidad_reservada["cantidad"]
+    return cantidad
 
 
 def _comedores_destino_para_derivar(user, exclude_pk):
@@ -353,6 +361,9 @@ class NominaDetailView(LoginRequiredMixin, TemplateView):
         comedores_para_derivar = _comedores_destino_para_derivar(
             self.request.user, admision.comedor_id
         )
+        identidad_reservada = get_identidad_reservada_para_nomina(
+            admision.comedor, self.request.user
+        )
 
         context.update(
             {
@@ -361,13 +372,13 @@ class NominaDetailView(LoginRequiredMixin, TemplateView):
                 "nominaF": nomina_f,
                 "nominaX": nomina_x,
                 "espera": espera,
-                "cantidad_nomina": _get_cantidad_asistentes_activos(rangos),
+                "cantidad_nomina": _get_cantidad_asistentes_activos(
+                    rangos, identidad_reservada, nomina_tab
+                ),
                 "menores": menores,
                 "nomina_rangos": rangos,
                 "object": admision.comedor,
-                "identidad_reservada": get_identidad_reservada_para_nomina(
-                    admision.comedor, self.request.user
-                ),
+                "identidad_reservada": identidad_reservada,
                 "admision_pk": admision.pk,
                 "dni_query": dni_query,
                 "aviso_cupo_alimentario": self.request.session.pop(
@@ -741,6 +752,9 @@ class NominaDirectaDetailView(LoginRequiredMixin, TemplateView):
         comedores_para_derivar = _comedores_destino_para_derivar(
             self.request.user, comedor.pk
         )
+        identidad_reservada = get_identidad_reservada_para_nomina(
+            comedor, self.request.user
+        )
 
         context.update(
             {
@@ -749,13 +763,13 @@ class NominaDirectaDetailView(LoginRequiredMixin, TemplateView):
                 "nominaF": nomina_f,
                 "nominaX": nomina_x,
                 "espera": espera,
-                "cantidad_nomina": _get_cantidad_asistentes_activos(rangos),
+                "cantidad_nomina": _get_cantidad_asistentes_activos(
+                    rangos, identidad_reservada, nomina_tab
+                ),
                 "menores": menores,
                 "nomina_rangos": rangos,
                 "object": comedor,
-                "identidad_reservada": get_identidad_reservada_para_nomina(
-                    comedor, self.request.user
-                ),
+                "identidad_reservada": identidad_reservada,
                 "admision_pk": None,
                 "dni_query": dni_query,
                 "aviso_cupo_alimentario": self.request.session.pop(

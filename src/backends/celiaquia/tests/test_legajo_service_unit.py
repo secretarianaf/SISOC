@@ -4,8 +4,14 @@ from types import SimpleNamespace
 
 import pytest
 from django.core.exceptions import ValidationError
+from django.core.files.uploadedfile import SimpleUploadedFile
 
 from celiaquia.services import legajo_service as module
+
+
+def _pdf():
+    return SimpleUploadedFile("doc.pdf", b"%PDF-1.4", content_type="application/pdf")
+
 
 pytestmark = pytest.mark.django_db
 
@@ -49,7 +55,7 @@ def test_subir_archivo_individual_and_errors(mocker):
     with pytest.raises(ValidationError):
         module.LegajoService.subir_archivo_individual(leg, object(), slot=4)
 
-    out = module.LegajoService.subir_archivo_individual(leg, object(), slot=1)
+    out = module.LegajoService.subir_archivo_individual(leg, _pdf(), slot=1)
     assert out is leg
     assert leg.save.called
 
@@ -70,7 +76,7 @@ def test_subir_archivos_iniciales_and_subsanacion(mocker):
     with pytest.raises(ValidationError):
         module.LegajoService.subir_archivos_iniciales(leg, None, None, object())
 
-    module.LegajoService.subir_archivos_iniciales(leg, None, object(), object())
+    module.LegajoService.subir_archivos_iniciales(leg, None, _pdf(), _pdf())
     assert leg.save.called
 
     vt = SimpleNamespace()
@@ -95,15 +101,20 @@ def test_subir_archivos_iniciales_and_subsanacion(mocker):
         module.LegajoService.actualizar_archivos_subsanacion(leg2)
 
     module.LegajoService.actualizar_archivos_subsanacion(
-        leg2, archivo1=object(), usuario="u"
+        leg2, archivo1=_pdf(), usuario="u"
     )
     assert leg2.save.called
 
 
 def test_solicitar_subsanacion_all_loaded_and_faltantes(mocker):
-    leg = SimpleNamespace(pk=1, revision_tecnico="APROBADO", save=mocker.Mock())
+    leg = SimpleNamespace(
+        pk=1, expediente_id=42, revision_tecnico="APROBADO", save=mocker.Mock()
+    )
     mocker.patch(
         "celiaquia.services.legajo_service.HistorialValidacionTecnica.objects.create"
+    )
+    registrar_novedad = mocker.patch(
+        "celiaquia.services.legajo_service.novedades.registrar"
     )
 
     with pytest.raises(ValidationError):
@@ -113,6 +124,7 @@ def test_solicitar_subsanacion_all_loaded_and_faltantes(mocker):
         leg, "motivo", usuario=SimpleNamespace(username="x")
     )
     assert leg.save.called
+    registrar_novedad.assert_called_once_with(42, module.TipoNovedad.SUBSANACION_PEDIDA)
 
     qs = SimpleNamespace(filter=lambda **k: SimpleNamespace(exists=lambda: False))
     exp = SimpleNamespace(expediente_ciudadanos=qs)
@@ -182,7 +194,7 @@ def test_listar_legajos_and_subir_individual_branches(mocker):
         archivos_ok=False,
         save=mocker.Mock(),
     )
-    module.LegajoService.subir_archivo_individual(leg, object())
+    module.LegajoService.subir_archivo_individual(leg, _pdf())
     assert leg.archivo2 is not None
 
     leg2 = SimpleNamespace(
@@ -195,7 +207,7 @@ def test_listar_legajos_and_subir_individual_branches(mocker):
         save=mocker.Mock(),
     )
     with pytest.raises(ValidationError):
-        module.LegajoService.subir_archivo_individual(leg2, object())
+        module.LegajoService.subir_archivo_individual(leg2, _pdf())
 
 
 def test_es_responsable_and_archivos_requeridos_fallbacks(mocker):
@@ -322,6 +334,6 @@ def test_actualizar_subsanacion_warning_and_estado_cache_missing(mocker):
         side_effect=Exception("db"),
     )
     module.LegajoService.actualizar_archivos_subsanacion(
-        leg, archivo2=object(), usuario="x"
+        leg, archivo2=_pdf(), usuario="x"
     )
     assert leg.save.called

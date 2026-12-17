@@ -120,7 +120,10 @@ def test_rechazar_view_paths(mocker):
     req = rf.post("/")
     req.user = _user()
     leg = SimpleNamespace(
-        pk=9, expediente=SimpleNamespace(), save=mocker.Mock(), revision_tecnico=None
+        pk=9,
+        expediente=SimpleNamespace(estado=SimpleNamespace(nombre="ASIGNADO")),
+        save=mocker.Mock(),
+        revision_tecnico=None,
     )
 
     view = module.LegajoRechazarView()
@@ -152,9 +155,10 @@ def test_suspender_view_permission_and_success(mocker):
     leg = SimpleNamespace(
         pk=2,
         expediente=SimpleNamespace(
+            estado=SimpleNamespace(nombre="ASIGNADO"),
             asignaciones_tecnicos=SimpleNamespace(
                 filter=lambda **k: SimpleNamespace(exists=lambda: True)
-            )
+            ),
         ),
         es_titular_activo=True,
         save=mocker.Mock(),
@@ -192,9 +196,10 @@ def test_baja_subsanar_y_eliminar_views(mocker):
     leg_sub = SimpleNamespace(
         pk=7,
         expediente=SimpleNamespace(
+            estado=SimpleNamespace(nombre="ASIGNADO"),
             asignaciones_tecnicos=SimpleNamespace(
                 filter=lambda **k: SimpleNamespace(exists=lambda: True)
-            )
+            ),
         ),
         save=mocker.Mock(),
         revision_tecnico=None,

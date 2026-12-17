@@ -17,6 +17,7 @@ export const ESTADOS_CIRCUITO = [
   "RECEPCIONADO",
   "ASIGNADO",
   "CRUCE_FINALIZADO",
+  "FINALIZADO",
 ] as const;
 
 /** Internal states old records may still carry (not offered as filters). */
@@ -37,6 +38,7 @@ const EXPEDIENTE: Record<string, EstadoVisual> = {
   RECEPCIONADO: { label: "Recepcionado", color: "info" },
   ASIGNADO: { label: "Asignado", color: "info" },
   CRUCE_FINALIZADO: { label: "Cruce finalizado", color: "info" },
+  FINALIZADO: { label: "Finalizado", color: "success" },
   // Internal states (not in the DS circuit) that old records may still carry:
   // shown as they are, never disguised as a circuit state.
   CREADO: { label: "Creado", color: "neutral" },

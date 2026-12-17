@@ -209,6 +209,7 @@ def test_sections_follow_the_native_order_and_conditions(datos):
         "salud",
         "nutricion",
         "vacunacion",
+        "validacion_renaper",
         "observaciones",
     ]
     assert (
@@ -273,9 +274,10 @@ def test_cuil_flags_chips_vaccines_and_observations(datos):
     vacia = _cliente(_usuario("web-nomina-vacia", superuser=True)).get(
         _url(datos["centro"].pk, ficha.pk)
     )
-    assert vacia.json()["sections"][-2]["blocks"] == [
-        {"kind": "vaccines", "rows": None}
-    ]
+    seccion_vacunas = next(
+        s for s in vacia.json()["sections"] if s["key"] == "vacunacion"
+    )
+    assert seccion_vacunas["blocks"] == [{"kind": "vaccines", "rows": None}]
 
 
 def test_edit_link_only_with_the_native_edit_permission(datos):

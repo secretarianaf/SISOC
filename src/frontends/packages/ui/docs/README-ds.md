@@ -38,6 +38,11 @@ const navigation = [
 
 - `navigation`: `DsNavItem[]` (`label`, `to?`, `icon?`, `end?`, `children?`). Nivel 1 = sección (clase `sisoc-section`), 2 = módulo, 3 = tarea (marcador de subnivel). Un item con `children` despliega; sin `children` navega. La cadena del item activo queda seleccionada y solo la hoja lleva el acento ámbar.
 - Cerrar sesión es el último ítem, fuera del scroll. Por defecto es un link a `/logout/` (como el Sidebar anterior); con `onLogout` pasa a ser un botón.
+- Props para hosts sin routing de cliente (todas opcionales, el comportamiento por defecto no cambia):
+  - `reloadDocument`: los links del menú navegan como documento completo en vez de resolverse en el router.
+  - `headerActions`: contenido del header a la derecha, antes del avatar (por ejemplo un botón "Consultas").
+  - `brandHref`: destino del logo del header.
+  - `accountHref`: agrega "Mi cuenta" (link a ese destino) al menú de usuario del header.
 - Debajo de `md` el sidebar es un drawer temporal abierto desde el botón de menú del header.
 
 ## Convivencia con lo anterior

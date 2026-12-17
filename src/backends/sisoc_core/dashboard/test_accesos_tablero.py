@@ -151,7 +151,7 @@ def test_dar_personas_desde_la_ficha_y_errores_quedan_en_la_ficha(escena):
     }
     respuesta = cliente.post(url, datos, follow=True)
     assert [str(m) for m in respuesta.context["messages"]] == [
-        "Listo: 1 asignación nueva para 1 persona."
+        "Listo: 1 asignación nueva para 1 usuario."
     ]
     error = cliente.post(url, {**datos, "tipo": "provincia"})
     assert error.status_code == 400

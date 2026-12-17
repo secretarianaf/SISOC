@@ -14,8 +14,8 @@ import DownloadIcon from "@mui/icons-material/Download";
 import RestaurantIcon from "@mui/icons-material/Restaurant";
 import VisibilityIcon from "@mui/icons-material/Visibility";
 import { FileField, PageHeader, SectionHeader, useNotify } from "@sisoc/ui/ds";
-import { descargarBlob, mensajeDeError } from "@sisoc/api";
-import type { ExclusionImportacion, PreviewExcel } from "@sisoc/api";
+import { descargarBlob, mensajeDeError, SinPermiso } from "@sisoc/api";
+import type { ExclusionImportacion } from "@sisoc/api";
 import { api } from "../api";
 import { puedeCrearExpediente } from "../dominio/permisos";
 import { useSesion } from "../dominio/sesion";
@@ -39,22 +39,12 @@ const VOLVER = "/expedientes";
 /** Los campos van al ~55% del ancho; las observaciones, a todo. */
 const ANCHO_CAMPO = { xs: "100%", md: "55%" };
 
-/** El expediente se creó pero el archivo no se pudo procesar: hay que ir a verlo. */
-class ProcesamientoFallido extends Error {
-  constructor(
-    readonly expedienteId: number,
-    readonly causa: unknown,
-  ) {
-    super("procesamiento fallido");
-  }
-}
-
 export function ExpedienteFormPage() {
   const navigate = useNavigate();
   const notify = useNotify();
   const sesion = useSesion();
 
-  const [preview, setPreview] = useState<PreviewExcel | null>(null);
+  const [creacionIncierta, setCreacionIncierta] = useState(false);
   const [errorServidor, setErrorServidor] = useState<string | null>(null);
   const [excluidos, setExcluidos] = useState<{
     expedienteId: number;
@@ -81,26 +71,21 @@ export function ExpedienteFormPage() {
 
   const previsualizar = useMutation({
     mutationFn: (f: File) => api.expedientes.previewExcel(f, 50),
-    onSuccess: setPreview,
     onError: (e) => setErrorServidor(mensajeDeError(e)),
   });
+  const preview = previsualizar.variables === archivo ? previsualizar.data : undefined;
 
   const crear = useMutation({
-    mutationFn: async (datos: NuevoExpedienteForm) => {
-      const expediente = await api.expedientes.crear({
+    mutationFn: ({ datos, token }: { datos: NuevoExpedienteForm; token: string }) => {
+      if (!datos.archivo) throw new Error("No se seleccionó un archivo.");
+      return api.expedientes.altaExcel({
         numero_expediente: datos.numero || undefined,
         observaciones: datos.observaciones || undefined,
         excel_masivo: datos.archivo,
+        preview_token: token,
       });
-      // El alta no procesa el archivo: se encadena para que sea un solo paso.
-      try {
-        const { resultado } = await api.expedientes.procesar(expediente.id);
-        return { id: expediente.id, resultado };
-      } catch (e) {
-        throw new ProcesamientoFallido(expediente.id, e);
-      }
     },
-    onSuccess: ({ id, resultado }) => {
+    onSuccess: ({ expediente: { id }, resultado }) => {
       notify(textoExpedienteCreado(id, resultado.creados));
       if (resultado.excluidos_detalle.length > 0) {
         setExcluidos({ expedienteId: id, detalle: resultado.excluidos_detalle });
@@ -108,16 +93,14 @@ export function ExpedienteFormPage() {
         navigate(`/expedientes/${id}`);
       }
     },
-    onError: (e) => {
-      if (e instanceof ProcesamientoFallido) {
-        notify(
-          `El expediente ${e.expedienteId} se creó, pero no se pudo cargar el archivo: ${mensajeDeError(e.causa)}`,
-          { severity: "error" },
-        );
-        navigate(`/expedientes/${e.expedienteId}`);
+    onError: (error) => {
+      const status = (error as { response?: { status?: number } })?.response?.status;
+      if (!(error instanceof SinPermiso) && (!status || status >= 500)) {
+        setCreacionIncierta(true);
+        setErrorServidor("No se pudo confirmar el resultado. Revisá el listado de expedientes antes de volver a guardar.");
         return;
       }
-      setErrorServidor(mensajeDeError(e));
+      setErrorServidor(mensajeDeError(error));
     },
   });
 
@@ -181,8 +164,9 @@ export function ExpedienteFormPage() {
         noValidate
         spacing={3}
         onSubmit={handleSubmit((datos) => {
+          if (crear.isPending || creacionIncierta || datos.archivo !== archivo || !preview?.preview_token) return;
           setErrorServidor(null);
-          crear.mutate(datos);
+          crear.mutate({ datos, token: preview.preview_token });
         })}
       >
         {cantidadErrores > 0 ? (
@@ -219,6 +203,7 @@ export function ExpedienteFormPage() {
                     <FileField
                       label="Archivo Excel"
                       required
+                      disabled={crear.isPending}
                       accept=".xlsx"
                       maxSizeBytes={MAX_BYTES_EXCEL}
                       helperText={AYUDA_ARCHIVO}
@@ -226,7 +211,10 @@ export function ExpedienteFormPage() {
                       value={field.value ?? null}
                       onChange={(f) => {
                         field.onChange(f);
-                        setPreview(null);
+                        previsualizar.reset();
+                        if (!creacionIncierta) setErrorServidor(null);
+                        // Vista previa automática: el botón manual queda como reintento.
+                        if (f && !creacionIncierta) previsualizar.mutate(f);
                       }}
                     />
                   )}
@@ -244,12 +232,19 @@ export function ExpedienteFormPage() {
                   <Button
                     variant="outlined"
                     startIcon={<VisibilityIcon />}
-                    disabled={!archivo || previsualizar.isPending}
-                    onClick={() => archivo && previsualizar.mutate(archivo)}
+                    disabled={!archivo || previsualizar.isPending || crear.isPending}
+                    onClick={() => {
+                      if (!archivo) return;
+                      setErrorServidor(null);
+                      previsualizar.mutate(archivo);
+                    }}
                   >
                     {previsualizar.isPending ? "Leyendo…" : "Previsualizar Excel"}
                   </Button>
                 </Stack>
+                {archivo && !preview?.preview_token && (
+                  <p role="status">Previsualizá el Excel seleccionado antes de guardar.</p>
+                )}
               </Stack>
 
               <TextField
@@ -273,7 +268,12 @@ export function ExpedienteFormPage() {
           <Button variant="text" component={RouterLink} to={VOLVER}>
             Cancelar
           </Button>
-          <Button type="submit" variant="contained" loading={crear.isPending}>
+          <Button
+            type="submit"
+            variant="contained"
+            loading={crear.isPending}
+            disabled={creacionIncierta || Boolean(archivo && !preview?.preview_token)}
+          >
             Crear expediente
           </Button>
         </Stack>

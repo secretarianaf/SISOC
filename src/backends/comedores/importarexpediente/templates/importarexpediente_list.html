@@ -18,6 +18,14 @@
 {% block app-header %}
     <div class="row g-2 align-items-center">
         <div class="col-12 col-lg d-flex flex-wrap justify-content-start justify-content-lg-end gap-2 align-items-center">
+            <a href="{% url 'descargar_plantilla_expedientes' %}"
+               class="btn btn-md btn-secondary"
+               style="--bs-btn-hover-bg: var(--bs-btn-bg);
+                      --bs-btn-hover-border-color: var(--bs-btn-border-color);
+                      --bs-btn-hover-color: var(--bs-btn-color)"
+               title="Descargar un Excel de ejemplo con las columnas que lleva el archivo">
+                <i class="fas fa-file-excel me-1"></i>Descargar planilla de ejemplo
+            </a>
             <a href="{% url 'upload' %}"
                class="btn btn-md btn-primary"
                title="Importar Nuevo Archivo">
@@ -46,6 +54,10 @@
                                 </th>
                                 <th class="sortable" data-column="periodo_pago">
                                     Periodo
+                                    <i class="fas fa-sort sort-icon"></i>
+                                </th>
+                                <th class="sortable" data-column="tipo_lote">
+                                    Tipo
                                     <i class="fas fa-sort sort-icon"></i>
                                 </th>
                                 <th class="sortable" data-column="cuit">

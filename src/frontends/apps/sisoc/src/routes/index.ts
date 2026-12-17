@@ -173,6 +173,7 @@ import { vatPlanesFormRoute } from "./vatPlanesForm";
 import { vatPlanesRoute } from "./vatPlanes";
 import { vatComisionHorariosRoute } from "./vatComisionHorarios";
 import { vatComisionListaRoute } from "./vatComisionLista";
+import { withSituacionCalleShell } from "./situacionCalle/SituacionCalleShell";
 import type { RouteDefinition, ShellRouteDefinition } from "./types";
 
 export type { RouteDefinition, ShellRouteDefinition } from "./types";
@@ -234,9 +235,9 @@ export const ROUTES: RouteDefinition[] = [
   cdiNominaAsistenciaRoute,
   cdfCentrosRoute,
   cdfCentroFormRoute,
-  dispositivosRoute,
-  dispositivoFormRoute,
-  dispositivoEliminarRoute,
+  withSituacionCalleShell(dispositivosRoute),
+  withSituacionCalleShell(dispositivoFormRoute),
+  withSituacionCalleShell(dispositivoEliminarRoute),
   cdfCentroUsuarioRoute,
   cdfBeneficiariosRoute,
   cdfActividadRoute,
@@ -246,8 +247,8 @@ export const ROUTES: RouteDefinition[] = [
   cdfParticipantesRoute,
   cdfInformeCabalRoute,
   cdfCargaMasivaRoute,
-  datacalleRelevamientosRoute,
-  datacalleCasosRoute,
+  withSituacionCalleShell(datacalleRelevamientosRoute),
+  withSituacionCalleShell(datacalleCasosRoute),
   duplasRoute,
   duplasFormRoute,
   montosRoute,

@@ -3,14 +3,12 @@
 from django.urls import path
 
 from celiaquia.canonical_report import canonical_report
-from core.decorators import permissions_any_required
+from celiaquia.decorators import permisos_con_sesion
 
 urlpatterns = [
     path(
         "reporter-provincias/",
-        permissions_any_required(["celiaquia.view_reporte_provincias"])(
-            canonical_report
-        ),
+        permisos_con_sesion(["celiaquia.view_reporte_provincias"])(canonical_report),
         name="reporter_provincias",
     ),
 ]

@@ -17,6 +17,7 @@ from centrodeinfancia.models import (
 )
 from centrodeinfancia.services_reportes import (
     COLUMNAS_CDI,
+    COLUMNAS_DIAS_APERTURA,
     COLUMNAS_NOMINA,
     COLUMNAS_NOMINA_REDUCIDO,
     COLUMNAS_TRABAJADORES,
@@ -135,16 +136,18 @@ def test_encabezados_replican_el_contrato_del_issue(datos):
         "CDI",
         "Trabajadores",
         "Nomina",
+        "Dias de apertura",
         "Diccionario",
         "Metadatos",
     ]
     assert hojas["CDI"][0] == list(COLUMNAS_CDI)
     assert hojas["Trabajadores"][0] == list(COLUMNAS_TRABAJADORES)
     assert hojas["Nomina"][0] == list(COLUMNAS_NOMINA)
-    # #2945 sumó al final `estado` (CDI) y `estado_cdi` (Trabajadores y Nómina).
-    assert len(COLUMNAS_CDI) == 37
+    # #2945 sumó al final `estado` (CDI) y `estado_cdi` (Trabajadores y Nómina);
+    # #3013, `dias_apertura_mes_anterior` después de `estado`.
+    assert len(COLUMNAS_CDI) == 38
     assert len(COLUMNAS_TRABAJADORES) == 48
-    assert COLUMNAS_CDI[-1] == "estado"
+    assert COLUMNAS_CDI[-2:] == ("estado", "dias_apertura_mes_anterior")
     assert COLUMNAS_TRABAJADORES[-1] == "estado_cdi"
     # Las columnas nuevas van al final para no mover las que el equipo ya validó.
     assert hojas["Nomina"][0][:COLUMNAS_NOMINA_ORIGINALES] == list(
@@ -559,6 +562,7 @@ def test_variante_reducida_acota_trabajadores_y_nomina(datos):
         "CDI": set(COLUMNAS_CDI),
         "Trabajadores": set(COLUMNAS_TRABAJADORES_REDUCIDO),
         "Nomina": set(COLUMNAS_NOMINA_REDUCIDO),
+        "Dias de apertura": set(COLUMNAS_DIAS_APERTURA),
     }
     assert all(
         fila[1] in columnas_publicadas[fila[0]] for fila in hojas["Diccionario"][1:]

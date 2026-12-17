@@ -19,11 +19,19 @@ else
     cp /repo/docs/operacion/nginx/sisoc-pwas.conf /etc/nginx/snippets/
 fi
 cp /repo/docs/operacion/nginx/sisoc-$ENVIRONMENT.conf /etc/nginx/conf.d/default.conf
+cat > /etc/nginx/conf.d/test-upstream.conf <<'EOF'
+server {
+    listen 127.0.0.1:8001;
+    listen [::1]:8001;
+    access_log off;
+    location / { return 204; }
+}
+EOF
 printf public > /sisoc/SISOC/media/public.txt
 printf private > /sisoc/SISOC/media/centrodefamilia/cargas_masivas/private.xlsx
 printf private > /sisoc/SISOC/media/inspecciones/private.txt
-mkdir -p /sisoc/SISOC/media/cdi /sisoc/SISOC/media/pas/ddjj /sisoc/SISOC/media/adjuntos
-for path in cdi pas/ddjj adjuntos; do printf private > "/sisoc/SISOC/media/$path/private.txt"; done
+mkdir -p /sisoc/SISOC/media/cdi /sisoc/SISOC/media/pas/ddjj /sisoc/SISOC/media/adjuntos /sisoc/SISOC/media/dispositivos
+for path in cdi pas/ddjj adjuntos dispositivos; do printf private > "/sisoc/SISOC/media/$path/private.txt"; done
 cp -r /sisoc/SISOC/media/. /home/admin-ssies/sisoc-comedores-test/BACKOFFICE/media/
 cat > /etc/nginx/nginx.conf <<'EOF'
 events {}
@@ -78,8 +86,22 @@ if [ "$ENVIRONMENT" != qa ]; then
     tr -d '\r' < /tmp/cdf-headers | grep -Fxi 'Strict-Transport-Security: max-age=31536000; includeSubDomains' >/dev/null
 fi
 test "$(curl -sk -o /dev/null -w '%{http_code}' -H "Host: $host" "$base/media/inspecciones/private.txt")" = 404
+test "$(curl -sk -o /dev/null -w '%{http_code}' -H "Host: $host" "$base/media/dispositivos/private.txt")" = 404
 test "$(curl -sk -w ' %{http_code}' -H "Host: $host" "$base/media/public.txt")" = 'public 200'
 test "$(curl -sk -o /dev/null -w '%{http_code}' -H "Host: $host" "$base/mobile")" = 302
+form="$base/pas/ddjj/formulario/00000000-0000-4000-8000-000000000001"
+for suffix in '' /datos /municipios; do
+    test "$(curl -sk -o /dev/null -w '%{http_code}' -H "Host: $host" "$form$suffix")" = 204
+done
+test "$(curl -sk -d 'acepto_declaracion=on' -o /dev/null -w '%{http_code}' -H "Host: $host" "$form/enviar")" = 204
+set --
+for i in $(seq 1 400); do
+    set -- "$@" -o /dev/null "$form/datos"
+done
+curl -sk -w '%{http_code}\n' -H "Host: $host" "$@" > /tmp/pas-ddjj-status
+test "$(grep -cx 204 /tmp/pas-ddjj-status)" -ge 197
+grep -qx 429 /tmp/pas-ddjj-status
+test "$(curl -sk -o /dev/null -w '%{http_code}' -H "Host: $host" "$base/inicio/")" = 204
 nginx -s quit
 """
 

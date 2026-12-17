@@ -13,7 +13,7 @@ PASOS = {
         {
             "sel": ".adm-resumen",
             "titulo": "Por dónde empezar",
-            "texto": "Desde acá vas a Personas (buscar a alguien y ver o cambiar lo que ve), "
+            "texto": "Desde acá vas a Usuarios (buscar a alguien y ver o cambiar lo que ve), "
             "a Audiencias (grupos que ven los mismos tableros) o al catálogo de abajo.",
         },
         {
@@ -42,7 +42,7 @@ PASOS = {
             "abrir": PRIMER_GRUPO,
             "titulo": "Cambiar el tablero",
             "texto": "El lápiz cambia el nombre, si está activo y si aparece en el menú. "
-            "La cantidad de personas lleva a la lista de quienes lo ven.",
+            "La cantidad de usuarios lleva a la lista de quienes lo ven.",
         },
     ),
     "personas": (
@@ -55,7 +55,7 @@ PASOS = {
         {
             "sel": '[aria-labelledby="c-res"] .table-responsive',
             "titulo": "Resultado",
-            "texto": "Qué tableros ve cada persona (propios y por audiencia) y de qué "
+            "texto": "Qué tableros ve cada usuario (propios y por audiencia) y de qué "
             "audiencias forma parte.",
         },
         {
@@ -68,7 +68,7 @@ PASOS = {
     "persona": (
         {
             "sel": ".adm-intro",
-            "titulo": "La persona",
+            "titulo": "El usuario",
             "texto": "Usuario y email. Su rol en SISOC no cambia desde acá: solo los "
             "tableros que ve.",
         },
@@ -108,8 +108,8 @@ PASOS = {
         {
             "sel": ".adm-explica",
             "titulo": "Qué es una audiencia",
-            "texto": "Un grupo de personas que ven los mismos tableros. Conviene cuando "
-            "varias personas necesitan el mismo acceso.",
+            "texto": "Un grupo de usuarios que ven los mismos tableros. Conviene cuando "
+            "varios usuarios necesitan el mismo acceso.",
         },
         {
             "sel": '[aria-controls="e-crear-panel"]',
@@ -121,12 +121,12 @@ PASOS = {
             "abrir": '[aria-controls="e-crear-panel"]',
             "titulo": "Nombre",
             "texto": "Poné un nombre que no se repita y tocá Crear audiencia. Te lleva a "
-            "la audiencia nueva para darle tableros y sumarle personas.",
+            "la audiencia nueva para darle tableros y sumarle usuarios.",
         },
         {
             "sel": '[aria-labelledby="e-tit"] .table-responsive',
             "titulo": "Las audiencias",
-            "texto": "Cuántas personas tiene cada una y qué tableros da. El engranaje abre "
+            "texto": "Cuántos usuarios tiene cada una y qué tableros da. El engranaje abre "
             "la audiencia para gestionarla.",
         },
     ),
@@ -138,20 +138,20 @@ PASOS = {
         },
         {
             "sel": '[aria-controls="b-per-panel"]',
-            "titulo": "Dar acceso a personas",
-            "texto": "Elegí personas (o pegá una lista) y qué parte de los datos. Lo que "
+            "titulo": "Dar acceso a usuarios",
+            "texto": "Elegí usuarios (o pegá una lista) y qué parte de los datos. Lo que "
             "ya tenían queda igual.",
         },
         {
             "sel": '[aria-labelledby="b-per"] .table-responsive',
             "titulo": "Quién lo ve por su cuenta",
-            "texto": "Una fila por persona. El lápiz cambia lo que ve y el tacho se lo saca.",
+            "texto": "Una fila por usuario. El lápiz cambia lo que ve y el tacho se lo saca.",
         },
         {
             "sel": '[aria-labelledby="b-aud"]',
             "titulo": "Audiencias",
             "texto": "Las audiencias que dan este tablero. Lo que cambies acá afecta a "
-            "todas sus personas.",
+            "todos sus usuarios.",
         },
     ),
     "audiencia": (
@@ -163,7 +163,7 @@ PASOS = {
         {
             "sel": '[aria-controls="f-tab-panel"]',
             "titulo": "Darle tableros",
-            "texto": "Lo que da la audiencia lo reciben todas sus personas, también las "
+            "texto": "Lo que da la audiencia lo reciben todos sus usuarios, también los "
             "que se sumen después.",
         },
         {
@@ -177,18 +177,18 @@ PASOS = {
             "sel": '[aria-labelledby="f-tab"] .adm-acciones:has(button)',
             "titulo": "Cambiar o quitar un tablero",
             "texto": "El lápiz cambia lo que da en ese tablero y el tacho lo saca. Los dos "
-            "afectan a todas las personas de la audiencia.",
+            "afectan a todos los usuarios de la audiencia.",
         },
         {
             "sel": '[aria-controls="f-miem-panel"]',
-            "titulo": "Sumar personas",
-            "texto": "Las personas que sumes reciben lo que da la audiencia. Acá no se "
+            "titulo": "Sumar usuarios",
+            "texto": "Los usuarios que sumes reciben lo que da la audiencia. Acá no se "
             "elige qué parte de los datos.",
         },
         {
             "sel": "#f-miem-panel",
             "abrir": '[aria-controls="f-miem-panel"]',
-            "titulo": "Elegir personas",
+            "titulo": "Elegir usuarios",
             "texto": "Buscalas por usuario y tocá Sumar a la audiencia.",
         },
         {

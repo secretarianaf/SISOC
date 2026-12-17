@@ -48,7 +48,7 @@ const exp = (id: number, estado: string, extra: object = {}) => ({
   ...extra,
 });
 
-const FILAS = [exp(290, "EN_ESPERA"), exp(291, "CONFIRMACION_DE_ENVIO"), exp(292, "ASIGNADO")];
+const FILAS = [exp(290, "EN_ESPERA"), exp(291, "CONFIRMACION_DE_ENVIO", { tiene_novedad: true }), exp(292, "ASIGNADO")];
 
 function montar(rol: "provincia" | "coordinacion" | "tecnico") {
   obtenerSesion.mockResolvedValue({ id: 1, nombre: "Ana", rol: rol, provincia: null, accesos: {} });
@@ -88,6 +88,12 @@ afterEach(() => {
 });
 
 describe("bandeja de expedientes", () => {
+  it("muestra novedades solo en los expedientes que las tienen", async () => {
+    montar("coordinacion");
+    expect(within(await fila(291)).getByText("Novedad")).toBeInTheDocument();
+    expect(within(await fila(290)).queryByText("Novedad")).not.toBeInTheDocument();
+  });
+
   it("los chips salen de UNA consulta de conteos, sin pedir una lista por estado", async () => {
     montar("coordinacion");
     expect(await screen.findByRole("button", { name: "Asignado · 1" })).toBeInTheDocument();

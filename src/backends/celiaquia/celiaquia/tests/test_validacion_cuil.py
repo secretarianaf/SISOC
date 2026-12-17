@@ -53,6 +53,8 @@ HEADERS_EXCEL = [
     "LOCALIDAD_RESPONSABLE",
     "CELULAR_RESPONSABLE",
     "CORREO_RESPONSABLE",
+    "NACIONALIDAD_RESPONSABLE",
+    "MUNICIPIO_RESPONSABLE",
 ]
 
 
@@ -125,6 +127,8 @@ def _fila_excel_con_responsable(
         localidad.pk,
         "",
         "",
+        "Argentina",
+        municipio.pk,
     ]
     return fila
 

@@ -73,8 +73,8 @@ def test_busqueda_de_usuarios_y_recientes_paginados():
 
     assert not any(tableros_por_persona(respuesta_primera).values())
     assert tableros_por_persona(respuesta_segunda)["destino26"] == ["Fuera de página"]
-    assert "Mostrando 1–25 de 27 personas" in primera
-    assert "Mostrando 26–27 de 27 personas" in segunda
+    assert "Mostrando 1–25 de 27 usuarios" in primera
+    assert "Mostrando 26–27 de 27 usuarios" in segunda
     assert len(consultas_concesiones) == 1
     assert len(consultas_concesiones[0]) == 25
     assert usuario_fuera_de_pagina.pk not in consultas_concesiones[0]

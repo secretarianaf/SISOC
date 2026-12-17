@@ -5,15 +5,14 @@ import type { EstadoExpediente } from "./estados";
  * Who can do what, by role and expediente state (modulo-celiaquia.md, "Matriz
  * de permisos"). The screen draws only what the server accepts (D1); the server
  * still enforces it. Rows marked "a validar" in the doc follow what the design
- * draws today. Finalizado/Reabrir are out of scope (no backend yet).
+ * draws today. Finalizar/Reabrir are exposed by the canonical detail projection,
+ * which also verifies active assignments.
  *
  * Every screen must ask these functions instead of comparing roles inline.
  *
  * `estado` arrives as the API string (boundary); the states listed inside each
  * rule are typed (`EstadoExpediente`), so a typo in a rule fails typecheck.
  *
- * Not drawn on purpose (they need backend support first): Finalizar/Reabrir an
- * expediente, reprocess the cross, and editing a legajo's personal data.
  */
 export type Rol = RolSesion | null | undefined;
 
@@ -71,18 +70,26 @@ export const puedeCorregirEvaluacion = (rol: Rol, estado: string) =>
   rol === "coordinacion" && enEstado(estado, "ASIGNADO", "CRUCE_FINALIZADO");
 
 /**
- * Only the assigned technical team runs the cross (api_views `cruce`: técnico
- * asignado or admin). The doc's N19 also lists Coordinación, but the server
- * rejects it, so it is not drawn (D1). Admin shows up as "coordinacion".
+ * Coordination and the assigned technical team can upload in the active cross
+ * stages. Reprocessing a completed cross is a separate action.
  */
 export const puedeSubirCruce = (rol: Rol, estado: string) =>
-  rol === "tecnico" && enEstado(estado, "ASIGNADO");
+  (rol === "tecnico" || rol === "coordinacion") &&
+  enEstado(estado, "ASIGNADO", "PROCESO_DE_CRUCE");
 
 /** The server hands the Excel original only to Coordinación and admin (api_views `excel_masivo`). */
 export const puedeDescargarExcelOriginal = (rol: Rol) => rol === "coordinacion";
 
 export const puedeDescargarNominas = (rol: Rol, estado: string) =>
-  esNacion(rol) && enEstado(estado, "ASIGNADO", "CRUCE_FINALIZADO");
+  esNacion(rol) && enEstado(estado, "ASIGNADO", "CRUCE_FINALIZADO", "FINALIZADO");
+
+/** Close a completed cross for Coordinación or an assigned technical user. */
+export const puedeFinalizarExpediente = (rol: Rol, estado: string) =>
+  esNacion(rol) && enEstado(estado, "CRUCE_FINALIZADO");
+
+/** Only Coordinación can reopen a finalized expediente. */
+export const puedeReabrirExpediente = (rol: Rol, estado: string) =>
+  rol === "coordinacion" && enEstado(estado, "FINALIZADO");
 
 export const puedeGestionarCupo = (rol: Rol) => rol === "coordinacion";
 

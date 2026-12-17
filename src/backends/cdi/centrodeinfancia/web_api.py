@@ -96,9 +96,17 @@ class ReportesWebView(APIView):
                         for fila in context["resumen_filas"]
                     ],
                 },
+                # Encuesta de satisfacción: filtros de su descarga.
+                "encuesta": context["encuesta"],
+                # QR y URL acortada: null si el usuario no es Administrador SIMEPI.
+                "encuesta_qr": context["encuesta_qr"],
                 "urls": {
                     "pantalla": reverse("centrodeinfancia_reportes"),
                     "descarga": reverse("centrodeinfancia_reportes_descargar"),
+                    "encuesta_descarga": reverse(
+                        "centrodeinfancia_reportes_encuesta_descargar"
+                    ),
+                    "encuesta_qr": reverse("centrodeinfancia_reportes_encuesta_qr"),
                 },
                 "messages": pending_messages(django_request),
             }

@@ -128,7 +128,7 @@ def test_sumar_miembros_cuenta_los_que_ya_estaban(cliente):
     datos = {"accion": "agregar_miembros", "usuarios": [str(ya.pk), str(nueva.pk)]}
     respuesta = cliente.post(url, datos, follow=True)
     assert [str(m) for m in respuesta.context["messages"]] == [
-        "Se sumó 1 persona a la audiencia. 1 ya estaba."
+        "Se sumó 1 usuario a la audiencia. 1 ya estaba."
     ]
     respuesta = cliente.post(url, datos, follow=True)
     assert [str(m) for m in respuesta.context["messages"]] == [

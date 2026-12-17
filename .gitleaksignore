@@ -71,7 +71,7 @@ src/frontends/apps/sisoc/src/routes/comunicadosEliminar.tsx:generic-api-key:16
 src/frontends/apps/sisoc/src/routes/comunicadosForm.test.tsx:generic-api-key:14
 src/frontends/apps/sisoc/src/routes/comunicadosForm.tsx:generic-api-key:29
 src/frontends/apps/sisoc/src/routes/dashboardTableros.tsx:grafana-api-key:43
-src/frontends/apps/sisoc/src/routes/dispositivosMapa.tsx:generic-api-key:15
+src/frontends/apps/sisoc/src/routes/dispositivosMapa.tsx:generic-api-key:29
 src/frontends/apps/sisoc/src/routes/duplasShared.tsx:generic-api-key:17
 src/frontends/apps/sisoc/src/routes/encuestasSegmentacion.test.tsx:generic-api-key:20
 src/frontends/apps/sisoc/src/routes/expedientesPagos.test.tsx:generic-api-key:15

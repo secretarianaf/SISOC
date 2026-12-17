@@ -11,6 +11,7 @@ from datacalle.services.relevamientos import (  # noqa: F401
     marcar_en_curso,
     resumen_por_estado,
     save_relevamiento_from_form,
+    usuario_sin_provincia,
 )
 from datacalle.services.encuestas import (  # noqa: F401
     RelevamientoCerrado,
@@ -22,9 +23,11 @@ from datacalle.services.encuestas import (  # noqa: F401
     get_encuestas_para_listado,
     get_encuestas_queryset,
     resumen_de_casos,
+    ultima_sincronizacion,
     upsert_encuesta,
 )
 from datacalle.services.instrumento import (  # noqa: F401
+    es_clave_privada_rn15,
     etiqueta_de_celda,
     franjas_sin_entrevista,
     get_catalogos,
@@ -33,5 +36,6 @@ from datacalle.services.instrumento import (  # noqa: F401
     get_version,
     observacion_asentamiento_legible,
     persona_entrevistada_legible,
+    persona_entrevistada_texto,
     respuestas_legibles,
 )

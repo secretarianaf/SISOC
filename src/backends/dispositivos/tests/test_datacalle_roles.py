@@ -1108,3 +1108,41 @@ def test_omitir_datacalle_preserva_el_perfil_y_el_grupo(provincia):
     assert list(
         coord.profile.territorial_scopes.values_list("provincia_id", flat=True)
     ) == [provincia.id]
+
+
+DISPOSITIVOS_COORDINACION = {
+    "dispositivos.view_dispositivo",
+    "dispositivos.add_dispositivo",
+    "dispositivos.change_dispositivo",
+    "dispositivos.delete_dispositivo",
+    "dispositivos.ver_mapa_dispositivo",
+}
+
+
+def test_la_semilla_da_dispositivos_a_coordinacion_y_administracion():
+    """modulo-datacalle.md: Coordinación provincial administra dispositivos (#3060)."""
+    from users.bootstrap.groups_seed import permission_codes_for_bootstrap_group
+
+    for grupo in ("Coordinador DataCalle", "Administrador DataCalle"):
+        assert DISPOSITIVOS_COORDINACION <= set(
+            permission_codes_for_bootstrap_group(grupo)
+        ), grupo
+
+
+@pytest.mark.django_db
+def test_el_coordinador_con_el_grupo_sincronizado_entra_a_dispositivos(provincia):
+    from django.contrib.auth.models import Group
+    from django.test import Client
+
+    from users.services_group_permissions import sync_permissions_for_group
+
+    grupo, _ = Group.objects.get_or_create(name="Coordinador DataCalle")
+    sync_permissions_for_group(grupo)
+    coord = _usuario("coord3060", Profile.DataCalleRol.COORDINADOR, provincia)
+    coord.groups.add(grupo)
+    cliente = Client()
+    cliente.force_login(coord)
+
+    respuesta = cliente.get("/api/web/dispositivos/listado/", secure=True)
+
+    assert respuesta.status_code == 200

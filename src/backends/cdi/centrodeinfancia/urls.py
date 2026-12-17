@@ -1,4 +1,5 @@
-from django.urls import path
+from django.urls import include, path
+
 from core.decorators import permissions_all_required, permissions_any_required
 from centrodeinfancia.selector_tableros import SelectorTablerosView
 from centrodeinfancia.views import (
@@ -53,11 +54,17 @@ from centrodeinfancia.views_export import (
 )
 from centrodeinfancia.views_reportes import (
     ReporteCDIDescargaView,
+    ReporteEncuestaQRView,
+    ReporteEncuestaSatisfaccionDescargaView,
     ReportesCDIView,
 )
 from centrodeinfancia.views_usuario_cdi import (
     GenerarUsuarioCDIView,
     cambiar_estado_usuario_cdi,
+)
+from centrodeinfancia.views_dias_apertura import (
+    CorregirDiasAperturaCDIView,
+    DeclararDiasAperturaCDIView,
 )
 from centrodeinfancia.views_estado_centro import cambiar_estado_centro_cdi
 from centrodeinfancia.views_usuario_egp import GenerarUsuarioEGPView
@@ -105,6 +112,20 @@ urlpatterns = [
         name="centrodeinfancia_reportes_descargar",
     ),
     path(
+        "centrodeinfancia/reportes/encuesta-satisfaccion/descargar/",
+        permissions_any_required(["auth.role_reportes_cdi"])(
+            ReporteEncuestaSatisfaccionDescargaView.as_view()
+        ),
+        name="centrodeinfancia_reportes_encuesta_descargar",
+    ),
+    path(
+        "centrodeinfancia/reportes/encuesta-satisfaccion/qr/",
+        permissions_any_required(["auth.role_reportes_cdi"])(
+            ReporteEncuestaQRView.as_view()
+        ),
+        name="centrodeinfancia_reportes_encuesta_qr",
+    ),
+    path(
         "centrodeinfancia/crear",
         permissions_any_required(["centrodeinfancia.add_centrodeinfancia"])(
             CentroDeInfanciaCreateView.as_view()
@@ -138,6 +159,20 @@ urlpatterns = [
             cambiar_estado_centro_cdi
         ),
         name="centrodeinfancia_estado",
+    ),
+    path(
+        "centrodeinfancia/<int:pk>/dias-apertura/",
+        permissions_any_required(
+            ["centrodeinfancia.cambiar_dias_apertura_centrodeinfancia"]
+        )(DeclararDiasAperturaCDIView.as_view()),
+        name="centrodeinfancia_dias_apertura",
+    ),
+    path(
+        "centrodeinfancia/<int:pk>/dias-apertura/corregir/",
+        permissions_any_required(
+            ["centrodeinfancia.corregir_dias_apertura_centrodeinfancia"]
+        )(CorregirDiasAperturaCDIView.as_view()),
+        name="centrodeinfancia_dias_apertura_corregir",
     ),
     path(
         "centrodeinfancia/editar/<int:pk>",
@@ -405,4 +440,6 @@ urlpatterns = [
         ),
         name="centrodeinfancia_calidad_detalle",
     ),
+    # Encuesta de satisfacción de CDI: pública, sin login.
+    path("", include("centrodeinfancia.encuesta_satisfaccion_urls")),
 ]

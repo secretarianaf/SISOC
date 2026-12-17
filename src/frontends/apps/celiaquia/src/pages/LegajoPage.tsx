@@ -12,6 +12,7 @@ import { api } from "../api";
 import { DetalleLegajo } from "../componentes/detalle/DetalleLegajo";
 import { formatearCuil } from "../componentes/detalle/formato";
 import { useDecisionesLegajo } from "../componentes/legajo/DecisionesLegajo";
+import { EditarDatosLegajo } from "../componentes/legajo/EditarDatosLegajo";
 import type { RevisionPedida } from "../componentes/LegajosTable";
 import { estadoRevision } from "../dominio/estados";
 import { useRol } from "../dominio/sesion";
@@ -117,7 +118,17 @@ export function LegajoPage() {
         title={l.ciudadano}
         status={<StateChip label={visual.label} color={visual.color} />}
         subtitle={`Legajo ${l.id} · Expediente ${l.expediente_id} · CUIL ${formatearCuil(l.documento)}`}
-        actions={acciones}
+        actions={
+          <>
+            {acciones}
+            <EditarDatosLegajo
+              expedienteId={expedienteId}
+              legajoId={l.id}
+              autorizado={l.puede_editar_datos}
+              alGuardar={() => void legajo.refetch()}
+            />
+          </>
+        }
       />
       <DetalleLegajo
         legajo={l}

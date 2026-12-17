@@ -27,8 +27,7 @@
         {% if cupo_alimentario %}
             {% if cupo_alimentario.completo %}
                 <div class="alert alert-warning" role="status">
-                    <strong>Cupo de Prestación alimentaria completo</strong>
-                    ({{ cupo_alimentario.ocupados }} de {{ cupo_alimentario.tope }} personas conveniadas).
+                    <strong>Cupo de Prestación alimentaria completo</strong>: {{ cupo_alimentario.texto }}.
                     <br />
                     No se pueden sumar más personas con Prestación alimentaria.
                     {% if actividades_pnud %}
@@ -38,9 +37,7 @@
                     {% endif %}
                 </div>
             {% else %}
-                <div class="alert alert-info" role="status">
-                    Cupo de Prestación alimentaria: {{ cupo_alimentario.ocupados }} de {{ cupo_alimentario.tope }} personas conveniadas.
-                </div>
+                <div class="alert alert-info" role="status">Cupo de Prestación alimentaria: {{ cupo_alimentario.texto }}.</div>
             {% endif %}
         {% endif %}
 

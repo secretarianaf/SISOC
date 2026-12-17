@@ -122,8 +122,9 @@ aparte; alcanza con agregar el permiso a esos grupos.
 Sobre ese alcance se aplica la regla de la Fuerza de Trabajo
 (`ids_centros_trabajadores_visibles` en
 `src/backends/cdi/centrodeinfancia/access.py`): ven trabajadores el
-superusuario y SIMEPI Administrador, Equipo Nacional, Auditoría y EGP. Quien
-descarga sin cumplirla —hoy, SIMEPI Analista de datos— recibe la hoja
+superusuario y SIMEPI Administrador, Equipo Nacional, Auditoría, EGP y Analista
+de datos (este último, solo lectura desde la corrección de Homologación). Quien
+descarga sin cumplirla recibe la hoja
 `Trabajadores` **solo con encabezados** y el `Resumen` sin las filas
 "Trabajadores" y "CDI sin trabajadores". La hoja se conserva vacía para que la
 estructura del archivo no cambie según el perfil. Las variantes completa y

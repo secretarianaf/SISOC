@@ -227,7 +227,8 @@ def test_territorial_rechaza_alta_fuera_del_alcance_y_edita_solo_su_provincia():
 
 
 @pytest.mark.django_db
-def test_territorial_patch_conserva_jerarquia_geografica():
+def test_territorial_patch_no_cambia_la_geografia_del_comedor():
+    """#3052 REQ-03: el domicilio (provincia, municipio, localidad) es de solo lectura."""
     provincia_a = Provincia.objects.create(nombre="Provincia jerarquía A")
     provincia_b = Provincia.objects.create(nombre="Provincia jerarquía B")
     _create_comedor_catalogos(provincia_a)
@@ -276,10 +277,10 @@ def test_territorial_patch_conserva_jerarquia_geografica():
     comedor.refresh_from_db()
     assert incomplete_province.status_code == 400
     assert incomplete_municipio.status_code == 400
-    assert completed_municipio.status_code == 200
+    assert completed_municipio.status_code == 400
     assert comedor.provincia_id == provincia_a.id
-    assert comedor.municipio_id == municipio_alterno.id
-    assert comedor.localidad_id == localidad_alterna.id
+    assert comedor.municipio_id == municipio_a.id
+    assert comedor.localidad_id == localidad_a.id
 
 
 @pytest.mark.django_db

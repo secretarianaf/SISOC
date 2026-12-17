@@ -88,6 +88,13 @@ def is_abordaje_comunitario_linea_tradicional_program(comedor) -> bool:
     return es_programa_linea_tradicional(getattr(comedor, "programa", None))
 
 
+def usa_identidad_reservada(comedor) -> bool:
+    """#2917: la identidad reservada solo aplica a Línea Secos y Línea Tradicional."""
+    return is_abordaje_comunitario_linea_secos_program(
+        comedor
+    ) or is_abordaje_comunitario_linea_tradicional_program(comedor)
+
+
 def is_abordaje_comunitario_relevamientos_header_program(comedor) -> bool:
     normalized = _get_programa_nombre_normalizado(comedor)
     return "abordaje comunitario" in normalized and (

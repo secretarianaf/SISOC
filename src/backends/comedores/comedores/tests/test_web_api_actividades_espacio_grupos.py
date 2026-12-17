@@ -177,7 +177,7 @@ def test_grouped_post_without_a_day_is_rejected_with_the_group_error(
             "categoria": "Zz Categoria G",
             "catalogo_actividad": str(catalogo.pk),
             "nombre_fantasia": "",
-            "cantidad_personas": "",
+            "cantidad_personas": "30",
             "vigencia_actividad_meses": "6",
             "schedule_grupo": ["0"],
             "schedule_hora_inicio": ["09:00"],

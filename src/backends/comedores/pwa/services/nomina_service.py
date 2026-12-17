@@ -10,7 +10,10 @@ from django.utils import timezone
 
 from ciudadanos.models import Ciudadano
 from comedores.models import Comedor, ComedorDatosConvenioPnud, Nomina
-from comedores.utils import comedor_usa_admision_para_nomina
+from comedores.utils import (
+    comedor_usa_admision_para_nomina,
+    usa_identidad_reservada,
+)
 from comedores.services.comedor_service.impl import ComedorService
 from core.models import Sexo
 from pwa.models import (
@@ -111,10 +114,11 @@ def _programa_nombre_normalizado(comedor: Comedor | None) -> str:
     )
 
 
-def _get_tope_nomina_alimentaria(comedor_id: int) -> int | None:
+def _get_conveniadas_y_reservadas(comedor_id: int) -> tuple[int | None, int]:
+    """Personas conveniadas (None si no hay tope) y las que no figuran en la nómina."""
     comedor = Comedor.objects.select_related("programa").filter(pk=comedor_id).first()
     if not comedor:
-        return None
+        return None, 0
 
     programa_nombre = _programa_nombre_normalizado(comedor)
     if "abordaje comunitario" in programa_nombre or "pnud" in programa_nombre:
@@ -123,18 +127,26 @@ def _get_tope_nomina_alimentaria(comedor_id: int) -> int | None:
             .values_list("personas_conveniadas", "personas_identidad_reservada")
             .first()
         )
-        if not datos or datos[0] is None:
-            return None
-        # #2917: las personas con identidad reservada no figuran en la nómina
-        # pero ocupan lugar dentro de las conveniadas.
+        if not datos:
+            return None, 0
         conveniadas, reservadas = datos
-        return max(conveniadas - (reservadas or 0), 0)
+        return conveniadas, reservadas if usa_identidad_reservada(comedor) else 0
 
     if programa_nombre == "alimentar comunidad":
         admision = ComedorService.get_admision_vigente_pwa(comedor_id)
-        return getattr(admision, "personas_conveniadas_nomina", None)
+        return getattr(admision, "personas_conveniadas_nomina", None), 0
 
-    return None
+    return None, 0
+
+
+def _calcular_tope(conveniadas: int | None, reservadas: int) -> int | None:
+    # #2917: las personas con identidad reservada no figuran en la nómina pero
+    # ocupan lugar dentro de las conveniadas.
+    return None if conveniadas is None else max(conveniadas - reservadas, 0)
+
+
+def _get_tope_nomina_alimentaria(comedor_id: int) -> int | None:
+    return _calcular_tope(*_get_conveniadas_y_reservadas(comedor_id))
 
 
 def _count_nomina_alimentaria_activa(
@@ -181,11 +193,23 @@ def tope_nomina_alimentaria_cubierto(*, comedor_id: int) -> bool:
 
 def resumen_cupo_nomina_alimentaria(*, comedor_id: int) -> dict | None:
     """Tope y lugares ocupados de la nómina alimentaria, o None si no hay tope."""
-    tope = _get_tope_nomina_alimentaria(comedor_id)
+    conveniadas, reservadas = _get_conveniadas_y_reservadas(comedor_id)
+    tope = _calcular_tope(conveniadas, reservadas)
     if tope is None:
         return None
     ocupados = _count_nomina_alimentaria_activa(comedor_id=comedor_id)
-    return {"tope": tope, "ocupados": ocupados, "completo": ocupados >= tope}
+    texto = f"{ocupados} de {tope} lugares ocupados"
+    if reservadas:
+        texto += (
+            f" ({conveniadas} personas conveniadas, "
+            f"{reservadas} con identidad reservada)"
+        )
+    return {
+        "tope": tope,
+        "ocupados": ocupados,
+        "completo": ocupados >= tope,
+        "texto": texto,
+    }
 
 
 def _apply_tope_nomina_alimentaria_on_create(

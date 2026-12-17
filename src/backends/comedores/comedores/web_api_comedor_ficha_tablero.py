@@ -191,7 +191,7 @@ def _convenio_pnud(context, comedor):
         filas.append(
             fila(
                 "Cantidad de personas con identidad reservada",
-                "{{ c.personas_identidad_reservada|default_if_none:0 }}",
+                "{{ c.personas_identidad_reservada|default:0 }}",
             )
         )
     if not tradicional:

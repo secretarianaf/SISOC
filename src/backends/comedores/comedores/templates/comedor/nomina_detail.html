@@ -155,6 +155,19 @@
             {% endif %}
         </div>
 
+        {% if identidad_reservada %}
+            <div class="nomina-identidad-reservada">
+                <span>Cantidad de personas con identidad reservada: <strong>{{ identidad_reservada.cantidad }}</strong></span>
+                {% if identidad_reservada.puede_editar %}
+                    <button type="button"
+                            class="btn btn-outline-light btn-sm"
+                            data-bs-toggle="modal"
+                            data-bs-target="#identidadReservadaModal"
+                            aria-label="Editar cantidad de personas con identidad reservada">Editar</button>
+                {% endif %}
+            </div>
+        {% endif %}
+
         <!-- Barra de búsqueda y acciones -->
         <div class="nomina-actions-bar">
             <form method="get" class="nomina-search-box">
@@ -189,13 +202,8 @@
                     <span>Historial de asistencia</span>
                 </a>
             {% endif %}
-            {% if admision_pk %}
-                <a href="{% url 'nomina_crear' object.id admision_pk %}"
-                   class="nomina-add-btn">
-            {% else %}
-                <a href="{% url 'nomina_directa_crear' object.id %}"
-                   class="nomina-add-btn">
-            {% endif %}
+            <a href="{% if admision_pk %}{% url 'nomina_crear' object.id admision_pk %}{% else %}{% url 'nomina_directa_crear' object.id %}{% endif %}"
+               class="nomina-add-btn">
                 <i class="fas fa-plus"></i>
                 <span>Agregar persona</span>
             </a>
@@ -295,15 +303,9 @@
                                             </li>
                                         {% endif %}
                                     </ul>
-                                    {% if admision_pk %}
-                                        <a href="{% url 'nomina_borrar' object.id admision_pk e.id %}"
-                                           class="nomina-btn nomina-btn-delete"
-                                           data-confirm-click="¿Está seguro de eliminar este registro?">
-                                    {% else %}
-                                        <a href="{% url 'nomina_directa_borrar' object.id e.id %}"
-                                           class="nomina-btn nomina-btn-delete"
-                                           data-confirm-click="¿Está seguro de eliminar este registro?">
-                                    {% endif %}
+                                    <a href="{% if admision_pk %}{% url 'nomina_borrar' object.id admision_pk e.id %}{% else %}{% url 'nomina_directa_borrar' object.id e.id %}{% endif %}"
+                                       class="nomina-btn nomina-btn-delete"
+                                       data-confirm-click="¿Está seguro de eliminar este registro?">
                                         <i class="fas fa-trash-alt"></i> Borrar
                                     </a>
                                 </div>
@@ -354,6 +356,57 @@
     </div>
 {% endblock %}
 {% block modals %}
+    {% if identidad_reservada.puede_editar %}
+        <!-- Modal Identidad reservada -->
+        <div class="modal fade"
+             id="identidadReservadaModal"
+             tabindex="-1"
+             aria-labelledby="identidadReservadaLabel"
+             aria-hidden="true">
+            <div class="modal-dialog">
+                <div class="modal-content">
+                    <form id="identidadReservadaForm"
+                          method="post"
+                          action="{% url 'nomina_identidad_reservada' object.id %}"
+                          novalidate>
+                        <div class="modal-header">
+                            <h5 class="modal-title" id="identidadReservadaLabel">Personas con identidad reservada</h5>
+                            <button type="button"
+                                    class="btn-close"
+                                    data-bs-dismiss="modal"
+                                    aria-label="Cerrar"></button>
+                        </div>
+                        <div class="modal-body">
+                            <label for="identidadReservadaCantidad" class="form-label">Cantidad de personas con identidad reservada</label>
+                            <input type="number"
+                                   id="identidadReservadaCantidad"
+                                   name="personas_identidad_reservada"
+                                   class="form-control"
+                                   min="0"
+                                   step="1"
+                                   inputmode="numeric"
+                                   data-solo-numeros="true"
+                                   aria-describedby="identidadReservadaAyuda identidadReservadaMensaje"
+                                   value="{{ identidad_reservada.cantidad|unlocalize }}" />
+                            <p class="form-text mb-2" id="identidadReservadaAyuda">
+                                Se descuenta de las Personas Conveniadas: el resultado es el máximo de personas con prestación alimentaria en la nómina.
+                            </p>
+                            <div id="identidadReservadaMensaje"
+                                 class="alert alert-danger mb-0 d-none"
+                                 role="alert"></div>
+                        </div>
+                        <div class="modal-footer">
+                            <button type="button"
+                                    class="btn btn-sm btn-secondary"
+                                    data-bs-dismiss="modal">Cancelar</button>
+                            <button type="submit" class="btn btn-sm btn-primary">Guardar</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    {% endif %}
+
     <!-- Modal Derivar -->
     <div class="modal fade"
          id="derivarNominaModal"
@@ -431,5 +484,10 @@
 {% block customJS %}
     {% csrf_token %}
     <script src="{% static 'custom/js/nomina_detail.js' %}"></script>
-    <script src="{% static 'custom/js/nomina_derivar.js' %}"></script>
+    {# base.html dibuja los modales después de este bloque: los scripts que los usan van con defer. #}
+    <script src="{% static 'custom/js/nomina_derivar.js' %}" defer></script>
+    {% if identidad_reservada.puede_editar %}
+        <script src="{% static 'custom/js/convenio_pnud.js' %}"></script>
+        <script src="{% static 'custom/js/nomina_identidad_reservada.js' %}" defer></script>
+    {% endif %}
 {% endblock %}

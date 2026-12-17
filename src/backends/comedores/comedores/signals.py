@@ -6,11 +6,15 @@ from admisiones.models.admisiones import Admision
 from comedores.models import (
     AuditComedorPrograma,
     Comedor,
+    ComedorDatosConvenioPnud,
     Nomina,
     Observacion,
     Referente,
 )
-from comedores.utils import comedor_usa_admision_para_nomina
+from comedores.utils import (
+    comedor_usa_admision_para_nomina,
+    usa_identidad_reservada,
+)
 from comedores.services.clasificacion_comedor_service import ClasificacionComedorService
 from comedores.tasks import (
     AsyncRemoveComedorToGestionar,
@@ -63,6 +67,10 @@ def update_comedor_in_gestionar(sender, instance, **kwargs):
         new_programa_id = instance.programa_id
         current_user = get_current_user()
         current_user_id = getattr(current_user, "pk", None)
+        # pylint: disable-next=protected-access
+        instance._descartar_identidad_reservada = not (
+            usa_identidad_reservada(previous) and usa_identidad_reservada(instance)
+        )
 
         transaction.on_commit(
             lambda: AuditComedorPrograma.objects.create(
@@ -88,6 +96,33 @@ def update_comedor_in_gestionar(sender, instance, **kwargs):
         lambda: AsyncSendComedorToGestionar(payload).start(),
         using=_db_alias(instance, kwargs.get("using")),
     )
+
+
+@receiver(post_save, sender=Comedor)
+def descartar_identidad_reservada_al_cambiar_programa(
+    sender, instance, update_fields=None, **kwargs
+):
+    """#2917: el dato vuelve a 0 al entrar o salir de Línea Secos / Tradicional.
+
+    Entre esas dos líneas se conserva, porque ambas lo usan.
+    """
+    del sender, kwargs
+    descartar = instance.__dict__.pop("_descartar_identidad_reservada", False)
+    programa_guardado = update_fields is None or not {
+        "programa",
+        "programa_id",
+    }.isdisjoint(update_fields)
+    if not (descartar and programa_guardado):
+        return
+    datos = (
+        ComedorDatosConvenioPnud.objects.filter(comedor_id=instance.pk)
+        .exclude(personas_identidad_reservada=0)
+        .first()
+    )
+    if datos:
+        # Con save() el cambio queda en la auditoría.
+        datos.personas_identidad_reservada = 0
+        datos.save(update_fields=["personas_identidad_reservada"])
 
 
 @receiver(pre_save, sender=Comedor)

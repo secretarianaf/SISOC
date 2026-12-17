@@ -101,8 +101,8 @@ function FilaLectura({ etiqueta, valor }: { etiqueta: string; valor: string }) {
 }
 
 /** `convenio_pnud.js`: the quantity fields take whole numbers only (no "e", signs, dots or commas, no pasted text). */
-const soloNumerosKey = (event: KeyboardEvent<HTMLInputElement>) => { if (["e", "E", "+", "-", ".", ","].includes(event.key)) event.preventDefault(); };
-const soloNumerosPaste = (event: ClipboardEvent<HTMLInputElement>) => { if (!/^[0-9]+$/.test(event.clipboardData.getData("text").trim())) event.preventDefault(); };
+export const soloNumerosKey = (event: KeyboardEvent<HTMLInputElement>) => { if (["e", "E", "+", "-", ".", ","].includes(event.key)) event.preventDefault(); };
+export const soloNumerosPaste = (event: ClipboardEvent<HTMLInputElement>) => { if (!/^[0-9]+$/.test(event.clipboardData.getData("text").trim())) event.preventDefault(); };
 
 function Seccion({ icono, titulo, subtitulo, children }: { icono: string; titulo: string; subtitulo: string; children: ReactNode }) {
   return (
@@ -199,10 +199,6 @@ function ConvenioContent({ form: inicial, messages }: { form: ConvenioForm; mess
             <Seccion icono="fa-users" titulo="Prestaciones y Personas" subtitulo="Prestaciones financiadas y personas conveniadas">
               {tradicional ? DIARIAS.map((name) => <Fragment key={name}>{fila(name)}</Fragment>) : !secos && fila("prestaciones_financiadas_mensuales")}
               {fila("personas_conveniadas")}
-              {by.has("personas_identidad_reservada") && <>
-                {fila("personas_identidad_reservada")}
-                <p className="form-text mb-2">Se descuenta de las Personas Conveniadas: el resultado es el máximo de personas con prestación alimentaria en la nómina.</p>
-              </>}
               {!tradicional && fila("cantidad_modulos")}
               {fila("personas_declaradas_siph")}
             </Seccion>

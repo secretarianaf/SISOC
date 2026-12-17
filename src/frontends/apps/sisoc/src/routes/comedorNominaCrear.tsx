@@ -25,7 +25,7 @@ type Ciudadano = {
 type Message = { message: string; tags: string };
 export type NominaCrearData = {
   comedor: { id: number; nombre: string; url: string }; query: string;
-  cupo: { completo: boolean; ocupados: number; tope: number } | null; has_activities: boolean;
+  cupo: { completo: boolean; texto: string } | null; has_activities: boolean;
   ciudadanos: Ciudadano[]; show_form: boolean; renaper: boolean; mode: string;
   form_ciudadano: FormData_; form_sin_dni: FormData_; form_extra: FormData_; modal_fields: Field[];
   estados: { value: string; label: string }[]; pnud: boolean; actividades: { id: number; label: string }[]; messages: Message[];
@@ -46,7 +46,7 @@ const formValid = (f: unknown): f is FormData_ => record(f) && Array.isArray(f.f
 export function nominaCrearValid(v: unknown): v is NominaCrearData {
   if (!record(v) || !record(v.comedor)) return false;
   return integer(v.comedor.id) && text(v.comedor.nombre) && internal(v.comedor.url) && text(v.query) &&
-    (v.cupo === null || (record(v.cupo) && typeof v.cupo.completo === "boolean" && integer(v.cupo.ocupados) && integer(v.cupo.tope))) &&
+    (v.cupo === null || (record(v.cupo) && typeof v.cupo.completo === "boolean" && text(v.cupo.texto))) &&
     typeof v.has_activities === "boolean" && typeof v.show_form === "boolean" && typeof v.renaper === "boolean" && text(v.mode) && typeof v.pnud === "boolean" &&
     Array.isArray(v.ciudadanos) && v.ciudadanos.every((c) => record(c) && integer(c.id) && text(c.apellido) && text(c.nombre) && text(c.documento) &&
       text(c.tipo_registro) && typeof c.revision === "boolean" && text(c.comunidad_indigena) && text(c.situacion_calle) && text(c.celiaquia)) &&
@@ -281,8 +281,7 @@ function NominaCrearContent({ data, endpoint, replace }: { data: NominaCrearData
         {uncertain && <div className="alert alert-danger" role="alert">{uncertain}</div>}
         {cupo && (cupo.completo ? (
           <div className="alert alert-warning" role="status">
-            <strong>Cupo de Prestación alimentaria completo</strong>{" "}
-            ({cupo.ocupados} de {cupo.tope} personas conveniadas).
+            <strong>Cupo de Prestación alimentaria completo</strong>: {cupo.texto}.
             <br />
             No se pueden sumar más personas con Prestación alimentaria.{" "}
             {data.has_activities
@@ -290,7 +289,7 @@ function NominaCrearContent({ data, endpoint, replace }: { data: NominaCrearData
               : "Para sumar a alguien, dé de baja a otra persona de la nómina para liberar un lugar."}
           </div>
         ) : (
-          <div className="alert alert-info" role="status">Cupo de Prestación alimentaria: {cupo.ocupados} de {cupo.tope} personas conveniadas.</div>
+          <div className="alert alert-info" role="status">Cupo de Prestación alimentaria: {cupo.texto}.</div>
         ))}
 
         <div className="card mb-3">

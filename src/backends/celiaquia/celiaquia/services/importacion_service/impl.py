@@ -180,7 +180,7 @@ def validar_edad_responsable(fecha_nac_responsable, fecha_nac_beneficiario):
     """Valida que el responsable sea mayor de edad. Retorna (ok, warnings, error).
 
     El responsable puede ser mas joven que el beneficiario: la unica regla de
-    edad es que tenga 18 anos o mas. La fecha del beneficiario no interviene.
+    edad es que tenga 18 años o más. La fecha del beneficiario no interviene.
     """
     del fecha_nac_beneficiario
     warnings_edad = []
@@ -190,7 +190,7 @@ def validar_edad_responsable(fecha_nac_responsable, fecha_nac_beneficiario):
 
     edad_responsable = ValidacionEdadService.calcular_edad(fecha_nac_responsable)
     if edad_responsable is not None and edad_responsable < 18:
-        error = f"Responsable debe ser mayor de 18 anos (tiene {edad_responsable})"
+        error = f"Responsable debe ser mayor de 18 años (tiene {edad_responsable})"
         return False, warnings_edad, error
 
     return True, warnings_edad, None

@@ -279,7 +279,7 @@ describe("marcar y corregir el campo con error", () => {
       {
         ...registro,
         datos_raw: { ...(registro.datos_raw as Record<string, unknown>), fecha_nacimiento_responsable: "01/01/2015" },
-        mensaje_error: "['Responsable debe ser mayor de 18 anos (tiene 11)']",
+        mensaje_error: "['Responsable debe ser mayor de 18 años (tiene 11)']",
         invalid_fields: ["fecha_nacimiento_responsable"],
       },
     ]);
@@ -294,7 +294,7 @@ describe("marcar y corregir el campo con error", () => {
       response: {
         status: 400,
         data: {
-          detail: "Responsable debe ser mayor de 18 anos (tiene 11)",
+          detail: "Responsable debe ser mayor de 18 años (tiene 11)",
           invalid_fields: ["fecha_nacimiento_responsable"],
         },
       },
@@ -310,13 +310,59 @@ describe("marcar y corregir el campo con error", () => {
     fireEvent.click(within(modal).getByRole("button", { name: "Guardar y validar" }));
 
     const alerta = await within(modal).findByRole("alert");
-    expect(alerta).toHaveTextContent("Responsable debe ser mayor de 18 anos (tiene 11)");
+    expect(alerta).toHaveTextContent("Responsable debe ser mayor de 18 años (tiene 11)");
     expect(alerta).not.toHaveTextContent("invalid_fields");
     expect(alerta).not.toHaveTextContent("[");
     expect(within(modal).getByLabelText(/Fecha nacimiento responsable/)).toHaveAttribute(
       "aria-invalid",
       "true",
     );
+  });
+
+  it("tras un 400 solo quedan marcados los campos de la nueva validación", async () => {
+    vi.mocked(api.expedientes.actualizarRegistroErroneo).mockRejectedValueOnce({
+      response: {
+        status: 400,
+        data: {
+          detail: "Responsable debe ser mayor de 18 años (tiene 11)",
+          invalid_fields: ["fecha_nacimiento_responsable"],
+        },
+      },
+    });
+    montar([
+      {
+        ...registro,
+        datos_raw: { ...(registro.datos_raw as Record<string, unknown>), fecha_nacimiento_responsable: "01/01/2015" },
+        mensaje_error: "['calle obligatoria']",
+      },
+    ]);
+    const modal = await abrirEditor();
+    expect(within(modal).getByLabelText(/^Calle/)).toHaveAttribute("aria-invalid", "true");
+
+    fireEvent.click(within(modal).getByRole("button", { name: "Guardar y validar" }));
+
+    await within(modal).findByRole("alert");
+    expect(within(modal).getByLabelText(/^Calle/)).not.toHaveAttribute("aria-invalid", "true");
+    expect(within(modal).getByLabelText(/Fecha nacimiento responsable/)).toHaveAttribute(
+      "aria-invalid",
+      "true",
+    );
+  });
+
+  it("si la fila corregida no se procesa, marca los campos del nuevo error", async () => {
+    vi.mocked(api.expedientes.actualizarRegistroErroneo).mockResolvedValueOnce({
+      ...resumen,
+      creados: 0,
+      errores: 1,
+      errores_detalle: ["Fila 2: ['calle obligatoria']"],
+    });
+    montar();
+    const modal = await abrirEditor();
+
+    fireEvent.click(within(modal).getByRole("button", { name: "Guardar y validar" }));
+
+    await within(modal).findByRole("alert");
+    expect(within(modal).getByLabelText(/^Calle/)).toHaveAttribute("aria-invalid", "true");
   });
 
   it("al guardar bien informa el resultado real de procesar la fila", async () => {

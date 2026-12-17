@@ -112,7 +112,8 @@ def test_validar_edad_responsable_adulto_mas_joven_que_beneficiario_es_valido():
 def test_validar_edad_responsable_menor_falla_sin_fecha_de_beneficiario():
     responsable = date.today() - timedelta(days=16 * 366)
     ok, _w, err = module.validar_edad_responsable(responsable, None)
-    assert ok is False and "18" in err
+    assert ok is False
+    assert err == "Responsable debe ser mayor de 18 años (tiene 16)"
 
 
 def test_validar_edad_responsable_sin_fecha_de_responsable_es_valido():

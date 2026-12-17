@@ -128,6 +128,9 @@ function ModalEdicion({
   const [invalidos, setInvalidos] = useState<string[]>(
     () => registro.invalid_fields ?? [],
   );
+  // Mensaje de la ultima validacion: al principio el de la fila, despues el
+  // que devuelve el back al guardar. Las marcas siguen siempre al ultimo.
+  const [mensajeVigente, setMensajeVigente] = useState(registro.mensaje_error ?? "");
   const [error, setError] = useState("");
 
   const catalogos = useQuery({
@@ -253,11 +256,10 @@ function ModalEdicion({
       queryClient.invalidateQueries({ queryKey: ["expediente", expedienteId] });
       if ((resumen?.errores ?? 0) > 0) {
         // La fila se corrigio pero no se pudo procesar: sigue en la lista.
+        const detalle = (resumen.errores_detalle ?? []).join(" · ");
         setInvalidos([]);
-        setError(
-          (resumen.errores_detalle ?? []).join(" · ") ||
-            "La fila se guardó pero no se pudo procesar.",
-        );
+        setMensajeVigente(detalle);
+        setError(detalle || "La fila se guardó pero no se pudo procesar.");
         return;
       }
       notify(
@@ -269,7 +271,9 @@ function ModalEdicion({
     },
     onError: (e) => {
       // El back devuelve el detalle y los campos que hay que resaltar.
-      setError(detalleDeError(e));
+      const detalle = detalleDeError(e);
+      setError(detalle);
+      setMensajeVigente(detalle);
       setInvalidos(camposInvalidosDeError(e));
     },
   });
@@ -293,8 +297,18 @@ function ModalEdicion({
     ) || (registro.mensaje_error ?? "").includes("debe tener un responsable");
   const persona = personaDeRegistro(registro);
   const erroresPorCampo = useMemo(
-    () => new Map(erroresDeRegistro(registro).map((e) => [e.campo, e.texto])),
-    [registro],
+    () =>
+      new Map(
+        erroresDeRegistro({
+          ...registro,
+          mensaje_error: mensajeVigente,
+          // campo_error describe el error original de la fila, no uno nuevo.
+          campo_error:
+            mensajeVigente === (registro.mensaje_error ?? "") ? registro.campo_error : "",
+          invalid_fields: invalidos,
+        }).map((e) => [e.campo, e.texto]),
+      ),
+    [registro, mensajeVigente, invalidos],
   );
   const enError = useMemo(() => {
     const marcados = new Set([...erroresPorCampo.keys(), ...invalidos]);

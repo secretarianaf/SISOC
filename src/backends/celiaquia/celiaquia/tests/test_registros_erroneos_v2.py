@@ -187,7 +187,7 @@ def test_el_listado_trae_invalid_fields_desde_el_mensaje(client, contexto):
         expediente=expediente,
         fila_excel=3,
         datos_raw=_datos(municipio, localidad),
-        mensaje_error="['Responsable debe ser mayor de 18 anos (tiene 15)']",
+        mensaje_error="['Responsable debe ser mayor de 18 años (tiene 15)']",
     )
     client.force_login(user)
 

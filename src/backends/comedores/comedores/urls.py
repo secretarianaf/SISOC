@@ -43,6 +43,7 @@ from comedores.views import (
     nomina_editar_ajax,
     nomina_cambiar_estado,
     nomina_derivar,
+    nomina_identidad_reservada,
     validar_comedor,
     descargar_certificacion_prestaciones_web,
 )
@@ -406,6 +407,13 @@ urlpatterns = [
             NominaDirectaDetailView.as_view()
         ),
         name="nomina_directa_ver",
+    ),
+    path(
+        "comedores/<int:pk>/nomina/identidad-reservada/",
+        permissions_any_required(["comedores.change_comedor"])(
+            nomina_identidad_reservada
+        ),
+        name="nomina_identidad_reservada",
     ),
     path(
         "comedores/<int:pk>/nomina/crear/",

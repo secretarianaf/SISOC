@@ -75,11 +75,11 @@
                     </div>
                     <div class="section-body collapse show" id="section-actividad">
                         {% include 'comedor/_convenio_pnud_fila.html' with etiqueta="Espacio comunitario" valor=comedor.nombre only %}
-                        {% include 'comedor/_convenio_pnud_fila.html' with campo=form.categoria only %}
-                        {% include 'comedor/_convenio_pnud_fila.html' with campo=form.catalogo_actividad only %}
+                        {% include 'comedor/_convenio_pnud_fila.html' with campo=form.categoria marcar_obligatorio=True only %}
+                        {% include 'comedor/_convenio_pnud_fila.html' with campo=form.catalogo_actividad marcar_obligatorio=True only %}
                         {% include 'comedor/_convenio_pnud_fila.html' with campo=form.nombre_fantasia only %}
-                        {% include 'comedor/_convenio_pnud_fila.html' with campo=form.cantidad_personas only %}
-                        {% include 'comedor/_convenio_pnud_fila.html' with campo=form.vigencia_actividad_meses only %}
+                        {% include 'comedor/_convenio_pnud_fila.html' with campo=form.cantidad_personas marcar_obligatorio=True only %}
+                        {% include 'comedor/_convenio_pnud_fila.html' with campo=form.vigencia_actividad_meses marcar_obligatorio=True only %}
                         {% include 'comedor/_convenio_pnud_fila.html' with campo=form.responsable_actividad only %}
                     </div>
                 </div>

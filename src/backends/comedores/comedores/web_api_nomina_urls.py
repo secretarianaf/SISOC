@@ -5,6 +5,7 @@ from django.urls import path
 from comedores.web_api_nomina_acciones import (
     nomina_cambiar_estado_web,
     nomina_derivar_web,
+    nomina_identidad_reservada_web,
 )
 from comedores.web_api_nomina import NominaAdmisionWebView, NominaDirectaWebView
 from comedores.web_api_nomina_baja import (
@@ -22,6 +23,11 @@ urlpatterns = [
         "comedores/<int:pk>/nomina/",
         NominaDirectaWebView.as_view(),
         name="comedores_web_nomina_directa",
+    ),
+    path(
+        "comedores/<int:pk>/nomina/identidad-reservada/",
+        nomina_identidad_reservada_web,
+        name="comedores_web_nomina_identidad_reservada",
     ),
     path(
         "comedores/<int:pk>/admision/<int:admision_pk>/nomina/<int:pk2>/eliminar/",

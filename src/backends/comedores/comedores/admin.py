@@ -355,8 +355,19 @@ class ValorComidaAdmin(BaseExportAdmin):
     list_filter = ("tipo", "fecha")
 
 
+class ComedorDatosConvenioPnudAdminForm(forms.ModelForm):
+    class Meta:
+        model = ComedorDatosConvenioPnud
+        fields = "__all__"
+
+    def clean_personas_identidad_reservada(self):
+        # La columna no admite nulos: vacío equivale a 0, como en la nómina.
+        return self.cleaned_data.get("personas_identidad_reservada") or 0
+
+
 @admin.register(ComedorDatosConvenioPnud)
 class ComedorDatosConvenioPnudAdmin(SisocModelAdmin):
+    form = ComedorDatosConvenioPnudAdminForm
     list_display = (
         "comedor",
         "nro_convenio",

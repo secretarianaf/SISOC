@@ -220,6 +220,20 @@
     right: 0px;
 }
 
+.nomina-identidad-reservada {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-bottom: 25px;
+    color: #ffffff;
+    font-size: 1rem;
+}
+
+.nomina-identidad-reservada strong {
+    font-size: 1.25rem;
+}
+
 .nomina-tabs {
     display: inline-flex;
     gap: 8px;

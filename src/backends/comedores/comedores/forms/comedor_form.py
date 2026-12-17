@@ -28,12 +28,12 @@ from users.services import UserPermissionService
 MAX_IMAGEN_COMEDOR_FILE_SIZE = 3 * 1024 * 1024
 MENSAJE_CUPO_ALIMENTARIO_WEB = (
     "No se pudo agregar a la persona con Prestación alimentaria porque el "
-    "espacio ya completó el cupo de personas conveniadas. Puede agregarla "
+    "espacio ya completó los lugares disponibles. Puede agregarla "
     "solo en Actividades, o dar de baja a otra persona para liberar un lugar."
 )
 MENSAJE_SOLO_ACTIVIDADES_POR_CUPO = (
     "La persona se agregó solo en Actividades: no se la sumó a Prestación "
-    "alimentaria porque el espacio ya completó el cupo de personas conveniadas."
+    "alimentaria porque el espacio ya completó los lugares disponibles."
 )
 
 
@@ -884,6 +884,7 @@ class ComedorForm(forms.ModelForm):
             "ultimo_estado",
             "fecha_validado",
             "mes_ejecucion",
+            "duracion_convenio",
         ]  # IMPORTANTE: Excluir para que no se sobrescriba
         labels = {
             "tipocomedor": "Tipo comedor",

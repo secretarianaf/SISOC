@@ -1,0 +1,67 @@
+{% extends "includes/main.html" %}
+{% load static %}
+{% block title %}Cursos de {{ programa.label }}{% endblock %}
+{% block head %}
+    {{ block.super }}
+    <link rel="stylesheet" href="{% static 'cursos/cursos.css' %}" />
+{% endblock %}
+{% block content %}
+    <section class="cursos-ui">
+        <header class="cursos-cabecera">
+            <div>
+                <h1>Cursos de {{ programa.label }}</h1>
+                <p>Administrá los borradores del programa.</p>
+            </div>
+            <div class="cursos-acciones">
+                <a class="btn btn-outline-secondary" href="{% url 'cursos_programas' %}">Cambiar programa</a>
+                {% if perms.cursos.add_curso %}
+                    <a class="btn btn-primary" href="{% url 'cursos_crear' programa %}"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i> Crear curso</a>
+                {% endif %}
+            </div>
+        </header>
+        {% if cursos %}
+            <div class="cursos-panel cursos-tabla table-responsive">
+                <table class="table align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th scope="col">Curso</th>
+                            {% if programa == "pas" %}<th scope="col">Puntos</th>{% endif %}
+                            <th scope="col">Estado</th>
+                            <th scope="col">Última edición</th>
+                            <th scope="col">Acciones</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for curso in cursos %}
+                            <tr>
+                                <th scope="row">
+                                    <a href="{% url 'cursos_previsualizar' curso.pk %}">{{ curso.titulo }}</a>
+                                    <span class="d-block fw-normal text-body-secondary">{{ curso.descripcion|truncatechars:96 }}</span>
+                                </th>
+                                {% if programa == "pas" %}<td>{{ curso.puntos }}</td>{% endif %}
+                                <td>{{ curso.estado }}</td>
+                                <td>{{ curso.actualizado|date:"d/m/Y H:i" }}</td>
+                                <td>
+                                    <div class="cursos-acciones">
+                                        <a class="btn btn-sm btn-outline-secondary"
+                                           href="{% url 'cursos_previsualizar' curso.pk %}">Vista previa <span class="visually-hidden">de {{ curso.titulo }}</span></a>
+                                        {% if perms.cursos.change_curso %}
+                                            <a class="btn btn-sm btn-outline-primary"
+                                               href="{% url 'cursos_editar' curso.pk %}">Editar <span class="visually-hidden">{{ curso.titulo }}</span></a>
+                                        {% endif %}
+                                    </div>
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% else %}
+            <div class="cursos-panel cursos-vacio">
+                <span class="cursos-icono" aria-hidden="true"><i class="bi bi-journal-plus"></i></span>
+                <h2>Todavía no hay cursos para este programa.</h2>
+                {% if perms.cursos.add_curso %}<p>Usá «Crear curso» para armar el primer borrador.</p>{% endif %}
+            </div>
+        {% endif %}
+    </section>
+{% endblock %}

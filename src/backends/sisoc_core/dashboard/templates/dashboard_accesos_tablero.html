@@ -1,0 +1,246 @@
+{% extends "includes/main.html" %}
+{% load static crispy_forms_tags %}
+{% block title %}Accesos a {{ tablero.nombre }}{% endblock %}
+{% block titulo-pagina %}
+    Accesos a {{ tablero.nombre }}
+    {% include "dashboard_adm_guia_boton.html" %}
+{% endblock %}
+{% block breadcrumb %}
+    <li class="breadcrumb-item">
+        <a href="{% url 'dashboard_administracion_datos' %}">Administración de tableros</a>
+    </li>
+    <li class="breadcrumb-item active" aria-current="page">{{ tablero.nombre }}</li>
+{% endblock %}
+{% block content %}
+    <link rel="stylesheet" href="{% static 'custom/css/listModerno.css' %}" />
+    <link rel="stylesheet"
+          href="{% static 'custom/css/comedorFormModerno.css' %}" />
+    <div class="comedor-list-container adm-tab">
+        {% if error_operacion %}<div class="alert alert-danger" role="alert">{{ error_operacion }}</div>{% endif %}
+        <section class="card mb-4 adm-sobre" aria-labelledby="b-sobre">
+            <div class="card-header">
+                <h2 class="card-title" id="b-sobre">Sobre este tablero</h2>
+            </div>
+            <div class="card-body p-4">
+                <dl class="row mb-0">
+                    <dt class="col-sm-3">Dónde está</dt>
+                    <dd class="col-sm-9">
+                        {% if tablero.grupo_menu %}
+                            Menú Tableros › {{ tablero.grupo_menu }}
+                            {% if tablero.subgrupo_menu %}› {{ tablero.subgrupo_menu }}{% endif %}
+                        {% else %}
+                            Menú Tableros (enlace directo)
+                        {% endif %}
+                        {% if not tablero.visible_menu %}<span class="adm-sub">· oculto del menú</span>{% endif %}
+                        {% if not tablero.activo %}<span class="adm-inactivo">Inactivo</span>{% endif %}
+                    </dd>
+                    <dt class="col-sm-3">Cómo usa los accesos</dt>
+                    <dd class="col-sm-9">
+                        <span class="adm-estado {% if uso.codigo != 'sin-url' %}{{ uso.codigo }}{% endif %}">{{ uso.etiqueta }}</span>
+                        <span class="adm-sub d-block">{{ uso.explicacion }}</span>
+                    </dd>
+                    <dt class="col-sm-3">Quién lo ve</dt>
+                    <dd class="col-sm-9">
+                        {{ personas|length }} {{ personas|length|pluralize:"persona,personas" }} con acceso propio ·
+                        {{ audiencias|length }} {{ audiencias|length|pluralize:"audiencia,audiencias" }}
+                        ({{ n_por_audiencias }} {{ n_por_audiencias|pluralize:"persona,personas" }})
+                    </dd>
+                </dl>
+            </div>
+        </section>
+        <section class="card mb-4" aria-labelledby="b-per">
+            <div class="card-header adm-con-accion">
+                <h2 class="card-title" id="b-per">Personas con acceso propio</h2>
+                <button type="button"
+                        class="adm-sumar-btn"
+                        data-adm-sumar
+                        aria-expanded="false"
+                        aria-controls="b-per-panel"
+                        {% if formulario_personas.errors %}data-adm-reabrir{% endif %}>Dar acceso a personas</button>
+            </div>
+            <div class="card-body">
+                <div class="adm-sumar-panel p-4" id="b-per-panel" hidden>
+                    <p class="adm-sub mb-3">Lo que ya tenían se deja como está. Hasta 100 personas por vez.</p>
+                    {% include "dashboard_formulario_lote.html" with formulario_lote=formulario_personas accion="dar_personas" tablero_fijo=tablero prefijo="b-per" %}
+                </div>
+                {% if personas %}
+                    <div class="table-responsive">
+                        <table class="table table-striped align-middle mb-0">
+                            <thead>
+                                <tr>
+                                    <th scope="col">Persona</th>
+                                    <th scope="col">Alcance</th>
+                                    <th scope="col">Cómo se aplica</th>
+                                    <th scope="col">
+                                        <span class="visually-hidden">Acciones</span>
+                                    </th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for item in personas %}
+                                    {% with u=item.sujeto e=item.edicion %}
+                                        <tr>
+                                            <th scope="row">
+                                                <a href="{% url 'dashboard_asignaciones_usuario' u.pk %}"
+                                                   class="adm-nombre">{% firstof u.get_full_name u.username %}</a>
+                                                <span class="adm-sub adm-una-linea">{{ u.username }}
+                                                    {% if not u.is_active %}<span class="adm-inactivo">Usuario inactivo: no ve nada</span>{% endif %}
+                                                </span>
+                                            </th>
+                                            <td>{{ item.alcance }}</td>
+                                            <td>
+                                                <span class="adm-estado {{ item.estado.clase }}">{{ item.estado.texto }}</span>
+                                            </td>
+                                            <td class="adm-acciones">
+                                                <button type="button"
+                                                        class="btn btn-sm adm-ico adm-ico-editar"
+                                                        data-bs-toggle="modal"
+                                                        data-bs-target="#editar-acceso"
+                                                        data-sujeto="u:{{ u.pk }}"
+                                                        data-tablero="{{ tablero.nombre }}"
+                                                        data-tablero-id="{{ tablero.pk }}"
+                                                        data-titulo="Editar acceso de {% firstof u.get_full_name u.username %}"
+                                                        data-nacional="{% if e.nacional %}1{% endif %}"
+                                                        data-provincias="{{ e.provincias }}"
+                                                        data-cdis="{{ e.cdis }}"
+                                                        title="Editar"
+                                                        aria-label="Editar acceso de {% firstof u.get_full_name u.username %}">
+                                                    <i class="fas fa-pen" aria-hidden="true"></i>
+                                                </button>
+                                                <form method="post" class="d-inline">
+                                                    {% csrf_token %}
+                                                    <input type="hidden" name="accion" value="quitar_tablero" />
+                                                    <input type="hidden" name="sujeto" value="u:{{ u.pk }}" />
+                                                    <button type="submit"
+                                                            class="btn btn-sm adm-ico adm-ico-quitar"
+                                                            data-adm-quitar="el acceso propio de {% firstof u.get_full_name u.username %} a {{ tablero.nombre }} ({{ item.alcance }})"
+                                                            title="Quitar"
+                                                            aria-label="Quitar el acceso de {% firstof u.get_full_name u.username %}">
+                                                        <i class="fas fa-trash-alt" aria-hidden="true"></i>
+                                                    </button>
+                                                </form>
+                                            </td>
+                                        </tr>
+                                    {% endwith %}
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                {% else %}
+                    <p class="adm-vacio">Nadie tiene acceso propio a este tablero.</p>
+                {% endif %}
+            </div>
+        </section>
+        <section class="card mb-4" aria-labelledby="b-aud">
+            <div class="card-header adm-con-accion">
+                <h2 class="card-title" id="b-aud">Audiencias que lo dan</h2>
+                <button type="button"
+                        class="adm-sumar-btn"
+                        data-adm-sumar
+                        aria-expanded="false"
+                        aria-controls="b-crear-panel"
+                        {% if formulario_crear.errors %}data-adm-reabrir{% endif %}>Crear audiencia</button>
+                <button type="button"
+                        class="adm-sumar-btn"
+                        data-adm-sumar
+                        aria-expanded="false"
+                        aria-controls="b-aud-panel"
+                        {% if formulario_audiencia.errors or audiencia_nueva %}data-adm-reabrir{% endif %}>
+                    Dárselo a una audiencia
+                </button>
+            </div>
+            <div class="card-body">
+                <div class="adm-sumar-panel p-4" id="b-crear-panel" hidden>
+                    <form method="post" class="adm-form" data-adm-sin-guardar>
+                        {% csrf_token %}
+                        <input type="hidden" name="accion" value="crear_audiencia" />
+                        <div class="row">
+                            <div class="col-12 col-lg-6">{{ formulario_crear.nombre|as_crispy_field }}</div>
+                        </div>
+                        <p class="adm-sub">Al crearla vuelve acá, con la audiencia ya elegida para darle este tablero.</p>
+                        <div class="search-actions">
+                            <button type="submit" class="btn btn-primary">Crear audiencia</button>
+                        </div>
+                    </form>
+                </div>
+                <div class="adm-sumar-panel p-4" id="b-aud-panel" hidden>
+                    <p class="adm-sub mb-3">Todas las personas de la audiencia lo reciben, también las que se sumen después.</p>
+                    {% include "dashboard_formulario_lote.html" with formulario_lote=formulario_audiencia tablero_fijo=tablero prefijo="b-aud" boton="Dárselo a la audiencia" %}
+                </div>
+                <p class="adm-sub px-3 pt-3">Las personas de una audiencia se suman o se quitan desde la audiencia.</p>
+                {% if audiencias %}
+                    <div class="table-responsive">
+                        <table class="table table-striped align-middle mb-0">
+                            <thead>
+                                <tr>
+                                    <th scope="col">Audiencia</th>
+                                    <th scope="col">Alcance</th>
+                                    <th scope="col">Personas</th>
+                                    <th scope="col">Cómo se aplica</th>
+                                    <th scope="col">
+                                        <span class="visually-hidden">Acciones</span>
+                                    </th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for item in audiencias %}
+                                    {% with a=item.sujeto e=item.edicion %}
+                                        <tr>
+                                            <th scope="row">
+                                                <a href="{% url 'dashboard_audiencia_detalle' a.pk %}"
+                                                   class="adm-nombre">{{ a.nombre }}</a>
+                                            </th>
+                                            <td>{{ item.alcance }}</td>
+                                            <td>{{ item.n_personas }}</td>
+                                            <td>
+                                                <span class="adm-estado {{ item.estado.clase }}">{{ item.estado.texto }}</span>
+                                            </td>
+                                            <td class="adm-acciones">
+                                                <button type="button"
+                                                        class="btn btn-sm adm-ico adm-ico-editar"
+                                                        data-bs-toggle="modal"
+                                                        data-bs-target="#editar-acceso"
+                                                        data-sujeto="a:{{ a.pk }}"
+                                                        data-tablero="{{ tablero.nombre }}"
+                                                        data-tablero-id="{{ tablero.pk }}"
+                                                        data-titulo="Editar lo que da {{ a.nombre }}"
+                                                        data-nacional="{% if e.nacional %}1{% endif %}"
+                                                        data-provincias="{{ e.provincias }}"
+                                                        data-cdis="{{ e.cdis }}"
+                                                        data-por-audiencia="Afecta a {{ item.n_personas }} {{ item.n_personas|pluralize:'persona,personas' }} de la audiencia {{ a.nombre }}."
+                                                        title="Editar"
+                                                        aria-label="Editar lo que da {{ a.nombre }}">
+                                                    <i class="fas fa-pen" aria-hidden="true"></i>
+                                                </button>
+                                                <form method="post" class="d-inline">
+                                                    {% csrf_token %}
+                                                    <input type="hidden" name="accion" value="quitar_tablero" />
+                                                    <input type="hidden" name="sujeto" value="a:{{ a.pk }}" />
+                                                    <button type="submit"
+                                                            class="btn btn-sm adm-ico adm-ico-quitar"
+                                                            data-adm-quitar="{{ tablero.nombre }} de la audiencia {{ a.nombre }} ({{ item.alcance }}). Afecta a {{ item.n_personas }} {{ item.n_personas|pluralize:'persona,personas' }}"
+                                                            title="Quitar"
+                                                            aria-label="Quitar {{ tablero.nombre }} de la audiencia {{ a.nombre }}">
+                                                        <i class="fas fa-trash-alt" aria-hidden="true"></i>
+                                                    </button>
+                                                </form>
+                                            </td>
+                                        </tr>
+                                    {% endwith %}
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                {% else %}
+                    <p class="adm-vacio">Ninguna audiencia da este tablero.</p>
+                {% endif %}
+            </div>
+        </section>
+        {% include "dashboard_adm_comun.html" %}
+    </div>
+    {% include "dashboard_adm_editar_acceso.html" with accion="editar" %}
+{% endblock %}
+{% block customJS %}
+    {{ block.super }}
+    <script src="{% static 'custom/js/administracion_tableros.js' %}"></script>
+{% endblock %}

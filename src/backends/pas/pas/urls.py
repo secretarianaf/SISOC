@@ -1,4 +1,4 @@
-from django.urls import path
+from django.urls import include, path
 
 from core.decorators import permissions_all_required, permissions_any_required
 from pas.views import (
@@ -6,6 +6,8 @@ from pas.views import (
     PasInformeDownloadView,
     PasInformeGenerateView,
     PasInformeListView,
+    PasLiquidacionDescargarNominaView,
+    PasLiquidacionPreliquidacionCsvView,
     PasInformePreviewView,
     PasAreaView,
     PasDDJJConfirmacionView,
@@ -44,6 +46,7 @@ urlpatterns = [
         PasDDJJMunicipiosView.as_view(),
         name="pas_ddjj_municipios",
     ),
+    path("", include("pas.web_ddjj_urls")),
     path(
         "pas/ddjj/confirmacion",
         PasDDJJConfirmacionView.as_view(),
@@ -123,6 +126,20 @@ urlpatterns = [
             PasAreaView.as_view(area_key="liquidacion")
         ),
         name="pas_liquidacion",
+    ),
+    path(
+        "pas/liquidacion/descargar-nomina",
+        permissions_all_required(["pas.view_paspersona", "pas.download_nomina_pago"])(
+            PasLiquidacionDescargarNominaView.as_view()
+        ),
+        name="pas_liquidacion_descargar_nomina",
+    ),
+    path(
+        "pas/liquidacion/preliquidacion.csv",
+        permissions_all_required(["pas.view_paspersona", "auth.role_exportar_a_csv"])(
+            PasLiquidacionPreliquidacionCsvView.as_view()
+        ),
+        name="pas_liquidacion_preliquidacion_csv",
     ),
     path(
         "pas/informes",

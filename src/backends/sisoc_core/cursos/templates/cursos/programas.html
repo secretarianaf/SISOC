@@ -1,0 +1,27 @@
+{% extends "includes/main.html" %}
+{% load static %}
+{% block title %}Cursos{% endblock %}
+{% block head %}
+    {{ block.super }}
+    <link rel="stylesheet" href="{% static 'cursos/cursos.css' %}" />
+{% endblock %}
+{% block content %}
+    <section class="cursos-ui cursos-ui--selector">
+        <header class="cursos-cabecera">
+            <span class="cursos-icono" aria-hidden="true"><i class="bi bi-journal-bookmark"></i></span>
+            <div>
+                <h1>Cursos</h1>
+                <p>Creá y editá los borradores de cada programa.</p>
+            </div>
+        </header>
+        <form method="post" class="cursos-panel">
+            {% csrf_token %}
+            <h2>Seleccioná el programa</h2>
+            <p class="text-body-secondary">Vas a ver los cursos disponibles para ese programa.</p>
+            {% include "cursos/campo.html" with campo=form.programa only %}
+            <button class="btn btn-primary" type="submit">
+                Continuar <i class="bi bi-arrow-right ms-1" aria-hidden="true"></i>
+            </button>
+        </form>
+    </section>
+{% endblock %}

@@ -215,6 +215,11 @@ class EstadoHistorial(models.Model):
         verbose_name_plural = "Historiales de Estado de Comedor"
 
 
+# Convenios de Alimentar Comunidad: 6 meses (historico) o 12 meses (#2926).
+DURACION_CONVENIO_DEFAULT = 6
+DURACION_CONVENIO_CHOICES = [(6, "6 meses"), (12, "12 meses")]
+
+
 class Comedor(SoftDeleteModelMixin, models.Model):
     """
     Representa una Comedor/Merendero.
@@ -302,7 +307,12 @@ class Comedor(SoftDeleteModelMixin, models.Model):
         verbose_name="Mes de ejecución",
         blank=True,
         null=True,
-        validators=[MinValueValidator(-2), MaxValueValidator(6)],
+        validators=[MinValueValidator(-2), MaxValueValidator(12)],
+    )
+    duracion_convenio = models.PositiveSmallIntegerField(
+        verbose_name="Duración del convenio (meses)",
+        choices=DURACION_CONVENIO_CHOICES,
+        default=DURACION_CONVENIO_DEFAULT,
     )
     id_externo = models.IntegerField(
         verbose_name="Id Externo",
@@ -491,11 +501,29 @@ class Comedor(SoftDeleteModelMixin, models.Model):
     def __str__(self) -> str:
         return str(self.nombre)
 
+    @property
+    def mes_ejecucion_display(self):
+        """ "X/6" o "X/12" en ejecución; los meses de ausencia (negativos) sin total."""
+        if self.mes_ejecucion is None or self.mes_ejecucion <= 0:
+            return self.mes_ejecucion
+        return f"{self.mes_ejecucion}/{self.duracion_convenio}"
+
     def save(self, *args, **kwargs):
         """Persiste el comedor y sus side effects síncronos en una transacción."""
         db_alias = kwargs.get("using") or router.db_for_write(type(self), instance=self)
         with transaction.atomic(using=db_alias):
             return super().save(*args, **kwargs)
+
+    @classmethod
+    def bloquear_para_actividades(cls, ids, *, using=None):
+        """Serializa la cascada con las mutaciones PWA antes de bloquear hijos."""
+        return set(
+            cls.objects.using(using)
+            .select_for_update()
+            .filter(pk__in=ids)
+            .order_by("pk")
+            .values_list("pk", flat=True)
+        )
 
     def delete(  # pylint: disable=arguments-differ
         self,
@@ -510,6 +538,12 @@ class Comedor(SoftDeleteModelMixin, models.Model):
             using or self._state.db or router.db_for_write(type(self), instance=self)
         )
         with transaction.atomic(using=db_alias):
+            if (
+                cascade
+                and self.pk is not None
+                and not self.bloquear_para_actividades({self.pk}, using=db_alias)
+            ):
+                return 0, {}
             return super().delete(
                 using=db_alias,
                 keep_parents=keep_parents,
@@ -724,6 +758,15 @@ class ComedorDatosConvenioPnud(models.Model):
         null=True, blank=True
     )
     personas_conveniadas = models.PositiveIntegerField(null=True, blank=True)
+    personas_identidad_reservada = models.PositiveIntegerField(
+        "Cantidad de personas con identidad reservada",
+        default=0,
+        blank=True,
+        help_text=(
+            "Asisten al espacio pero no figuran en la nómina: ocupan lugar "
+            "dentro de las personas conveniadas."
+        ),
+    )
     personas_declaradas_siph = models.PositiveIntegerField(null=True, blank=True)
     cantidad_modulos = models.PositiveIntegerField(null=True, blank=True)
     aprobadas_desayuno_lunes = models.IntegerField(

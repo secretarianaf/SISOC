@@ -474,7 +474,13 @@ forbidden_modules =
     centrodeinfancia.signals
     centrodeinfancia.urls
     centrodeinfancia.views
+# Tests del dashboard que viven dentro del paquete (no en tests/ namespace) y
+# arman fixtures de CDI: fuera del alcance runtime del contrato (ver cabecera).
 ignore_imports =
+    dashboard.test_asignaciones_lote -> centrodeinfancia.models
+    dashboard.test_pegado_listas -> centrodeinfancia.models
+    dashboard.test_selector_cdi -> centrodeinfancia.models
+    dashboard.test_selector_cdi_ui -> centrodeinfancia.models
 
 [importlinter:contract:centrodeinfancia-consumes-intervenciones-api]
 name = Centro de Infancia usa el catálogo del kernel, no la app intervenciones (core)

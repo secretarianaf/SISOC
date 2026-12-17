@@ -1,0 +1,58 @@
+{% comment %}G13 · Barra de páginas al pie de una tabla. Recibe: pagina (con pagina.barra) y rotulo (para la navegación).{% endcomment %}
+{% with barra=pagina.barra %}
+    <div class="adm-paginado">
+        <span class="adm-pag-total">{{ barra.total }}</span>
+        <nav aria-label="Páginas de {{ rotulo }}">
+            <ul class="pagination pagination-sm mb-0">
+                {% if barra.anterior %}
+                    <li class="page-item">
+                        <a class="page-link" href="{{ barra.anterior }}">Anterior</a>
+                    </li>
+                {% else %}
+                    <li class="page-item disabled">
+                        <span class="page-link">Anterior</span>
+                    </li>
+                {% endif %}
+                {% for enlace in barra.numeros %}
+                    {% if enlace.numero is None %}
+                        <li class="page-item disabled">
+                            <span class="page-link">…</span>
+                        </li>
+                    {% elif enlace.actual %}
+                        <li class="page-item active" aria-current="page">
+                            <span class="page-link">{{ enlace.numero }}</span>
+                        </li>
+                    {% else %}
+                        <li class="page-item">
+                            <a class="page-link" href="{{ enlace.url }}">{{ enlace.numero }}</a>
+                        </li>
+                    {% endif %}
+                {% endfor %}
+                {% if barra.siguiente %}
+                    <li class="page-item">
+                        <a class="page-link" href="{{ barra.siguiente }}">Siguiente</a>
+                    </li>
+                {% else %}
+                    <li class="page-item disabled">
+                        <span class="page-link">Siguiente</span>
+                    </li>
+                {% endif %}
+            </ul>
+        </nav>
+        <form method="get" class="adm-pag-filas">
+            {% for clave, valor in barra.ocultos %}<input type="hidden" name="{{ clave }}" value="{{ valor }}" />{% endfor %}
+            <label for="{{ barra.param_filas }}">Filas por página</label>
+            <select class="form-select form-select-sm"
+                    id="{{ barra.param_filas }}"
+                    name="{{ barra.param_filas }}"
+                    data-adm-auto-enviar>
+                <option value="25" {% if barra.filas == 25 %}selected{% endif %}>25</option>
+                <option value="50" {% if barra.filas == 50 %}selected{% endif %}>50</option>
+                <option value="100" {% if barra.filas == 100 %}selected{% endif %}>100</option>
+            </select>
+            <noscript>
+                <button type="submit" class="btn btn-sm btn-secondary">Aplicar</button>
+            </noscript>
+        </form>
+    </div>
+{% endwith %}

@@ -1,0 +1,340 @@
+/* Administración de tableros (rol "Equipo de Datos"). Todo bajo .adm-tab salvo el "?", la ayuda guiada,
+   el aviso de cambios sin guardar de las ventanas y la ruta de arriba (G7). Se carga solo en estas pantallas. */
+.adm-tab { --adm-oro: #e7ba61; --adm-texto: #e5e7eb; --adm-suave: #9ca3af; --adm-linea: #46505f;
+  --adm-ok: #6fcf97; --adm-aviso: #f2c94c; --adm-sin: #eb8a7a; }
+.adm-tab .adm-intro { color: var(--adm-suave); max-width: 72ch; margin: 0 0 1rem; }
+.adm-tab .adm-intro strong { color: var(--adm-texto); }
+
+/* Resumen (A1) */
+.adm-tab .adm-resumen { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-bottom: 1.25rem; }
+.adm-tab .adm-resumen a { display: block; background: #2c3e50; border: 1px solid var(--adm-linea); border-radius: 8px;
+  padding: 14px 18px; color: var(--adm-texto); text-decoration: none; transition: border-color .2s; }
+.adm-tab .adm-resumen a:hover, .adm-tab .adm-resumen a:focus-visible { border-color: var(--adm-oro); }
+.adm-tab .adm-resumen .adm-cifra { font-size: 1.75rem; font-weight: 700; color: var(--adm-oro); line-height: 1.1; }
+.adm-tab .adm-resumen .adm-rotulo { font-weight: 600; }
+.adm-tab .adm-resumen .adm-detalle { color: var(--adm-suave); font-size: .875rem; }
+
+/* Barra de filtros (A2, C1) */
+.adm-tab .adm-filtros { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; padding: 16px 16px 4px; }
+.adm-tab .adm-filtros .form-group { margin-bottom: 12px; min-width: 220px; }
+.adm-tab .adm-filtros .adm-filtro-texto { flex: 1 1 320px; }
+.adm-tab .adm-filtros label { font-size: .875rem; color: var(--adm-suave); margin-bottom: 4px; }
+
+/* Tabla agrupada del catálogo (A3) */
+.adm-tab .table thead th { text-align: left; cursor: default; }
+.adm-tab .table td, .adm-tab .table th[scope=row] { vertical-align: middle; text-align: left; }
+.adm-tab tr.adm-grupo > th { color: var(--adm-oro); font-size: 1rem; font-weight: 600; padding: 10px 18px; border-top: 1px solid var(--adm-linea); }
+/* El título del grupo se distingue de sus tableros: fondo más claro que las filas (#1e2a3a) y línea abajo
+  . !important porque ".table > tbody > tr > *" deja todas las celdas transparentes. */
+/* Jerarquía por tipografía, sin fondos de color: grupo grande y en negrita; tablero chico,
+   normal y corrido a la derecha; subgrupo como rótulo chico en gris. */
+.adm-tab tr.adm-grupo button { all: unset; font-size: 1.05rem; font-weight: 700; cursor: pointer; display: inline-flex; gap: 8px; align-items: center; }
+.adm-tab tr.adm-grupo button:focus-visible { outline: 2px solid var(--adm-oro); outline-offset: 2px; }
+.adm-tab tr.adm-grupo .bi { transition: transform .2s; }
+.adm-tab tr.adm-grupo[aria-expanded="false"] .bi { transform: rotate(-90deg); }
+.adm-tab tr.adm-grupo .adm-cant { color: var(--adm-suave); font-weight: 400; }
+.adm-tab tr.adm-subgrupo > th { background: transparent; color: var(--adm-suave); font-weight: 600; font-size: .75rem; text-transform: uppercase; letter-spacing: .04em; padding: 10px 18px 2px 42px; }
+.adm-tab [data-adm-catalogo] tr[data-tablero] .adm-nombre { font-weight: 400; font-size: .925rem; padding-left: 24px; }
+.adm-tab [data-adm-catalogo] tr.adm-en-sub .adm-nombre { padding-left: 24px; }
+.adm-tab .adm-nombre { font-weight: 600; color: var(--adm-texto); }
+.adm-tab .adm-ver-mas { all: unset; cursor: pointer; color: #7fb3e6; white-space: nowrap; }
+.adm-tab .adm-ver-mas:hover { text-decoration: underline; text-underline-offset: 2px; }
+.adm-tab .adm-ver-mas:focus-visible { outline: 2px solid var(--adm-oro); outline-offset: 2px; border-radius: 2px; }
+.adm-tab .adm-una-linea { white-space: nowrap; }
+.adm-tab .adm-sub { display: block; color: var(--adm-suave); font-size: .8rem; font-weight: 400; }
+.adm-tab tr.adm-en-sub .adm-nombre { padding-left: 22px; }
+
+/* "Cómo usa los accesos" (G1): texto con punto de color, sin badge */
+.adm-tab .adm-estado { display: inline-flex; gap: 8px; align-items: baseline; }
+.adm-tab .adm-estado::before { content: ""; width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--adm-suave); transform: translateY(-1px); }
+.adm-tab .adm-estado.filtra::before { background: var(--adm-ok); }
+.adm-tab .adm-estado.entrada::before { background: #7fb3e6; }
+.adm-tab .adm-estado.anterior::before { background: var(--adm-aviso); }
+.adm-tab .adm-estado.sin-efecto { color: var(--adm-sin); }
+.adm-tab .adm-estado.sin-efecto::before { background: var(--adm-sin); }
+.adm-tab .adm-apagado { color: var(--adm-suave); }
+
+/* Leyenda (A5) */
+.adm-tab details.adm-leyenda { padding: 12px 18px; color: var(--adm-suave); font-size: .9rem; }
+.adm-tab details.adm-leyenda summary { color: var(--adm-texto); cursor: pointer; }
+.adm-tab details.adm-leyenda dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 10px 0 0; }
+.adm-tab details.adm-leyenda dd { margin: 0; }
+/* "Sumar tablero" / "Sumar personas" plegados: círculo con + en vez del triángulo */
+.adm-tab details.adm-sumar > summary { list-style: none; display: inline-flex; align-items: center; gap: 8px; color: #e7ba61; font-weight: 600; }
+.adm-tab details.adm-sumar > summary::-webkit-details-marker { display: none; }
+.adm-tab details.adm-sumar > summary::before { content: "+"; display: inline-flex; align-items: center; justify-content: center;
+  width: 20px; height: 20px; border: 1.5px solid currentColor; border-radius: 50%; font-size: 15px; line-height: 1; font-weight: 600; }
+.adm-tab details.adm-sumar > summary:hover { color: #e67e22; }
+
+/* Ficha (B1, D-cabecera) */
+.adm-tab .adm-ficha { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px 24px; margin: 0; padding: 8px 12px; }
+.adm-tab .adm-ficha dt { color: var(--adm-suave); font-weight: 400; font-size: .85rem; }
+.adm-tab .adm-ficha dd { margin: 0; color: var(--adm-texto); }
+
+/* Alcance como opciones (D2) */
+.adm-tab .adm-alcance { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; border: 0; padding: 0; margin: 0 0 1rem; }
+.adm-tab .adm-alcance legend { font-size: 1rem; color: var(--adm-texto); margin-bottom: 6px; }
+.adm-tab .adm-alcance label { display: block; height: 100%; border: 1px solid var(--adm-linea); border-radius: 8px; padding: 10px 14px; cursor: pointer; background: #24344a; }
+.adm-tab .adm-alcance input { margin-right: 8px; accent-color: var(--adm-oro); }
+.adm-tab .adm-alcance label:has(input:checked) { border-color: var(--adm-oro); }
+.adm-tab .adm-alcance .adm-sub { margin: 4px 0 0 22px; }
+
+/* Avisos y vista previa del lote (D2) */
+.adm-tab .adm-avisos:empty { display: none; }
+.adm-tab .adm-avisos { border-left: 3px solid var(--adm-aviso); background: rgba(242, 201, 76, .08); padding: 10px 14px; margin-bottom: 1rem; color: var(--adm-texto); }
+.adm-tab .adm-avisos p { margin: 0 0 4px; }
+.adm-tab .adm-avisos p:last-child { margin-bottom: 0; }
+.adm-tab .adm-previa { color: var(--adm-suave); margin: 0 0 1rem; }
+.adm-tab .adm-previa strong { color: var(--adm-texto); }
+.adm-tab .adm-acciones-form { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+
+/* Callout de audiencias (E1) */
+.adm-tab .adm-explica { background: #2c3e50; border: 1px solid var(--adm-linea); border-radius: 8px; padding: 14px 18px; margin-bottom: 1rem; color: var(--adm-texto); }
+.adm-tab .adm-explica p { margin: 0 0 6px; }
+.adm-tab .adm-explica p:last-child { margin: 0; color: var(--adm-suave); }
+
+/* G8 · aviso dentro de un modal al cerrarlo con cambios */
+.adm-sin-guardar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0 16px 12px; padding: 8px 12px;
+  border-left: 3px solid var(--adm-oro, #e7ba61); background: rgba(231, 186, 97, .1); font-size: .875rem; }
+.adm-sin-guardar span { margin-right: auto; }
+
+.adm-tab .adm-vacio { padding: 18px; color: var(--adm-suave); }
+.adm-tab .btn-link-sisoc { color: var(--adm-oro); }
+.adm-tab .table .btn-sm { white-space: nowrap; }
+.adm-tab .adm-inactivo { color: var(--adm-sin); font-size: .8rem; font-weight: 600; margin-left: 6px; }
+
+/* G7 · Ruta de arriba en un renglón (2026-12-03). includes/main.html le da a la ruta solo col-sm-3 (25%):
+   con tres niveles ("Administración de tableros / Personas / Ana Gómez") baja a dos renglones y deja un
+   hueco entre el título y lo que sigue. No se toca main.html (lo usan todas las pantallas): este archivo
+   se carga solo en las pantallas de administración, así que la regla vale solo ahí.
+   La ruta toma el ancho que necesita y el título el resto. */
+.app-content-header .row > .col-sm-9 { flex: 1 1 0; width: auto; min-width: 0; }
+.app-content-header .row > .col-sm-3 { flex: 0 0 auto; width: auto; }
+.app-content-header .breadcrumb { flex-wrap: nowrap; white-space: nowrap; }
+
+/* Más compacto: menos alto en filas, encabezados y fichas */
+.adm-tab .card .card-header { padding: 12px 18px; }
+.adm-tab .card .card-title { font-size: 1.25rem; }
+.adm-tab .card .card-title.h5 { font-size: 1.1rem; }
+.adm-tab .table thead th { padding: 10px 14px; font-size: 13px; }
+.adm-tab .table td, .adm-tab .table th[scope=row] { padding: 7px 14px; line-height: 1.3; }
+.adm-tab tr.adm-grupo > th { padding: 7px 14px; }
+.adm-tab tr.adm-subgrupo > th { padding: 8px 14px 2px 38px; }
+.adm-tab .adm-sub { line-height: 1.25; margin-top: 1px; }
+.adm-tab .table .btn-sm { padding: 3px 12px; font-size: .8rem; }
+.adm-tab .adm-ficha { gap: 8px 24px; padding: 6px 10px; }
+.adm-tab .adm-ficha dt { margin-bottom: 1px; }
+.adm-tab .adm-filtros { padding: 12px 14px 0; }
+.adm-tab .adm-filtros .form-group { margin-bottom: 10px; }
+/* Tabla integrada a la tarjeta (no "tabla dentro de tabla"):
+   - la tabla ocupa todo el ancho de la tarjeta (sin el margen del card-body);
+   - el encabezado de la tabla es una franja sutil, sin repetir el azul y la línea dorada del encabezado de la tarjeta;
+   - la primera columna (th scope=row) igual que las demás celdas: listModerno solo limpia los td. */
+.adm-tab .card .card-body:not(.p-4) { padding: 0; }
+.adm-tab .card .card-body:not(.p-4) > .adm-vacio,
+.adm-tab .card .card-body:not(.p-4) > details.adm-leyenda { padding: 10px 14px; }
+.adm-tab .table thead, .adm-tab .table thead th { background: rgba(0, 0, 0, .18); border-bottom: 1px solid var(--adm-linea); }
+.adm-tab .table thead th { color: var(--adm-suave); font-size: 12px; position: static; }
+.adm-tab .table thead th:hover { background: rgba(0, 0, 0, .18); color: var(--adm-suave); }
+.adm-tab .table tbody th { border: none; color: var(--adm-texto); font-weight: 400; }
+/* El color va en la fila, no en cada celda (Bootstrap pinta los td y no los th) */
+.adm-tab .table > tbody > tr > * { background-color: transparent !important; box-shadow: none !important; }
+.adm-tab .table tbody tr { background: #1e2a3a; }
+.adm-tab .table.table-striped tbody tr:nth-child(odd) { background: #223041; }
+.adm-tab .table tbody tr:hover { box-shadow: none; background: #26364a; }
+.adm-tab .table > :not(caption) > * > * { border-bottom-width: 0; }
+.adm-tab .table tbody tr { border-bottom: 1px solid rgba(70, 80, 95, .55); }
+.adm-tab .table tbody tr:last-child { border-bottom: none; }
+.adm-tab .table tbody tr:last-child > * { border-bottom-left-radius: 0; }
+.adm-tab .card { overflow: hidden; }
+.adm-tab .table-responsive { margin: 0; }
+
+/* Botón a la derecha en el encabezado de la tarjeta: AdminLTE agrega un ::after (clearfix) que en flex queda como tercer elemento */
+.adm-tab .card-header.adm-con-accion { display: flex; align-items: center; gap: 12px; }
+.adm-tab .card-header.adm-con-accion::after { display: none; }
+.adm-tab .card-header.adm-con-accion > :last-child { margin-left: auto; }
+/* Dos acciones en el encabezado (ficha del tablero): las dos a la derecha */
+.adm-tab .card-header.adm-con-accion > .card-title { margin-right: auto; }
+.adm-tab .card-header.adm-con-accion > .adm-sumar-btn + .adm-sumar-btn { margin-left: 0; }
+/* Acción principal en el encabezado (p. ej. "Crear audiencia"): dorada como los demás botones principales */
+.adm-tab .card-header.adm-con-accion .btn-primary { background: #e7ba61; border-color: #e7ba61; color: #1e2a3a; font-weight: 600; }
+.adm-tab .card-header.adm-con-accion .btn-primary:hover { background: #e67e22; border-color: #e67e22; }
+
+/* Formulario "Dar acceso" por pasos (D2/B3/H2): título a la izquierda, contenido a la derecha */
+.adm-tab .adm-form { padding-top: 6px; }
+.adm-tab .adm-paso { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 8px 24px; padding: 18px 0; border-bottom: 1px solid rgba(70, 80, 95, .7); }
+.adm-tab .adm-pie { padding-top: 18px; }
+.adm-tab .adm-paso[hidden] { display: none; }
+.adm-tab .adm-paso-titulo { display: flex; gap: 10px; align-items: flex-start; padding-top: 7px; color: var(--adm-texto); font-weight: 600; }
+.adm-tab .adm-paso-titulo label { margin: 0; font-weight: 600; }
+.adm-tab .adm-paso-titulo .adm-sub { font-weight: 400; margin-top: 3px; }
+.adm-tab .adm-num { flex: none; width: 22px; height: 22px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;
+  background: rgba(231, 186, 97, .15); color: var(--adm-oro); font-size: .78rem; font-weight: 700; transform: translateY(-1px); }
+.adm-tab .adm-opciones { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 8px; }
+.adm-tab .adm-opciones label { display: flex; gap: 10px; align-items: flex-start; margin: 0; padding: 8px 12px; border: 1px solid var(--adm-linea); border-radius: 8px;
+  background: #24344a; color: var(--adm-texto); font-weight: 600; cursor: pointer; transition: border-color .15s, background .15s; }
+.adm-tab .adm-opciones label:hover { border-color: #6b7a8f; }
+.adm-tab .adm-opciones label .adm-sub { display: block; font-weight: 400; margin-top: 2px; }
+.adm-tab .adm-opciones input { margin-top: 4px; accent-color: var(--adm-oro); flex: none; }
+.adm-tab .adm-opciones label:has(input:checked) { border-color: var(--adm-oro); background: rgba(231, 186, 97, .08); }
+.adm-tab .adm-bloque { margin-top: 14px; }
+.adm-tab .adm-bloque-titulo { display: flex; gap: 14px; align-items: baseline; margin-bottom: 6px; color: var(--adm-suave); font-size: .875rem; }
+.adm-tab .adm-bloque-titulo .btn-link { color: var(--adm-oro); padding: 0; font-size: .8rem; text-decoration: none; }
+.adm-tab .adm-ayuda { display: flex; gap: 6px 14px; flex-wrap: wrap; align-items: center; margin-top: 6px; color: var(--adm-suave); font-size: .8rem; }
+.adm-tab .adm-pie { display: flex; justify-content: space-between; align-items: center; gap: 12px 24px; flex-wrap: wrap; padding-top: 16px; }
+.adm-tab .adm-pie .adm-previa { margin: 0; }
+/* F3 · "Cambiar nombre" chico al lado del título de la audiencia */
+.adm-renombrar { font-size: .8rem; font-weight: 400; color: #e7ba61; text-decoration: none; padding: 0 0 0 10px; vertical-align: middle; }
+.adm-renombrar:hover { color: #e67e22; text-decoration: underline; }
+
+/* Botones con texto dentro de las tablas ("Ver accesos", "Dar acceso", "Accesos"): blancos, no dorados
+  . El dorado queda para los botones principales de los formularios. */
+.adm-tab .table td .btn-primary.btn-sm { background: #fff; border-color: #fff; color: #1e2a3a; }
+.adm-tab .table td .btn-primary.btn-sm:hover { background: #e2e8f0; border-color: #e2e8f0; color: #1e2a3a; }
+
+/* G11 · Acciones con ícono: lápiz = Editar, tacho = Quitar, engranaje = Gestionar.
+   Cada botón lleva title (aparece al pasar el mouse) y aria-label con qué hace y sobre qué. */
+.adm-ico { display: inline-flex !important; align-items: center; justify-content: center; width: 30px !important; height: 30px; padding: 0;
+  border: 1px solid rgba(255,255,255,.18); border-radius: 6px; background: transparent; color: #cbd5e1; font-size: .85rem; }
+.adm-ico + .adm-ico { margin-left: 4px; }
+.adm-ico-editar:hover, .adm-ico-gestionar:hover { color: #1e2a3a; background: #e7ba61; border-color: #e7ba61; }
+.adm-ico-quitar { color: #f87171; border-color: rgba(248,113,113,.45); }
+.adm-ico-quitar:hover { color: #fff; background: #dc2626; border-color: #dc2626; }
+
+/* G12 · "Sumar" en el encabezado de la tarjeta, a la derecha: se ve sin bajar.
+   Abre un panel arriba de la tabla, debajo del encabezado. */
+.adm-tab .adm-sumar-btn { display: inline-flex; align-items: center; gap: 8px; background: none; border: 0; padding: 4px 0;
+  color: #e7ba61; font-weight: 600; font-size: .9rem; }
+.adm-tab .adm-sumar-btn::before { content: "+"; display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px;
+  border: 1.5px solid currentColor; border-radius: 50%; font-size: 16px; line-height: 1; }
+.adm-tab .adm-sumar-btn[aria-expanded="true"]::before { content: "\2212"; }
+.adm-tab .adm-sumar-btn:hover { color: #e67e22; }
+.adm-tab .adm-sumar-panel { padding: 4px 18px 8px; border-bottom: 1px solid rgba(255,255,255,.12); background: rgba(231,186,97,.04); }
+
+/* G13 · Barra de páginas al pie de cada tabla, aunque hoy entre todo en una página:
+   "Mostrando X–Y de N", Anterior · números · Siguiente (apagados si hay una sola página) y filas por página. */
+.adm-tab .adm-paginado { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; padding: 10px 14px;
+  border-top: 1px solid rgba(255,255,255,.08); font-size: .82rem; color: #94a3b8; }
+.adm-tab .adm-paginado nav { margin-left: auto; }
+.adm-tab .adm-paginado .pagination { margin: 0 !important; gap: 4px; }
+.adm-tab .adm-paginado .page-link { padding: 3px 10px !important; font-size: .8rem !important; min-width: 0 !important; height: auto !important; margin: 0 !important; border-radius: 4px !important; line-height: 1.5; }
+.adm-tab .adm-paginado .page-link { background: transparent; border-color: rgba(255,255,255,.15); color: #cbd5e1; }
+.adm-tab .adm-paginado .page-item.active .page-link { background: #fff; border-color: #fff; color: #1e2a3a; }
+.adm-tab .adm-paginado .page-item.disabled .page-link { color: #64748b; }
+.adm-tab .adm-pag-filas { display: inline-flex; align-items: center; gap: 8px; margin: 0; }
+.adm-tab .adm-pag-filas select { width: auto; }
+
+/* G10 · Paso todavía no disponible: apagado hasta completar el anterior */
+.adm-tab .adm-paso.adm-paso-apagado { opacity: .4; }
+.adm-tab .adm-paso { transition: opacity .2s; }
+.adm-tab .adm-pie .btn-primary:disabled { opacity: .45; cursor: not-allowed; }
+
+/* D1 · Acciones de "Qué ve hoy" (Editar + Quitar) en un renglón */
+.adm-tab .table td.adm-acciones { width: 1%; white-space: nowrap; text-align: right; }
+/* D3 · Ventanita "Editar acceso": el paso de alcance a lo ancho, sin columna de título */
+.adm-modal-alcance .adm-paso { grid-template-columns: minmax(0, 1fr); padding-top: 0; border-bottom: 0; }
+.adm-modal-alcance .adm-paso-titulo { font-weight: 600; }
+.adm-modal-alcance .adm-paso-titulo .adm-num { display: none; }
+.adm-modal-alcance [data-adm-por-audiencia] { margin: 4px 0 8px; }
+.adm-modal-alcance .adm-previa { margin: 12px 0 0; }
+
+/* G9 · Botón de acción por fila, todos del mismo ancho (el del más largo) para que queden parejos
+  . La columna se achica al botón más ancho y los demás la llenan. */
+.adm-tab .table td:last-child:has(> .btn:only-child) { width: 1%; white-space: nowrap; }
+.adm-tab .table td:last-child > .btn:only-child { display: block; width: 100%; text-align: center; }
+/* Botón "Buscar" de los filtros: texto centrado (SISOC lo pone en flex y queda pegado a la izquierda)
+   y a la altura de los campos de al lado */
+.adm-tab form .search-actions .btn.w-100 { justify-content: center; padding-top: 8px; padding-bottom: 8px; }
+
+.adm-tab .adm-pie .search-actions { margin-left: auto; display: flex; gap: 12px; align-items: center; }
+.adm-tab .adm-pie .search-actions .btn { padding: 10px 28px; }
+.adm-tab .adm-pie small { color: var(--adm-suave); }
+.adm-tab .adm-form .adm-avisos { margin: 14px 0 0; }
+/* select2 múltiple a la altura de un campo normal */
+.adm-tab .select2-container .select2-selection--multiple { min-height: 38px !important; padding: 3px 8px !important; display: flex; align-items: center; }
+.adm-tab .select2-container .select2-search--inline .select2-search__field { margin: 0 !important; height: 28px; }
+/* select2 calcula el ancho del buscador por el texto de ayuda y lo corta ("Buscar por nombre, usuar"): mínimo fijo */
+.adm-tab .select2-container .select2-search--inline { flex: 1 1 auto; }
+.adm-tab .select2-container .select2-search--inline .select2-search__field { min-width: 20em; }
+@media (max-width: 768px) { .adm-tab .adm-paso { grid-template-columns: 1fr; } .adm-tab .adm-paso-titulo { padding-top: 0; } }
+
+/* Casillas en vez de listas desplegables (D2): tableros agrupados y provincias */
+.adm-tab .adm-checks { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 0 12px; }
+.adm-tab .adm-bloque .adm-checks label { padding: 2px 6px; font-size: .9rem; }
+.adm-tab .adm-checks.adm-checks-2 { grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); }
+.adm-tab .adm-checks label { display: flex; gap: 8px; align-items: baseline; padding: 4px 6px; border-radius: 6px; cursor: pointer; color: var(--adm-texto); font-weight: 400; margin: 0; }
+.adm-tab .adm-checks label:hover { background: rgba(255, 255, 255, .04); }
+.adm-tab .adm-checks label .adm-sub { display: inline; margin-left: 4px; }
+.adm-tab .adm-checks input, .adm-tab .adm-grupo-check input { accent-color: var(--adm-oro); flex: none; }
+.adm-tab .adm-checks-barra { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; }
+.adm-tab .adm-checks-barra input[type=search] { max-width: 320px; }
+.adm-tab .adm-checks-barra .btn-link { color: var(--adm-oro); padding: 0; font-size: .875rem; text-decoration: none; }
+.adm-tab .adm-elegidos { color: var(--adm-suave); font-size: .875rem; margin: 0 0 8px; }
+.adm-tab .adm-elegidos strong { color: var(--adm-texto); font-weight: 600; }
+.adm-tab details.adm-grupo-check { border: 1px solid var(--adm-linea); border-radius: 8px; margin-bottom: 6px; background: #24344a; }
+.adm-tab details.adm-grupo-check > summary { cursor: pointer; padding: 8px 12px; color: var(--adm-texto); font-weight: 600; list-style: none; display: flex; gap: 8px; align-items: center; }
+.adm-tab details.adm-grupo-check > summary::before { content: "\F285"; font-family: bootstrap-icons; color: var(--adm-oro); transition: transform .2s; }
+.adm-tab details.adm-grupo-check[open] > summary::before { transform: rotate(90deg); }
+.adm-tab details.adm-grupo-check .adm-cant { color: var(--adm-suave); font-weight: 400; }
+.adm-tab details.adm-grupo-check .adm-cant.con { color: var(--adm-oro); }
+.adm-tab details.adm-grupo-check > div { padding: 2px 12px 10px; }
+.adm-tab .adm-todos { display: inline-flex; gap: 8px; align-items: center; color: var(--adm-suave); font-size: .875rem; margin: 2px 6px 6px; cursor: pointer; }
+.adm-tab .adm-ya { color: var(--adm-ok); }
+.adm-tab .adm-subtitulo { color: var(--adm-suave); font-size: .8rem; font-weight: 600; text-transform: uppercase; letter-spacing: .4px; margin: 8px 6px 2px; }
+
+/* Listas de casillas prolijas: columnas que se leen de arriba hacia abajo, un renglón por opción */
+.adm-tab .adm-lista { column-width: 300px; column-gap: 16px; }          /* tableros: 3 columnas */
+.adm-tab .adm-bloque .adm-lista { column-width: 225px; }                  /* provincias: 4 columnas, CABA en un renglón */
+.adm-tab .adm-lista label { display: flex; gap: 8px; align-items: center; break-inside: avoid; margin: 0; padding: 3px 6px; border-radius: 6px;
+  white-space: nowrap; color: var(--adm-texto); font-weight: 400; font-size: .9rem; cursor: pointer; }
+.adm-tab .adm-lista label:hover { background: rgba(255, 255, 255, .05); }
+.adm-tab .adm-lista input { accent-color: var(--adm-oro); flex: none; margin: 0; }
+.adm-tab .adm-lista .adm-nom { flex: 0 0 auto; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.adm-tab .adm-lista .adm-ya { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: .75rem; color: var(--adm-ok); }
+.adm-tab .adm-grupo-barra { display: flex; gap: 14px; align-items: baseline; margin: 2px 6px 6px; font-size: .8rem; }
+.adm-tab .adm-grupo-barra .btn-link { color: var(--adm-oro); padding: 0; font-size: .8rem; text-decoration: none; }
+.adm-tab details.adm-grupo-check .adm-subtitulo { margin: 10px 6px 2px; }
+
+/* Carga masiva: pegar lista de usuarios (H1) */
+.adm-tab details.adm-pegar { margin: 8px 0 0; }
+.adm-tab details.adm-pegar summary { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; color: var(--adm-oro); font-size: .85rem; font-weight: 600; list-style: none; }
+.adm-tab details.adm-pegar summary::-webkit-details-marker { display: none; }
+.adm-tab details.adm-pegar summary::before { content: "\F4FE"; font-family: bootstrap-icons; }
+.adm-tab details.adm-pegar[open] summary::before { content: "\F2EA"; }
+.adm-tab details.adm-pegar > div { margin-top: 8px; padding: 10px 12px; border-radius: 8px; background: rgba(0, 0, 0, .12); }
+.adm-tab details.adm-pegar textarea { font-family: ui-monospace, Consolas, monospace; font-size: .85rem; min-height: 76px; resize: vertical; }
+.adm-tab .adm-pegar-pie { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-top: 8px; color: var(--adm-suave); font-size: .8rem; }
+.adm-tab .adm-pegar-pie .btn { padding: 5px 14px; font-size: .85rem; text-transform: none; letter-spacing: 0; background: transparent; border: 1px solid var(--adm-oro); color: var(--adm-oro); border-radius: 6px; }
+.adm-tab .adm-pegar-pie .btn:hover:not(:disabled) { background: rgba(231, 186, 97, .12); }
+.adm-tab .adm-resultado:empty { display: none; }
+.adm-tab .adm-resultado { margin-top: 10px; display: grid; gap: 6px; }
+.adm-tab .adm-resultado p { margin: 0; }
+.adm-tab .adm-resultado .ok { color: var(--adm-ok); }
+.adm-tab .adm-resultado .mal { color: var(--adm-sin); }
+.adm-tab .adm-resultado .ojo { color: var(--adm-aviso); }
+.adm-tab .adm-resultado code { color: var(--adm-texto); background: rgba(255, 255, 255, .06); padding: 1px 5px; border-radius: 4px; }
+
+/* M · Ayuda guiada: "?" junto al título; oscurece todo menos lo que explica y va paso a paso
+   . Lo que crea el JS cuelga de <body>, fuera de .adm-tab. */
+/* El "?" va dentro del título de la página (bloque titulo-pagina de includes/main.html) */
+.adm-guia-btn { all: unset; cursor: pointer; color: #9ca3af; font-size: 1.2rem; line-height: 1; border-radius: 50%; margin-left: 10px; vertical-align: middle; }
+.adm-guia-btn:hover { color: #e7ba61; }
+.adm-guia-btn:focus-visible { color: #e7ba61; outline: 2px solid #e7ba61; outline-offset: 3px; }
+.adm-guia-tapa { position: fixed; inset: 0; z-index: 3000; }
+.adm-guia-luz { position: fixed; z-index: 3001; border-radius: 10px; pointer-events: none;
+  box-shadow: 0 0 0 9999px rgba(8, 8, 8, .72), 0 0 0 2px #e7ba61;
+  transition: top .35s ease, left .35s ease, width .35s ease, height .35s ease; }
+.adm-guia-card { position: fixed; z-index: 3002; width: min(340px, 92vw); background: #2c3e50; color: #e5e7eb;
+  border: 1px solid #46505f; border-radius: 12px; padding: 16px 18px 14px; box-shadow: 0 14px 34px rgba(0, 0, 0, .55);
+  transition: top .35s ease, left .35s ease, opacity .2s; }
+.adm-guia-card.oculta { opacity: 0; }
+.adm-guia-n { font-size: .7rem; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: #e7ba61; }
+.adm-guia-card h4 { margin: 4px 0 6px; font-size: 1rem; font-weight: 700; color: #fff; }
+.adm-guia-card p { margin: 0; font-size: .875rem; line-height: 1.55; color: #cbd5e1; }
+.adm-guia-botones { display: flex; gap: 8px; justify-content: flex-end; align-items: center; margin-top: 14px; }
+.adm-guia-botones button { all: unset; cursor: pointer; border: 1px solid #46505f; border-radius: 999px; padding: 4px 14px; font-size: .8rem; font-weight: 600; color: #e5e7eb; }
+.adm-guia-botones button:hover { border-color: #e7ba61; }
+.adm-guia-botones .adm-guia-pri { background: #e7ba61; border-color: #e7ba61; color: #1e2a3a; }
+.adm-guia-botones .adm-guia-salir { margin-right: auto; border: 0; padding: 4px 0; color: #9ca3af; }
+.adm-guia-botones button:focus-visible { outline: 2px solid #e7ba61; outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .adm-guia-luz, .adm-guia-card { transition: none; } }

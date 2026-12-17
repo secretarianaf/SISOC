@@ -8,8 +8,9 @@
             <p>Dashboard</p>
         </a>
     </li>
-    {% if not vat_sidebar_only and request.user|has_any_perm:"auth.view_user,auth.add_user,auth.change_user,auth.delete_user,auth.view_group,auth.add_group,auth.change_group" or perms.auditlog.view_logentry or request.user.is_superuser %}
-        <li class="nav-item" style="order: 4;">
+    {% if not vat_sidebar_only and request.user|has_any_perm:"auth.view_user,auth.add_user,auth.change_user,auth.delete_user,auth.view_group,auth.add_group,auth.change_group" or not vat_sidebar_only and perms.cursos.view_curso or perms.auditlog.view_logentry or request.user.is_superuser %}
+        <li class="nav-item {% if pagina_actual|slice:':7' == 'cursos/' %}menu-open{% endif %}"
+            style="order: 4">
             <a href="#" class="nav-link">
                 <i class="nav-icon fas fa-users"></i>
                 <p>Administración del sistema</p>
@@ -37,6 +38,12 @@
                            class="nav-link {% if 'auditoria/' in pagina_actual %}active{% endif %}">
                             <i class="fas fa-arrow-alt-circle-right nav-icon"></i>
                             <p>Auditoría</p>
+                        </a>
+                    {% endif %}
+                    {% if not vat_sidebar_only and perms.cursos.view_curso %}
+                        <a href="{% url 'cursos_programas' %}"
+                           class="nav-link nav-dot ms-2 {% if pagina_actual|slice:':7' == 'cursos/' %}active{% endif %}">
+                            <p>Cursos</p>
                         </a>
                     {% endif %}
                     {% if request.user.is_superuser %}

@@ -1,0 +1,182 @@
+{% extends "includes/main.html" %}
+{% load static %}
+{% block title %}Personas y accesos a tableros{% endblock %}
+{% block titulo-pagina %}
+    Personas y accesos
+    {% include "dashboard_adm_guia_boton.html" %}
+{% endblock %}
+{% block breadcrumb %}
+    <li class="breadcrumb-item">
+        <a href="{% url 'dashboard_administracion_datos' %}">Administración de tableros</a>
+    </li>
+    <li class="breadcrumb-item active" aria-current="page">Personas</li>
+{% endblock %}
+{% block content %}
+    <link rel="stylesheet" href="{% static 'custom/css/listModerno.css' %}" />
+    <link rel="stylesheet"
+          href="{% static 'custom/css/comedorFormModerno.css' %}" />
+    <div class="comedor-list-container adm-tab">
+        {% if error_operacion %}<div class="alert alert-danger" role="alert">{{ error_operacion }}</div>{% endif %}
+        <section class="card mb-4" aria-labelledby="c-dar">
+            <div class="card-header adm-con-accion">
+                <h2 class="card-title" id="c-dar">Dar acceso a varias personas</h2>
+                <button type="button"
+                        class="adm-sumar-btn"
+                        data-adm-sumar
+                        aria-expanded="false"
+                        aria-controls="c-dar-panel"
+                        {% if formulario_masivo.errors %}data-adm-reabrir{% endif %}>Dar acceso</button>
+            </div>
+            <div class="card-body">
+                <div class="adm-sumar-panel p-4" id="c-dar-panel" hidden>
+                    <p class="adm-sub mb-3">
+                        El mismo acceso para todas las personas elegidas. Lo que ya tenían se deja como está.
+                        Hasta 100 personas y 1000 asignaciones por vez.
+                    </p>
+                    {% url 'dashboard_asignar_usuarios_datos' as url_masiva %}
+                    {% include "dashboard_formulario_lote.html" with formulario_lote=formulario_masivo accion_url=url_masiva %}
+                </div>
+            </div>
+        </section>
+        <section class="card mb-4" aria-labelledby="c-buscar">
+            <div class="card-header">
+                <h2 class="card-title" id="c-buscar">Buscar persona</h2>
+            </div>
+            <div class="card-body p-4">
+                <form method="get" class="row align-items-end g-3">
+                    <div class="col-12 col-lg-5">
+                        <label for="c-q">Nombre, apellido, usuario o email</label>
+                        <input class="form-control"
+                               id="c-q"
+                               name="q"
+                               value="{{ busqueda }}"
+                               maxlength="100" />
+                    </div>
+                    <div class="col-12 col-md-6 col-lg-3">
+                        <label for="c-tablero">Con acceso a</label>
+                        <select class="form-select" id="c-tablero" name="tablero">
+                            <option value="">Cualquier tablero</option>
+                            {% for tablero in tableros %}
+                                <option value="{{ tablero.pk }}"
+                                        {% if tablero.pk == tablero_id %}selected{% endif %}>
+                                    {{ tablero.nombre }}
+                                </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-12 col-md-6 col-lg-2">
+                        <label for="c-situacion">Situación</label>
+                        <select class="form-select" id="c-situacion" name="situacion">
+                            <option value="">Todas</option>
+                            <option value="con" {% if situacion == "con" %}selected{% endif %}>Con accesos</option>
+                            <option value="sin" {% if situacion == "sin" %}selected{% endif %}>Sin accesos</option>
+                        </select>
+                    </div>
+                    <div class="col-12 col-lg-2 search-actions">
+                        <button type="submit" class="btn btn-primary w-100">Buscar</button>
+                    </div>
+                </form>
+            </div>
+        </section>
+        <section class="card" aria-labelledby="c-res">
+            <div class="card-header">
+                <h2 class="card-title h5" id="c-res">
+                    {{ pagina.paginator.count }} {{ pagina.paginator.count|pluralize:"persona encontrada,personas encontradas" }}
+                </h2>
+            </div>
+            <div class="card-body">
+                <div class="table-responsive"
+                     tabindex="0"
+                     role="region"
+                     aria-labelledby="c-res">
+                    <table class="table table-striped align-middle mb-0">
+                        <thead>
+                            <tr>
+                                <th scope="col">Persona</th>
+                                <th scope="col">Tableros que ve</th>
+                                <th scope="col">Audiencias</th>
+                                <th scope="col">
+                                    <span class="visually-hidden">Acciones</span>
+                                </th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for usuario in pagina %}
+                                {% with resumen=usuario.resumen_tableros %}
+                                    <tr>
+                                        <th scope="row">
+                                            <a href="{% url 'dashboard_asignaciones_usuario' usuario.pk %}"
+                                               class="adm-nombre">{% firstof usuario.get_full_name usuario.username %}</a>
+                                            <span class="adm-sub adm-una-linea">{{ usuario.username }}
+                                                {% if not usuario.is_active %}<span class="adm-inactivo">Usuario inactivo</span>{% endif %}
+                                            </span>
+                                        </th>
+                                        {% if resumen.tableros %}
+                                            <td>
+                                                {{ resumen.tableros|length }} {{ resumen.tableros|length|pluralize:"tablero,tableros" }}
+                                                <span class="adm-sub">
+                                                    {% for t in resumen.tableros|slice:":3" %}
+                                                        {% if not forloop.first %}·{% endif %}
+                                                        {{ t.nombre }}
+                                                        {% if t.alcance %}({{ t.alcance }}){% endif %}
+                                                    {% endfor %}
+                                                    {% if resumen.tableros|length > 3 %}
+                                                        <span data-adm-mas hidden>
+                                                            {% for t in resumen.tableros|slice:"3:" %}
+                                                                · {{ t.nombre }}
+                                                                {% if t.alcance %}({{ t.alcance }}){% endif %}
+                                                            {% endfor %}
+                                                        </span>
+                                                        <button type="button"
+                                                                class="adm-ver-mas"
+                                                                data-adm-ver-mas
+                                                                aria-expanded="false"
+                                                                data-mas="Ver {{ resumen.tableros|length|add:'-3' }} más">
+                                                            Ver {{ resumen.tableros|length|add:"-3" }} más
+                                                        </button>
+                                                    {% endif %}
+                                                </span>
+                                            </td>
+                                        {% else %}
+                                            <td class="adm-apagado">Sin accesos a tableros</td>
+                                        {% endif %}
+                                        {% if resumen.audiencias %}
+                                            <td>
+                                                {% for audiencia in resumen.audiencias %}
+                                                    {% if not forloop.first %}·{% endif %}
+                                                    {{ audiencia.nombre }}
+                                                {% endfor %}
+                                            </td>
+                                        {% else %}
+                                            <td class="adm-apagado">—</td>
+                                        {% endif %}
+                                        <td>
+                                            <a class="btn btn-primary btn-sm"
+                                               href="{% url 'dashboard_asignaciones_usuario' usuario.pk %}">
+                                                {% if resumen.tableros %}
+                                                    Ver accesos
+                                                {% else %}
+                                                    Dar acceso
+                                                {% endif %}
+                                            </a>
+                                        </td>
+                                    </tr>
+                                {% endwith %}
+                            {% empty %}
+                                <tr>
+                                    <td colspan="4">No se encontraron personas.</td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% include "dashboard_adm_paginado.html" with rotulo="personas" %}
+            </div>
+        </section>
+        {% include "dashboard_adm_comun.html" %}
+    </div>
+{% endblock %}
+{% block customJS %}
+    {{ block.super }}
+    <script src="{% static 'custom/js/administracion_tableros.js' %}"></script>
+{% endblock %}

@@ -6,7 +6,7 @@
 - SIIS realiza las solicitudes desde su servidor y administra sus roles y sesiones.
 - Una cuenta puede usar varias aplicaciones. El acceso a SIIS no concede acceso web a SISOC ni acceso a otra app.
 - Las habilitaciones y las altas de administradores se solicitan al equipo de SISOC. No se administran mediante esta API.
-- La recuperación de contraseña SIIS se solicita al soporte de SISOC; no se agregan endpoints de recuperación en esta versión.
+- El cambio y la recuperación de contraseña SIIS usan un enlace que SISOC envía al correo registrado. SIIS no recibe el enlace, el token ni la nueva contraseña. Ver [Cambiar o recuperar la contraseña](#cambiar-o-recuperar-la-contraseña).
 
 ## Credenciales y conexión
 
@@ -70,6 +70,58 @@ Retirar la habilitación SIIS impide nuevos logins. No cierra automáticamente u
 ## Contraseñas y cambio obligatorio
 
 Regla acordada: el login SIIS y la emisión de su token administrativo no se rechazan por tener cambio obligatorio pendiente o una contraseña temporal vencida. La contraseña presentada debe seguir siendo la vigente y la cuenta debe estar activa y habilitada; para obtener el token administrativo también se exige `auth.add_user`. SISOC conserva los flags de contraseña de los otros flujos, sin limpiarlos al ingresar desde SIIS. Una contraseña temporal puede seguir sirviendo para SIIS mientras no cambie la contraseña vigente o los demás requisitos de acceso.
+
+## Cambiar o recuperar la contraseña
+
+Ruta: `POST /api/users/siis/password-reset/request/`.
+
+SIIS ofrece **Cambiar contraseña** y **Olvidé mi contraseña** y llama a esta ruta desde su servidor en los dos casos. La segunda acción está disponible sin iniciar sesión. No se pide la contraseña actual.
+
+Headers: los mismos de API key y JSON del login. Body:
+
+```json
+{
+  "username": "usuario.ejemplo"
+}
+```
+
+`username` es el único campo admitido. No se acepta un correo alternativo de destino ni otros campos.
+
+Respuesta `200 OK`, siempre igual:
+
+```json
+{
+  "detail": "Si la cuenta está habilitada para SIIS, se enviará un enlace al correo registrado."
+}
+```
+
+La respuesta no confirma si la cuenta existe, si tiene correo ni si se envió el enlace. SISOC envía el enlace solo cuando la cuenta está activa, habilitada para SIIS y tiene correo registrado. A una cuenta inexistente, inactiva, sin habilitación SIIS o sin correo no se le envía nada. SIIS debe mostrar el mismo mensaje en todos los casos.
+
+El correo tiene asunto `SIIS - Restablecer contrasena`. Indica que la solicitud es para la cuenta de SIIS, que su contraseña se administra en SISOC y que después hay que ingresar a SIIS con la nueva contraseña. El recupero compartido y el de la web conservan su correo de SISOC.
+
+Recorrido del usuario:
+
+1. Abre el enlace recibido en el correo registrado en SISOC.
+2. Define la nueva contraseña en la pantalla de SISOC. Se aplica la política de contraseñas de SISOC; una contraseña débil o que no coincide se rechaza en esa pantalla y la vigente no cambia.
+3. Ingresa a SIIS con la nueva contraseña. Desde ese momento el login SIIS rechaza la anterior.
+
+Pantalla final: si la cuenta está habilitada para SIIS y no tiene acceso web, SISOC muestra "Ya podés ingresar en SIIS con tu nueva contraseña." y el botón **Volver a SIIS**, sin el botón de login web de SISOC. El destino del botón sale del setting `SIIS_LOGIN_URL` (variable de entorno del mismo nombre; por defecto `https://siis.politicassociales.gob.ar/login`). Solo se acepta una URL absoluta `http` o `https`; si la variable está vacía o no es válida, se muestra solo el texto. El destino nunca se toma de la URL de la pantalla. Las cuentas con acceso web ven la pantalla de siempre, con **Volver al login**.
+
+La ruta final sigue siendo `/reset/done/`. En la pantalla Django la variante SIIS se decide con una marca de sesión de un solo uso; en el front v2 la confirmación JSON agrega `destino: {"app": "siis", "login_url": ...}` solo para estas cuentas, y la pantalla final lo lee una vez desde `sessionStorage`. Al recargar `/reset/done/` se ve la pantalla de siempre.
+
+El enlace vence según `PASSWORD_RESET_TIMEOUT` (por defecto 3600 segundos) y deja de servir cuando la contraseña cambia, incluso si no venció. Una solicitud nueva no invalida el enlace anterior mientras la contraseña no cambie. El enlace usa el dominio público configurado en `DOMINIO`, no el host de la llamada server-to-server.
+
+- `400`: body no es un objeto JSON, `username` falta o está vacío, o se envió otro campo (por ejemplo `email`).
+- `403`: API key ausente, inválida o revocada. Se rechaza antes de buscar la cuenta.
+- `429`: demasiadas solicitudes. Límites: 5 por IP del servidor SIIS y username, y 60 por IP del servidor SIIS, en ventanas de 15 minutos. Esperar antes de reintentar; no reintentar en bucle.
+
+SISOC registra en sus logs solo el id interno de la cuenta para las solicitudes enviadas o fallidas. No registra el enlace, el token ni contraseñas. Si el envío del correo falla, la respuesta sigue siendo la genérica.
+
+### Sesiones SIIS abiertas
+
+El login SIIS no emite un token de sesión SISOC, por lo que SISOC no puede cerrar las sesiones que SIIS mantiene. Al confirmar el cambio, SISOC elimina los tokens de API propios de la cuenta, pero una sesión SIIS ya abierta sigue activa hasta que SIIS la cierre o venza. SISOC no informa a SIIS cuándo se completó el cambio.
+
+Recomendación para SIIS: cerrar la sesión local después de que el usuario pida **Cambiar contraseña** y pedirle que ingrese de nuevo con la contraseña nueva. Si SIIS necesita invalidar sesiones en otros dispositivos, debe hacerlo con su propio mecanismo de sesiones.
 
 ## Obtener token administrativo
 
@@ -156,13 +208,14 @@ Si se pierde la respuesta de un alta, no asumir que falló: un reintento de una 
 
 ## Colección Postman
 
-Importar [SIIS.postman_collection.json](../api/postman/SIIS.postman_collection.json) en Postman. Incluye las tres operaciones con requests preparados y ejemplos guardados de respuestas exitosas y rechazos. Son ejemplos ficticios del contrato; no resultados de llamadas ejecutadas.
+Importar [SIIS.postman_collection.json](../api/postman/SIIS.postman_collection.json) en Postman. Incluye las cuatro operaciones con requests preparados y ejemplos guardados de respuestas exitosas y rechazos. Son ejemplos ficticios del contrato; no resultados de llamadas ejecutadas.
 
 1. Crear y seleccionar un entorno privado. Configurar `baseUrl` (sin barra final), `apiKey`, `username`, `password`, `adminUsername` y `adminPassword`. Las variables de credenciales incluidas están vacías: completar sus valores localmente y marcarlas como secretas en Postman. No sincronizar ni exportar credenciales reales.
 2. Enviar **1. Login SIIS** para comprobar la cuenta de prueba.
 3. Enviar **2. Obtener token administrativo** y copiar `admin_token` a la variable secreta de entorno `adminToken`. La colección no almacena automáticamente el token ni las contraseñas.
-4. Ajustar las variables `newUsername`, `newPassword`, `newFirstName`, `newLastName`, `newEmail` y `newDni`; enviar **3. Crear usuario** solo en un entorno de prueba autorizado. Este request crea una cuenta; repetirlo devuelve `409` si la cuenta ya existe.
-5. Abrir los ejemplos guardados de cada request para consultar su body, status y respuesta. Los ejemplos no se ejecutan automáticamente. Las comprobaciones incluidas verifican respuestas exitosas cuando se envía una solicitud; no ejecutan operaciones adicionales.
+4. Enviar **4. Solicitar enlace de contraseña** solo con una cuenta de prueba cuyo correo esté controlado. La respuesta es la misma aunque no se envíe el correo.
+5. Ajustar las variables `newUsername`, `newPassword`, `newFirstName`, `newLastName`, `newEmail` y `newDni`; enviar **3. Crear usuario** solo en un entorno de prueba autorizado. Este request crea una cuenta; repetirlo devuelve `409` si la cuenta ya existe.
+6. Abrir los ejemplos guardados de cada request para consultar su body, status y respuesta. Los ejemplos no se ejecutan automáticamente. Las comprobaciones incluidas verifican respuestas exitosas cuando se envía una solicitud; no ejecutan operaciones adicionales.
 
 `newPassword` también está vacía y debe cumplir la política de SISOC. El token de los ejemplos es el placeholder `TOKEN_ADMINISTRATIVO`, sin validez criptográfica. Cuando el token real venza, repetir la autenticación administrativa; no persistir la contraseña para renovarlo automáticamente.
 
@@ -174,7 +227,7 @@ Antes de entregar como servicio disponible:
 2. Confirmar el entorno y su URL base, sin utilizar cuentas reales en ejemplos.
 3. Crear una API key mediante la herramienta existente de SISOC y entregarla al responsable de SIIS por un canal privado. No pegar la clave en esta guía, un issue, un PR ni un log.
 4. Disponer de una cuenta administradora de prueba habilitada para SIIS y con `auth.add_user`, provista por el equipo de SISOC.
-5. Comprobar login, autenticación administrativa, alta, duplicados y rechazos por falta de habilitación/permiso, token vencido y clave revocada.
+5. Comprobar login, autenticación administrativa, alta, solicitud de enlace de contraseña con correo controlado, duplicados y rechazos por falta de habilitación/permiso, token vencido y clave revocada.
 6. Comprobar que las apps existentes conservan su contrato y que los accesos combinados no se pisan al editar usuarios.
 
 Límites acordados: sin edición/desactivación por API SIIS, sin modificación de habilitaciones, sin revocación individual del token, sin cierre remoto de sesiones SIIS y sin protección adicional contra altas concurrentes con igual DNI/email.

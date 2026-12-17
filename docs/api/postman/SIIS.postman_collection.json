@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "SISOC — Integración SIIS",
-    "description": "Login, autenticación administrativa y alta SIIS. Ejemplos ficticios, no evidencia de llamadas ejecutadas. Credenciales vacías: usar un entorno privado con variables secretas. El alta modifica datos; ejecutarla solo en un entorno autorizado. Ver docs/integraciones/siis_api.md.",
+    "description": "Login, autenticación administrativa, alta SIIS y solicitud de enlace de contraseña. Ejemplos ficticios, no evidencia de llamadas ejecutadas. Credenciales vacías: usar un entorno privado con variables secretas. El alta modifica datos; ejecutarla solo en un entorno autorizado. Ver docs/integraciones/siis_api.md.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "item": [
@@ -1023,6 +1023,269 @@
               "    pm.test(\"Solo los siete campos de identidad\", function () {",
               "        pm.expect(Object.keys(data).sort()).to.eql([\"id\", \"username\", \"first_name\", \"last_name\", \"email\", \"dni\", \"acceso_siis\"].sort());",
               "        pm.expect(data.acceso_siis).to.eql(true);",
+              "    });",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. Solicitar enlace de contraseña",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Api-Key {{apiKey}}",
+            "type": "text"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json",
+            "type": "text"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"username\": \"{{username}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/users/siis/password-reset/request/",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "users",
+            "siis",
+            "password-reset",
+            "request",
+            ""
+          ]
+        },
+        "description": "Cambio de contraseña y olvido usan esta solicitud. SISOC envía un enlace al correo registrado solo si la cuenta está activa, habilitada para SIIS y tiene correo. La respuesta es siempre la misma y no confirma la cuenta, el correo ni el enlace. Solo se admite username. Solicitud desde el servidor SIIS con API key."
+      },
+      "response": [
+        {
+          "name": "200 — Respuesta genérica (cuenta elegible o no)",
+          "originalRequest": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Api-Key {{apiKey}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{username}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/users/siis/password-reset/request/",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "users",
+                "siis",
+                "password-reset",
+                "request",
+                ""
+              ]
+            }
+          },
+          "status": "OK",
+          "code": 200,
+          "_postman_previewlanguage": "json",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "cookie": [],
+          "body": "{\n  \"detail\": \"Si la cuenta está habilitada para SIIS, se enviará un enlace al correo registrado.\"\n}"
+        },
+        {
+          "name": "400 — Destino alternativo rechazado",
+          "originalRequest": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Api-Key {{apiKey}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{username}}\",\n  \"email\": \"otro@example.com\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/users/siis/password-reset/request/",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "users",
+                "siis",
+                "password-reset",
+                "request",
+                ""
+              ]
+            }
+          },
+          "status": "Bad Request",
+          "code": 400,
+          "_postman_previewlanguage": "json",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "cookie": [],
+          "body": "{\n  \"detail\": \"Solo se admite el campo username.\"\n}"
+        },
+        {
+          "name": "403 — API key ausente o inválida",
+          "originalRequest": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{username}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/users/siis/password-reset/request/",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "users",
+                "siis",
+                "password-reset",
+                "request",
+                ""
+              ]
+            }
+          },
+          "status": "Forbidden",
+          "code": 403,
+          "_postman_previewlanguage": "json",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "cookie": [],
+          "body": "{\n  \"detail\": \"Usted no tiene permiso para realizar esta acción.\"\n}"
+        },
+        {
+          "name": "429 — Demasiadas solicitudes",
+          "originalRequest": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Api-Key {{apiKey}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{username}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/users/siis/password-reset/request/",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "users",
+                "siis",
+                "password-reset",
+                "request",
+                ""
+              ]
+            }
+          },
+          "status": "Too Many Requests",
+          "code": 429,
+          "_postman_previewlanguage": "json",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "cookie": [],
+          "body": "{\n  \"detail\": \"Demasiados intentos. Intente nuevamente en unos minutos.\"\n}"
+        }
+      ],
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Respuesta genérica esperada: 200\", function () { pm.response.to.have.status(200); });",
+              "if (pm.response.code === 200) {",
+              "    pm.test(\"Solo el mensaje genérico\", function () {",
+              "        pm.expect(Object.keys(pm.response.json())).to.eql([\"detail\"]);",
               "    });",
               "}"
             ]

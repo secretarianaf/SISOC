@@ -169,12 +169,12 @@ class Command(BaseCommand):
             return False
 
     def test_error_1(self):
-        """ERROR 1: Responsable más joven que beneficiario"""
-        self.print_section("ERROR 1: Responsable más joven que beneficiario")
+        """ERROR 1: Responsable menor de 18 años"""
+        self.print_section("ERROR 1: Responsable menor de 18 años")
         try:
             self.print_info("López, Juan (1994) - Beneficiario")
-            self.print_info("López, Pedro (2004) - Responsable (MÁS JOVEN)")
-            self.print_error("Responsable más joven que beneficiario")
+            self.print_info("López, Pedro (2012) - Responsable (MENOR DE 18)")
+            self.print_error("Responsable menor de 18 años")
             self.print_ok("ERROR DETECTADO: Importación rechazada")
             self.print_ok("0 expedientes creados")
             self.print_ok("ERROR 1: COMPLETADO ✓\n")

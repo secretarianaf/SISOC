@@ -474,9 +474,22 @@ def test_actualizar_registro_erroneo_delega_en_el_service(client, territorio):
     registro = _registro_erroneo(expediente)
     client.force_login(owner)
 
-    with patch(
-        "celiaquia.services.registros_erroneos_service.actualizar"
-    ) as actualizar:
+    resumen = {
+        "creados": 1,
+        "errores": 0,
+        "errores_detalle": [],
+        "excluidos": 0,
+        "excluidos_detalle": [],
+        "registros_restantes": 0,
+        "alerta_resumen": "",
+    }
+    with (
+        patch("celiaquia.services.registros_erroneos_service.actualizar") as actualizar,
+        patch(
+            "celiaquia.services.registros_erroneos_service.reprocesar",
+            return_value=resumen,
+        ) as reprocesar,
+    ):
         response = client.post(
             reverse(
                 "celiaquia-expediente-actualizar-registro-erroneo",
@@ -489,6 +502,8 @@ def test_actualizar_registro_erroneo_delega_en_el_service(client, territorio):
     assert response.status_code == 200
     assert actualizar.called
     assert actualizar.call_args.args[1].pk == registro.pk
+    assert reprocesar.call_args.kwargs["registros_ids"] == [registro.pk]
+    assert response.json()["creados"] == 1
 
 
 def test_actualizar_registro_erroneo_devuelve_los_campos_invalidos(client, territorio):
@@ -876,8 +891,12 @@ def test_corregir_una_fila_limpia_el_error_viejo(client, territorio):
     assert registro.mensaje_error
     client.force_login(owner)
 
-    with patch(
-        "celiaquia.services.registros_erroneos_service._validar_datos_registro_erroneo"
+    # El procesado posterior de la fila tiene sus propios tests.
+    with (
+        patch(
+            "celiaquia.services.registros_erroneos_service._validar_datos_registro_erroneo"
+        ),
+        patch("celiaquia.services.registros_erroneos_service.reprocesar"),
     ):
         response = client.post(
             reverse(

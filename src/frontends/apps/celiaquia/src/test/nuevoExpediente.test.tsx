@@ -123,12 +123,31 @@ describe("Nuevo expediente", () => {
     expect(boton).toBeDisabled();
 
     adjuntar(excel());
-    await waitFor(() => expect(boton).toBeEnabled());
-    fireEvent.click(boton);
 
     expect(await screen.findByText("Sosa")).toBeInTheDocument();
     expect(screen.getByText(/legajos\.xlsx · 1 fila · 2 columnas/)).toBeInTheDocument();
     expect(screen.getByText(/Desplazá la tabla hacia los costados/)).toBeInTheDocument();
+  });
+
+  it("al adjuntar un Excel válido previsualiza solo y habilita Crear expediente", async () => {
+    montar();
+    await screen.findByLabelText("Número de expediente");
+    const archivoValido = excel("auto.xlsx");
+    adjuntar(archivoValido);
+
+    expect(await screen.findByText("Sosa")).toBeInTheDocument();
+    expect(previewExcel).toHaveBeenCalledExactlyOnceWith(archivoValido, 50);
+    expect(screen.getByRole("button", { name: "Crear expediente" })).toBeEnabled();
+  });
+
+  it("un archivo inválido no dispara la vista previa", async () => {
+    montar();
+    await screen.findByLabelText("Número de expediente");
+    adjuntar(excel("datos.csv"));
+
+    expect(await screen.findByText("El formato del archivo no es válido.")).toBeInTheDocument();
+    expect(previewExcel).not.toHaveBeenCalled();
+    expect(screen.queryByText("Sosa")).not.toBeInTheDocument();
   });
 
   it("sin archivo, crear marca el campo como obligatorio y no llama a la API", async () => {
@@ -148,7 +167,6 @@ describe("Nuevo expediente", () => {
     const confirmar = screen.getByRole("button", { name: "Crear expediente" });
     expect(confirmar).toBeDisabled();
 
-    fireEvent.click(screen.getByRole("button", { name: "Previsualizar Excel" }));
     expect(await screen.findByText("Sosa")).toBeInTheDocument();
     expect(confirmar).toBeEnabled();
     expect(altaExcel).not.toHaveBeenCalled();
@@ -157,7 +175,6 @@ describe("Nuevo expediente", () => {
     adjuntar(segundo);
     expect(confirmar).toBeDisabled();
     expect(screen.queryByText("Sosa")).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Previsualizar Excel" }));
     expect(await screen.findByText("Sosa")).toBeInTheDocument();
     fireEvent.click(confirmar);
 

@@ -65,13 +65,13 @@ def _fecha_hace_anos(anos):
 
 
 def _responsable_completo(
-    *, domicilio="", nacionalidad="Paraguay", municipio="La Plata"
+    *, domicilio="", nacionalidad="Paraguay", municipio="La Plata", edad=50
 ):
     return [
         "Gomez",
         "Laura",
         DOC_RESPONSABLE,
-        _fecha_hace_anos(50),
+        _fecha_hace_anos(edad),
         "F",
         domicilio,
         "Centro",
@@ -202,6 +202,22 @@ def test_mayor_sin_datos_de_responsable_se_importa():
     assert not RegistroErroneo.objects.filter(expediente=expediente).exists()
     assert not ExpedienteCiudadano.objects.filter(
         expediente=expediente, rol=ExpedienteCiudadano.ROLE_RESPONSABLE
+    ).exists()
+
+
+@pytest.mark.django_db
+def test_responsable_adulto_mas_joven_que_el_beneficiario_se_importa():
+    expediente, resultado = _importar(
+        "resp_mas_joven", 30, _responsable_completo(edad=20)
+    )
+
+    assert resultado["errores"] == 0
+    assert not RegistroErroneo.objects.filter(expediente=expediente).exists()
+    assert ExpedienteCiudadano.objects.filter(
+        expediente=expediente, rol=ExpedienteCiudadano.ROLE_RESPONSABLE
+    ).exists()
+    assert ExpedienteCiudadano.objects.filter(
+        expediente=expediente, rol=ExpedienteCiudadano.ROLE_BENEFICIARIO
     ).exists()
 
 

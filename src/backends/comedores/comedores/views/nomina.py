@@ -24,6 +24,9 @@ from comedores.forms.comedor_form import (
 from comedores.models import Nomina
 from comedores.services.comedor_service import ComedorService, normalize_nomina_tab
 from comedores.utils import comedor_usa_admision_para_nomina, is_pnud_comedor
+from comedores.views.nomina_identidad_reservada import (
+    get_identidad_reservada_para_nomina,
+)
 from core.soft_delete.view_helpers import SoftDeleteDeleteViewMixin
 from pwa.models import (
     ActividadEspacioPWA,
@@ -362,6 +365,9 @@ class NominaDetailView(LoginRequiredMixin, TemplateView):
                 "menores": menores,
                 "nomina_rangos": rangos,
                 "object": admision.comedor,
+                "identidad_reservada": get_identidad_reservada_para_nomina(
+                    admision.comedor, self.request.user
+                ),
                 "admision_pk": admision.pk,
                 "dni_query": dni_query,
                 "aviso_cupo_alimentario": self.request.session.pop(
@@ -747,6 +753,9 @@ class NominaDirectaDetailView(LoginRequiredMixin, TemplateView):
                 "menores": menores,
                 "nomina_rangos": rangos,
                 "object": comedor,
+                "identidad_reservada": get_identidad_reservada_para_nomina(
+                    comedor, self.request.user
+                ),
                 "admision_pk": None,
                 "dni_query": dni_query,
                 "aviso_cupo_alimentario": self.request.session.pop(

@@ -1,14 +1,17 @@
-"""Web API (G1 v1) of the comedor nómina actions (CO01): state change and derivation.
+"""Web API (G1 v1) of the comedor nómina actions (CO01): state change, derivation
+and the identidad reservada count.
 
-``POST /api/web/comedores/comedores/nomina/<pk>/cambiar-estado/`` and
-``POST /api/web/comedores/comedores/nomina/<pk>/derivar/`` call the native
-``nomina_cambiar_estado`` and ``nomina_derivar`` functions unchanged (scope,
-validation, domain service, status codes and messages included). In front of
+``POST /api/web/comedores/comedores/nomina/<pk>/cambiar-estado/``,
+``POST /api/web/comedores/comedores/nomina/<pk>/derivar/`` and
+``POST /api/web/comedores/comedores/<comedor pk>/nomina/identidad-reservada/``
+call the native ``nomina_cambiar_estado``, ``nomina_derivar`` and
+``nomina_identidad_reservada`` functions unchanged (scope, validation, domain service, status codes and messages included). In front of
 them only the G1 gate, the permission of the native URL and CSRF are added:
 
 - state change: ``permissions_any_required(["comedores.change_nomina"])``;
 - derivation: ``permissions_all_required(["comedores.change_nomina",
-  "comedores.add_nomina"])``.
+  "comedores.add_nomina"])``;
+- identidad reservada: ``permissions_any_required(["comedores.change_comedor"])``.
 
 The native edit modal is not wired (its handler is commented out in
 ``nomina_detail.js``) and the delete and import routes stay native.
@@ -23,6 +26,10 @@ from rest_framework.exceptions import APIException
 from core.decorators import permissions_all_required, permissions_any_required
 from core.web_gate import WebGatePermission
 from comedores.views.nomina import nomina_cambiar_estado, nomina_derivar
+from comedores.views.nomina_identidad_reservada import (
+    EDITAR_IDENTIDAD_RESERVADA,
+    nomina_identidad_reservada,
+)
 
 CAMBIAR_ESTADO = ["comedores.change_nomina"]
 DERIVAR = ["comedores.change_nomina", "comedores.add_nomina"]
@@ -80,3 +87,14 @@ def nomina_cambiar_estado_web(request, pk):
 def nomina_derivar_web(request, pk):
     """The native derivation, as is."""
     return _run(request, pk, permissions_all_required(DERIVAR), nomina_derivar)
+
+
+@csrf_protect
+def nomina_identidad_reservada_web(request, pk):
+    """The native save of the identidad reservada count, as is (``pk``: comedor)."""
+    return _run(
+        request,
+        pk,
+        permissions_any_required(EDITAR_IDENTIDAD_RESERVADA),
+        nomina_identidad_reservada,
+    )

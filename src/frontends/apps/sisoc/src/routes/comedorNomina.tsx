@@ -1,7 +1,8 @@
 /* eslint-disable react-refresh/only-export-components -- the unit surface is this route module; its screen, validator and route live here. */
-import { Fragment, useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState, type FormEvent } from "react";
 import { InsumosToastList } from "../InsumosToast";
 import InsumosAccessError from "../InsumosAccessError";
+import { soloNumerosKey, soloNumerosPaste } from "./comedorConvenio";
 import { Breadcrumb, internal, record, text, useMainResource, webClient } from "./MainFrame";
 import { NativeModal } from "./nativeParity";
 import SisocShell from "./SisocShell";
@@ -30,6 +31,8 @@ export type ComedorNominaData = {
   header: { inicio: string; fin: string; plazo: string };
   stats: Record<(typeof STATS)[number], string>;
   tabs: { key: string; label: string; active: boolean }[] | null;
+  /** Null outside Línea Secos and Línea Tradicional (#2917); absent in a backend without this change. */
+  identidad_reservada?: { cantidad: number; puede_editar: boolean } | null;
   tab: string; dni: string; can_view_ciudadano: boolean; rows: Row[]; page: Page;
   estados: [string, string][]; comedores_para_derivar: { id: number; nombre: string }[];
   urls: { comedores: string; comedor: string; lista: string; historial: string | null; crear: string };
@@ -45,6 +48,7 @@ export function nominaValid(v: unknown): v is ComedorNominaData {
   return int(c.id) && text(c.nombre) && (c.provincia === null || text(c.provincia)) && (c.municipio === null || text(c.municipio)) &&
     ["inicio", "fin", "plazo"].every((k) => text(h[k])) && STATS.every((k) => text((v.stats as Record<string, unknown>)[k])) &&
     (v.tabs === null || (Array.isArray(v.tabs) && v.tabs.every((t) => record(t) && text(t.key) && text(t.label) && typeof t.active === "boolean"))) &&
+    (v.identidad_reservada == null || (record(v.identidad_reservada) && int(v.identidad_reservada.cantidad) && typeof v.identidad_reservada.puede_editar === "boolean")) &&
     text(v.tab) && text(v.dni) && typeof v.can_view_ciudadano === "boolean" &&
     Array.isArray(v.rows) && v.rows.every((r) => record(r) && int(r.id) && ["activo", "espera", "baja"].includes(r.estado as string) && int(r.ciudadano_id) &&
       ["comunidad_indigena", "situacion_calle", "celiaquia"].every((k) => typeof r[k] === "boolean") &&
@@ -182,6 +186,52 @@ function DerivarModal({ row, centros, close }: { row: Row; centros: ComedorNomin
   );
 }
 
+/** The identidad reservada modal (#2917): one POST per confirmation, then reload; the error shows in the modal. */
+function IdentidadReservadaModal({ comedor, cantidad, close }: { comedor: number; cantidad: number; close: () => void }) {
+  const [value, setValue] = useState(String(cantidad));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const input = useRef<HTMLInputElement>(null);
+  useBootstrapFocusTrap("identidadReservadaModal");
+  useEffect(() => { input.current?.focus(); }, []);
+  async function save(event: FormEvent) {
+    event.preventDefault();
+    if (busy) return;
+    // A malformed number reaches the server empty and would be stored as 0.
+    if (input.current?.validity.badInput) { setError("Ingresá un número entero."); return; }
+    setBusy(true);
+    try {
+      const { data } = await webClient.post(`web/comedores/comedores/${comedor}/nomina/identidad-reservada/`, new URLSearchParams({ personas_identidad_reservada: value }), { validateStatus: () => true });
+      if (record(data) && data.success === true) { comedorNominaNavigation.reload(); return; }
+      setError(record(data) && text(data.message) && data.message ? data.message : "No se pudo guardar.");
+    } catch {
+      setError("No se pudo guardar. Intentá nuevamente.");
+    }
+    setBusy(false);
+  }
+  return (
+    <NativeModal id="identidadReservadaModal" title="Personas con identidad reservada" close={close} busy={busy} controls={NO_EDGE_WRAP}>
+      <form className="modal-content" noValidate onSubmit={(e) => void save(e)}>
+        <div className="modal-header">
+          <h5 className="modal-title">Personas con identidad reservada</h5>
+          <button type="button" className="btn-close" aria-label="Cerrar" disabled={busy} onClick={close} />
+        </div>
+        <div className="modal-body">
+          <label htmlFor="identidadReservadaCantidad" className="form-label">Cantidad de personas con identidad reservada</label>
+          <input ref={input} type="number" id="identidadReservadaCantidad" name="personas_identidad_reservada" className="form-control" min={0} step={1} inputMode="numeric"
+            aria-describedby="identidadReservadaAyuda identidadReservadaMensaje" value={value} onChange={(e) => setValue(e.target.value)} onKeyDown={soloNumerosKey} onPaste={soloNumerosPaste} />
+          <p className="form-text mb-2" id="identidadReservadaAyuda">Se descuenta de las Personas Conveniadas: el resultado es el máximo de personas con prestación alimentaria en la nómina.</p>
+          <div id="identidadReservadaMensaje" role="alert" className={`alert alert-danger mb-0${error ? "" : " d-none"}`}>{error}</div>
+        </div>
+        <div className="modal-footer">
+          <button type="button" className="btn btn-sm btn-secondary" disabled={busy} onClick={close}>Cancelar</button>
+          <button type="submit" className="btn btn-sm btn-primary" disabled={busy}>Guardar</button>
+        </div>
+      </form>
+    </NativeModal>
+  );
+}
+
 type Menu = { row: number; kind: "estado" | "acciones" } | null;
 
 /** The two Bootstrap dropdowns of a row, opened and closed by React (one at a time). */
@@ -239,7 +289,7 @@ function RowActions({ row, data, menu, setMenu, derivar }: { row: Row; data: Com
   );
 }
 
-export function ComedorNominaContent({ data, derivar }: { data: ComedorNominaData; derivar: (id: number) => void }) {
+export function ComedorNominaContent({ data, derivar, editarReservada }: { data: ComedorNominaData; derivar: (id: number) => void; editarReservada: () => void }) {
   const [menu, setMenu] = useState<Menu>(null);
   const table = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -315,6 +365,15 @@ export function ComedorNominaContent({ data, derivar }: { data: ComedorNominaDat
             </nav>
           )}
         </div>
+
+        {data.identidad_reservada && (
+          <div className="nomina-identidad-reservada">
+            <span>Cantidad de personas con identidad reservada: <strong>{data.identidad_reservada.cantidad}</strong></span>
+            {data.identidad_reservada.puede_editar && (
+              <button type="button" className="btn btn-outline-light btn-sm" aria-label="Editar cantidad de personas con identidad reservada" onClick={editarReservada}>Editar</button>
+            )}
+          </div>
+        )}
 
         <div className="nomina-actions-bar">
           <form method="get" className="nomina-search-box">
@@ -418,6 +477,7 @@ function AppLoaded() {
 function NominaPage({ endpoint }: { endpoint: string }) {
   const [state] = useMainResource(`${endpoint}${window.location.search}`, nominaValid);
   const [derivando, setDerivando] = useState<number | null>(null);
+  const [editandoReservada, setEditandoReservada] = useState(false);
   if (state.status === "loading") return <main role="status">Cargando nómina…</main>;
   if (state.status === "error") return <main role="alert">No se pudo cargar la página.</main>;
   if (state.status === "forbidden") return <InsumosAccessError prerequisite={state.prerequisite} />;
@@ -433,9 +493,14 @@ function NominaPage({ endpoint }: { endpoint: string }) {
         { text: data.comedor.nombre, url: data.urls.comedor },
         { text: "Nómina", url: null },
       ]} />}
-      content={<>{HITOS_STYLESHEET}<ComedorNominaContent data={data} derivar={setDerivando} /></>}
+      content={<>{HITOS_STYLESHEET}<ComedorNominaContent data={data} derivar={setDerivando} editarReservada={() => setEditandoReservada(true)} /></>}
       previewLinks={false}
-      overlays={row && <DerivarModal key={row.id} row={row} centros={data.comedores_para_derivar} close={() => setDerivando(null)} />}
+      overlays={<>
+        {row && <DerivarModal key={row.id} row={row} centros={data.comedores_para_derivar} close={() => setDerivando(null)} />}
+        {editandoReservada && data.identidad_reservada && (
+          <IdentidadReservadaModal comedor={data.comedor.id} cantidad={data.identidad_reservada.cantidad} close={() => setEditandoReservada(false)} />
+        )}
+      </>}
     />
     <AppLoaded />
   </>;

@@ -191,11 +191,9 @@ def test_get_projects_the_secos_and_tradicional_variants(gestor, secos, tradicio
     assert len([n for n in tradicional_nombres if "diarias" in n]) == 5
     assert "cantidad_modulos" not in tradicional_nombres
     assert "prestaciones_financiadas_mensuales" not in tradicional_nombres
-    # #2917: el campo viaja a React justo después de Personas Conveniadas.
+    # #2917: se carga en la nómina, no en el convenio.
     for nombres in (secos_nombres, tradicional_nombres):
-        assert nombres.index("personas_identidad_reservada") == (
-            nombres.index("personas_conveniadas") + 1
-        )
+        assert "personas_identidad_reservada" not in nombres
 
 
 def test_get_creates_the_empty_record_once_as_the_native_view_does(gestor, resto):

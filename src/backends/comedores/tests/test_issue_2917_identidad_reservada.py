@@ -1,4 +1,4 @@
-"""Personas con identidad reservada en Datos del Convenio (issue #2917).
+"""Personas con identidad reservada: carga en la nómina y tope (issue #2917).
 
 En Abordaje Comunitario (Línea Tradicional / Secos) se carga la "Cantidad de
 personas con identidad reservada". No figuran en la nómina, pero ocupan lugar:
@@ -6,8 +6,11 @@ el máximo de personas con prestación alimentaria pasa a ser
 ``personas conveniadas - personas con identidad reservada``.
 """
 
+import re
+
 import pytest
 from django.contrib.auth import get_user_model
+from django.contrib.auth.models import Permission
 from django.urls import reverse
 
 from ciudadanos.models import Ciudadano
@@ -15,6 +18,7 @@ from comedores.forms.comedor_form import NominaExtraForm
 from comedores.forms.convenio_pnud_form import (
     PRESTACIONES_APROBADAS_FIELDS,
     ComedorDatosConvenioPnudForm,
+    IdentidadReservadaForm,
 )
 from comedores.models import Comedor, ComedorDatosConvenioPnud, Nomina, Programas
 from pwa.services.nomina_service import resumen_cupo_nomina_alimentaria
@@ -65,63 +69,53 @@ def admin_client_fixture(client):
     return client
 
 
-@pytest.mark.parametrize("programa", [TRADICIONAL, SECOS])
-def test_el_campo_se_carga_en_abordaje_comunitario(programa):
+@pytest.mark.parametrize("programa", [TRADICIONAL, SECOS, "PNUD"])
+def test_el_campo_no_se_edita_en_datos_del_convenio(programa):
     form = ComedorDatosConvenioPnudForm(comedor=_comedor(programa))
-
-    campos = list(form.fields)
-    assert campos.index("personas_identidad_reservada") == (
-        campos.index("personas_conveniadas") + 1
-    )
-    assert form.fields["personas_identidad_reservada"].label == ETIQUETA
-    html = str(form["personas_identidad_reservada"])
-    assert 'type="number"' in html
-    assert "data-solo-numeros" in html
-
-
-def test_el_campo_no_se_carga_en_otros_programas():
-    form = ComedorDatosConvenioPnudForm(comedor=_comedor("PNUD"))
 
     assert "personas_identidad_reservada" not in form.fields
 
 
 def test_sin_completar_se_guarda_cero():
-    comedor = _comedor(SECOS)
-    form = _form(comedor, personas_conveniadas=10, personas_identidad_reservada="")
+    datos = ComedorDatosConvenioPnud.objects.create(
+        comedor=_comedor(SECOS), personas_identidad_reservada=4
+    )
+    form = IdentidadReservadaForm({"personas_identidad_reservada": ""}, instance=datos)
 
     assert form.is_valid(), form.errors
-    form.instance.comedor = comedor
     assert form.save().personas_identidad_reservada == 0
 
 
 @pytest.mark.parametrize("valor", ["abc", "1.5", "-3"])
 def test_acepta_solo_numeros_enteros_no_negativos(valor):
-    form = _form(_comedor(SECOS), personas_identidad_reservada=valor)
+    form = IdentidadReservadaForm({"personas_identidad_reservada": valor})
 
     assert not form.is_valid()
     assert "personas_identidad_reservada" in form.errors
 
 
-def test_no_puede_superar_a_las_personas_conveniadas():
-    form = _form(
-        _comedor(TRADICIONAL),
-        personas_conveniadas=10,
-        personas_identidad_reservada=11,
+@pytest.mark.parametrize("conveniadas", [10, None])
+def test_puede_igualar_a_las_conveniadas_o_cargarse_sin_ellas(conveniadas):
+    datos = ComedorDatosConvenioPnud(personas_conveniadas=conveniadas)
+    form = IdentidadReservadaForm({"personas_identidad_reservada": 10}, instance=datos)
+
+    assert form.is_valid(), form.errors
+
+
+def test_las_conveniadas_no_pueden_quedar_por_debajo_de_las_reservadas():
+    comedor = _comedor(TRADICIONAL)
+    datos = ComedorDatosConvenioPnud.objects.create(
+        comedor=comedor, personas_conveniadas=10, personas_identidad_reservada=4
     )
 
+    form = _form(comedor, instance=datos, personas_conveniadas=3)
     assert not form.is_valid()
-    assert form.errors["personas_identidad_reservada"] == [
-        "No puede superar la cantidad de Personas Conveniadas (10)."
+    assert form.errors["personas_conveniadas"] == [
+        "No puede ser menor que la Cantidad de personas con identidad reservada "
+        "cargada en la nómina (4)."
     ]
 
-
-def test_puede_igualar_a_las_personas_conveniadas():
-    form = _form(
-        _comedor(TRADICIONAL),
-        personas_conveniadas=10,
-        personas_identidad_reservada=10,
-    )
-
+    form = _form(comedor, instance=datos, personas_conveniadas=4)
     assert form.is_valid(), form.errors
 
 
@@ -183,24 +177,134 @@ def test_sin_personas_conveniadas_sigue_sin_haber_tope():
     assert resumen_cupo_nomina_alimentaria(comedor_id=comedor.pk) is None
 
 
-def test_la_vista_de_edicion_guarda_el_dato(admin_client):
+def _url_guardar(comedor):
+    return reverse("nomina_identidad_reservada", args=[comedor.pk])
+
+
+def _usuario_con(client, *codenames):
+    usuario = get_user_model().objects.create_user("usuario_2917", password="x")
+    usuario.user_permissions.set(Permission.objects.filter(codename__in=codenames))
+    client.force_login(usuario)
+    return client
+
+
+def test_editar_el_convenio_conserva_el_dato(admin_client):
     comedor = _comedor(TRADICIONAL)
+    ComedorDatosConvenioPnud.objects.create(
+        comedor=comedor, personas_conveniadas=8, personas_identidad_reservada=3
+    )
     url = reverse("comedor_convenio_pnud", args=[comedor.pk])
 
-    assert ETIQUETA in admin_client.get(url).content.decode()
+    assert "identidad reservada" not in admin_client.get(url).content.decode()
 
     respuesta = admin_client.post(
         url,
         {
             **{name: 0 for name in PRESTACIONES_APROBADAS_FIELDS},
-            "personas_conveniadas": 8,
-            "personas_identidad_reservada": 3,
+            "personas_conveniadas": 9,
+            "personas_identidad_reservada": 7,
         },
     )
 
     assert respuesta.status_code == 302
     datos = ComedorDatosConvenioPnud.objects.get(comedor=comedor)
+    assert datos.personas_conveniadas == 9
     assert datos.personas_identidad_reservada == 3
+
+
+@pytest.mark.parametrize("programa", [TRADICIONAL, SECOS])
+def test_la_nomina_muestra_y_guarda_el_dato(admin_client, programa):
+    comedor = _comedor(programa)
+    datos = ComedorDatosConvenioPnud.objects.create(
+        comedor=comedor, personas_conveniadas=8, nro_convenio="C-1"
+    )
+    url_nomina = reverse("nomina_directa_ver", args=[comedor.pk])
+
+    respuesta = admin_client.post(
+        _url_guardar(comedor), {"personas_identidad_reservada": 3}
+    )
+
+    assert respuesta.status_code == 200
+    assert respuesta.json() == {"success": True}
+    datos.refresh_from_db()
+    assert datos.personas_identidad_reservada == 3
+    assert (datos.personas_conveniadas, datos.nro_convenio) == (8, "C-1")
+    html = admin_client.get(url_nomina).content.decode()
+    assert f"{ETIQUETA}: <strong>3</strong>" in html
+    assert 'id="identidadReservadaModal"' in html
+    # Sin defer el script corre antes de que exista el modal.
+    assert re.search(r'nomina_identidad_reservada[^">]*\.js" defer', html)
+    assert f'action="{_url_guardar(comedor)}"' in html
+
+
+def test_guardar_mas_que_las_conveniadas_se_rechaza(admin_client):
+    comedor = _comedor(TRADICIONAL)
+    datos = ComedorDatosConvenioPnud.objects.create(
+        comedor=comedor, personas_conveniadas=10, personas_identidad_reservada=2
+    )
+
+    respuesta = admin_client.post(
+        _url_guardar(comedor), {"personas_identidad_reservada": 11}
+    )
+
+    assert respuesta.status_code == 400
+    assert respuesta.json() == {
+        "success": False,
+        "message": "No puede superar la cantidad de Personas Conveniadas (10).",
+    }
+    datos.refresh_from_db()
+    assert datos.personas_identidad_reservada == 2
+
+
+def test_ver_la_nomina_sin_convenio_cargado_muestra_cero_y_no_escribe(admin_client):
+    comedor = _comedor(SECOS)
+
+    html = admin_client.get(reverse("nomina_directa_ver", args=[comedor.pk])).content
+
+    assert f"{ETIQUETA}: <strong>0</strong>" in html.decode()
+    assert not ComedorDatosConvenioPnud.objects.filter(comedor=comedor).exists()
+
+    admin_client.post(_url_guardar(comedor), {"personas_identidad_reservada": 2})
+    datos = ComedorDatosConvenioPnud.objects.get(comedor=comedor)
+    assert datos.personas_identidad_reservada == 2
+
+
+def test_la_nomina_de_otros_programas_no_tiene_el_dato(admin_client):
+    comedor = _comedor("PNUD")
+
+    html = admin_client.get(reverse("nomina_directa_ver", args=[comedor.pk])).content
+    respuesta = admin_client.post(
+        _url_guardar(comedor), {"personas_identidad_reservada": 2}
+    )
+
+    assert "identidad reservada" not in html.decode()
+    assert respuesta.status_code == 404
+    assert not ComedorDatosConvenioPnud.objects.filter(comedor=comedor).exists()
+
+
+def test_sin_permiso_de_editar_comedor_el_dato_es_de_solo_lectura(client):
+    comedor = _comedor(TRADICIONAL)
+    ComedorDatosConvenioPnud.objects.create(
+        comedor=comedor, personas_conveniadas=8, personas_identidad_reservada=3
+    )
+    _usuario_con(client, "view_nomina", "add_nomina", "change_nomina")
+
+    html = client.get(reverse("nomina_directa_ver", args=[comedor.pk])).content.decode()
+    respuesta = client.post(_url_guardar(comedor), {"personas_identidad_reservada": 1})
+
+    assert f"{ETIQUETA}: <strong>3</strong>" in html
+    assert "identidadReservadaModal" not in html
+    assert respuesta.status_code == 403
+    assert (
+        ComedorDatosConvenioPnud.objects.get(
+            comedor=comedor
+        ).personas_identidad_reservada
+        == 3
+    )
+
+
+def test_guardar_solo_acepta_post(admin_client):
+    assert admin_client.get(_url_guardar(_comedor(SECOS))).status_code == 405
 
 
 def test_el_legajo_muestra_el_dato_en_convenio_y_en_nomina(admin_client):

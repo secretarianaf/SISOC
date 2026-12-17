@@ -123,6 +123,13 @@ function NuevoComentario({ legajoId, abierto, onCerrar }: { legajoId: number; ab
             disabled={!tipo}
             helperText={tipo ? undefined : "Elegí primero el tipo de documento."}
             onChange={(e) => setCodigo(e.target.value)}
+            slotProps={{
+              select: {
+                // El menu ya tiene min-width = ancho del campo: con width 0 no
+                // crece con el texto y las respuestas largas bajan de linea.
+                MenuProps: { slotProps: { paper: { sx: { width: 0 } } } },
+              },
+            }}
           >
             {observaciones.map((o) => (
               <MenuItem key={o.codigo} value={o.codigo} sx={{ whiteSpace: "normal" }}>

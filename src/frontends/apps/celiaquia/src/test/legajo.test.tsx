@@ -304,6 +304,24 @@ describe("Agregar comentario", () => {
     );
   });
 
+  it("la lista de respuestas precargadas no es más ancha que el campo", async () => {
+    preparar("tecnico", "ASIGNADO");
+    montar();
+    fireEvent.click(await screen.findByRole("button", { name: "Agregar comentario" }));
+
+    const dialogo = await screen.findByRole("dialog");
+    fireEvent.mouseDown(within(dialogo).getByLabelText(/Tipo de documento/));
+    fireEvent.click(await screen.findByRole("option", { name: "ANSES" }));
+    fireEvent.mouseDown(within(dialogo).getByLabelText("¿Tiene observaciones?"));
+    fireEvent.click(await screen.findByRole("option", { name: "Sí" }));
+    fireEvent.mouseDown(await within(dialogo).findByLabelText(/Respuesta precargada/));
+
+    // El menú de MUI fija min-width = ancho del campo. Con width 0 el papel no
+    // crece con el texto: queda del ancho del campo y las opciones largas bajan de línea.
+    const papel = (await screen.findByRole("listbox")).closest(".MuiPaper-root") as HTMLElement;
+    expect(getComputedStyle(papel).width).toBe("0px");
+  });
+
   it("elegir «Otros» muestra el texto libre y lo exige", async () => {
     preparar("tecnico", "ASIGNADO");
     montar();

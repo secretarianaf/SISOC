@@ -111,41 +111,6 @@ class ValidacionEdadService:
         return True
 
     @staticmethod
-    def validar_relacion_responsable_beneficiario(
-        fecha_nacimiento_responsable, fecha_nacimiento_beneficiario
-    ):
-        """
-        Validación adicional: responsable no puede ser más joven que beneficiario.
-
-        Args:
-            fecha_nacimiento_responsable: fecha de nacimiento del responsable
-            fecha_nacimiento_beneficiario: fecha de nacimiento del beneficiario
-
-        Raises:
-            ValidationError: si el responsable es más joven que el beneficiario
-        """
-        if not fecha_nacimiento_responsable or not fecha_nacimiento_beneficiario:
-            return True
-
-        edad_responsable = ValidacionEdadService.calcular_edad(
-            fecha_nacimiento_responsable
-        )
-        edad_beneficiario = ValidacionEdadService.calcular_edad(
-            fecha_nacimiento_beneficiario
-        )
-
-        if edad_responsable is None or edad_beneficiario is None:
-            return True
-
-        if edad_responsable < edad_beneficiario:
-            raise ValidationError(
-                f"El responsable ({edad_responsable} años) no puede ser más joven "
-                f"que el beneficiario ({edad_beneficiario} años)"
-            )
-
-        return True
-
-    @staticmethod
     def menores_sin_responsable(expediente, excluir_legajo_ids=None):
         """Legajos de menores de 18 sin un adulto responsable en el expediente.
 

@@ -17,6 +17,7 @@ const m = vi.hoisted(() => ({
   revisar: vi.fn(),
   comentarios: vi.fn(),
   crearComentarioTecnico: vi.fn(),
+  catalogoComentarios: vi.fn(),
   motivoPreview: vi.fn(),
   responderRenaper: vi.fn(),
 }));
@@ -30,6 +31,7 @@ vi.mock("../api", () => ({
       revisar: m.revisar,
       comentarios: m.comentarios,
       crearComentarioTecnico: m.crearComentarioTecnico,
+      catalogoComentariosTecnicos: m.catalogoComentarios,
       motivoPreview: m.motivoPreview,
       responderSubsanacionRenaper: m.responderRenaper,
       validarRenaper: vi.fn(),
@@ -98,6 +100,18 @@ beforeEach(() => {
   vi.clearAllMocks();
   m.revisar.mockResolvedValue({});
   m.crearComentarioTecnico.mockResolvedValue({});
+  m.catalogoComentarios.mockResolvedValue([
+    { tipo: "RENAPER", etiqueta: "RENAPER", observaciones: [{ codigo: "OTROS", texto: "Otros", libre: true }] },
+    {
+      tipo: "ANSES",
+      etiqueta: "ANSES",
+      observaciones: [
+        { codigo: "ANSES_REGISTRA_OBRA_SOCIAL", texto: "Según CODEM, registra Obra Social.", libre: false },
+        { codigo: "OTROS", texto: "Otros", libre: true },
+      ],
+    },
+    { tipo: "CONDICION_DIAGNOSTICA", etiqueta: "Condición diagnóstica", observaciones: [{ codigo: "OTROS", texto: "Otros", libre: true }] },
+  ]);
   m.responderRenaper.mockResolvedValue({ detalle: "Respuesta a la subsanación de RENAPER enviada correctamente." });
   m.comentarios.mockResolvedValue([
     {
@@ -259,6 +273,80 @@ describe("Agregar comentario", () => {
 
     await waitFor(() =>
       expect(m.crearComentarioTecnico).toHaveBeenCalledWith(101, { tipo_documento: "ANSES", tiene_observaciones: "NO" }),
+    );
+  });
+
+  it("con observaciones ofrece las respuestas precargadas del tipo y envía el código elegido", async () => {
+    preparar("tecnico", "ASIGNADO");
+    montar();
+    fireEvent.click(await screen.findByRole("button", { name: "Agregar comentario" }));
+
+    const dialogo = await screen.findByRole("dialog");
+    fireEvent.mouseDown(within(dialogo).getByLabelText(/Tipo de documento/));
+    fireEvent.click(await screen.findByRole("option", { name: "ANSES" }));
+    fireEvent.mouseDown(within(dialogo).getByLabelText("¿Tiene observaciones?"));
+    fireEvent.click(await screen.findByRole("option", { name: "Sí" }));
+
+    const confirmar = within(dialogo).getByRole("button", { name: "Agregar comentario" });
+    expect(confirmar).toBeDisabled();
+    fireEvent.mouseDown(await within(dialogo).findByLabelText(/Respuesta precargada/));
+    fireEvent.click(await screen.findByRole("option", { name: "Según CODEM, registra Obra Social." }));
+
+    expect(within(dialogo).queryByLabelText(/Observación/)).toBeNull();
+    expect(confirmar).toBeEnabled();
+    fireEvent.click(confirmar);
+    await waitFor(() =>
+      expect(m.crearComentarioTecnico).toHaveBeenCalledWith(101, {
+        tipo_documento: "ANSES",
+        tiene_observaciones: "SI",
+        observacion_codigo: "ANSES_REGISTRA_OBRA_SOCIAL",
+      }),
+    );
+  });
+
+  it("la lista de respuestas precargadas no es más ancha que el campo", async () => {
+    preparar("tecnico", "ASIGNADO");
+    montar();
+    fireEvent.click(await screen.findByRole("button", { name: "Agregar comentario" }));
+
+    const dialogo = await screen.findByRole("dialog");
+    fireEvent.mouseDown(within(dialogo).getByLabelText(/Tipo de documento/));
+    fireEvent.click(await screen.findByRole("option", { name: "ANSES" }));
+    fireEvent.mouseDown(within(dialogo).getByLabelText("¿Tiene observaciones?"));
+    fireEvent.click(await screen.findByRole("option", { name: "Sí" }));
+    fireEvent.mouseDown(await within(dialogo).findByLabelText(/Respuesta precargada/));
+
+    // El menú de MUI fija min-width = ancho del campo. Con width 0 el papel no
+    // crece con el texto: queda del ancho del campo y las opciones largas bajan de línea.
+    const papel = (await screen.findByRole("listbox")).closest(".MuiPaper-root") as HTMLElement;
+    expect(getComputedStyle(papel).width).toBe("0px");
+  });
+
+  it("elegir «Otros» muestra el texto libre y lo exige", async () => {
+    preparar("tecnico", "ASIGNADO");
+    montar();
+    fireEvent.click(await screen.findByRole("button", { name: "Agregar comentario" }));
+
+    const dialogo = await screen.findByRole("dialog");
+    fireEvent.mouseDown(within(dialogo).getByLabelText(/Tipo de documento/));
+    fireEvent.click(await screen.findByRole("option", { name: "ANSES" }));
+    fireEvent.mouseDown(within(dialogo).getByLabelText("¿Tiene observaciones?"));
+    fireEvent.click(await screen.findByRole("option", { name: "Sí" }));
+    fireEvent.mouseDown(await within(dialogo).findByLabelText(/Respuesta precargada/));
+    fireEvent.click(await screen.findByRole("option", { name: "Otros" }));
+
+    const confirmar = within(dialogo).getByRole("button", { name: "Agregar comentario" });
+    expect(confirmar).toBeDisabled();
+    fireEvent.change(within(dialogo).getByRole("textbox", { name: /Observación/ }), { target: { value: " falta el dorso " } });
+    expect(confirmar).toBeEnabled();
+    fireEvent.click(confirmar);
+    await waitFor(() =>
+      expect(m.crearComentarioTecnico).toHaveBeenCalledWith(101, {
+        tipo_documento: "ANSES",
+        tiene_observaciones: "SI",
+        observacion_codigo: "OTROS",
+        observacion_libre: "falta el dorso",
+      }),
     );
   });
 

@@ -2,10 +2,12 @@ import type { AxiosInstance } from "axios";
 import type { components } from "./openapi";
 import type {
   AccionResultado,
+  ActualizarRegistroErroneoResultado,
   AsignacionTecnico,
   AccionRevision,
   CatalogosRegistroErroneo,
   ComentarioLegajo,
+  TipoComentarioCatalogo,
   CupoMovimiento,
   DocumentoLegajo,
   DatosEditablesLegajo,
@@ -149,7 +151,8 @@ export const celiaquiaApi = (http: AxiosInstance) => ({
      *
      * Las claves de `datos` son las columnas del Excel, asi que el back recibe
      * el diccionario entero y valida con el mismo service que la pantalla
-     * Django. Si la fila sigue invalida responde 400 con `invalid_fields`.
+     * Django. Si la fila sigue invalida responde 400 con `invalid_fields`; si
+     * queda bien, la procesa (crea el legajo o la excluye) y devuelve el resumen.
      */
     actualizarRegistroErroneo: (
       id: number,
@@ -157,7 +160,7 @@ export const celiaquiaApi = (http: AxiosInstance) => ({
       datos: Record<string, string>,
     ) =>
       http
-        .post<AccionResultado>(
+        .post<ActualizarRegistroErroneoResultado>(
           `expedientes/${id}/registros-erroneos/${registroId}/actualizar/`,
           { datos },
         )
@@ -354,6 +357,12 @@ export const celiaquiaApi = (http: AxiosInstance) => ({
     comentarios: (id: number) =>
       http
         .get<ComentarioLegajo[]>(`legajos/${id}/comentarios/`)
+        .then((r) => r.data),
+
+    /** Respuestas precargadas del comentario tecnico, por tipo de documento (solo Nacion). */
+    catalogoComentariosTecnicos: () =>
+      http
+        .get<TipoComentarioCatalogo[]>("legajos/comentarios-tecnicos/catalogo/")
         .then((r) => r.data),
 
     /** Alta de un comentario tecnico estructurado (tipo + Si/No + observacion). */

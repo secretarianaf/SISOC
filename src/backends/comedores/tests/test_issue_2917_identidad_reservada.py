@@ -315,8 +315,9 @@ def test_guardar_solo_acepta_post(admin_client):
     assert admin_client.get(_url_guardar(_comedor(SECOS))).status_code == 405
 
 
-def test_el_legajo_muestra_el_dato_en_convenio_y_en_nomina(admin_client):
-    comedor = _comedor(TRADICIONAL)
+@pytest.mark.parametrize("programa", [TRADICIONAL, SECOS])
+def test_el_legajo_muestra_el_dato_solo_en_nomina(admin_client, programa):
+    comedor = _comedor(programa)
     ComedorDatosConvenioPnud.objects.create(
         comedor=comedor, personas_conveniadas=8, personas_identidad_reservada=3
     )
@@ -324,8 +325,9 @@ def test_el_legajo_muestra_el_dato_en_convenio_y_en_nomina(admin_client):
     html = admin_client.get(reverse("comedor_detalle", args=[comedor.pk])).content
     html = " ".join(html.decode().split())
 
-    # Cuadro "Datos del Convenio".
-    assert f'{ETIQUETA}</span> <span class="d-block fw-bold">3</span>' in html
+    # El cuadro "Datos del Convenio" está, pero sin el dato.
+    assert 'Personas Conveniadas</span> <span class="d-block fw-bold">8</span>' in html
+    assert ETIQUETA not in html
     # Apartado "Nómina", junto a los demás contadores.
     assert (
         '<div class="fw-bold fs-2 mb-0 py-0 text-white">3</div> '

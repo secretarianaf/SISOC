@@ -9,7 +9,12 @@ from django.core import signing
 from django.urls import reverse
 
 from ciudadanos.models import Ciudadano
-from centrodeinfancia.models import CentroDeInfancia, NominaCentroInfancia
+from centrodeinfancia.models import (
+    CentroDeInfancia,
+    NominaCentroInfancia,
+    ValidacionRenaperNomina,
+)
+from centrodeinfancia.services_renaper_intentos import evaluar_intento_renaper
 from centrodeinfancia.tests.test_destinatario_form import datos_validos
 
 pytestmark = pytest.mark.django_db
@@ -329,3 +334,301 @@ def test_renaper_sin_respuesta_avisa_y_deja_cargar_a_mano(client, url_name):
     ]
     assert response.context["mostrar_formulario"] is True
     assert response.context["form"].initial["dni"] == "30111222"
+
+
+# --- Registro del resultado de cada intento (#3033) -------------------------
+
+VISTA_RENAPER = "centrodeinfancia.views.obtener_datos_ciudadano_desde_renaper"
+
+
+def _postear(client, alta, resultado=None, **extra):
+    url, data, token, result = alta
+    with patch(VISTA_RENAPER, return_value=resultado or result):
+        return client.post(url, {**data, "renaper_prefill_token": token, **extra}), data
+
+
+def _intento():
+    return ValidacionRenaperNomina.objects.get()
+
+
+def _sin_valores_renaper(intento, result):
+    guardado = str(
+        [intento.resultado, intento.campos, intento.error_tipo, intento.usuario_id]
+    )
+    valores = (
+        result["data"].get("apellido"),
+        result["data"].get("nombre"),
+        str(result["data"].get("fecha_nacimiento")),
+        "RAW_RENAPER_NO_PUBLICAR",
+    )
+    for valor in filter(None, valores):
+        assert valor not in guardado
+
+
+def test_intento_validado_se_registra_sin_valores(client, alta):
+    response, data = _postear(client, alta)
+    assert response.status_code == 302
+    nomina = NominaCentroInfancia.objects.get()
+    intento = _intento()
+    assert intento.nomina == nomina
+    assert intento.resultado == "validado"
+    assert intento.campos == []
+    assert intento.error_tipo == ""
+    assert intento.usuario.username == "renaper-alta"
+    assert intento.fecha is not None
+    _sin_valores_renaper(intento, alta[3])
+    assert Ciudadano.objects.get(documento=data["dni"]).origen_dato == "renaper"
+
+
+@pytest.mark.parametrize(
+    "cambios,campos",
+    [
+        (
+            {"nombre": "Otra persona"},
+            [{"campo": "nombre", "motivo": "no_coincide"}],
+        ),
+        (
+            {"fecha_nacimiento": "2000-01-01"},
+            [{"campo": "fecha_nacimiento", "motivo": "no_coincide"}],
+        ),
+        (
+            {"apellido": "Gómez", "nombre": ""},
+            [
+                {"campo": "nombre", "motivo": "faltante"},
+                {"campo": "apellido", "motivo": "no_coincide"},
+            ],
+        ),
+    ],
+)
+def test_intento_discrepancia_conserva_los_campos(client, alta, cambios, campos):
+    result = deepcopy(alta[3])
+    result["data"].update(cambios)
+    response, data = _postear(client, alta, result)
+    assert response.status_code == 302
+    intento = _intento()
+    assert intento.resultado == "discrepancia"
+    assert intento.campos == campos
+    _sin_valores_renaper(intento, result)
+    ciudadano = Ciudadano.objects.get(documento=data["dni"])
+    assert ciudadano.origen_dato == "manual"
+    assert ciudadano.estado_validacion_renaper == Ciudadano.RENAPER_NO_CONSULTADO
+    assert (ciudadano.apellido, ciudadano.nombre) == (data["apellido"], data["nombre"])
+
+
+def test_intento_datos_incompletos_informa_el_campo_faltante(client, alta):
+    resultado = {
+        "success": False,
+        "message": "RENAPER no devolvió datos mínimos para crear el ciudadano.",
+        "error_type": "datos_incompletos",
+        "campos_faltantes": ["fecha_nacimiento"],
+    }
+    response, _ = _postear(client, alta, resultado)
+    assert response.status_code == 302
+    intento = _intento()
+    assert intento.resultado == "discrepancia"
+    assert intento.campos == [{"campo": "fecha_nacimiento", "motivo": "faltante"}]
+
+
+def test_intento_sin_coincidencia_por_dni_distinto(client, alta):
+    result = deepcopy(alta[3])
+    result["data"]["documento"] = 99999999
+    response, data = _postear(client, alta, result)
+    assert response.status_code == 302
+    intento = _intento()
+    assert (intento.resultado, intento.campos) == ("sin_coincidencia", [])
+    assert Ciudadano.objects.get(documento=data["dni"]).origen_dato == "manual"
+
+
+def test_intento_sin_coincidencia_por_no_match(client, alta):
+    resultado = {"success": False, "message": "x", "error_type": "no_match"}
+    response, _ = _postear(client, alta, resultado)
+    assert response.status_code == 302
+    intento = _intento()
+    assert (intento.resultado, intento.error_tipo) == ("sin_coincidencia", "no_match")
+
+
+def test_intento_fallecido(client, alta):
+    resultado = {"success": False, "message": "x", "error_type": "fallecido"}
+    response, data = _postear(client, alta, resultado)
+    assert response.status_code == 302
+    intento = _intento()
+    assert (intento.resultado, intento.error_tipo) == ("fallecido", "fallecido")
+    assert Ciudadano.objects.get(documento=data["dni"]).origen_dato == "manual"
+
+
+@pytest.mark.parametrize(
+    "resultado,tipo",
+    [
+        ({"success": False, "error_type": "timeout"}, "timeout"),
+        ({"success": False, "message": "sin tipo"}, "desconocido"),
+        ({"success": False, "error_type": "unexpected_error"}, "unexpected_error"),
+    ],
+)
+def test_intento_error_tecnico(client, alta, resultado, tipo):
+    response, _ = _postear(client, alta, resultado)
+    assert response.status_code == 302
+    intento = _intento()
+    assert (intento.resultado, intento.error_tipo) == ("error_tecnico", tipo)
+    assert "sin tipo" not in str(intento.error_tipo)
+
+
+def test_intento_error_tecnico_ante_excepcion(client, alta):
+    url, data, token, _ = alta
+    with patch(VISTA_RENAPER, side_effect=TimeoutError("detalle privado")):
+        response = client.post(url, {**data, "renaper_prefill_token": token})
+    assert response.status_code == 302
+    intento = _intento()
+    assert (intento.resultado, intento.error_tipo) == ("error_tecnico", "excepcion")
+    assert "detalle privado" not in intento.error_tipo
+
+
+def test_sin_intento_real_no_registra_nada(client, alta):
+    url, data, _, _ = alta
+    with patch(VISTA_RENAPER) as consultar:
+        response = client.post(url, data)  # sin token: no hubo precarga RENAPER
+    assert response.status_code == 302
+    consultar.assert_not_called()
+    assert not ValidacionRenaperNomina.objects.exists()
+
+
+def test_ciudadano_local_existente_no_registra_intento(client, alta):
+    url, data, token, result = alta
+    Ciudadano.objects.create(
+        documento=data["dni"],
+        apellido=data["apellido"],
+        nombre=data["nombre"],
+        fecha_nacimiento=data["fecha_nacimiento"],
+    )
+    response, _ = _postear(client, alta)
+    assert response.status_code == 302
+    assert NominaCentroInfancia.objects.count() == 1
+    assert not ValidacionRenaperNomina.objects.exists()
+
+
+def test_nomina_rechazada_no_registra_intento(client, alta):
+    url, data, token, result = alta
+    with patch(
+        "centrodeinfancia.views.tiene_nomina_cdi_vigente_en_otro_centro",
+        return_value=True,
+    ):
+        response, _ = _postear(client, alta)
+    assert response.status_code == 200
+    assert not NominaCentroInfancia.objects.exists()
+    assert not ValidacionRenaperNomina.objects.exists()
+
+
+def test_dni_distinto_del_token_no_es_un_intento():
+    valores = {
+        "dni": "30111222",
+        "apellido": "A",
+        "nombre": "B",
+        "fecha_nacimiento": "2024-01-01",
+    }
+    datos = {**valores, "dni": "30111999"}
+    assert evaluar_intento_renaper(datos, valores, lambda dni: 1 / 0) is None
+    assert evaluar_intento_renaper(datos, {}, lambda dni: 1 / 0) is None
+
+
+def test_datos_tipeados_distintos_a_los_firmados_son_discrepancia_sin_reconsultar():
+    valores = {
+        "dni": "30111222",
+        "apellido": "Pérez",
+        "nombre": "Ana",
+        "fecha_nacimiento": "2024-01-01",
+    }
+    datos = {**valores, "nombre": "Luisa", "apellido": "Gomez"}
+
+    def no_consultar(dni):
+        raise AssertionError("no debe reconsultar")
+
+    intento = evaluar_intento_renaper(datos, valores, no_consultar)
+
+    assert intento.resultado == "discrepancia"
+    assert intento.campos == [
+        {"campo": "nombre", "motivo": "no_coincide"},
+        {"campo": "apellido", "motivo": "no_coincide"},
+    ]
+    assert intento.payload == {"origen_dato": "manual"}
+
+
+# --- Ficha: nativa y v2 -------------------------------------------------------
+
+
+def _ficha_urls(nomina):
+    return (
+        reverse(
+            "centrodeinfancia_nomina_destinatario_ver",
+            args=[nomina.centro_id, nomina.pk],
+        ),
+        f"/api/web/cdi/centros/{nomina.centro_id}/nomina/{nomina.pk}/",
+    )
+
+
+def _habilitar_web():
+    perfil = User.objects.get(username="renaper-alta").profile
+    perfil.acceso_web = True
+    perfil.must_change_password = False
+    perfil.needs_profile_confirmation = False
+    perfil.save()
+
+
+@pytest.fixture(name="ficha_con_intentos")
+def ficha_con_intentos_fixture(client, alta):
+    result = deepcopy(alta[3])
+    result["data"].update({"apellido": "Gómez", "nombre": ""})
+    _postear(client, alta, result)
+    nomina = NominaCentroInfancia.objects.get()
+    return nomina, result
+
+
+def test_ficha_nativa_muestra_intentos_sin_valores_de_renaper(
+    client, ficha_con_intentos
+):
+    nomina, result = ficha_con_intentos
+    html = client.get(_ficha_urls(nomina)[0]).content.decode()
+    assert "Validación RENAPER" in html
+    assert "Discrepancia" in html
+    assert "Nombre: falta; Apellido: no coincide" in html
+    assert "Gómez" not in html
+    assert "RAW_RENAPER_NO_PUBLICAR" not in html
+    assert "Sin intentos registrados" not in html
+
+
+def test_ficha_nativa_sin_intentos_lo_indica(client, alta):
+    _postear(client, alta, {"success": True, "data": {}})
+    nomina = NominaCentroInfancia.objects.get()
+    nomina.validaciones_renaper.all().delete()
+    html = client.get(_ficha_urls(nomina)[0]).content.decode()
+    assert "Sin intentos registrados" in html
+
+
+def test_ficha_v2_muestra_intentos_igual_que_la_nativa(client, ficha_con_intentos):
+    nomina, _ = ficha_con_intentos
+    nativa, web = _ficha_urls(nomina)
+    _habilitar_web()
+    respuesta = client.get(web)
+    assert respuesta.status_code == 200
+    secciones = {s["key"]: s for s in respuesta.json()["sections"]}
+    seccion = secciones["validacion_renaper"]
+    assert seccion["title"] == "Validación RENAPER"
+    (bloque,) = seccion["blocks"]
+    assert bloque["kind"] == "fields"
+    (item,) = bloque["items"]
+    assert item["label"].endswith(" — Discrepancia")
+    assert item["value"] == "Nombre: falta; Apellido: no coincide"
+    assert "Gómez" not in respuesta.content.decode()
+    html = client.get(nativa).content.decode()
+    assert item["label"] in html
+
+
+def test_ficha_v2_sin_intentos_muestra_texto(client, alta):
+    _postear(client, alta, {"success": True, "data": {}})
+    nomina = NominaCentroInfancia.objects.get()
+    nomina.validaciones_renaper.all().delete()
+    _habilitar_web()
+    secciones = {
+        s["key"]: s for s in client.get(_ficha_urls(nomina)[1]).json()["sections"]
+    }
+    assert secciones["validacion_renaper"]["blocks"] == [
+        {"kind": "text", "text": "Sin intentos registrados"}
+    ]

@@ -7,6 +7,7 @@ from ciudadanos.models import Ciudadano
 from ciudadanos.services_importacion_masiva import _build_ciudadano_payload_from_renaper
 from ciudadanos.services_renaper_validacion import (
     build_validacion_renaper_payload,
+    campos_identidad_discrepantes,
     identidad_coincide,
 )
 
@@ -75,3 +76,40 @@ def test_identidad_incompleta_nunca_coincide(campo):
     datos = {"apellido": "Pérez", "nombre": "Ana", "fecha_nacimiento": "2024-01-15"}
     datos[campo] = ""
     assert not identidad_coincide(datos, datos)
+
+
+_BASE = {"apellido": "Pérez", "nombre": "Ana", "fecha_nacimiento": "2024-01-15"}
+
+
+def test_discrepancias_vacias_si_todo_coincide():
+    remoto = {"apellido": "PEREZ", "nombre": "ana", "fecha_nacimiento": "15/01/2024"}
+    assert campos_identidad_discrepantes(_BASE, remoto) == []
+
+
+@pytest.mark.parametrize(
+    "campo,remoto,motivo",
+    [
+        ("apellido", "Gómez", "no_coincide"),
+        ("nombre", "Luis", "no_coincide"),
+        ("fecha_nacimiento", "2020-02-02", "no_coincide"),
+        ("apellido", "", "faltante"),
+        ("nombre", None, "faltante"),
+        ("fecha_nacimiento", "", "faltante"),
+        ("fecha_nacimiento", "no-es-fecha", "faltante"),
+    ],
+)
+def test_discrepancia_por_campo_distingue_falta_de_diferencia(campo, remoto, motivo):
+    datos_renaper = {**_BASE, campo: remoto}
+    assert campos_identidad_discrepantes(_BASE, datos_renaper) == [
+        {"campo": campo, "motivo": motivo}
+    ]
+    assert not identidad_coincide(_BASE, datos_renaper)
+
+
+def test_discrepancias_informa_varios_campos_en_orden_estable():
+    remoto = {"apellido": "Gómez", "nombre": "", "fecha_nacimiento": "2020-02-02"}
+    assert campos_identidad_discrepantes(_BASE, remoto) == [
+        {"campo": "nombre", "motivo": "faltante"},
+        {"campo": "apellido", "motivo": "no_coincide"},
+        {"campo": "fecha_nacimiento", "motivo": "no_coincide"},
+    ]

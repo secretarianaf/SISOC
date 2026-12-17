@@ -531,5 +531,37 @@
         "activo": true,
         "permisos": []
     }
+},
+{
+    "model": "dashboard.tablero",
+    "pk": 44,
+    "fields": {
+        "nombre": "Celiaquía Seguimiento",
+        "slug": "celiaquia-seguimiento",
+        "grupo_menu": "",
+        "subgrupo_menu": "",
+        "url": "",
+        "ruta_interna": "/celiaquia/tablero/",
+        "mensaje_construccion": "",
+        "orden": 44,
+        "activo": true,
+        "permisos": []
+    }
+},
+{
+    "model": "dashboard.tablero",
+    "pk": 291203,
+    "fields": {
+        "nombre": "Becas Progresar · Curso obligatorio",
+        "slug": "becas-progresar-curso-obligatorio",
+        "grupo_menu": "",
+        "subgrupo_menu": "",
+        "url": "",
+        "ruta_interna": "/dashboard/progresar-curso-obligatorio/",
+        "mensaje_construccion": "",
+        "orden": 45,
+        "activo": true,
+        "permisos": []
+    }
 }
 ]

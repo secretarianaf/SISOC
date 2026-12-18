@@ -20,6 +20,8 @@ EXPECTED_REVISION=""
 DIFF_BASE=""
 
 # Internal handshake with deploy_verified.sh; never infer phase from exit codes.
+# precut: the running stack and the database are untouched.
+# cut: a step that changes the running stack or its data already started.
 record_runtime_phase() {
   if [[ "$DRY_RUN" -eq 0 && -n "${SISOC_DEPLOY_PHASE_FILE:-}" ]]; then
     printf '%s' "$1" > "$SISOC_DEPLOY_PHASE_FILE"
@@ -57,6 +59,11 @@ Opciones:
                             SISOC-Mobile debe estar en branch main.
                             Requiere acceso autenticado al repositorio privado.
   -h, --help                Muestra esta ayuda.
+
+Variables:
+  DEPLOY_BUILD_PARALLELISM  Imagenes que se construyen a la vez (entorno o .env).
+                            0 = sin limite. Default: 1 en homologacion y
+                            produccion, 0 en el resto.
 
 Mapeo por entorno:
   ENVIRONMENT=dev|local|development -> docker-compose.yml
@@ -335,6 +342,72 @@ configure_mobile() {
   fi
 }
 
+# Cuantas imagenes se construyen a la vez. Compose construye todo en paralelo
+# y su limite propio depende de la version de Buildx; por eso se construye
+# por lotes. Un build interrumpido en produccion (#3091) quedo resuelto con
+# builds secuenciales: es el default de HML y PRD.
+configure_build_parallelism() {
+  local environment="$1"
+  BUILD_PARALLELISM="${DEPLOY_BUILD_PARALLELISM:-$(read_env_value DEPLOY_BUILD_PARALLELISM || true)}"
+  if [[ -z "$BUILD_PARALLELISM" ]]; then
+    case "$environment" in
+      homologacion|hml|staging|prd|prod|production|produccion) BUILD_PARALLELISM=1 ;;
+      *) BUILD_PARALLELISM=0 ;;
+    esac
+  fi
+  [[ "$BUILD_PARALLELISM" =~ ^[0-9]+$ ]] \
+    || fail "DEPLOY_BUILD_PARALLELISM debe ser un entero (0 = sin limite)."
+  # Base 10: "08" no es un octal invalido.
+  BUILD_PARALLELISM=$((10#$BUILD_PARALLELISM))
+  if [[ "$BUILD_PARALLELISM" -eq 0 ]]; then
+    log "build_parallelism=sin limite"
+  else
+    log "build_parallelism=$BUILD_PARALLELISM"
+  fi
+}
+
+build_failed() {
+  local status="$1"
+  shift
+  printf '[%s] ERROR: Fallo el build (%s) con codigo %s, antes del corte: los servicios en ejecucion y la base no cambiaron.\n' \
+    "$SCRIPT_NAME" "$*" "$status" >&2
+  exit "$status"
+}
+
+# build_images COMPOSE... -- [SERVICIO...]: sin servicios construye los del
+# compose (los mismos que "compose build" sin argumentos).
+build_images() {
+  local -a compose=() services=()
+  while [[ $# -gt 0 && "$1" != -- ]]; do
+    compose+=("$1")
+    shift
+  done
+  [[ $# -gt 0 ]] && shift
+  services=("$@")
+
+  local status=0
+  if [[ "$BUILD_PARALLELISM" -eq 0 ]]; then
+    run "${compose[@]}" build "${services[@]}" || build_failed "$?" "${services[*]:-todos}"
+    return 0
+  fi
+  if [[ "${#services[@]}" -eq 0 ]]; then
+    local listed
+    listed="$("${compose[@]}" config --services)" \
+      || fail "No se pudieron listar los servicios a construir; no se bajo Docker."
+    read -r -d '' -a services <<< "$listed" || true
+    [[ "${#services[@]}" -gt 0 ]] \
+      || fail "Compose no devolvio servicios a construir; no se bajo Docker."
+  fi
+  local index
+  for ((index = 0; index < ${#services[@]}; index += BUILD_PARALLELISM)); do
+    local -a batch=("${services[@]:index:BUILD_PARALLELISM}")
+    run "${compose[@]}" build "${batch[@]}" || {
+      status=$?
+      build_failed "$status" "${batch[*]}"
+    }
+  done
+}
+
 # Mueve los documentos de intervenciones CDI a media/cdi/documentacion/ con el
 # migrador (grafo completo, necesario para comprobar el uso de Comedores). El
 # comando es idempotente y no destructivo (copia, verifica SHA-256, actualiza la
@@ -380,6 +453,8 @@ main() {
   ENVIRONMENT="$(printf '%s' "$ENVIRONMENT" | tr '[:upper:]' '[:lower:]')"
 
   compose_for_environment "$ENVIRONMENT"
+  configure_build_parallelism "$ENVIRONMENT"
+  record_runtime_phase precut
   [[ "$WITHOUT_MOBILE" -eq 1 ]] && WITH_MOBILE=0
   ensure_clean_branch "$ROOT_DIR" "$EXPECTED_BRANCH" CURRENT_BRANCH "SISOC"
   configure_mobile
@@ -476,8 +551,7 @@ main() {
     homologacion|hml|staging)
       runtime_setup=("${compose[@]}" --profile hml-runtime run --rm --no-deps runtime_permissions)
       if [[ "$MODO" != ninguno ]]; then
-        record_runtime_phase precut
-        run "${compose[@]}" --profile hml-runtime build runtime_permissions
+        build_images "${compose[@]}" --profile hml-runtime -- runtime_permissions
         # Prepare private backup and ACLs while the previous services still run.
         # Repeat after migrations, which may create files under another identity.
         run "${runtime_setup[@]}"
@@ -491,24 +565,24 @@ main() {
     selectivo)
       # Solo se reconstruyen y recrean los servicios afectados: el resto sigue
       # corriendo con su imagen anterior.
-      run "${compose[@]}" build "${servicios[@]}"
+      build_images "${compose[@]}" -- "${servicios[@]}"
       # El migrador se construye siempre: tambien lo usa el movimiento de
       # documentos CDI, que corre en cada deploy aunque no haya migraciones.
-      run "${compose[@]}" --profile migrate build migrator
+      build_images "${compose[@]}" --profile migrate -- migrator
+      # Desde aca cambian la base o los archivos en uso.
+      record_runtime_phase cut
       if [[ "$MIGRAR" -eq 1 ]]; then
-        if [[ "${#runtime_setup[@]}" -gt 0 ]]; then record_runtime_phase cut; fi
         run "${compose[@]}" --profile migrate run --rm migrator
       fi
       mover_documentacion_cdi "${compose[@]}"
       if [[ "${#runtime_setup[@]}" -gt 0 ]]; then run "${runtime_setup[@]}"; fi
-      if [[ "${#runtime_setup[@]}" -gt 0 ]]; then record_runtime_phase cut; fi
       run "${compose[@]}" up -d --no-deps "${servicios[@]}"
       ;;
     completo)
       # Construir todo antes de detener los servicios anteriores.
-      run "${compose[@]}" build
-      run "${compose[@]}" --profile migrate build migrator
-      if [[ "${#runtime_setup[@]}" -gt 0 ]]; then record_runtime_phase cut; fi
+      build_images "${compose[@]}" --
+      build_images "${compose[@]}" --profile migrate -- migrator
+      record_runtime_phase cut
       run "${compose[@]}" "${DOWN_ARGS[@]}"
       run "${compose[@]}" --profile migrate run --rm migrator
       mover_documentacion_cdi "${compose[@]}"

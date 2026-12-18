@@ -145,9 +145,8 @@ jobs:
                       exit 1
                   fi
 
-                  [[ "$(git -C "$APP_ROOT" branch --show-current)" == "homologacion" ]]
-                  git -C "$APP_ROOT" diff --quiet
-                  git -C "$APP_ROOT" diff --cached --quiet
+                  # Branch y checkout limpio los valida el wrapper con un error
+                  # explicito y antes de tocar Docker (#3091).
                   deploy_script="$(mktemp "${RUNNER_TEMP:-/tmp}/sisoc-deploy-verified.XXXXXXXX")"
                   git -C "$APP_ROOT" show "$EXPECTED_SHA:src/scripts/operacion/deploy_verified.sh" > "$deploy_script"
                   SISOC_ROOT_DIR="$APP_ROOT" bash "$deploy_script" \
@@ -239,9 +238,8 @@ jobs:
                       } >> "$GITHUB_STEP_SUMMARY"
                       exit 1
                   fi
-                  [[ "$(git -C "$APP_ROOT" branch --show-current)" == "main" ]]
-                  git -C "$APP_ROOT" diff --quiet
-                  git -C "$APP_ROOT" diff --cached --quiet
+                  # Branch y checkout limpio los valida el wrapper con un error
+                  # explicito y antes de tocar Docker (#3091).
                   deploy_script="$(mktemp "${RUNNER_TEMP:-/tmp}/sisoc-deploy-verified.XXXXXXXX")"
                   git -C "$APP_ROOT" show "$EXPECTED_SHA:src/scripts/operacion/deploy_verified.sh" > "$deploy_script"
                   SISOC_ROOT_DIR="$APP_ROOT" bash "$deploy_script" \

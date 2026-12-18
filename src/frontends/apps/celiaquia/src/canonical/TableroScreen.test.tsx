@@ -84,7 +84,7 @@ it("opens the selected expediente on its canonical URL when allowed", async () =
 it("treats a FINALIZADO expediente as finished, not in progress", async () => {
   mount("", { ...datos, expedientes: [{ ...datos.expedientes[0], est: "FINALIZADO" }, ...datos.expedientes.slice(1)] });
   fireEvent.change(await screen.findByLabelText("Expediente"), { target: { value: "5" } });
-  expect(screen.getByText(/Expediente #5/)).toHaveTextContent("Salta · Finalizado ·");
+  expect(screen.getByText(/Expediente #5/).parentElement).toHaveTextContent("Salta · Finalizado ·");
   const kpis = screen.getByRole("region", { name: "Cifras principales" });
   expect(within(kpis).getByRole("img", { name: "Cruce finalizado: 1, En proceso: 0" })).toBeInTheDocument();
 });

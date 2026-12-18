@@ -169,3 +169,18 @@ def test_health_urls_worker_lee_el_manifest_de_estaticos():
     )[0]
 
     assert "- ./static_root:/sisoc/static_root:ro" in worker
+
+
+def test_precondiciones_del_checkout_fallan_con_mensaje_del_wrapper():
+    """#3091: un `git diff --quiet` suelto cortaba el job con exit 1 sin explicar."""
+    for job, next_job in (
+        ("deploy-homologacion", "deploy-produccion"),
+        ("deploy-produccion", "promover-produccion-a-homologacion"),
+    ):
+        source = _job(job, next_job)
+        assert "diff --quiet" not in source
+        assert "branch --show-current" not in source
+    wrapper = VERIFIED_DEPLOY.read_text(encoding="utf-8")
+    checks = wrapper.index("diff --quiet || fail_dirty_checkout tracked")
+    assert checks < wrapper.index("fetch origin --no-tags")
+    assert checks < wrapper.index("trap rollback_on_exit EXIT")

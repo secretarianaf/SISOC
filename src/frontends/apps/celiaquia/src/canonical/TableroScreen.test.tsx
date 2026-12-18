@@ -23,9 +23,9 @@ const datos = {
   tramos: ["0-5", "6-12", "13-17", "18-29", "30-44", "45-64", "65+"],
 };
 
-function mount(urlExpediente: string) {
+function mount(urlExpediente: string, data: typeof datos = datos) {
   window.history.pushState({}, "", "/celiaquia/tablero/");
-  const fetchMock = vi.fn().mockResolvedValue(json({ version: 1, datos, url_expediente: urlExpediente, messages: [] }));
+  const fetchMock = vi.fn().mockResolvedValue(json({ version: 1, datos: data, url_expediente: urlExpediente, messages: [] }));
   vi.stubGlobal("fetch", fetchMock);
   render(<TableroScreen />);
   return fetchMock;
@@ -79,6 +79,14 @@ it("opens the selected expediente on its canonical URL when allowed", async () =
   fireEvent.click(await screen.findByRole("button", { name: "Filtrar por el expediente #5" }));
   expect(screen.getByRole("link", { name: "Abrir en SISOC" })).toHaveAttribute("href", "/celiaquia/expedientes/5/");
   expect(document.getElementById("cel-chip-alcance")).toHaveTextContent(/^Todas las provincias · expediente #5$/);
+});
+
+it("treats a FINALIZADO expediente as finished, not in progress", async () => {
+  mount("", { ...datos, expedientes: [{ ...datos.expedientes[0], est: "FINALIZADO" }, ...datos.expedientes.slice(1)] });
+  fireEvent.change(await screen.findByLabelText("Expediente"), { target: { value: "5" } });
+  expect(screen.getByText(/Expediente #5/)).toHaveTextContent("Salta · Finalizado ·");
+  const kpis = screen.getByRole("region", { name: "Cifras principales" });
+  expect(within(kpis).getByRole("img", { name: "Cruce finalizado: 1, En proceso: 0" })).toBeInTheDocument();
 });
 
 it("reports a denied projection", async () => {

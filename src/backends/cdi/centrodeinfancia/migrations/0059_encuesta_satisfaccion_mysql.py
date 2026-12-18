@@ -12,7 +12,8 @@ Crea:
 Requiere que el usuario de la migración tenga los privilegios ``TRIGGER`` y
 ``CREATE VIEW``; con el binlog activo, MySQL puede pedir además ``SUPER`` o
 ``log_bin_trust_function_creators = 1``. Es idempotente: si falla, se corrige
-el permiso y se vuelve a correr.
+el permiso y se vuelve a correr. Solo homologación permite completar la
+migración sin los triggers si MySQL devuelve 1419. La vista es obligatoria.
 
 Las etiquetas están congeladas acá a propósito: una migración no importa el
 código vivo. Si cambia una etiqueta, va en una migración nueva.
@@ -20,7 +21,10 @@ En SQLite (tests y desarrollo local) no hace nada; la inmutabilidad la cubre el
 modelo.
 """
 
-from django.db import migrations
+import warnings
+
+from django.conf import settings
+from django.db import OperationalError, migrations
 
 TABLA = "centrodeinfancia_encuestasatisfaccionrespuesta"
 VISTA = "v_210SatisfaccionCDI_descarga"
@@ -183,10 +187,38 @@ FROM `{TABLA}` r
 def crear_objetos_mysql(apps, schema_editor):
     if schema_editor.connection.vendor != "mysql":
         return
-    schema_editor.execute(f"DROP TRIGGER IF EXISTS `{TRIGGER_UPDATE}`")
-    schema_editor.execute(f"DROP TRIGGER IF EXISTS `{TRIGGER_DELETE}`")
-    schema_editor.execute(_sql_trigger_update())
-    schema_editor.execute(_sql_trigger_delete())
+    homologacion = settings.ENVIRONMENT == "homologacion"
+    existentes = set()
+    if homologacion:
+        # No perder protecciones existentes si MySQL impide recrearlas.
+        with schema_editor.connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT TRIGGER_NAME FROM information_schema.TRIGGERS "
+                "WHERE TRIGGER_SCHEMA = DATABASE() AND EVENT_OBJECT_TABLE = %s",
+                [TABLA],
+            )
+            existentes = {nombre for (nombre,) in cursor.fetchall()}
+    else:
+        schema_editor.execute(f"DROP TRIGGER IF EXISTS `{TRIGGER_UPDATE}`")
+        schema_editor.execute(f"DROP TRIGGER IF EXISTS `{TRIGGER_DELETE}`")
+
+    for nombre, generar_sql in (
+        (TRIGGER_UPDATE, _sql_trigger_update),
+        (TRIGGER_DELETE, _sql_trigger_delete),
+    ):
+        if nombre in existentes:
+            continue
+        try:
+            schema_editor.execute(generar_sql())
+        except OperationalError as exc:
+            if not homologacion or exc.args[:1] != (1419,):
+                raise
+            warnings.warn(
+                f"Encuesta CDI: MySQL 1419 en homologación. No se instaló {nombre}; "
+                "la base no garantiza la inmutabilidad completa de las respuestas.",
+                RuntimeWarning,
+                stacklevel=2,
+            )
     schema_editor.execute(_sql_vista())
 
 

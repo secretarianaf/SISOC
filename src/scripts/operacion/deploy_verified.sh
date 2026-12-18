@@ -64,11 +64,30 @@ case "$DEPLOY_ENVIRONMENT" in
 esac
 
 COMPOSE=(docker compose "${COMPOSE_FILES[@]}" --project-directory "$ROOT_DIR")
+RECOVERY_DOC="docs/operacion/deploy_automatizado.md#checkout-con-cambios-despues-de-un-fallo"
+
+# Un rollback interrumpido puede dejar el checkout a medio restaurar. El deploy
+# no lo limpia solo (podria haber cambios manuales): informa que encontro.
+fail_dirty_checkout() {
+  local kind="$1"
+  local changes count
+  changes="$(git -C "$ROOT_DIR" status --porcelain --untracked-files=no 2>/dev/null || true)"
+  count="$(grep -c . <<<"$changes" || true)"
+  {
+    printf '[deploy-verified] ERROR: El checkout tiene cambios %s: %s archivos tracked modificados o staged. No se toco Docker ni la base.\n' \
+      "$kind" "$count"
+    head -n 20 <<<"$changes" | sed 's/^/[deploy-verified]   /'
+    printf '[deploy-verified] Recuperacion sin descartar cambios: ver %s.\n' "$RECOVERY_DOC"
+  } >&2
+  exit 1
+}
+
 [[ -d "$ROOT_DIR/.git" ]] || fail "SISOC_ROOT_DIR no apunta a un checkout Git."
-[[ "$(git -C "$ROOT_DIR" branch --show-current)" == "$EXPECTED_BRANCH" ]] \
-  || fail "El checkout no esta en $EXPECTED_BRANCH."
-git -C "$ROOT_DIR" diff --quiet || fail "El checkout tiene cambios tracked."
-git -C "$ROOT_DIR" diff --cached --quiet || fail "El checkout tiene cambios staged."
+current_branch="$(git -C "$ROOT_DIR" branch --show-current)"
+[[ "$current_branch" == "$EXPECTED_BRANCH" ]] \
+  || fail "El checkout esta en '${current_branch:-HEAD desacoplado}', no en $EXPECTED_BRANCH. No se toco Docker ni la base."
+git -C "$ROOT_DIR" diff --quiet || fail_dirty_checkout tracked
+git -C "$ROOT_DIR" diff --cached --quiet || fail_dirty_checkout staged
 
 git -C "$ROOT_DIR" fetch origin --no-tags "$EXPECTED_BRANCH:refs/remotes/origin/$EXPECTED_BRANCH"
 remote_revision="$(git -C "$ROOT_DIR" rev-parse "origin/$EXPECTED_BRANCH")"
@@ -172,6 +191,15 @@ cleanup_old_images() {
   docker builder prune -f --filter until=72h >/dev/null
 }
 
+write_failure_summary() {
+  [[ -n "${GITHUB_STEP_SUMMARY:-}" ]] || return 0
+  {
+    echo "### Deploy $DEPLOY_ENVIRONMENT fallido $1"
+    echo "- Revision intentada: \`$EXPECTED_REVISION\`"
+    echo "- $2"
+  } >> "$GITHUB_STEP_SUMMARY" || true
+}
+
 rollback_on_exit() {
   local failed_status=$?
   trap - EXIT
@@ -183,13 +211,19 @@ rollback_on_exit() {
   fi
 
   if [[ "$refresh_phase" == precut ]]; then
-    echo "::warning::Fallo previo al corte; se restaura el checkout sin recrear servicios."
-    git -C "$ROOT_DIR" reset --hard "$previous_revision" \
-      || echo "::error::No se pudo restaurar el checkout anterior."
+    echo "::error::Fallo antes del corte (codigo $failed_status): la version activa sigue siendo $previous_revision; no se recrearon servicios ni se migro la base."
+    write_failure_summary "antes del corte" "Sin cambios en servicios ni base; se restaura el checkout a \`$previous_revision\`."
+    if git -C "$ROOT_DIR" reset --hard "$previous_revision"; then
+      echo "Checkout restaurado a $previous_revision."
+    else
+      echo "::error::No se pudo restaurar el checkout anterior; el proximo deploy se frenara hasta revisarlo. Ver $RECOVERY_DOC."
+    fi
     exit "$failed_status"
   fi
 
   show_diagnostics
+  echo "::error::Fallo despues del corte (codigo $failed_status): los servicios o la base ya cambiaron."
+  write_failure_summary "despues del corte" "Rollback automatico a \`$previous_revision\`; las migraciones aplicadas no se revierten."
   echo "::warning::El deploy fallo; restaurando automaticamente $previous_revision."
   if ! git -C "$ROOT_DIR" reset --hard "$previous_revision"; then
     echo "::error::No se pudo restaurar el checkout anterior."
@@ -225,6 +259,12 @@ rollback_on_exit() {
   exit "$failed_status"
 }
 deploy_phase_file="$(mktemp)"
+# Hasta que deploy_refresh.sh marque "cut" nada de lo que corre cambio: un
+# fallo (fast-forward, config, build interrumpido) solo restaura el checkout.
+# Depende de que el deploy_refresh.sh de la misma revision marque "cut" antes
+# de su primer paso que cambia servicios o datos (lo fija
+# test_todos_los_entornos_informan_el_corte_al_wrapper).
+printf precut > "$deploy_phase_file"
 trap rollback_on_exit EXIT
 
 echo "Commit previo al deploy para rollback: $previous_revision"

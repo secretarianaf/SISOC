@@ -10,11 +10,11 @@ Objective: fix the visual defects reported in https://github.com/secretarianaf/S
 
 ## Tasks
 
-- T1 [S1,S2] shell + canonical navigation — inline — pending
-- T2 [S3] CuposScreens to MUI — delegated (parallel unit) — pending
-- T3 [S3] ExpedienteDetalleScreen + expedienteDetalle/* to MUI — delegated (parallel unit) — pending
-- T4 [S3] ExpedienteFormScreens + canonicalExpedientes to MUI — delegated (parallel unit) — pending
-- T5 [S4] seam check, screenshots, docs/registro, PR — inline — pending
+- T1 [S1,S2] shell + canonical navigation — inline — done `222938eb4` (RED/GREEN: canonicalShell.test.tsx, Sidebar.test.tsx)
+- T2 [S3] CuposScreens to MUI — delegated (parallel unit) — done `da97ca5e7`
+- T3 [S3] ExpedienteDetalleScreen + expedienteDetalle/* to MUI — delegated (parallel unit) — done `f9044e760`
+- T4 [S3] ExpedienteFormScreens + canonicalExpedientes to MUI — delegated (parallel unit) — done `6302b77c8`
+- T5 [S4] seam check, screenshots, docs/registro, PR — inline — in progress
 
 Route evidence: T2-T4 are independent units with disjoint files, 300-1200 changed lines each, launched together (Writer trigger a).
 
@@ -24,3 +24,4 @@ Route evidence: T2-T4 are independent units with disjoint files, 300-1200 change
 - L2 (2026-12-21, user): "B"
 - L3: Root cause: `App.tsx` returns canonical screens without any shell (only the report uses `AppShell`), and Cupos/Detalle/Form/List carry hand-written Bootstrap-like CSS with hard-coded colors. Issue image 1 URL is truncated in the issue body.
 - L4: Baseline `npx vitest run` on `08bf6332b`: 25 files, 296 tests passed.
+- L5: Seam check after T2-T4: vitest 26 files / 299 passed; typecheck 0 errors; eslint 0 errors (10 pre-existing-type warnings). Browser review (Vite + synthetic JSON, Orca) found and fixed inline: tecnico select label overlap, h4/h5 title mismatch, detail dl stretched in grid, breadcrumb separator/link style mismatch. Screenshots in docs/registro/cambios/2026-T4/capturas/3096/. Not verified against Django/HML.

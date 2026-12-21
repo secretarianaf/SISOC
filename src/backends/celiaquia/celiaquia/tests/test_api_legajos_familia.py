@@ -143,3 +143,28 @@ def test_agregar_legajos_no_agrega_consultas(
     with django_assert_max_num_queries(consultas_antes + 1):
         filas = _listar(client, expediente)
     assert filas[responsable.pk]["hijos_a_cargo"] == 7
+
+
+def test_el_mapa_de_varios_expedientes_no_cruza_vinculos(territorio):  # noqa: F811
+    from celiaquia.services.familia_service import (  # pylint: disable=no-name-in-module
+        FamiliaService,
+    )
+
+    owner = _provincial("prov_familia_multi", territorio[0])
+    exp_a, resp_a = _expediente_con_legajo(owner, territorio, "30100101", "MA")
+    exp_b, resp_b = _expediente_con_legajo(owner, territorio, "30100102", "MB")
+    for responsable in (resp_a, resp_b):
+        responsable.rol = ExpedienteCiudadano.ROLE_RESPONSABLE
+        responsable.save()
+    hijo_a = _legajo(exp_a, territorio, "50100101", "beneficiario")
+    hijo_b = _legajo(exp_b, territorio, "50100102", "beneficiario")
+    _vincular(resp_a, hijo_a)
+    _vincular(resp_b, hijo_b)
+    # resp_a's ciudadano is also responsible for hijo_b's ciudadano, but has no
+    # legajo in exp_b: the link must not cross expedientes.
+    _vincular(resp_a, hijo_b)
+
+    vinculos = FamiliaService.vinculos_familiares_de_legajos([exp_a.pk, exp_b.pk])
+
+    assert vinculos["responsable_de"] == {hijo_a.pk: resp_a.pk, hijo_b.pk: resp_b.pk}
+    assert vinculos["hijos_a_cargo"] == {resp_a.pk: 1, resp_b.pk: 1}

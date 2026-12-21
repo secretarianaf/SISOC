@@ -11,6 +11,7 @@ Los serializers son de lectura: las escrituras pasan por
 # pylint: disable=too-many-lines
 
 from django.core.validators import FileExtensionValidator
+from django.db.models import QuerySet
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
@@ -327,13 +328,23 @@ class LegajoSerializer(serializers.ModelSerializer):
         ]
 
     def _vinculos_familiares(self, obj) -> dict:
-        # Un mapa por expediente y por request: evita una consulta por legajo.
-        cache = self.context.setdefault("_vinculos_familiares", {})
-        if obj.expediente_id not in cache:
-            cache[obj.expediente_id] = FamiliaService.vinculos_familiares_de_legajos(
-                obj.expediente_id
-            )
-        return cache[obj.expediente_id]
+        # One map for every expediente in the serialized list (the cupo
+        # holders mix expedientes): constant queries, never one per legajo.
+        cache = self.context.setdefault(
+            "_vinculos_familiares",
+            {"expedientes": set(), "responsable_de": {}, "hijos_a_cargo": {}},
+        )
+        if obj.expediente_id not in cache["expedientes"]:
+            listado = getattr(self.parent, "instance", ())
+            expedientes = {obj.expediente_id}
+            if isinstance(listado, (list, tuple, QuerySet)):
+                expedientes |= {legajo.expediente_id for legajo in listado}
+            expedientes -= cache["expedientes"]
+            vinculos = FamiliaService.vinculos_familiares_de_legajos(expedientes)
+            cache["expedientes"] |= expedientes
+            cache["responsable_de"].update(vinculos["responsable_de"])
+            cache["hijos_a_cargo"].update(vinculos["hijos_a_cargo"])
+        return cache
 
     def get_responsable_legajo_id(self, obj) -> int | None:
         """Legajo del responsable de este beneficiario dentro del expediente."""

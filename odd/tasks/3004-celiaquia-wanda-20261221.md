@@ -10,10 +10,10 @@ Objective: fix the four findings of https://github.com/secretarianaf/SISOC/issue
 
 ## Tasks
 
-- T1 [S1] family link in the legajos table (API field + table nesting) — delegated (parallel unit, worktree `3004-wanda-1221-t1`) — pending
-- T2 [S2,S4] structured subsanación observations in the API, list display and "Responde a" options — delegated (parallel unit, worktree `3004-wanda-1221-t2`) — pending
-- T3 [S3] comment guard precedence for superusers — inline (high-risk item 2: permissions) + independent verifier — pending
-- T4 integrate, regenerate OpenAPI, full checks, browser evidence, docs/registro, PR — inline — pending
+- T1 [S1] family link in the legajos table (API field + table nesting) — delegated (parallel unit, worktree `3004-wanda-1221-t1`) — done `88398a569`, regression fix `da6d6506a`
+- T2 [S2,S4] structured subsanación observations in the API, list display and "Responde a" options — delegated (parallel unit, worktree `3004-wanda-1221-t2`) — done `9c96245c6`, menu alignment `c1e13b14f`
+- T3 [S3] comment guard precedence for superusers — inline (high-risk item 2: permissions) + independent verifier — done `4900cb8a7`, verifier PASS
+- T4 integrate, regenerate OpenAPI, full checks, browser evidence, docs/registro, PR — inline — done (this commit + PR)
 
 Route evidence: T1 and T2 are independent behaviors with disjoint front files, each several files and 100+ lines (Writer trigger a). They share `api_serializers.py` (different serializers) and the generated OpenAPI files, so they run in isolated worktrees and the parent regenerates OpenAPI after merging.
 
@@ -22,3 +22,8 @@ Route evidence: T1 and T2 are independent behaviors with disjoint front files, e
 - L1 (2026-12-21, user): "planifica y arregla todos los puntos /issue-solver  https://github.com/secretarianaf/SISOC/issues/3004#issuecomment-7920653835"
 - L2: Read-only verification earlier the same day: all four points still open on `bdd344355` (QA `10.80.9.15` deploys `development`; no Celiaquía change after the test).
 - L3: Mapping: v2 `LegajoSerializer` has no family fields and the list is ordered by `-creado_en`; `estructura-familiar` endpoint returns model instances (untested, unused by the front). `Subsanacion.motivo_general` is the joined string; `SubsanacionObservacion(tipo, detalle)` rows exist; `SubsanacionArchivo.observacion` FK and `SubsanacionService.responder` accept only those ids; `motivo-preview` returns `HistorialComentarios` ids and is Nación-only (403 for Provincia).
+- L4: T3 RED observed (catalog 403 for a superuser with a territorial profile), then GREEN; independent verifier PASS, differential shows only that case changed. Non-blocking note: classic `LegajoComentarioListView` and `_es_autor_provincial` still treat that superuser as Provincia (classic-only, out of scope).
+- L5: T1 and T2 cherry-picked cleanly; OpenAPI regenerated with no diff. Full suite found a T1 regression: `test_api_escrituras.py::test_los_titulares_del_cupo_no_hacen_una_consulta_por_legajo` (11 vs 8 queries), because the family map was built per expediente. Fixed by building one map for every expediente in the serialized list (`da6d6506a`).
+- L6: Final checks on the branch: celiaquia pytest 1100 passed; Vitest 310/310; typecheck 0 errors; eslint 0 errors. Front RED was not observed for T1/T2 (tests written with the code); backend RED was.
+- L7: Browser evidence with a Vite mock and synthetic data (desktop 1200 px and iPhone 12). The "Responde a" menu was centered under a narrower field and overlapped the sidebar; aligned with the field following `ComentariosTecnicos` (`c1e13b14f`). Captures in `docs/registro/cambios/2026-T4/capturas/3004-wanda-1221/`.
+- L8: Open assumption for S3: Wanda's QA account is a superuser with a provincial profile. Not verifiable without QA data access (not authorized).

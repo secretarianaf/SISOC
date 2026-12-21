@@ -351,7 +351,7 @@ export function TableroScreen() {
   const de = (d: [string, number][], k: string) => (d.find((x) => x[0] === k) || ["", 0])[1];
   const linkExpediente = elegido && data.url_expediente ? internal(data.url_expediente.replace(/\/0\/$/, `/${elegido.id}/`)) : "";
 
-  return <Box component="main" sx={{ p: { xs: 2, md: 3 }, display: "grid", gap: 2 }}>
+  return <Box sx={{ display: "grid", gap: 2 }}>
     <Stack direction={{ xs: "column", md: "row" }} spacing={2} sx={{ justifyContent: "space-between" }}>
       <Box>
         <Typography variant="h5" component="h1" gutterBottom>Celiaquía Seguimiento</Typography>

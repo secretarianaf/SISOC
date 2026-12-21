@@ -170,10 +170,17 @@ export function RespuestaSubsanacion({
                       onChange={(e) => actualizar(r.key, { observacionId: e.target.value })}
                       disabled={bloqueado}
                       sx={{ minWidth: { md: 240 } }}
+                      slotProps={{
+                        select: {
+                          // Same as ComentariosTecnicos: the menu keeps the field's
+                          // width and long observations wrap instead of overflowing.
+                          MenuProps: { slotProps: { paper: { sx: { width: 0 } } } },
+                        },
+                      }}
                     >
                       <MenuItem value="">Todas las observaciones</MenuItem>
                       {observaciones.map((o) => (
-                        <MenuItem key={o.id} value={String(o.id)}>
+                        <MenuItem key={o.id} value={String(o.id)} sx={{ whiteSpace: "normal" }}>
                           {etiquetaDe(o)}
                         </MenuItem>
                       ))}

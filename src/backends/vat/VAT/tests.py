@@ -7140,8 +7140,9 @@ def test_api_vat_web_inscripcion_libre_prioriza_documento_principal_sobre_cuil(
         codigo_comision="COMCUR-31329-20260416191414474174",
         nombre="Comision Operario en Arbolado Urbano",
         cupo_total=35,
-        fecha_inicio=date(2026, 3, 20),
-        fecha_fin=date(2026, 12, 18),
+        # Relativas a hoy: una comision con fecha_fin pasada rechaza inscripciones.
+        fecha_inicio=timezone.localdate() - timedelta(days=30),
+        fecha_fin=timezone.localdate() + timedelta(days=30),
         estado="activa",
     )
 

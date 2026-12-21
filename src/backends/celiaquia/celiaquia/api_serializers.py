@@ -36,6 +36,7 @@ from celiaquia.models import (
     ProvinciaCupo,
     RegistroErroneo,
     Subsanacion,
+    SubsanacionObservacion,
     TipoCruce,
     TipoDocumento,
 )
@@ -358,6 +359,20 @@ class LegajoSerializer(serializers.ModelSerializer):
         return salida
 
 
+class SubsanacionObservacionSerializer(serializers.ModelSerializer):
+    """Una observación individual de una subsanación (organismo + detalle)."""
+
+    # Plain strings: a choices field would add a second `TipoEnum` to the
+    # schema and rename the one the cupo movements already use.
+    tipo = serializers.CharField(read_only=True)
+    tipo_display = serializers.CharField(source="get_tipo_display", read_only=True)
+
+    class Meta:
+        model = SubsanacionObservacion
+        fields = ["id", "tipo", "tipo_display", "detalle"]
+        read_only_fields = fields
+
+
 class LegajoDetalleSerializer(LegajoSerializer):
     """Campos de respuesta RENAPER/técnica que solo requiere el detalle."""
 
@@ -366,6 +381,7 @@ class LegajoDetalleSerializer(LegajoSerializer):
     puede_responder_subsanacion_renaper = serializers.SerializerMethodField()
     tiene_subsanacion_tecnica_activa = serializers.SerializerMethodField()
     subsanacion_tecnica_motivo = serializers.SerializerMethodField()
+    subsanacion_tecnica_observaciones = serializers.SerializerMethodField()
     puede_editar_datos = serializers.SerializerMethodField()
     subsanacion_renaper_comentario = serializers.CharField(
         allow_blank=True, allow_null=True, read_only=True
@@ -380,6 +396,7 @@ class LegajoDetalleSerializer(LegajoSerializer):
             "puede_responder_subsanacion_renaper",
             "tiene_subsanacion_tecnica_activa",
             "subsanacion_tecnica_motivo",
+            "subsanacion_tecnica_observaciones",
             "puede_editar_datos",
         ]
 
@@ -428,6 +445,15 @@ class LegajoDetalleSerializer(LegajoSerializer):
             return subsanacion.motivo_general or ""
         return obj.subsanacion_motivo if obj.subsanacion_tipo != "RENAPER" else None
 
+    @extend_schema_field(SubsanacionObservacionSerializer(many=True))
+    def get_subsanacion_tecnica_observaciones(self, obj) -> list:
+        subsanacion = self._subsanacion_tecnica_activa(obj)
+        if subsanacion is None:
+            return []
+        return SubsanacionObservacionSerializer(
+            subsanacion.observaciones.all(), many=True
+        ).data
+
     def _subsanacion_tecnica_activa(self, obj):
         cache = self.context.setdefault("subsanacion_tecnica_activa", {})
         if obj.pk not in cache:
@@ -470,6 +496,7 @@ class DocumentoLegajoSerializer(serializers.ModelSerializer):
 class SubsanacionSerializer(serializers.ModelSerializer):
     solicitada_por = UsuarioResumenSerializer(read_only=True)
     respondida_por = UsuarioResumenSerializer(read_only=True)
+    observaciones = SubsanacionObservacionSerializer(many=True, read_only=True)
 
     class Meta:
         model = Subsanacion
@@ -478,6 +505,7 @@ class SubsanacionSerializer(serializers.ModelSerializer):
             "legajo_id",
             "estado",
             "motivo_general",
+            "observaciones",
             "solicitada_por",
             "solicitada_en",
             "respondida_por",

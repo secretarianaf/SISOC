@@ -1,10 +1,12 @@
+import { Fragment, type ReactNode } from "react";
 import Typography from "@mui/material/Typography";
 import { NoticeItem } from "@sisoc/ui/ds";
 import { formatearFecha } from "@sisoc/ui";
 import type { LegajoDetalle } from "@sisoc/api";
+import { ObservacionesSubsanacion } from "./ObservacionesSubsanacion";
 import { SeccionLegajo } from "./SeccionLegajo";
 
-type Evento = { clave: string; fecha: string; titulo: string; descripcion: string };
+type Evento = { clave: string; fecha: string; titulo: string; descripcion?: string; contenido?: ReactNode };
 
 /**
  * Pedidos del equipo técnico y respuestas de la provincia, del más reciente al más antiguo.
@@ -31,7 +33,12 @@ export function HistorialSubsanacion({ legajo }: { legajo: LegajoDetalle }) {
       clave: "pedido",
       fecha: fecha ?? "",
       titulo: fecha ? `Subsanación pedida · ${formatearFecha(fecha)}` : "Subsanación pedida",
-      descripcion: motivo || "Sin motivo registrado.",
+      contenido: (
+        <ObservacionesSubsanacion
+          observaciones={legajo.subsanacion_tecnica_observaciones}
+          motivo={motivo}
+        />
+      ),
     });
   }
   eventos.sort((a, b) => b.fecha.localeCompare(a.fecha));
@@ -46,7 +53,12 @@ export function HistorialSubsanacion({ legajo }: { legajo: LegajoDetalle }) {
           Todavía no se pidió ninguna subsanación.
         </Typography>
       ) : (
-        eventos.map((e) => <NoticeItem key={e.clave} title={e.titulo} description={e.descripcion} />)
+        eventos.map((e) => (
+          <Fragment key={e.clave}>
+            <NoticeItem title={e.titulo} description={e.descripcion} />
+            {e.contenido}
+          </Fragment>
+        ))
       )}
     </SeccionLegajo>
   );

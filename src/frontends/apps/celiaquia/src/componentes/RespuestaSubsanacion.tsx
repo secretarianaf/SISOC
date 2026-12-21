@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import Alert from "@mui/material/Alert";
 import Button from "@mui/material/Button";
 import MenuItem from "@mui/material/MenuItem";
@@ -10,7 +10,7 @@ import Stack from "@mui/material/Stack";
 import TextField from "@mui/material/TextField";
 import AddIcon from "@mui/icons-material/Add";
 import { FileField, SectionHeader, useNotify } from "@sisoc/ui/ds";
-import { mensajeDeError } from "@sisoc/api";
+import { mensajeDeError, type SubsanacionObservacion } from "@sisoc/api";
 import { api } from "../api";
 import { FORMATOS_DOCUMENTO, MAX_ARCHIVO_BYTES } from "./detalle/formato";
 
@@ -43,6 +43,16 @@ function textoDeFallo({ subidos, fallido, pendientes, message }: SubidaFallida) 
   return partes.filter(Boolean).join(" ");
 }
 
+const MAX_ETIQUETA = 70;
+
+/** "RENAPER: detalle…": el organismo y el comienzo del detalle, sin desbordar el desplegable. */
+function etiquetaDe(o: SubsanacionObservacion) {
+  const detalle = (o.detalle ?? "").trim();
+  if (!detalle) return o.tipo_display;
+  const corto = detalle.length > MAX_ETIQUETA ? `${detalle.slice(0, MAX_ETIQUETA - 1).trimEnd()}…` : detalle;
+  return `${o.tipo_display}: ${corto}`;
+}
+
 const respuestaVacia = (key: number): Respuesta => ({ key, archivo: null, observacionId: "", descripcion: "" });
 
 /**
@@ -62,12 +72,15 @@ const respuestaVacia = (key: number): Respuesta => ({ key, archivo: null, observ
 export function RespuestaSubsanacion({
   legajoId,
   expedienteId,
+  observaciones = [],
   deshabilitado = false,
   onCancelar,
   onConfirmada,
 }: {
   legajoId: number;
   expedienteId: number;
+  /** Observaciones de la subsanación activa: las opciones de "Responde a". */
+  observaciones?: SubsanacionObservacion[];
   deshabilitado?: boolean;
   /** "Cancelar" del pie de la página: vuelve sin confirmar. */
   onCancelar?: () => void;
@@ -81,14 +94,6 @@ export function RespuestaSubsanacion({
   const [error, setError] = useState("");
   // Filas ya subidas: se salta en el reintento. Ref para leerlo dentro del bucle sin esperar un render.
   const subidas = useRef(new Set<number>());
-
-  // Las observaciones abiertas para "Responde a". Si el servidor no las
-  // entrega, la respuesta vale para todas.
-  const observaciones = useQuery({
-    queryKey: ["legajo", legajoId, "motivo-preview"],
-    queryFn: () => api.legajos.motivoPreview(legajoId),
-    retry: false,
-  });
 
   const actualizar = (key: number, cambios: Partial<Respuesta>) => {
     // Otro archivo en una fila ya subida es una respuesta nueva: hay que subirla.
@@ -167,9 +172,9 @@ export function RespuestaSubsanacion({
                       sx={{ minWidth: { md: 240 } }}
                     >
                       <MenuItem value="">Todas las observaciones</MenuItem>
-                      {(observaciones.data?.opciones ?? []).map((o) => (
+                      {observaciones.map((o) => (
                         <MenuItem key={o.id} value={String(o.id)}>
-                          {o.etiqueta}
+                          {etiquetaDe(o)}
                         </MenuItem>
                       ))}
                     </TextField>

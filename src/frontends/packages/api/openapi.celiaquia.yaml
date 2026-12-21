@@ -3531,6 +3531,11 @@ components:
           type: string
           nullable: true
           readOnly: true
+        subsanacion_tecnica_observaciones:
+          type: array
+          items:
+            $ref: '#/components/schemas/SubsanacionObservacion'
+          readOnly: true
         puede_editar_datos:
           type: boolean
           readOnly: true
@@ -3550,6 +3555,7 @@ components:
       - subsanacion_renaper_comentario
       - subsanacion_renaper_motivo
       - subsanacion_tecnica_motivo
+      - subsanacion_tecnica_observaciones
       - tiene_subsanacion_tecnica_activa
     LocalidadLookup:
       type: object
@@ -4718,6 +4724,11 @@ components:
           type: string
           nullable: true
           description: Motivo general/observación libre
+        observaciones:
+          type: array
+          items:
+            $ref: '#/components/schemas/SubsanacionObservacion'
+          readOnly: true
         solicitada_por:
           allOf:
           - $ref: '#/components/schemas/UsuarioResumen'
@@ -4737,6 +4748,7 @@ components:
       required:
       - id
       - legajo_id
+      - observaciones
       - respondida_por
       - solicitada_en
       - solicitada_por
@@ -4748,6 +4760,28 @@ components:
       description: |-
         * `PENDIENTE` - Pendiente de respuesta
         * `RESPONDIDA` - Respondida por la provincia
+    SubsanacionObservacion:
+      type: object
+      description: Una observación individual de una subsanación (organismo + detalle).
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        tipo:
+          type: string
+          readOnly: true
+        tipo_display:
+          type: string
+          readOnly: true
+        detalle:
+          type: string
+          readOnly: true
+          nullable: true
+      required:
+      - detalle
+      - id
+      - tipo
+      - tipo_display
     TipoComentarioCatalogo:
       type: object
       description: Un tipo de documento con las respuestas precargadas que admite.

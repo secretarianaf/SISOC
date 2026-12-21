@@ -17,6 +17,7 @@
     const TRAMOS = DATOS.tramos;
     const URL_EXPEDIENTE = raiz.dataset.urlExpediente || "";
     const EST = {
+        FINALIZADO: "Finalizado",
         CRUCE_FINALIZADO: "Cruce finalizado",
         CONFIRMACION_DE_ENVIO: "Confirmación de envío",
         ASIGNADO: "Asignado",
@@ -26,6 +27,9 @@
         RECEPCIONADO: "Recepcionado",
         PROCESO_DE_CRUCE: "Proceso de cruce",
     };
+
+    // Estados con el cruce terminado: no cuentan como "En proceso" (igual que el service).
+    const POST_CRUCE = ["CRUCE_FINALIZADO", "FINALIZADO"];
 
     /* ---------- Utilidades ---------- */
     const nf = new Intl.NumberFormat("es-AR");
@@ -79,7 +83,7 @@
         if (!e) {
             return null;
         }
-        return [Object.assign({}, e, { exp: 1, expProc: e.est === "CRUCE_FINALIZADO" ? 0 : 1, per: e.leg, cupo: 0 })];
+        return [Object.assign({}, e, { exp: 1, expProc: POST_CRUCE.includes(e.est) ? 0 : 1, per: e.leg, cupo: 0 })];
     }
 
     /* ---------- Chart.js: valores por defecto y etiquetas sobre las barras ---------- */

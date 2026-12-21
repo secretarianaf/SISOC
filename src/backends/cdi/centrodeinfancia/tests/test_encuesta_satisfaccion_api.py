@@ -325,6 +325,7 @@ def test_envio_valido_registra_la_respuesta_y_devuelve_el_comprobante(centro):
         _envio(
             centro,
             token,
+            comentarios="  <b>Muy contentos</b> con las seños. ",
             respuestas={**{c: 4 for c in CAMPOS_PREGUNTAS}, "p13_alimentacion": 9},
         ),
     )
@@ -340,7 +341,7 @@ def test_envio_valido_registra_la_respuesta_y_devuelve_el_comprobante(centro):
     assert guardada.sala_origen == SalaOrigen.NOMINA
     assert guardada.p13_alimentacion == 9
     assert guardada.p01_informacion_avances == 4
-    assert guardada.comentarios is None
+    assert guardada.comentarios == "Muy contentos con las seños."
     assert guardada.canal_ingreso == Canal.QR
     assert guardada.dispositivo_tipo == Dispositivo.MOVIL
     assert guardada.ip_hash == servicio.hash_ip("200.10.20.30")
@@ -442,8 +443,9 @@ def test_limite_de_envios_por_ip(centro, settings):
             "p12_limpieza_orden",
         ),
         ({"sala": None}, "sala"),
+        ({"comentarios": "x" * 1001}, "comentarios"),
     ],
-    ids=["falta_p07", "p12_no_admite_9", "sin_sala"],
+    ids=["falta_p07", "p12_no_admite_9", "sin_sala", "comentario_largo"],
 )
 def test_faltan_respuestas_o_son_invalidas(centro, cambios, campo):
     client = Client()
@@ -455,24 +457,6 @@ def test_faltan_respuestas_o_son_invalidas(centro, cambios, campo):
     assert campo in respuesta.json()["campos"]
     assert _rechazo().motivo == MotivoRechazo.VALIDACION
     assert EncuestaSatisfaccionToken.objects.get().usado_en is None
-
-
-def test_no_recibe_texto_libre_ni_consume_el_token(centro):
-    client = Client()
-    token = _abrir(client)
-
-    rechazo = _enviar(client, _envio(centro, token, comentarios="Texto de prueba"))
-
-    assert rechazo.status_code == 400
-    assert rechazo.json() == {"error": "faltan_respuestas", "campos": ["comentarios"]}
-    assert _rechazo().motivo == MotivoRechazo.VALIDACION
-    assert EncuestaSatisfaccionToken.objects.get().usado_en is None
-    assert not EncuestaSatisfaccionRespuesta.objects.exists()
-
-    corregido = _envio(centro, token)
-    del corregido["comentarios"]
-    assert _enviar(client, corregido).status_code == 201
-    assert EncuestaSatisfaccionRespuesta.objects.get().comentarios is None
 
 
 def test_una_sala_que_el_cdi_no_tiene_se_rechaza(centro):

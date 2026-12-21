@@ -26,5 +26,3 @@ Cuarta parte de la encuesta pública de satisfacción de familias de CDI: la des
 - `test_web_reportes.py` y `test_reportes.py` actualizados y en verde (76 con la descarga).
 - Suite del vertical CDI y tests del kernel de backends y activación React: sin fallas nuevas; fallan los dos N+1 del admin de CDI que fallan igual en local sobre `development`.
 - `vitest` de `cdiReportes.test.tsx`: 10 pasan. `tsc`, `eslint`, `black`, `pylint` y `djlint`: sin observaciones.
-
-La columna de comentarios se conserva por compatibilidad de esquema y exportación. En respuestas nuevas queda vacía porque el formulario y la API no reciben texto libre. Se mantienen la neutralización de fórmulas y el alcance de las descargas.

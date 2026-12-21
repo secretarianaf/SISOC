@@ -1375,6 +1375,11 @@
   "regex": "^api/celiaquia/legajos/(?P<pk>[^/.]+)/archivos/$"
  },
  {
+  "name": "celiaquia-legajo-catalogo-comentarios-tecnicos",
+  "namespace": "",
+  "regex": "^api/celiaquia/legajos/comentarios-tecnicos/catalogo/$"
+ },
+ {
   "name": "celiaquia-legajo-comentarios",
   "namespace": "",
   "regex": "^api/celiaquia/legajos/(?P<pk>[^/.]+)/comentarios/$"
@@ -2428,6 +2433,11 @@
   "name": "comedores_web_nomina_directa",
   "namespace": "",
   "regex": "^api/web/comedores/comedores/(?P<pk>[0-9]+)/nomina/\\Z"
+ },
+ {
+  "name": "comedores_web_nomina_identidad_reservada",
+  "namespace": "",
+  "regex": "^api/web/comedores/comedores/(?P<pk>[0-9]+)/nomina/identidad\\-reservada/\\Z"
  },
  {
   "name": "comedores_web_responsable_tarjeta",
@@ -4363,6 +4373,11 @@
   "name": "nomina_editar_ajax",
   "namespace": "",
   "regex": "^comedores/editar\\-nomina/(?P<pk>[0-9]+)/\\Z"
+ },
+ {
+  "name": "nomina_identidad_reservada",
+  "namespace": "",
+  "regex": "^comedores/(?P<pk>[0-9]+)/nomina/identidad\\-reservada/\\Z"
  },
  {
   "name": "nomina_importar",

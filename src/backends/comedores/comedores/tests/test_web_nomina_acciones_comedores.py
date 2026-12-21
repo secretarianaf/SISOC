@@ -13,7 +13,13 @@ from django.test import Client
 
 from admisiones.models.admisiones import Admision
 from ciudadanos.models import Ciudadano, Sexo
-from comedores.models import Comedor, Nomina, NominaDerivacion, Programas
+from comedores.models import (
+    ComedorDatosConvenioPnud,
+    Comedor,
+    Nomina,
+    NominaDerivacion,
+    Programas,
+)
 
 pytestmark = pytest.mark.django_db
 
@@ -224,3 +230,70 @@ def test_admission_nomina_derives_to_a_direct_comedor(datos):
     assert respuesta.status_code == 200
     por_admision.refresh_from_db()
     assert por_admision.estado == "baja"
+
+
+def _linea_secos():
+    programa = Programas.objects.create(
+        nombre="Abordaje Comunitario - Línea Secos", usa_admision_para_nomina=False
+    )
+    comedor = Comedor.objects.create(nombre="Secos 2917", programa=programa)
+    ComedorDatosConvenioPnud.objects.create(
+        comedor=comedor, personas_conveniadas=5, personas_identidad_reservada=1
+    )
+    return comedor
+
+
+def _reservada(comedor):
+    return ComedorDatosConvenioPnud.objects.get(
+        comedor=comedor
+    ).personas_identidad_reservada
+
+
+def test_identidad_reservada_is_read_and_saved_with_the_comedor_permission():
+    comedor = _linea_secos()
+    nomina = f"/api/web/comedores/comedores/{comedor.pk}/nomina/"
+    web = _client("reservada_ok", "view_nomina", "change_comedor")
+
+    assert web.get(nomina).json()["identidad_reservada"] == {
+        "cantidad": 1,
+        "puede_editar": True,
+    }
+    rechazo = web.post(
+        f"{nomina}identidad-reservada/", {"personas_identidad_reservada": "6"}
+    )
+    assert rechazo.status_code == 400
+    assert rechazo.json()["message"] == (
+        "No puede superar la cantidad de Personas Conveniadas (5)."
+    )
+    assert _reservada(comedor) == 1
+
+    guardado = web.post(
+        f"{nomina}identidad-reservada/", {"personas_identidad_reservada": "3"}
+    )
+    assert guardado.status_code == 200
+    assert guardado.json() == {"success": True}
+    assert _reservada(comedor) == 3
+
+
+def test_identidad_reservada_is_read_only_without_the_comedor_permission():
+    comedor = _linea_secos()
+    nomina = f"/api/web/comedores/comedores/{comedor.pk}/nomina/"
+    web = _client("reservada_lectura", "view_nomina", "change_nomina")
+
+    assert web.get(nomina).json()["identidad_reservada"] == {
+        "cantidad": 1,
+        "puede_editar": False,
+    }
+    rechazo = web.post(
+        f"{nomina}identidad-reservada/", {"personas_identidad_reservada": "3"}
+    )
+    assert rechazo.status_code == 403
+    assert _reservada(comedor) == 1
+
+
+def test_identidad_reservada_is_null_outside_secos_and_tradicional(datos):
+    web = _client("reservada_otro", "view_nomina", "change_comedor")
+    nomina = f"/api/web/comedores/comedores/{datos['origen'].pk}/nomina/"
+
+    assert web.get(nomina).json()["identidad_reservada"] is None
+    assert web.post(f"{nomina}identidad-reservada/", {}).status_code == 404

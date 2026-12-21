@@ -76,6 +76,7 @@ from celiaquia.api_serializers import (
     OrganismoSerializer,
     PagoExpedienteSerializer,
     PagoNominaSerializer,
+    ActualizarRegistroErroneoResultadoSerializer,
     ActualizarRegistroErroneoSerializer,
     GuardarValidacionRenaperSerializer,
     FilaCupoProvinciaSerializer,
@@ -87,6 +88,7 @@ from celiaquia.api_serializers import (
     OpcionCatalogoSerializer,
     ComentarioLegajoSerializer,
     CrearComentarioTecnicoSerializer,
+    TipoComentarioCatalogoSerializer,
     MotivoPreviewSerializer,
     ResponderSubsanacionSerializer,
     ResponderSubsanacionRenaperSerializer,
@@ -147,7 +149,13 @@ from celiaquia.permissions import (
     can_review_legajo,
     documentos_legajo_bloqueados,
     exigir_acceso_nacion_a_comentarios,
+    exigir_rol_nacion_a_comentarios,
     exigir_expediente_en_revision,
+)
+
+from celiaquia.comentarios_tecnicos import (
+    TipoDocumentoComentario,
+    catalogo_serializable,
 )
 
 # Varios paquetes de `celiaquia/services/` se reemplazan por su `impl.py` en
@@ -1004,7 +1012,7 @@ class ExpedienteViewSet(_EscrituraExpedienteAtomica, viewsets.ReadOnlyModelViewS
 
     @extend_schema(
         request=ActualizarRegistroErroneoSerializer,
-        responses=AccionResultadoSerializer,
+        responses=ActualizarRegistroErroneoResultadoSerializer,
     )
     @action(
         detail=True,
@@ -1030,12 +1038,25 @@ class ExpedienteViewSet(_EscrituraExpedienteAtomica, viewsets.ReadOnlyModelViewS
             # revertir esa escritura al salir de la guarda transaccional.
             error = ValidationError(
                 {
-                    "detail": str(exc),
+                    "detail": "; ".join(exc.messages),
                     "invalid_fields": registros_erroneos_service.campos_invalidos(exc),
                 }
             )
             return Response(error.detail, status=status.HTTP_400_BAD_REQUEST)
-        return Response({"detalle": "Registro actualizado correctamente."})
+        # Corregida la fila, se procesa igual que «Reprocesar todos»: crea el
+        # legajo (o la excluye por conflicto) y sale de la lista de errores.
+        try:
+            resumen = registros_erroneos_service.reprocesar(
+                expediente, request.user, registros_ids=[registro.pk]
+            )
+        except DjangoValidationError as exc:
+            raise _traducir_error(exc) from exc
+        return Response(
+            {
+                "detalle": "Registro actualizado correctamente.",
+                **ReprocesoResultadoSerializer(resumen).data,
+            }
+        )
 
     @extend_schema(request=None, responses=ReprocesoResultadoSerializer)
     @action(detail=True, methods=["post"], url_path="registros-erroneos/reprocesar")
@@ -1340,6 +1361,36 @@ class LegajoViewSet(_EscrituraExpedienteAtomica, viewsets.ReadOnlyModelViewSet):
         return Response(
             ComentarioLegajoSerializer(
                 historial, many=True, context=self.get_serializer_context()
+            ).data
+        )
+
+    @extend_schema(responses=TipoComentarioCatalogoSerializer(many=True))
+    @action(
+        detail=False,
+        methods=["get"],
+        url_path="comentarios-tecnicos/catalogo",
+        url_name="catalogo-comentarios-tecnicos",
+    )
+    def catalogo_comentarios_tecnicos(self, request):
+        """Respuestas precargadas del comentario técnico, por tipo de documento.
+
+        Es el mismo catálogo que embebe la pantalla clásica. Lo ve quien puede
+        comentar (Nación): la provincia recibe 403, como en el resto del panel.
+        """
+
+        exigir_rol_nacion_a_comentarios(request.user)
+        catalogo = catalogo_serializable()
+        return Response(
+            TipoComentarioCatalogoSerializer(
+                [
+                    {
+                        "tipo": tipo.value,
+                        "etiqueta": tipo.label,
+                        "observaciones": catalogo[tipo.value],
+                    }
+                    for tipo in TipoDocumentoComentario
+                ],
+                many=True,
             ).data
         )
 

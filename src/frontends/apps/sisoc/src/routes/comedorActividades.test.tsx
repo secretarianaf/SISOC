@@ -17,11 +17,11 @@ const blankGroup = { key: "0", dias: [] as string[], hora_inicio: "", hora_fin: 
 const data = (over: Record<string, unknown> = {}) => ({
   comedor, edit_mode: false,
   fields: {
-    categoria: { label: "Categoría", required: false, value: "", errors: [], options: [{ value: "", label: "Seleccionar" }, { value: "Cocina", label: "Cocina" }, { value: "Deporte", label: "Deporte" }] },
+    categoria: { label: "Categoría", required: true, value: "", errors: [], options: [{ value: "", label: "Seleccionar" }, { value: "Cocina", label: "Cocina" }, { value: "Deporte", label: "Deporte" }] },
     catalogo_actividad: { label: "Actividad", required: true, value: "", errors: [] },
     nombre_fantasia: { label: "Nombre de fantasía", required: false, value: "", errors: [], max_length: 150 },
-    cantidad_personas: { label: "Número de personas", required: false, value: "", errors: [], min: "0" },
-    vigencia_actividad_meses: { label: "Vigencia en meses", required: false, value: "", errors: [], min: "0" },
+    cantidad_personas: { label: "Número de personas", required: true, value: "", errors: [], min: "0" },
+    vigencia_actividad_meses: { label: "Vigencia en meses", required: true, value: "", errors: [], min: "0" },
     responsable_actividad: { label: "Responsable", required: false, value: "", errors: [], max_length: 255 },
   },
   non_field_errors: [],
@@ -80,11 +80,13 @@ describe("Comedor activities", () => {
     expect(screen.getByText("Actividad del catálogo, vigencia y responsable")).toBeTruthy();
     expect(screen.getByText("Marcá los días que comparten el mismo horario")).toBeTruthy();
     expect(screen.getByText("Espacio comunitario").nextElementSibling?.textContent).toBe("Comedor Sintético");
-    expect(document.querySelector('label[for="id_categoria"]')?.textContent).toBe("Categoría");
+    expect(document.querySelector('label[for="id_categoria"]')?.textContent).toBe("Categoría*");
     expect(document.querySelector('label[for="id_catalogo_actividad"]')?.textContent).toBe("Actividad*");
     expect(document.querySelector('label[for="id_nombre_fantasia"]')?.textContent).toBe("Nombre de fantasía");
     expect(el("id_nombre_fantasia").maxLength).toBe(150);
-    expect(document.querySelector('label[for="id_cantidad_personas"]')?.textContent).toBe("Número de personas");
+    expect(document.querySelector('label[for="id_cantidad_personas"]')?.textContent).toBe("Número de personas*");
+    expect(document.querySelector('label[for="id_vigencia_actividad_meses"]')?.textContent).toBe("Vigencia en meses*");
+    expect(["categoria", "catalogo_actividad", "nombre_fantasia", "cantidad_personas", "vigencia_actividad_meses", "responsable_actividad"].map((f) => el(`id_${f}`).required)).toEqual([true, true, false, true, true, false]);
     expect(el("id_cantidad_personas").min).toBe("0");
     expect(el("id_cantidad_personas").step).toBe("1");
     expect(el("id_cantidad_personas").closest(".convenio-campo--cantidad")).toBeTruthy();
@@ -226,9 +228,9 @@ describe("Comedor activities", () => {
         ...data().fields,
         categoria: { ...data().fields.categoria, value: "Cocina" },
         catalogo_actividad: { label: "Actividad", required: true, value: "12", errors: [] },
-        vigencia_actividad_meses: { label: "Vigencia en meses", required: false, value: "3", errors: [], min: "0" },
+        vigencia_actividad_meses: { label: "Vigencia en meses", required: true, value: "3", errors: [], min: "0" },
         nombre_fantasia: { label: "Nombre de fantasía", required: false, value: "Los Pibes", errors: [], max_length: 150 },
-        cantidad_personas: { label: "Número de personas", required: false, value: "25", errors: [], min: "0" },
+        cantidad_personas: { label: "Número de personas", required: true, value: "25", errors: [], min: "0" },
       },
       schedule_groups: [{ key: "0", dias: ["2"], hora_inicio: "08:30", hora_fin: "10:00", errors: {} }],
     }));

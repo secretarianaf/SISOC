@@ -111,6 +111,7 @@ def _run_deploy(
     environment: str = "qa",
     create_celery_on_merge: bool = False,
     fail_runtime_preflight: bool = False,
+    extra_env: dict[str, str] | None = None,
 ) -> subprocess.CompletedProcess[str]:
     backend_checkout = _backend_checkout(tmp_path, include_celery=backend_has_celery)
     env_file = tmp_path / ".env"
@@ -122,15 +123,19 @@ def _run_deploy(
     docker.write_text(
         "#!/usr/bin/env bash\n"
         'if [[ "${FAIL_RUNTIME_PREFLIGHT:-0}" == 1 && "$*" == *"run --rm --no-deps runtime_permissions"* ]]; then exit 73; fi\n'
+        'if [[ "$*" == *"config --services"* ]]; then printf "%s\\n" ${FAKE_SERVICES:-django}; exit 0; fi\n'
+        'if [[ -n "${FAIL_BUILD_SERVICE:-}" && ( "$*" == *" build "*"$FAIL_BUILD_SERVICE"* || "$*" == *" build" ) ]]; then exit 137; fi\n'
         "exit 0\n",
         encoding="utf-8",
     )
     docker.chmod(0o755)
     env = os.environ.copy()
+    env.pop("DEPLOY_BUILD_PARALLELISM", None)
     env["ENV_FILE"] = str(env_file)
     env["SISOC_DEPLOY_PHASE_FILE"] = str(tmp_path / "phase")
     env["FAIL_RUNTIME_PREFLIGHT"] = "1" if fail_runtime_preflight else "0"
     env["PATH"] = f"{fake_bin}{os.pathsep}{env['PATH']}"
+    env.update(extra_env or {})
     args = [
         "bash",
         str(backend_checkout / "src" / "scripts" / "operacion" / "deploy_refresh.sh"),
@@ -576,17 +581,126 @@ def test_hml_no_services_skips_permission_provisioning(tmp_path):
 
 
 @pytest.mark.parametrize("environment", ["hml", "qa", "prd"])
-def test_runtime_phase_is_reported_only_for_hml_mutation(tmp_path, environment):
+def test_todos_los_entornos_informan_el_corte_al_wrapper(tmp_path, environment):
+    """#3091: sin la marca, un fallo de build en PRD disparaba el rollback completo."""
     checkout = _mobile_checkout(
         tmp_path, "git@github.com:secretarianaf/Espacios-Comunitarios.git"
     )
     result = _run_deploy(tmp_path, checkout, environment=environment, dry_run=False)
     assert result.returncode == 0, result.stdout + result.stderr
-    phase = tmp_path / "phase"
-    if environment == "hml":
-        assert phase.read_text() == "cut"
-    else:
-        assert not phase.exists()
+    assert (tmp_path / "phase").read_text() == "cut"
+
+
+@pytest.mark.parametrize("environment", ["prd", "qa"])
+def test_build_interrumpido_queda_antes_del_corte(tmp_path, environment):
+    checkout = _mobile_checkout(
+        tmp_path, "git@github.com:secretarianaf/Espacios-Comunitarios.git"
+    )
+    result = _run_deploy(
+        tmp_path,
+        checkout,
+        environment=environment,
+        dry_run=False,
+        backend_only=True,
+        extra_env={
+            "FAKE_SERVICES": "django front_vpsl",
+            "FAIL_BUILD_SERVICE": "front_vpsl",
+        },
+    )
+    assert result.returncode == 137, result.stdout + result.stderr
+    assert (tmp_path / "phase").read_text() == "precut"
+    servicios = "front_vpsl" if environment == "prd" else "todos"
+    assert f"Fallo el build ({servicios})" in result.stderr
+    assert "antes del corte" in result.stderr
+    assert " down " not in result.stdout
+    assert "run --rm migrator" not in result.stdout
+    assert " up -d" not in result.stdout
+    assert "mover_documentacion_cdi" not in result.stdout
+
+
+@pytest.mark.parametrize("environment", ["prd", "hml"])
+def test_prd_y_hml_construyen_de_a_un_servicio_por_defecto(tmp_path, environment):
+    checkout = _mobile_checkout(
+        tmp_path, "git@github.com:secretarianaf/Espacios-Comunitarios.git"
+    )
+    result = _run_deploy(
+        tmp_path,
+        checkout,
+        environment=environment,
+        backend_only=True,
+        extra_env={"FAKE_SERVICES": "django front_vpsl celery"},
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "build_parallelism=1" in result.stdout
+    lines = result.stdout.splitlines()
+    builds = [
+        line.split(" build", 1)[1]
+        for line in lines
+        if line.endswith((" build django", " build front_vpsl", " build celery"))
+    ]
+    assert builds == [" django", " front_vpsl", " celery"]
+    assert not any(line.endswith(" build") for line in lines)
+    assert result.stdout.index(" build celery") < result.stdout.index(" down ")
+
+
+def test_paralelismo_configurable_construye_por_lotes(tmp_path):
+    checkout = _mobile_checkout(
+        tmp_path, "git@github.com:secretarianaf/Espacios-Comunitarios.git"
+    )
+    result = _run_deploy(
+        tmp_path,
+        checkout,
+        environment="prd",
+        backend_only=True,
+        extra_env={
+            "FAKE_SERVICES": "django front_vpsl celery",
+            "DEPLOY_BUILD_PARALLELISM": "2",
+        },
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert result.stdout.count(" build django front_vpsl\n") == 1
+    assert result.stdout.count(" build celery\n") == 1
+
+
+def test_qa_conserva_el_build_sin_limite(tmp_path):
+    checkout = _mobile_checkout(
+        tmp_path, "git@github.com:secretarianaf/Espacios-Comunitarios.git"
+    )
+    result = _run_deploy(tmp_path, checkout, environment="qa", backend_only=True)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "build_parallelism=sin limite" in result.stdout
+    assert any(line.endswith(" build") for line in result.stdout.splitlines())
+
+
+def test_paralelismo_con_cero_a_la_izquierda_es_decimal(tmp_path):
+    checkout = _mobile_checkout(
+        tmp_path, "git@github.com:secretarianaf/Espacios-Comunitarios.git"
+    )
+    result = _run_deploy(
+        tmp_path,
+        checkout,
+        environment="prd",
+        backend_only=True,
+        extra_env={"DEPLOY_BUILD_PARALLELISM": "08"},
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "build_parallelism=8" in result.stdout
+
+
+def test_paralelismo_invalido_falla_antes_de_docker(tmp_path):
+    checkout = _mobile_checkout(
+        tmp_path, "git@github.com:secretarianaf/Espacios-Comunitarios.git"
+    )
+    result = _run_deploy(
+        tmp_path,
+        checkout,
+        environment="prd",
+        backend_only=True,
+        extra_env={"DEPLOY_BUILD_PARALLELISM": "dos"},
+    )
+    assert result.returncode == 1
+    assert "DEPLOY_BUILD_PARALLELISM" in result.stderr
+    assert "+ docker" not in result.stdout
 
 
 MOVER = "run --rm -T migrator python manage.py mover_documentacion_cdi --aplicar"

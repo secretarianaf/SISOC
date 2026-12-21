@@ -20,7 +20,15 @@ services:
   backend_pas: {<<: *hml-runtime}
   backend_vat: {<<: *hml-runtime}
   backend_celiaquia: {<<: *hml-runtime}
-  backend_cdi: {<<: *hml-runtime}
+  backend_cdi:
+    <<: *hml-runtime
+    environment:
+      HOME: /tmp
+      USER: sisoc-app
+      # Public Cloudflare Turnstile test keys (always pass) so the CDI survey opens
+      # in HML (#3095). A real key in .env wins; production never selects this file.
+      ENCUESTA_CDI_TURNSTILE_SITE_KEY: ${ENCUESTA_CDI_TURNSTILE_SITE_KEY:-1x00000000000000000000AA}
+      ENCUESTA_CDI_TURNSTILE_SECRET_KEY: ${ENCUESTA_CDI_TURNSTILE_SECRET_KEY:-1x0000000000000000000000000000000AA}
   backend_cdf: {<<: *hml-runtime}
   backend_inspecciones: {<<: *hml-runtime}
   ocr_worker: {<<: *hml-runtime}

@@ -23,9 +23,11 @@ correspondiente. El runner local:
    workflow, antes de bajar Docker;
 4. ejecuta `deploy_verified.sh`, que registra la revision previa, refresca
    solo SISOC y valida migraciones y healthcheck;
-5. si falla el refresh o su verificacion, vuelve automaticamente al commit
-   anterior, reconstruye el stack y verifica la recuperacion. Las migraciones
-   de base de datos no se revierten automaticamente.
+5. si falla antes del corte (por ejemplo, un build), solo restaura el checkout:
+   la version activa no cambio. Si falla despues del corte, vuelve
+   automaticamente al commit anterior, reconstruye el stack y verifica la
+   recuperacion (ver [Rollback](#rollback)). Las migraciones de base de datos
+   no se revierten automaticamente.
 
 En **QA**, el workflow primero hace un fetch limitado de `development`, verifica
 que sea el SHA del evento y aplica `merge --ff-only` antes del downtime. Luego
@@ -431,9 +433,81 @@ despachan el deploy de forma explícita.
 
 ## Rollback
 
-`deploy_verified.sh` restaura automaticamente el commit anterior cuando falla
-el refresh, `migrate --check` o el healthcheck. Reconstruye el stack anterior
-y verifica nuevamente migraciones y salud antes de informar el resultado.
+`deploy_verified.sh` decide el rollback segun la fase en la que fallo
+(#3091). `deploy_refresh.sh` informa la fase al wrapper en los tres entornos:
+
+| Fase | Que paso | Que hace el wrapper |
+| --- | --- | --- |
+| Antes del corte (`precut`) | Fallo el fast-forward, `compose config`, la planificacion o un build. Los servicios en ejecucion y la base no cambiaron. | Informa `Fallo antes del corte`, restaura solo el checkout (`git reset --hard` a la revision previa) y no recrea servicios. |
+| Despues del corte (`cut`) | Ya empezo `down`, la migracion, el movimiento de documentos CDI o el `up`. | Informa `Fallo despues del corte`, restaura el commit anterior, reconstruye el stack anterior y verifica migraciones y salud. |
+
+El corte empieza justo antes del primer paso que cambia lo que corre o sus
+datos. Construir todas las imagenes queda antes del corte: un build
+interrumpido (por ejemplo, un `SIGKILL`) no toca la version activa.
+
+Este rollback cubre checkout y contenedores, no revierte migraciones de base de
+datos. Para una migracion incompatible se mantiene el procedimiento de
+`docs/operacion/infraestructura.md`, seccion 9, incluyendo el backup acordado.
+Que el checkout vuelva a la revision previa no significa que la base volvio.
+
+### Paralelismo de builds
+
+Compose construye todas las imagenes a la vez. En produccion eso coincidio con
+la interrupcion del build de #3091 (no se confirmo falta de memoria) y la
+recuperacion manual funciono con builds secuenciales. `deploy_refresh.sh`
+construye por lotes segun `DEPLOY_BUILD_PARALLELISM`:
+
+| Valor | Efecto |
+| --- | --- |
+| sin definir | `1` en homologacion y produccion; sin limite en QA y desarrollo |
+| `0` | Sin limite: un solo `docker compose build` como antes |
+| `N` | Lotes de `N` servicios por `docker compose build` |
+
+Se define en el entorno del runner o en el `.env` del checkout. No depende de la
+version de Buildx: el limite propio de Compose (`--parallel`) requiere Buildx
+0.38 o posterior. Si un lote falla, el log dice que servicios fallaron, con que
+codigo y que fue antes del corte.
+
+### Checkout con cambios despues de un fallo
+
+Si una restauracion se interrumpe, el checkout puede quedar con cambios
+tracked o staged. El siguiente deploy se frena antes de tocar Docker o la base e informa
+la cantidad de archivos y los primeros 20. No los descarta solo: podria haber
+cambios manuales.
+
+Recuperacion sin descartar cambios ni tocar datos, configuracion o volumenes:
+
+1. Confirmar que no hay un job de deploy en curso.
+2. Guardar evidencia: `git -C "$APP_ROOT" status --porcelain`,
+   `git -C "$APP_ROOT" rev-parse HEAD` y la revision de las imagenes en uso
+   (ver la verificacion de abajo).
+3. Preservar los cambios en una rama o un archivo de patch fuera del checkout
+   (`git -C "$APP_ROOT" diff HEAD > <ruta-segura>.patch`, que incluye lo
+   staged). Antes de un `stash`,
+   revisar que ningun archivo sin trackear quede en una ruta que el commit
+   destino convierte en directorio o archivo: el `stash` lo borraria.
+4. Con autorizacion del operador, volver el checkout a la revision que corre
+   y relanzar el job del commit aprobado. `.env`, `media/` y los volumenes no
+   son parte del checkout y no se tocan.
+
+### Verificacion del siguiente deploy autorizado
+
+El Summary del job es la primera evidencia, pero el SHA del checkout no prueba
+que los contenedores usen esas imagenes. Con `C` como el comando Compose de
+produccion (`docker compose -f docker/compose/docker-compose.deploy.yml -f
+docker/compose/docker-compose.produccion.yml --project-directory "$APP_ROOT"`):
+
+| Que | Comando | Esperado |
+| --- | --- | --- |
+| SHA del checkout | `git -C "$APP_ROOT" rev-parse HEAD` | El SHA aprobado de `main` |
+| Imagenes en uso | `$C ps -q \| xargs docker inspect --format '{{.Name}} {{.Config.Image}} {{.Image}}'` | Tags `sisoc/*:<SHA>` del deploy, o de un SHA anterior solo en servicios que el plan selectivo no recreo |
+| Migraciones | `SISOC_RELEASE_SHA=<SHA> $C --profile migrate run --rm -T migrator python manage.py migrate --check` | Exit 0 |
+| Salud | `bash "$APP_ROOT/src/scripts/infra/healthcheck_prod.sh"` | Exit 0 |
+| SISOC, VPSL e INET | `$C exec -T front_sisoc wget -q -O /dev/null http://127.0.0.1:8080/v2/sisoc/` (igual con `front_vpsl` en `/v2/vpsl/` y `front_inet` en `/v2/inet/`) | Exit 0 |
+
+Registrar en el issue o PR del release el SHA, los IDs de imagen y el
+resultado de cada fila. Un workflow fallido no significa que cambio la version
+en ejecucion: comprobarla con esta tabla.
 
 Este rollback cubre checkout y contenedores, no revierte migraciones de base de
 datos. Para una migracion incompatible se mantiene el procedimiento de
@@ -461,6 +535,8 @@ la reconstruye.
 | El job queda en cola | Runner offline o label incorrecto | Revisar `svc.sh status`, conectividad VPN/local y labels del runner |
 | Falla `APP_ROOT no esta configurado` | Falta variable del Environment | Definir `APP_ROOT` en `qa`, `homologacion` o `production` |
 | Falla por branch esperada | Checkout local en branch equivocada | Corregir branch en el servidor o revisar el mapping del entorno |
+| `El checkout tiene cambios tracked` | Una restauracion anterior se interrumpio o hubo cambios manuales | No se tocó Docker; seguir [checkout con cambios](#checkout-con-cambios-despues-de-un-fallo) |
+| `Fallo antes del corte` | Falló un build u otro paso previo | La versión activa no cambió; revisar el primer error del log antes de reintentar |
 | Falla `merge --ff-only` o SHA esperado | El checkout o la rama avanzaron fuera del evento | No se bajó Docker; revisar el SHA vigente y reintentar desde el job actual |
 | Falla `Origin inesperado para SISOC-Mobile` | El checkout apunta a otro repositorio | Verificar el remote; no forzar el deploy ni aceptar una URL no documentada |
 | PR descendente queda abierto | Hay conflicto o GitHub rechazo el merge | Resolver por PR en la rama afectada; el deploy queda correctamente bloqueado |

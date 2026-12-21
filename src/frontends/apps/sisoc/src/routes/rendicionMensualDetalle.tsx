@@ -78,7 +78,7 @@ export function detalleValid(v: unknown): v is RendicionDetalleData {
     Array.isArray(v.messages) && v.messages.every((m) => record(m) && text(m.message) && LEVELS.includes(m.level as string));
 }
 
-/** Full-page navigation (reload after saving a review, PDF download); replaceable in tests. */
+/** Full-page navigation (reload on returning from the document viewer, PDF download); replaceable in tests. */
 export const rendicionDetalleNavigation = {
   assign: (to: string) => window.location.assign(to),
   reload: () => window.location.reload(),
@@ -401,9 +401,13 @@ function DocumentRows({ archivo, review, onFeedback }: { archivo: ArchivoConHist
     // `actualizarFilaRevision` runs on load and clears the text of a state that is not «A subsanar».
     return { estado, observaciones: estado === "subsanar" ? archivo.observaciones : "" };
   });
+  // What the server holds: the row shows it, and only differences from it count as unsaved.
+  const [saved, setSaved] = useState(() => ({
+    estado: draft.estado, badge: archivo.badge, estado_text: archivo.estado_text, observaciones: archivo.observaciones,
+  }));
   const [loading, setLoading] = useState<"inline" | "obs" | null>(null);
   const subsanar = draft.estado === "subsanar";
-  const previa = !!archivo.observaciones;
+  const previa = !!saved.observaciones;
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const submitter = (event.nativeEvent as SubmitEvent).submitter as HTMLElement | null;
@@ -414,8 +418,16 @@ function DocumentRows({ archivo, review, onFeedback }: { archivo: ArchivoConHist
     body.set("observaciones", draft.observaciones.trim());
     setLoading(submitter?.id.startsWith("guardar-revision-observaciones") ? "obs" : "inline");
     try {
-      await ajaxPost(body, "No se pudo actualizar el documento.");
-      rendicionDetalleNavigation.reload();
+      // The choice stays an editable draft until the review is finished: update the row, no reload.
+      const data = await ajaxPost(body, "No se pudo actualizar el documento.");
+      const documento: Record<string, unknown> = record(data.documento) ? data.documento : {};
+      const estado = text(documento.estado_visual) && documento.estado_visual ? documento.estado_visual : draft.estado;
+      const observaciones = estado === "subsanar" && text(documento.observaciones) ? documento.observaciones : "";
+      const label = text(documento.estado_visual_display) && documento.estado_visual_display ? documento.estado_visual_display : saved.estado_text;
+      const badge = estado === "validado" ? "validado" : estado === "subsanar" ? "no-validado" : "pendiente";
+      setSaved({ estado, badge, estado_text: label, observaciones });
+      setDraft({ estado, observaciones });
+      onFeedback({ message: text(data.message) && data.message ? data.message : "Selección guardada.", kind: "success" });
     } catch (error: unknown) {
       onFeedback({ message: error instanceof Error ? error.message : "No se pudo actualizar el documento.", kind: "error" });
     } finally {
@@ -427,7 +439,7 @@ function DocumentRows({ archivo, review, onFeedback }: { archivo: ArchivoConHist
     <>
       <tr className={detail ? "documento-row-with-details" : ""}>
         <td>{archivo.nombre}</td>
-        <td id={`estado-cell-${archivo.id}`}><span className={`badge-validacion ${archivo.badge}`}>{archivo.estado_text}</span></td>
+        <td id={`estado-cell-${archivo.id}`}><span className={`badge-validacion ${saved.badge}`}>{saved.estado_text}</span></td>
         <td id={`revision-cell-${archivo.id}`}>
           {review ? (
             <>
@@ -436,7 +448,7 @@ function DocumentRows({ archivo, review, onFeedback }: { archivo: ArchivoConHist
                 <input type="hidden" name="documento_id" value={archivo.id} />
               </form>
               <div className="d-flex align-items-center gap-2">
-                <select name="estado" form={`revision-documento-${archivo.id}`} className="form-select form-select-sm js-documento-estado" data-documento-id={archivo.id} required
+                <select name="estado" form={`revision-documento-${archivo.id}`} className="form-select form-select-sm js-documento-estado" data-documento-id={archivo.id} data-estado-guardado={saved.estado} required
                   value={draft.estado} onChange={(e) => setDraft({ estado: e.target.value, observaciones: e.target.value === "subsanar" ? draft.observaciones : "" })}>
                   <option value="">Seleccionar accion</option>
                   <option value="validado">Validar</option>
@@ -460,10 +472,10 @@ function DocumentRows({ archivo, review, onFeedback }: { archivo: ArchivoConHist
           <td colSpan={5} className="text-start pt-0 pb-1">
             {review ? (
               <>
-                {previa && <div className="ps-3" id={`observaciones-display-${archivo.id}`}><strong>Observaciones:</strong> {archivo.observaciones}</div>}
+                {previa && <div className="ps-3" id={`observaciones-display-${archivo.id}`}><strong>Observaciones:</strong> {saved.observaciones}</div>}
                 <div className={`d-flex align-items-start gap-2${subsanar ? "" : " d-none"}`}>
                   <textarea id={`observaciones-${archivo.id}`} name="observaciones" form={`revision-documento-${archivo.id}`}
-                    className="documento-observaciones-input form-control form-control-sm js-observaciones-input" data-documento-id={archivo.id} rows={2}
+                    className="documento-observaciones-input form-control form-control-sm js-observaciones-input" data-documento-id={archivo.id} data-observaciones-guardadas={saved.estado === "subsanar" ? saved.observaciones : ""} rows={2}
                     placeholder="Observaciones para subsanacion" required={subsanar} value={draft.observaciones}
                     onChange={(e) => setDraft({ ...draft, observaciones: e.target.value })} />
                   <button type="submit" form={`revision-documento-${archivo.id}`} id={`guardar-revision-observaciones-${archivo.id}`}
@@ -474,7 +486,7 @@ function DocumentRows({ archivo, review, onFeedback }: { archivo: ArchivoConHist
                   </button>
                 </div>
               </>
-            ) : <div className="ps-3" id={`observaciones-display-${archivo.id}`}><strong>Observaciones:</strong> {archivo.observaciones}</div>}
+            ) : <div className="ps-3" id={`observaciones-display-${archivo.id}`}><strong>Observaciones:</strong> {saved.observaciones}</div>}
           </td>
         </tr>
       )}
@@ -549,8 +561,10 @@ function useRefreshOnReturn() {
     const click = (event: MouseEvent) => {
       if (event.target instanceof Element && event.target.closest("a[data-refresh-visualizacion]")) { opened = true; left = false; }
     };
-    const unsaved = () => Array.from(document.querySelectorAll<HTMLTextAreaElement>('textarea[name="observaciones"]')).some((t) => t.value.trim() !== "") ||
-      Array.from(document.querySelectorAll<HTMLSelectElement>(".js-documento-estado")).some((s) => s.value !== "");
+    // Saved choices stay editable (draft until finishing): only a difference from what was saved is unsaved.
+    const unsaved = () => Array.from(document.querySelectorAll<HTMLTextAreaElement>('textarea[name="observaciones"]'))
+      .some((t) => t.value.trim() !== (t.dataset.observacionesGuardadas ?? "").trim()) ||
+      Array.from(document.querySelectorAll<HTMLSelectElement>(".js-documento-estado")).some((s) => s.value !== (s.dataset.estadoGuardado ?? ""));
     const leave = () => { if (opened) left = true; };
     const back = () => {
       if (document.visibilityState === "hidden") { leave(); return; }

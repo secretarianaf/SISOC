@@ -457,6 +457,7 @@
                                                                 form="revision-documento-{{ archivo.id }}"
                                                                 class="form-select form-select-sm js-documento-estado"
                                                                 data-documento-id="{{ archivo.id }}"
+                                                                data-estado-guardado="{% if archivo.estado == 'validado' or archivo.estado == 'subsanar' %}{{ archivo.estado }}{% endif %}"
                                                                 required>
                                                             <option value="">Seleccionar accion</option>
                                                             <option value="validado"
@@ -525,6 +526,7 @@
                                                                       form="revision-documento-{{ archivo.id }}"
                                                                       class="documento-observaciones-input form-control form-control-sm js-observaciones-input"
                                                                       data-documento-id="{{ archivo.id }}"
+                                                                      data-observaciones-guardadas="{% if archivo.estado == 'subsanar' %}{{ archivo.observaciones|default_if_none:'' }}{% endif %}"
                                                                       rows="2"
                                                                       placeholder="Observaciones para subsanacion">{{ archivo.observaciones|default_if_none:"" }}</textarea>
                                                             <button type="submit"

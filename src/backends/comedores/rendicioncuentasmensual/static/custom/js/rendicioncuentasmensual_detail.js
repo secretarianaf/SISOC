@@ -34,6 +34,53 @@ document.addEventListener("DOMContentLoaded", function () {
         }
     };
 
+    // Misma correspondencia que el template para el badge de la columna Estado.
+    const renderEstadoDocumento = function (documentoId, estado, etiqueta) {
+        const celda = document.getElementById("estado-cell-" + documentoId);
+        if (!celda || !etiqueta) {
+            return;
+        }
+        let badgeClass = "pendiente";
+        if (estado === "validado") {
+            badgeClass = "validado";
+        } else if (estado === "subsanar") {
+            badgeClass = "no-validado";
+        }
+        celda.innerHTML =
+            '<span class="badge-validacion ' +
+            badgeClass +
+            '">' +
+            escapeHtml(etiqueta) +
+            "</span>";
+    };
+
+    // Muestra la observación guardada sobre el editor, como al cargar la página.
+    const renderObservacionGuardada = function (documentoId, observaciones) {
+        const existente = document.getElementById(
+            "observaciones-display-" + documentoId
+        );
+        if (!observaciones) {
+            if (existente) {
+                existente.remove();
+            }
+            return;
+        }
+        let display = existente;
+        if (!display) {
+            const fila = document.getElementById("observaciones-row-" + documentoId);
+            const celda = fila ? fila.querySelector("td") : null;
+            if (!celda) {
+                return;
+            }
+            display = document.createElement("div");
+            display.className = "ps-3";
+            display.id = "observaciones-display-" + documentoId;
+            celda.insertBefore(display, celda.firstChild);
+        }
+        display.innerHTML =
+            "<strong>Observaciones:</strong> " + escapeHtml(observaciones);
+    };
+
     selectoresEstado.forEach(function (selector) {
         const documentoId = selector.dataset.documentoId;
         const form = document.getElementById("revision-documento-" + documentoId);
@@ -131,10 +178,33 @@ document.addEventListener("DOMContentLoaded", function () {
                         return data;
                     });
                 })
-                .then(function () {
-                    // Recarga para mostrar la selección guardada (borrador) y
-                    // conservar el formulario editable hasta finalizar.
-                    window.location.reload();
+                .then(function (data) {
+                    // La selección queda como borrador editable hasta finalizar:
+                    // se actualiza la fila sin recargar la página.
+                    const documento = (data && data.documento) || {};
+                    const estadoGuardado =
+                        documento.estado_visual || estadoSeleccionado;
+                    const observacionesGuardadas =
+                        estadoGuardado === "subsanar"
+                            ? documento.observaciones || ""
+                            : "";
+                    selector.dataset.estadoGuardado = estadoGuardado;
+                    if (observacionesInput) {
+                        observacionesInput.value = observacionesGuardadas;
+                        observacionesInput.dataset.observacionesGuardadas =
+                            observacionesGuardadas;
+                    }
+                    renderEstadoDocumento(
+                        documentoId,
+                        estadoGuardado,
+                        documento.estado_visual_display
+                    );
+                    renderObservacionGuardada(documentoId, observacionesGuardadas);
+                    actualizarFilaRevision();
+                    showFeedback(
+                        (data && data.message) || "Selección guardada.",
+                        "success"
+                    );
                 })
                 .catch(function (error) {
                     showFeedback(error.message, "error");
@@ -218,18 +288,24 @@ document.addEventListener("DOMContentLoaded", function () {
             salioDelDetalle = false;
         }
     });
-    // Al guardar una revisión se quitan su selector y su textarea, así que
-    // cualquier valor presente es una revisión todavía sin guardar.
+    // El selector y la observación siguen editables después de guardar (borrador
+    // hasta finalizar): solo cuenta como sin guardar lo que difiere de lo guardado.
+    function valorGuardado(elemento, clave) {
+        return ((elemento.dataset && elemento.dataset[clave]) || "").trim();
+    }
     function hayRevisionesSinGuardar() {
         const observaciones = Array.from(
             document.querySelectorAll('textarea[name="observaciones"]')
         ).some(function (textarea) {
-            return textarea.value.trim() !== "";
+            return (
+                textarea.value.trim() !==
+                valorGuardado(textarea, "observacionesGuardadas")
+            );
         });
         const estados = Array.from(
             document.querySelectorAll(".js-documento-estado")
         ).some(function (selector) {
-            return selector.value !== "";
+            return selector.value !== valorGuardado(selector, "estadoGuardado");
         });
         return observaciones || estados;
     }

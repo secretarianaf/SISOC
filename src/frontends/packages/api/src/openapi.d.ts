@@ -1888,6 +1888,10 @@ export interface components {
             readonly documento: string;
             readonly estado: string;
             rol?: components["schemas"]["RolEnum"];
+            /** @description Legajo del responsable de este beneficiario dentro del expediente. */
+            readonly responsable_legajo_id: number | null;
+            /** @description Cantidad de beneficiarios del expediente a cargo de este legajo. */
+            readonly hijos_a_cargo: number;
             archivos_ok?: boolean;
             readonly archivos: components["schemas"]["ArchivoLegajo"][];
             cruce_ok?: boolean | null;
@@ -1918,6 +1922,10 @@ export interface components {
             readonly documento: string;
             readonly estado: string;
             rol?: components["schemas"]["RolEnum"];
+            /** @description Legajo del responsable de este beneficiario dentro del expediente. */
+            readonly responsable_legajo_id: number | null;
+            /** @description Cantidad de beneficiarios del expediente a cargo de este legajo. */
+            readonly hijos_a_cargo: number;
             archivos_ok?: boolean;
             readonly archivos: components["schemas"]["ArchivoLegajo"][];
             cruce_ok?: boolean | null;

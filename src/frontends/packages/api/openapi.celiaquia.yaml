@@ -3374,6 +3374,15 @@ components:
           readOnly: true
         rol:
           $ref: '#/components/schemas/RolEnum'
+        responsable_legajo_id:
+          type: integer
+          nullable: true
+          description: Legajo del responsable de este beneficiario dentro del expediente.
+          readOnly: true
+        hijos_a_cargo:
+          type: integer
+          description: Cantidad de beneficiarios del expediente a cargo de este legajo.
+          readOnly: true
         archivos_ok:
           type: boolean
         archivos:
@@ -3432,8 +3441,10 @@ components:
       - documento
       - estado
       - expediente_id
+      - hijos_a_cargo
       - id
       - modificado_en
+      - responsable_legajo_id
     LegajoDetalle:
       type: object
       description: Campos de respuesta RENAPER/técnica que solo requiere el detalle.
@@ -3458,6 +3469,15 @@ components:
           readOnly: true
         rol:
           $ref: '#/components/schemas/RolEnum'
+        responsable_legajo_id:
+          type: integer
+          nullable: true
+          description: Legajo del responsable de este beneficiario dentro del expediente.
+          readOnly: true
+        hijos_a_cargo:
+          type: integer
+          description: Cantidad de beneficiarios del expediente a cargo de este legajo.
+          readOnly: true
         archivos_ok:
           type: boolean
         archivos:
@@ -3547,10 +3567,12 @@ components:
       - documento
       - estado
       - expediente_id
+      - hijos_a_cargo
       - id
       - modificado_en
       - puede_editar_datos
       - puede_responder_subsanacion_renaper
+      - responsable_legajo_id
       - subsanacion_renaper_archivo
       - subsanacion_renaper_comentario
       - subsanacion_renaper_motivo

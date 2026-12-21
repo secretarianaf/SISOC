@@ -17,6 +17,9 @@ from rest_framework import serializers
 
 from celiaquia.forms import validate_file_size
 from celiaquia.validators import validar_documento
+from celiaquia.services.familia_service import (  # pylint: disable=no-name-in-module
+    FamiliaService,
+)
 from celiaquia.services.cupo_service import (  # pylint: disable=no-name-in-module
     TOTAL_ASIGNADO_MAXIMO,
 )
@@ -291,6 +294,8 @@ class LegajoSerializer(serializers.ModelSerializer):
     ciudadano = serializers.SerializerMethodField()
     documento = serializers.SerializerMethodField()
     archivos = serializers.SerializerMethodField()
+    responsable_legajo_id = serializers.SerializerMethodField()
+    hijos_a_cargo = serializers.SerializerMethodField()
 
     class Meta:
         model = ExpedienteCiudadano
@@ -302,6 +307,8 @@ class LegajoSerializer(serializers.ModelSerializer):
             "documento",
             "estado",
             "rol",
+            "responsable_legajo_id",
+            "hijos_a_cargo",
             "archivos_ok",
             "archivos",
             "cruce_ok",
@@ -318,6 +325,23 @@ class LegajoSerializer(serializers.ModelSerializer):
             "creado_en",
             "modificado_en",
         ]
+
+    def _vinculos_familiares(self, obj) -> dict:
+        # Un mapa por expediente y por request: evita una consulta por legajo.
+        cache = self.context.setdefault("_vinculos_familiares", {})
+        if obj.expediente_id not in cache:
+            cache[obj.expediente_id] = FamiliaService.vinculos_familiares_de_legajos(
+                obj.expediente_id
+            )
+        return cache[obj.expediente_id]
+
+    def get_responsable_legajo_id(self, obj) -> int | None:
+        """Legajo del responsable de este beneficiario dentro del expediente."""
+        return self._vinculos_familiares(obj)["responsable_de"].get(obj.pk)
+
+    def get_hijos_a_cargo(self, obj) -> int:
+        """Cantidad de beneficiarios del expediente a cargo de este legajo."""
+        return self._vinculos_familiares(obj)["hijos_a_cargo"].get(obj.pk, 0)
 
     def get_ciudadano(self, obj) -> str:
         ciudadano = obj.ciudadano

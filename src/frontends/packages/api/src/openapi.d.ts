@@ -1235,6 +1235,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/celiaquia/legajos/comentarios-tecnicos/catalogo/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description Respuestas precargadas del comentario técnico, por tipo de documento.
+         *
+         *     Es el mismo catálogo que embebe la pantalla clásica. Lo ve quien puede
+         *     comentar (Nación): la provincia recibe 403, como en el resto del panel.
+         */
+        get: operations["legajos_comentarios_tecnicos_catalogo_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/celiaquia/organismos/": {
         parameters: {
             query?: never;
@@ -1513,6 +1535,19 @@ export interface components {
             datos: {
                 [key: string]: string;
             };
+        };
+        /** @description Respuesta de corregir una fila: el resumen de procesar esa sola fila. */
+        ActualizarRegistroErroneoResultado: {
+            creados: number;
+            errores: number;
+            errores_detalle: string[];
+            excluidos: number;
+            excluidos_detalle: {
+                [key: string]: unknown;
+            }[];
+            registros_restantes: number;
+            alerta_resumen: string;
+            detalle: string;
         };
         /** @description Alta y procesamiento en una operación, después de la vista previa. */
         AltaExcel: {
@@ -1940,6 +1975,12 @@ export interface components {
         };
         /** @enum {unknown} */
         NullEnum: null;
+        /** @description Una respuesta precargada del catálogo de comentarios técnicos. */
+        ObservacionCatalogo: {
+            codigo: string;
+            texto: string;
+            libre: boolean;
+        };
         /**
          * @description Base de los serializers de solo entrada: no persisten nada.
          *
@@ -2182,6 +2223,21 @@ export interface components {
             previous?: string | null;
             results: components["schemas"]["Subsanacion"][];
         };
+        PaginatedTipoComentarioCatalogoList: {
+            /** @example 123 */
+            count: number;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=4
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=2
+             */
+            previous?: string | null;
+            results: components["schemas"]["TipoComentarioCatalogo"][];
+        };
         PaginatedUsuarioResumenList: {
             /** @example 123 */
             count: number;
@@ -2307,6 +2363,7 @@ export interface components {
          * @description Fila del Excel que no pudo importarse.
          *
          *     `datos_raw` sale tal cual entro: es lo que el usuario tiene que corregir.
+         *     `invalid_fields` son los campos que `mensaje_error` senala, para marcarlos.
          */
         RegistroErroneo: {
             readonly id: number;
@@ -2321,6 +2378,7 @@ export interface components {
             readonly creado_en: string;
             /** Format: date-time */
             procesado_en?: string | null;
+            readonly invalid_fields: string[];
         };
         /**
          * @description Reporte de Celiaquia.
@@ -2515,6 +2573,12 @@ export interface components {
          * @enum {string}
          */
         SubsanacionEstadoEnum: "PENDIENTE" | "RESPONDIDA";
+        /** @description Un tipo de documento con las respuestas precargadas que admite. */
+        TipoComentarioCatalogo: {
+            tipo: string;
+            etiqueta: string;
+            observaciones: components["schemas"]["ObservacionCatalogo"][];
+        };
         /**
          * @description * `VALIDACION_TECNICA` - Validación Técnica
          *     * `SUBSANACION_MOTIVO` - Motivo de Subsanación
@@ -3649,7 +3713,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["AccionResultado"];
+                    "application/json": components["schemas"]["ActualizarRegistroErroneoResultado"];
                 };
             };
         };
@@ -4257,6 +4321,28 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    legajos_comentarios_tecnicos_catalogo_list: {
+        parameters: {
+            query?: {
+                /** @description Un número de página dentro del conjunto de resultados paginado. */
+                page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedTipoComentarioCatalogoList"];
+                };
             };
         };
     };

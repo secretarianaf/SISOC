@@ -160,6 +160,15 @@ describe("Comedor nómina crear", () => {
     expect(conDni.querySelector("#div_id_actividad_ids")?.textContent).toContain("No hay actividades activas para asociar.");
   });
 
+  it.each([
+    [false, "Cupo de Prestación alimentaria: 1 de 2 lugares ocupados (5 personas conveniadas, 3 con identidad reservada)."],
+    [true, "Cupo de Prestación alimentaria completo: 1 de 2 lugares ocupados (5 personas conveniadas, 3 con identidad reservada)."],
+  ])("shows the places taken as the backend words them (completo: %s)", async (completo, aviso) => {
+    serve(payload({ cupo: { completo, texto: "1 de 2 lugares ocupados (5 personas conveniadas, 3 con identidad reservada)" } }));
+    setup();
+    await waitFor(() => expect(document.querySelector(".alert[role=status]")?.textContent).toContain(aviso));
+  });
+
   it("reports an uncertain result without retrying", async () => {
     serve(payload());
     const assign = vi.spyOn(nominaCrearNavigation, "assign").mockImplementation(() => undefined);

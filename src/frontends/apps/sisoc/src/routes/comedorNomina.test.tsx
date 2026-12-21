@@ -252,3 +252,60 @@ describe("Comedor nómina read route (CO01)", () => {
     expect(reload).not.toHaveBeenCalled();
   });
 });
+
+describe("Identidad reservada in the nómina (#2917)", () => {
+  const LABEL = "Cantidad de personas con identidad reservada";
+  const EDITAR = { name: "Editar cantidad de personas con identidad reservada" };
+  const campo = () => screen.getByLabelText(LABEL) as HTMLInputElement;
+
+  it("hides the count when it does not apply and is read-only without the permission", async () => {
+    for (const identidad_reservada of [null, undefined]) {
+      const payload = data({ identidad_reservada });
+      expect(nominaValid(payload)).toBe(true);
+      serve(payload);
+      const vista = setup(DIRECTA);
+      await screen.findByText("Asistentes 2");
+      expect(screen.queryByText(/identidad reservada/)).toBeNull();
+      vista.unmount();
+    }
+    expect(nominaValid(data({ identidad_reservada: { cantidad: "3", puede_editar: true } }))).toBe(false);
+    serve(data({ identidad_reservada: { cantidad: 3, puede_editar: false } }));
+    setup(DIRECTA);
+    await screen.findByText("Asistentes 2");
+    expect(document.querySelector(".nomina-section .nomina-identidad-reservada")?.textContent).toBe(`${LABEL}: 3`);
+    expect(screen.queryByRole("button", EDITAR)).toBeNull();
+  });
+
+  it("shows the rejection in the modal, keeps the typed value and reloads after a confirmed save", async () => {
+    serve(data({ identidad_reservada: { cantidad: 3, puede_editar: true } }));
+    setup(DIRECTA);
+    fireEvent.click(await screen.findByRole("button", EDITAR));
+    expect(campo().value).toBe("3");
+    expect(document.activeElement).toBe(campo());
+    expect(screen.getByText(/Se descuenta de las Personas Conveniadas/)).toBeTruthy();
+
+    webPost.mockResolvedValueOnce({ status: 400, data: { success: false, message: "No puede superar la cantidad de Personas Conveniadas (10)." } });
+    fireEvent.change(campo(), { target: { value: "11" } });
+    fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("No puede superar la cantidad de Personas Conveniadas (10).");
+    expect(campo().value).toBe("11");
+    expect(reload).not.toHaveBeenCalled();
+
+    webPost.mockResolvedValueOnce({ status: 200, data: { success: true } });
+    fireEvent.change(campo(), { target: { value: "5" } });
+    fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
+    await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
+    const [url, body] = webPost.mock.calls.at(-1)!;
+    expect(url).toBe(`${API}7/nomina/identidad-reservada/`);
+    expect([...(body as URLSearchParams)]).toEqual([["personas_identidad_reservada", "5"]]);
+  });
+
+  it("closes without saving", async () => {
+    serve(data({ identidad_reservada: { cantidad: 3, puede_editar: true } }));
+    setup(DIRECTA);
+    fireEvent.click(await screen.findByRole("button", EDITAR));
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+    expect(screen.queryByLabelText(LABEL)).toBeNull();
+    expect(webPost).not.toHaveBeenCalled();
+  });
+});

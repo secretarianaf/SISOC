@@ -67,10 +67,11 @@ const ERROR_STATUSES = (s: number) => (s >= 200 && s < 300) || s === 400 || s ==
 type GroupState = Group;
 
 /** `_convenio_pnud_fila.html`: label (col-md-5) and the widget inside its `convenio-campo` box (col-md-7), then the errors. */
-function FilaCampo({ id, label, errors, cantidad, children }: { id: string; label: ReactNode; errors: string[]; cantidad?: boolean; children: ReactNode }) {
+function FilaCampo({ id, field, cantidad, children }: { id: string; field: Field; cantidad?: boolean; children: ReactNode }) {
+  const { label, required, errors } = field;
   return (
     <div className="row mb-2 align-items-center">
-      <label htmlFor={id} className="col-md-5 col-form-label">{label}</label>
+      <label htmlFor={id} className="col-md-5 col-form-label">{label}{required && <span className="text-danger">*</span>}</label>
       <div className="col-md-7">
         <div className={`convenio-campo${cantidad ? " convenio-campo--cantidad" : ""}`}>{children}</div>
         {errors.length > 0 && <div id={`${id}_error`}>{errors.map((e) => <div key={e} className="invalid-feedback d-block">{e}</div>)}</div>}
@@ -173,32 +174,32 @@ function ActividadForm({ data, endpoint, rejected }: { data: ActividadData; endp
               <span className="col-md-5 col-form-label fw-bold">Espacio comunitario</span>
               <div className="col-md-7"><span className="form-control-plaintext">{data.comedor.nombre}</span></div>
             </div>
-            <FilaCampo id="id_categoria" label={f.categoria.label} errors={f.categoria.errors}>
-              <select name="categoria" className={cls(f.categoria.errors, "form-control select form-select")} required id="id_categoria" value={categoria}
+            <FilaCampo id="id_categoria" field={f.categoria}>
+              <select name="categoria" className={cls(f.categoria.errors, "form-control select form-select")} required={f.categoria.required} id="id_categoria" value={categoria}
                 onChange={(e) => { setCategoria(e.target.value); setCatalogo(""); }} {...aria(f.categoria.errors, "id_categoria")}>
                 {f.categoria.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
               </select>
             </FilaCampo>
-            <FilaCampo id="id_catalogo_actividad" label={<>{f.catalogo_actividad.label}{f.catalogo_actividad.required ? "*" : ""}</>} errors={f.catalogo_actividad.errors}>
+            <FilaCampo id="id_catalogo_actividad" field={f.catalogo_actividad}>
               <select name="catalogo_actividad" className={cls(f.catalogo_actividad.errors, "form-control select form-select")} required id="id_catalogo_actividad" value={catalogo}
                 disabled={!categoria} onChange={(e) => setCatalogo(e.target.value)} {...aria(f.catalogo_actividad.errors, "id_catalogo_actividad")}>
                 <option value="">Seleccionar</option>
                 {options.map((o) => <option key={o.id} value={String(o.id)}>{o.actividad}</option>)}
               </select>
             </FilaCampo>
-            <FilaCampo id="id_nombre_fantasia" label={f.nombre_fantasia.label} errors={f.nombre_fantasia.errors}>
+            <FilaCampo id="id_nombre_fantasia" field={f.nombre_fantasia}>
               <input type="text" name="nombre_fantasia" className={cls(f.nombre_fantasia.errors, "form-control textinput")} maxLength={f.nombre_fantasia.max_length ?? undefined}
                 id="id_nombre_fantasia" value={nombre} onChange={(e) => setNombre(e.target.value)} {...aria(f.nombre_fantasia.errors, "id_nombre_fantasia")} />
             </FilaCampo>
-            <FilaCampo id="id_cantidad_personas" label={f.cantidad_personas.label} errors={f.cantidad_personas.errors} cantidad>
-              <input type="number" name="cantidad_personas" className={cls(f.cantidad_personas.errors, "form-control numberinput")} min={f.cantidad_personas.min ?? undefined} step={1}
+            <FilaCampo id="id_cantidad_personas" field={f.cantidad_personas} cantidad>
+              <input type="number" name="cantidad_personas" className={cls(f.cantidad_personas.errors, "form-control numberinput")} min={f.cantidad_personas.min ?? undefined} step={1} required={f.cantidad_personas.required}
                 id="id_cantidad_personas" value={cantidad} onChange={(e) => setCantidad(e.target.value)} {...aria(f.cantidad_personas.errors, "id_cantidad_personas")} />
             </FilaCampo>
-            <FilaCampo id="id_vigencia_actividad_meses" label={f.vigencia_actividad_meses.label} errors={f.vigencia_actividad_meses.errors} cantidad>
-              <input type="number" name="vigencia_actividad_meses" className={cls(f.vigencia_actividad_meses.errors, "form-control numberinput")} min={f.vigencia_actividad_meses.min ?? undefined}
+            <FilaCampo id="id_vigencia_actividad_meses" field={f.vigencia_actividad_meses} cantidad>
+              <input type="number" name="vigencia_actividad_meses" className={cls(f.vigencia_actividad_meses.errors, "form-control numberinput")} min={f.vigencia_actividad_meses.min ?? undefined} required={f.vigencia_actividad_meses.required}
                 id="id_vigencia_actividad_meses" value={vigencia} onChange={(e) => setVigencia(e.target.value)} {...aria(f.vigencia_actividad_meses.errors, "id_vigencia_actividad_meses")} />
             </FilaCampo>
-            <FilaCampo id="id_responsable_actividad" label={f.responsable_actividad.label} errors={f.responsable_actividad.errors}>
+            <FilaCampo id="id_responsable_actividad" field={f.responsable_actividad}>
               <input type="text" name="responsable_actividad" className={cls(f.responsable_actividad.errors, "form-control textinput")} maxLength={f.responsable_actividad.max_length ?? undefined}
                 id="id_responsable_actividad" value={responsable} onChange={(e) => setResponsable(e.target.value)} {...aria(f.responsable_actividad.errors, "id_responsable_actividad")} />
             </FilaCampo>

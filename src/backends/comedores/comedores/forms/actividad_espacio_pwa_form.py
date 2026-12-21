@@ -24,8 +24,7 @@ def _format_activity_schedule(start_time, end_time):
 class ActividadEspacioPWAWebForm(forms.ModelForm):
     categoria = forms.ChoiceField(
         label="Categoría",
-        required=False,  # Compatibilidad con POST anteriores sin categoría.
-        widget=forms.Select(attrs={"class": "form-control", "required": True}),
+        widget=forms.Select(attrs={"class": "form-control"}),
     )
 
     class Meta:
@@ -61,6 +60,9 @@ class ActividadEspacioPWAWebForm(forms.ModelForm):
         self.comedor = comedor
         self._schedule_data = []
         self.schedule_errors = []
+        # El modelo los admite vacíos por las actividades ya cargadas y la API PWA.
+        for campo in ("cantidad_personas", "vigencia_actividad_meses"):
+            self.fields[campo].required = True
         catalogo = CatalogoActividadPWA.objects.filter(
             Q(activo=True) | Q(pk=self.instance.catalogo_actividad_id)
         ).order_by(Lower("actividad"), "id")
@@ -336,10 +338,9 @@ class ActividadEspacioPWAWebForm(forms.ModelForm):
     def get_service_data(self, schedule):
         data = dict(self.cleaned_data)
         data.pop("categoria", None)
-        # Clients that do not send the new fields must not clear stored metadata.
-        for campo in ("nombre_fantasia", "cantidad_personas"):
-            if self.add_prefix(campo) not in self.data:
-                data.pop(campo, None)
+        # Clients that do not send the field must not clear stored metadata.
+        if self.add_prefix("nombre_fantasia") not in self.data:
+            data.pop("nombre_fantasia", None)
         data.update(schedule)
         data["horario_actividad"] = _format_activity_schedule(
             data.get("hora_inicio"),

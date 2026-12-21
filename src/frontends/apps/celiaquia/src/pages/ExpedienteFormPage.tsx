@@ -213,6 +213,8 @@ export function ExpedienteFormPage() {
                         field.onChange(f);
                         previsualizar.reset();
                         if (!creacionIncierta) setErrorServidor(null);
+                        // Vista previa automática: el botón manual queda como reintento.
+                        if (f && !creacionIncierta) previsualizar.mutate(f);
                       }}
                     />
                   )}

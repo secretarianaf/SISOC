@@ -14,7 +14,7 @@ from django.test import Client
 
 from admisiones.models.admisiones import Admision
 from ciudadanos.models import Ciudadano, Sexo
-from comedores.models import Comedor, Nomina, Programas
+from comedores.models import Comedor, ComedorDatosConvenioPnud, Nomina, Programas
 from comedores.services.comedor_service import ComedorService
 from core.models import Dia
 from pwa.models import ActividadEspacioPWA, CatalogoActividadPWA
@@ -334,3 +334,27 @@ def test_the_other_checkboxes_stay_plain_checkboxes(web, abordaje):
     tipos = {f["name"]: f["kind"] for f in datos["form_extra"]["fields"]}
     assert tipos["asistencia_alimentaria"] == "checkbox"
     assert tipos["asistencia_actividades"] == "checkbox"
+
+
+def test_el_cupo_informa_los_lugares_y_el_descuento(web):
+    programa, _ = Programas.objects.update_or_create(
+        pk=3,
+        defaults={
+            "nombre": "Abordaje Comunitario - Línea Tradicional",
+            "usa_admision_para_nomina": False,
+        },
+    )
+    comedor = Comedor.objects.create(nombre="Espacio 2917", programa=programa)
+    ComedorDatosConvenioPnud.objects.create(
+        comedor=comedor, personas_conveniadas=5, personas_identidad_reservada=3
+    )
+
+    assert web.get(_directa(comedor)).json()["cupo"] == {
+        "completo": False,
+        "ocupados": 0,
+        "tope": 2,
+        "texto": (
+            "0 de 2 lugares ocupados "
+            "(5 personas conveniadas, 3 con identidad reservada)"
+        ),
+    }

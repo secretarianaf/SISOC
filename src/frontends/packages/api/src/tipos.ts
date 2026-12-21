@@ -76,11 +76,15 @@ export type FiltrosBandeja = { estado?: string; numero_expediente?: string; id?:
 /** Lo que devuelve `preview-excel/`. `PreviewExcel` a secas es el request. */
 export type PreviewExcel = Schemas["PreviewExcelResultado"];
 export type AccionResultado = Schemas["AccionResultado"];
+export type ActualizarRegistroErroneoResultado =
+  Schemas["ActualizarRegistroErroneoResultado"];
 export type ReprocesoResultado = Schemas["ReprocesoResultado"];
 export type ImportacionResultado = Schemas["ImportacionResultado"];
 export type ExclusionImportacion = Schemas["ExclusionImportacion"];
 export type ProcesamientoResultado = Schemas["ProcesamientoResultado"];
 export type ComentarioLegajo = Schemas["ComentarioLegajo"];
+export type TipoComentarioCatalogo = Schemas["TipoComentarioCatalogo"];
+export type ObservacionCatalogo = Schemas["ObservacionCatalogo"];
 export type MotivoPreview = Schemas["MotivoPreview"];
 export type LocalidadLookup = Schemas["LocalidadLookup"];
 export type OpcionCatalogo = Schemas["OpcionCatalogo"];

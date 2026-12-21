@@ -287,19 +287,19 @@ class Command(BaseCommand):
             return False
 
     def test_error_1(self, user):
-        """ERROR 1: Responsable más joven que beneficiario"""
-        self.print_section("ERROR 1: Responsable más joven que beneficiario")
+        """ERROR 1: Responsable menor de 18 años"""
+        self.print_section("ERROR 1: Responsable menor de 18 años")
         try:
-            beneficiario_fecha = datetime.strptime("1994-03-15", "%Y-%m-%d").date()
-            responsable_fecha = datetime.strptime("2004-01-01", "%Y-%m-%d").date()
+            responsable_fecha = (
+                datetime.now()
+                .date()
+                .replace(year=datetime.now().year - 16, month=1, day=1)
+            )
 
-            edad_beneficiario = (
-                datetime.now().date() - beneficiario_fecha
-            ).days / 365.25
             edad_responsable = (datetime.now().date() - responsable_fecha).days / 365.25
 
-            if edad_responsable < edad_beneficiario:
-                self.print_error("Responsable más joven que beneficiario")
+            if edad_responsable < 18:
+                self.print_error("Responsable menor de 18 años")
                 self.print_ok("ERROR DETECTADO: Validación correcta")
                 self.print_ok("ERROR 1: COMPLETADO ✓\n")
                 return True

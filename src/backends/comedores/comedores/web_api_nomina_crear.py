@@ -154,6 +154,7 @@ def _pagina(contexto, request):
                 "completo": bool(cupo["completo"]),
                 "ocupados": cupo["ocupados"],
                 "tope": cupo["tope"],
+                "texto": cupo["texto"],
             }
             if cupo
             else None

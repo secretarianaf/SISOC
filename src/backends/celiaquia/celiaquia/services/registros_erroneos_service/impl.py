@@ -164,6 +164,10 @@ def _campos_invalidos_desde_mensaje_error(message):
 
     patrones = [
         (
+            r"responsable.*(\b18\b|mayor de edad|mas joven|más joven)",
+            "fecha_nacimiento_responsable",
+        ),
+        (
             r"\bfecha_nacimiento_responsable\b|fecha de nacimiento responsable",
             "fecha_nacimiento_responsable",
         ),
@@ -525,8 +529,11 @@ def eliminar(registro, usuario) -> None:
 
 
 @transaction.atomic
-def reprocesar(expediente, usuario) -> dict:
+def reprocesar(expediente, usuario, registros_ids=None) -> dict:
     """Reintenta crear los legajos de los registros que quedaron con error.
+
+    Sin `registros_ids` toma todos los pendientes; con ellos, solo esos (es lo
+    que usa la correccion de una fila sola).
 
     Movido tal cual desde `ReprocesarRegistrosErroneosView`: misma validacion,
     mismo manejo de conflictos, mismas relaciones de grupo familiar y la misma
@@ -534,6 +541,8 @@ def reprocesar(expediente, usuario) -> dict:
     """
 
     registros = expediente.registros_erroneos.filter(procesado=False)
+    if registros_ids is not None:
+        registros = registros.filter(pk__in=registros_ids)
     if not registros.exists():
         raise ValidationError("No hay registros erróneos para reprocesar.")
 

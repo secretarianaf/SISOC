@@ -1,6 +1,9 @@
-import { useEffect, useId, useRef, type ReactNode } from "react";
+import { useId, type ReactNode } from "react";
+import { Dialog, DialogActions, DialogContent, DialogTitle, IconButton } from "@mui/material";
+import CloseIcon from "@mui/icons-material/Close";
 import { leerCookie } from "@sisoc/api";
 import { internal, sendNative } from "../transport";
+import { NoticeAlert } from "./ui";
 
 /** Native JSON endpoints answer `{success, message|error}`; anything else is a rejection. */
 export type NativeResult = Record<string, unknown> & { success?: boolean; message?: string; error?: string };
@@ -57,27 +60,17 @@ export function formatDate(value: string | null, withTime = false) {
   return withTime ? date.toLocaleString("es-AR", { dateStyle: "short", timeStyle: "short" }) : date.toLocaleDateString("es-AR");
 }
 
-/** Accessible modal: labelled, focus moves inside, Escape and backdrop close it. */
+/** Accessible modal: MUI dialog, labelled, focus trapped, Escape and backdrop close it. */
 export function Modal({ title, onClose, children, footer, wide }: { title: string; onClose: () => void; children: ReactNode; footer?: ReactNode; wide?: boolean }) {
   const id = useId();
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const previous = document.activeElement as HTMLElement | null;
-    const first = ref.current?.querySelector<HTMLElement>("input:not([type=hidden]),select,textarea,button");
-    first?.focus();
-    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") onClose(); };
-    document.addEventListener("keydown", onKey);
-    return () => { document.removeEventListener("keydown", onKey); previous?.focus?.(); };
-  }, [onClose]);
-  return <div className="ed-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
-    <div ref={ref} role="dialog" aria-modal="true" aria-labelledby={id} className={wide ? "ed-dialog ed-wide" : "ed-dialog"}>
-      <header><h2 id={id}>{title}</h2><button type="button" onClick={onClose} aria-label="Cerrar">×</button></header>
-      <div className="ed-dialog-body">{children}</div>
-      {footer && <footer>{footer}</footer>}
-    </div>
-  </div>;
+  return <Dialog open onClose={() => onClose()} fullWidth maxWidth={wide ? "md" : "sm"} aria-labelledby={id} scroll="paper">
+    <DialogTitle id={id} sx={{ pr: 7 }}>{title}</DialogTitle>
+    <IconButton aria-label="Cerrar" onClick={onClose} sx={{ position: "absolute", right: 8, top: 8 }}><CloseIcon /></IconButton>
+    <DialogContent dividers>{children}</DialogContent>
+    {footer && <DialogActions sx={{ flexWrap: "wrap", gap: 1 }}>{footer}</DialogActions>}
+  </Dialog>;
 }
 
 export function ErrorText({ error }: { error: string }) {
-  return error ? <p role="alert" className="ed-alert ed-danger">{error}</p> : null;
+  return error ? <NoticeAlert tone="danger">{error}</NoticeAlert> : null;
 }

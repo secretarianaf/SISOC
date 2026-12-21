@@ -76,8 +76,8 @@ def test_nomina_card_without_admission(admin, comedor):
     "programa",
     ["Abordaje Comunitario - Línea Tradicional", "Abordaje Comunitario - Línea Secos"],
 )
-def test_identidad_reservada_en_nomina_y_datos_del_convenio(admin, programa):
-    """#2917: la ficha React recibe el dato en la tarjeta Nómina y en Datos del Convenio."""
+def test_identidad_reservada_en_nomina_y_no_en_datos_del_convenio(admin, programa):
+    """#2917: la ficha React recibe el dato solo en la tarjeta Nómina."""
     comedor = Comedor.objects.create(
         nombre="Espacio 2917",
         programa=Programas.objects.get_or_create(
@@ -94,9 +94,8 @@ def test_identidad_reservada_en_nomina_y_datos_del_convenio(admin, programa):
     # Sin nadie en la nómina, los asistentes son las 3 de identidad reservada.
     assert ficha["nomina"]["cifras"]["asistentes"] == "3"
     filas = [f["label"] for f in ficha["tablero"]["detalles"]["filas"]]
-    reservada = filas.index("Cantidad de personas con identidad reservada")
-    assert filas[reservada - 1] == "Personas conveniadas"
-    assert ficha["tablero"]["detalles"]["filas"][reservada]["value"] == "3"
+    assert "Personas conveniadas" in filas
+    assert "Cantidad de personas con identidad reservada" not in filas
 
 
 def test_identidad_reservada_vale_cero_sin_datos_cargados(admin):
@@ -108,7 +107,9 @@ def test_identidad_reservada_vale_cero_sin_datos_cargados(admin):
         )[0],
     )
 
-    assert _ficha(admin, comedor)["nomina"]["identidad_reservada"] == "0"
+    ficha = _ficha(admin, comedor)
+
+    assert ficha["nomina"]["identidad_reservada"] == "0"
 
 
 def test_identidad_reservada_no_se_informa_fuera_de_abordaje(admin, comedor):

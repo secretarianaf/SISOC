@@ -147,6 +147,7 @@ def test_el_formulario_muestra_el_cupo_ocupado(
         "tope": 2,
         "ocupados": en_nomina,
         "completo": completo,
+        "texto": f"{en_nomina} de 2 lugares ocupados",
     }
     html = response.content.decode()
     assert texto in html

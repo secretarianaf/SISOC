@@ -152,6 +152,7 @@ class _NominaWebView(APIView):
                     if context["mostrar_tabs_nomina"]
                     else None
                 ),
+                "identidad_reservada": context["identidad_reservada"],
                 "tab": context["nomina_tab"],
                 "dni": context["dni_query"],
                 "can_view_ciudadano": bool(

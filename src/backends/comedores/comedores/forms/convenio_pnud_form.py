@@ -7,6 +7,7 @@ from comedores.models import ComedorDatosConvenioPnud
 from comedores.utils import (
     is_abordaje_comunitario_linea_secos_program,
     is_abordaje_comunitario_linea_tradicional_program,
+    usa_identidad_reservada,
 )
 
 PRESTACIONES_APROBADAS_DIAS = (
@@ -82,13 +83,13 @@ class ComedorDatosConvenioPnudForm(forms.ModelForm):
         "prestaciones_financiadas_mensuales",
         *PRESTACIONES_DIARIAS_FIELDS,
         "personas_conveniadas",
-        "personas_identidad_reservada",
         "personas_declaradas_siph",
         "cantidad_modulos",
     )
 
     def __init__(self, *args, comedor=None, **kwargs):
         super().__init__(*args, **kwargs)
+        self.comedor = comedor
         for name in self.MONTOS_FIELDS:
             original = self.fields[name]
             self.fields[name] = MontoConvenioField(
@@ -120,8 +121,6 @@ class ComedorDatosConvenioPnudForm(forms.ModelForm):
             self.fields.pop("cantidad_modulos", None)
         else:
             for field_name in [
-                # #2917: identidad reservada solo aplica a Abordaje Comunitario.
-                "personas_identidad_reservada",
                 *self.PRESTACIONES_DIARIAS_FIELDS,
                 *[
                     name
@@ -141,22 +140,23 @@ class ComedorDatosConvenioPnudForm(forms.ModelForm):
                 visible = self.fields[name].widget.format_value(inicial)
                 if cleaned[name] == self.fields[name].to_python(visible):
                     cleaned[name] = inicial
-        if "personas_identidad_reservada" in self.fields:
-            self._clean_identidad_reservada(cleaned)
+        if usa_identidad_reservada(self.comedor):
+            self._validar_identidad_reservada(cleaned)
         return cleaned
 
-    def _clean_identidad_reservada(self, cleaned):
-        """#2917: vacío equivale a 0 y no puede superar a las conveniadas."""
-        if "personas_identidad_reservada" in self.errors:
-            return
-        reservadas = cleaned.get("personas_identidad_reservada") or 0
-        cleaned["personas_identidad_reservada"] = reservadas
+    def _validar_identidad_reservada(self, cleaned):
+        """#2917: las conveniadas no pueden quedar por debajo de las reservadas.
+
+        La cantidad de personas con identidad reservada se carga en la nómina
+        (``IdentidadReservadaForm``).
+        """
         conveniadas = cleaned.get("personas_conveniadas")
-        if conveniadas is not None and reservadas > conveniadas:
+        reservadas = self.instance.personas_identidad_reservada or 0
+        if conveniadas is not None and conveniadas < reservadas:
             self.add_error(
-                "personas_identidad_reservada",
-                "No puede superar la cantidad de Personas Conveniadas "
-                f"({conveniadas}).",
+                "personas_conveniadas",
+                "No puede ser menor que la Cantidad de personas con identidad "
+                f"reservada cargada en la nómina ({reservadas}).",
             )
 
     class Meta:
@@ -173,7 +173,6 @@ class ComedorDatosConvenioPnudForm(forms.ModelForm):
             "prestaciones_financiadas_diarias_merienda_reforzada",
             "prestaciones_financiadas_diarias_cena",
             "personas_conveniadas",
-            "personas_identidad_reservada",
             "cantidad_modulos",
             "personas_declaradas_siph",
         ] + PRESTACIONES_APROBADAS_FIELDS
@@ -188,7 +187,6 @@ class ComedorDatosConvenioPnudForm(forms.ModelForm):
             "prestaciones_financiadas_diarias_merienda_reforzada": "Prestaciones Financiadas Diarias - Merienda Reforzada",
             "prestaciones_financiadas_diarias_cena": "Prestaciones Financiadas Diarias - Cena",
             "personas_conveniadas": "Personas Conveniadas",
-            "personas_identidad_reservada": "Cantidad de personas con identidad reservada",
             "cantidad_modulos": "Cantidad de Módulos Mensuales",
             "personas_declaradas_siph": "Total de personas declaradas en Servicio Integral de Promoción Humana",
         }
@@ -198,3 +196,22 @@ class ComedorDatosConvenioPnudForm(forms.ModelForm):
             )
             for field_name in PRESTACIONES_APROBADAS_FIELDS
         }
+
+
+class IdentidadReservadaForm(forms.ModelForm):
+    """#2917: cantidad de personas con identidad reservada, editable en la nómina."""
+
+    class Meta:
+        model = ComedorDatosConvenioPnud
+        fields = ["personas_identidad_reservada"]
+
+    def clean_personas_identidad_reservada(self):
+        """Vacío equivale a 0 y no puede superar a las conveniadas."""
+        reservadas = self.cleaned_data.get("personas_identidad_reservada") or 0
+        conveniadas = self.instance.personas_conveniadas
+        if conveniadas is not None and reservadas > conveniadas:
+            raise forms.ValidationError(
+                "No puede superar la cantidad de Personas Conveniadas "
+                f"({conveniadas})."
+            )
+        return reservadas

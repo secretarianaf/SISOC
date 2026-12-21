@@ -127,6 +127,7 @@ def _datos(catalogo, dias, **extra):
     datos = {
         "categoria": "Zz Categoria K6",
         "catalogo_actividad": str(catalogo["taller"].pk),
+        "cantidad_personas": "20",
         "vigencia_actividad_meses": "6",
         "schedule_dia_actividad": [str(dias[0].pk)],
         "schedule_hora_inicio": ["09:00"],
@@ -230,7 +231,12 @@ def test_create_form_projects_the_native_page(web, comedor, catalogo, dias):
     assert campos["categoria"]["options"][0] == {"value": "", "label": "Seleccionar"}
     assert "Zz Categoria K6" in [o["value"] for o in campos["categoria"]["options"]]
     assert campos["categoria"]["value"] == ""
-    assert campos["catalogo_actividad"]["required"] is True
+    assert {nombre for nombre, campo in campos.items() if campo["required"]} == {
+        "categoria",
+        "catalogo_actividad",
+        "cantidad_personas",
+        "vigencia_actividad_meses",
+    }
     assert campos["vigencia_actividad_meses"]["label"] == "Vigencia en meses"
     # The widget's ``min`` is serialized as the text the markup carries.
     assert campos["vigencia_actividad_meses"]["min"] == "0"
@@ -347,7 +353,10 @@ def test_create_rejections_are_the_native_ones_and_write_nothing(
     antes = _estado()
     casos = [
         ({"vigencia_actividad_meses": "0"}, "vigencia_actividad_meses", None),
+        ({"categoria": ""}, "categoria", None),
         ({"catalogo_actividad": ""}, "catalogo_actividad", None),
+        ({"cantidad_personas": ""}, "cantidad_personas", None),
+        ({"vigencia_actividad_meses": ""}, "vigencia_actividad_meses", None),
         (
             {"catalogo_actividad": str(catalogo["ajena"].pk)},
             "catalogo_actividad",
@@ -512,7 +521,7 @@ def test_edit_of_an_activity_of_another_comedor_is_a_404(
     assert _estado() == antes
 
 
-def test_legacy_edit_preserves_activity_fields_absent_from_payload(
+def test_edit_preserves_nombre_fantasia_absent_from_payload(
     web, comedor, catalogo, dias
 ):
     actividad = _actividad(comedor, catalogo["taller"], dias[0])
@@ -528,12 +537,42 @@ def test_legacy_edit_preserves_activity_fields_absent_from_payload(
     actividad.refresh_from_db()
     assert actividad.responsable_actividad == "Nueva"
     assert actividad.nombre_fantasia == "Taller de prueba"
+    assert actividad.cantidad_personas == 20
+
+
+@pytest.mark.parametrize(
+    "campo",
+    [
+        "categoria",
+        "catalogo_actividad",
+        "cantidad_personas",
+        "vigencia_actividad_meses",
+    ],
+)
+@pytest.mark.parametrize("enviado", [True, False])
+def test_edit_requires_the_mandatory_fields(
+    web, comedor, catalogo, dias, campo, enviado
+):
+    actividad = _actividad(comedor, catalogo["taller"], dias[0], cantidad_personas=13)
+    antes = _estado()
+    datos = _datos(catalogo, dias, responsable_actividad="No debe guardarse")
+    if enviado:
+        datos[campo] = ""
+    else:
+        datos.pop(campo)
+
+    respuesta = web.post(_editar(comedor, actividad), datos)
+
+    assert respuesta.status_code == 400
+    campos = respuesta.json()["fields"]
+    assert [nombre for nombre, valor in campos.items() if valor["errors"]] == [campo]
+    assert _estado() == antes
+    actividad.refresh_from_db()
+    assert actividad.responsable_actividad == "Original"
     assert actividad.cantidad_personas == 13
 
 
-def test_legacy_edit_can_explicitly_clear_optional_metadata(
-    web, comedor, catalogo, dias
-):
+def test_edit_can_explicitly_clear_nombre_fantasia(web, comedor, catalogo, dias):
     actividad = _actividad(comedor, catalogo["taller"], dias[0])
     actividad.nombre_fantasia = "Taller de prueba"
     actividad.cantidad_personas = 13
@@ -541,11 +580,11 @@ def test_legacy_edit_can_explicitly_clear_optional_metadata(
 
     respuesta = web.post(
         _editar(comedor, actividad),
-        _datos(catalogo, dias, nombre_fantasia="", cantidad_personas=""),
+        _datos(catalogo, dias, nombre_fantasia=""),
     )
     assert respuesta.status_code == 200
     actividad.refresh_from_db()
-    assert (actividad.nombre_fantasia, actividad.cantidad_personas) == ("", None)
+    assert actividad.nombre_fantasia == ""
 
 
 def test_grouped_schedule_error_projects_each_day_in_web_v1(

@@ -192,6 +192,8 @@ def test_se_puede_recargar_la_actividad_correcta_tras_eliminar(admin_client, act
         {
             "categoria": actividad.catalogo_actividad.categoria,
             "catalogo_actividad": actividad.catalogo_actividad_id,
+            "cantidad_personas": "15",
+            "vigencia_actividad_meses": "6",
             "schedule_grupo": ["0"],
             "schedule_dias_0": [actividad.dia_actividad_id],
             "schedule_hora_inicio": ["10:00"],

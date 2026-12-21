@@ -25,9 +25,11 @@ type TableroData = { version: number; datos: Datos; url_expediente: string; mess
 type Tabla = { head: string[]; rows: (string | number)[][] };
 
 const EST: Record<string, string> = {
-  CRUCE_FINALIZADO: "Cruce finalizado", CONFIRMACION_DE_ENVIO: "Confirmación de envío", ASIGNADO: "Asignado",
+  FINALIZADO: "Finalizado", CRUCE_FINALIZADO: "Cruce finalizado", CONFIRMACION_DE_ENVIO: "Confirmación de envío", ASIGNADO: "Asignado",
   EN_ESPERA: "En espera", CREADO: "Creado", PROCESADO: "Procesado", RECEPCIONADO: "Recepcionado", PROCESO_DE_CRUCE: "Proceso de cruce",
 };
+// Estados con el cruce terminado: no cuentan como "En proceso" (igual que el service).
+const POST_CRUCE = ["CRUCE_FINALIZADO", "FINALIZADO"];
 const C = { teal: "#3b8681", ambar: "#e7a13a", rojo: "#e5534b", gris: "#8a94a8", azul: "#5f7fc0", track: "#dde2ea", gris2: "#6b7487" };
 const ESCALA = ["#2a3b5e", "#1f4b48", "#2f6b67", "#3b8681", "#6fb3ac"];
 
@@ -335,7 +337,7 @@ export function TableroScreen() {
     // An expediente outside the selected province is dropped, as in the native page.
     const elegido = expedientes.find((x) => String(x.id) === expElegido) ?? null;
     // With an expediente chosen, cards and circuit read one row shaped like a province row.
-    const det: ProvRow[] | null = elegido ? [{ ...elegido, exp: 1, expProc: elegido.est === "CRUCE_FINALIZADO" ? 0 : 1, per: elegido.leg, cupo: 0 }] : null;
+    const det: ProvRow[] | null = elegido ? [{ ...elegido, exp: 1, expProc: POST_CRUCE.includes(elegido.est) ? 0 : 1, per: elegido.leg, cupo: 0 }] : null;
     return { datos, rows, expedientes, elegido, det };
   }, [data, prov, expElegido]);
   if (!data || !vista) return <Loading title="Celiaquía Seguimiento" error={error} />;
@@ -351,7 +353,7 @@ export function TableroScreen() {
   const de = (d: [string, number][], k: string) => (d.find((x) => x[0] === k) || ["", 0])[1];
   const linkExpediente = elegido && data.url_expediente ? internal(data.url_expediente.replace(/\/0\/$/, `/${elegido.id}/`)) : "";
 
-  return <Box component="main" sx={{ p: { xs: 2, md: 3 }, display: "grid", gap: 2 }}>
+  return <Box sx={{ display: "grid", gap: 2 }}>
     <Stack direction={{ xs: "column", md: "row" }} spacing={2} sx={{ justifyContent: "space-between" }}>
       <Box>
         <Typography variant="h5" component="h1" gutterBottom>Celiaquía Seguimiento</Typography>

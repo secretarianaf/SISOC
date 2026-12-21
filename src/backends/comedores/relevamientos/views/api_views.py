@@ -3,6 +3,7 @@ import logging
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import IntegrityError, transaction
 from django.db.models import Q
+from django.http import HttpResponse
 from rest_framework import status
 from rest_framework.exceptions import ValidationError
 from rest_framework.parsers import FormParser, MultiPartParser
@@ -15,6 +16,7 @@ from relevamientos import pdf_oficial
 from relevamientos.models import PdfOficialGestionar, PrimerSeguimiento, Relevamiento
 from relevamientos.serializer import PrimerSeguimientoSerializer, RelevamientoSerializer
 from comedores.services.alcance_programa import apply_programa_scope
+from comedores.services.domicilio_comedor import es_usuario, sin_domicilio
 from pwa.services.accesos import get_territorial_comedor_provincia_ids
 
 logger = logging.getLogger("django")
@@ -47,6 +49,20 @@ def _scope_relevamientos_for_authenticated_user(
     )
     # El alcance por programa del usuario se suma (AND) al de zona/asignación.
     return apply_programa_scope(scoped, user, lookup=f"{comedor_lookup}__programa")
+
+
+def _datos_sin_domicilio_del_territorial(request):
+    """El bloque ``comedor`` de un usuario llega sin domicilio (#3052, REQ-03).
+
+    No se rechaza: las versiones anteriores de la app lo mandan en cada envío.
+    """
+    datos = request.data
+    bloque = datos.get("comedor")
+    if not es_usuario(request) or not isinstance(bloque, dict):
+        return datos
+    datos = datos.copy()
+    datos["comedor"] = sin_domicilio(bloque)
+    return datos
 
 
 def _validado_bloquea_edicion(request, instance):
@@ -137,7 +153,9 @@ class RelevamientoApiView(APIView):
             estado_validacion_previo = relevamiento.estado_validacion
             try:
                 relevamiento_serializer = RelevamientoSerializer(
-                    relevamiento, data=request.data, partial=True
+                    relevamiento,
+                    data=_datos_sin_domicilio_del_territorial(request),
+                    partial=True,
                 )
                 with transaction.atomic():
                     try:
@@ -425,20 +443,49 @@ def _guardar_pdf_oficial(request, campo, registro):
     )
 
 
-class RelevamientoPdfOficialApiView(APIView):
-    """``POST /api/relevamiento/pdf-oficial`` — PDF oficial de un relevamiento.
+def _descargar_pdf_oficial(request, campo, registro):
+    """PDF del documento que subió Gestionar para ``registro`` (#3052).
 
-    Multipart: ``sisoc_id`` (id del relevamiento), ``html`` (documento
-    autocontenido) y ``version_app``. Mismo alcance que el PATCH.
+    La app lo baja cuando no tiene las respuestas en el dispositivo (otro
+    equipo u otro usuario): rearmarlo con lo que expone SISOC pierde firmas,
+    geolocalización y fotos. 404 si SISOC no tiene el documento.
+    """
+    oficial = PdfOficialGestionar.objects.filter(**{campo: registro}).first()
+    if oficial is None:
+        return Response(
+            f"SISOC no tiene el PDF de este {campo}.",
+            status=status.HTTP_404_NOT_FOUND,
+        )
+    response = HttpResponse(
+        pdf_oficial.pdf_de(oficial, request.build_absolute_uri("/")),
+        content_type="application/pdf",
+    )
+    response["Content-Disposition"] = (
+        f'attachment; filename="{campo}-{registro.pk}.pdf"'
+    )
+    return response
+
+
+class RelevamientoPdfOficialApiView(APIView):
+    """``/api/relevamiento/pdf-oficial`` — PDF oficial de un relevamiento.
+
+    ``sisoc_id`` (id del relevamiento) identifica el registro. Mismo alcance
+    que el PATCH.
+
+    - ``POST`` (multipart con ``html`` y ``version_app``): la app sube el
+      documento autocontenido después de enviar el relevamiento.
+    - ``GET`` (#3052): devuelve ese documento como PDF.
     """
 
     permission_classes = [HasAPIKeyOrToken]
     parser_classes = [MultiPartParser, FormParser]
 
-    def post(self, request):
-        sisoc_id = str(request.data.get("sisoc_id") or "").strip()
+    @staticmethod
+    def _relevamiento_del_alcance(request, data):
+        """Devuelve ``(relevamiento, error_response)``."""
+        sisoc_id = str(data.get("sisoc_id") or "").strip()
         if not sisoc_id.isdigit():
-            return Response(
+            return None, Response(
                 "Falta 'sisoc_id' (id del relevamiento) en la solicitud.",
                 status=status.HTTP_400_BAD_REQUEST,
             )
@@ -450,32 +497,65 @@ class RelevamientoPdfOficialApiView(APIView):
             .first()
         )
         if relevamiento is None:
-            return Response(
+            return None, Response(
                 f"Relevamiento {sisoc_id} no encontrado",
                 status=status.HTTP_404_NOT_FOUND,
             )
+        return relevamiento, None
+
+    def get(self, request):
+        relevamiento, error_response = self._relevamiento_del_alcance(
+            request, request.query_params
+        )
+        if error_response is not None:
+            return error_response
+        return _descargar_pdf_oficial(request, "relevamiento", relevamiento)
+
+    def post(self, request):
+        relevamiento, error_response = self._relevamiento_del_alcance(
+            request, request.data
+        )
+        if error_response is not None:
+            return error_response
         return _guardar_pdf_oficial(request, "relevamiento", relevamiento)
 
 
 class SeguimientoPdfOficialApiView(PrimerSeguimientoApiView):
-    """``POST /api/relevamiento/seguimiento/pdf-oficial`` — PDF de una instancia.
+    """``/api/relevamiento/seguimiento/pdf-oficial`` — PDF de una instancia.
 
     Identifica la instancia igual que su PATCH: ``sisoc_id`` (id de la
-    instancia) o ``id_relevamiento`` (la nº1 del ciclo). Multipart con
-    ``html`` y ``version_app``.
+    instancia) o ``id_relevamiento`` (la nº1 del ciclo).
+
+    - ``POST`` (multipart con ``html`` y ``version_app``): la app sube el
+      documento después de enviar la instancia.
+    - ``GET`` (#3052): devuelve ese documento como PDF, para descargarlo desde
+      cualquier dispositivo del alcance y no solo desde el que lo envió.
     """
 
-    http_method_names = ["post", "options"]
+    http_method_names = ["get", "post", "options"]
     parser_classes = [MultiPartParser, FormParser]
 
-    def post(self, request):
+    def _seguimiento_del_alcance(self, request, data):
         queryset = _scope_relevamientos_for_authenticated_user(
             request,
             PrimerSeguimiento.objects.select_related("id_relevamiento__comedor"),
             comedor_lookup="id_relevamiento__comedor",
             territorial_user_lookup="id_relevamiento__territorial_user",
         )
-        seguimiento, error_response = self._resolve_seguimiento(request.data, queryset)
+        return self._resolve_seguimiento(data, queryset)
+
+    def get(self, request):
+        seguimiento, error_response = self._seguimiento_del_alcance(
+            request, request.query_params
+        )
+        if error_response is not None:
+            return error_response
+        return _descargar_pdf_oficial(request, "seguimiento", seguimiento)
+
+    def post(self, request):
+        seguimiento, error_response = self._seguimiento_del_alcance(
+            request, request.data
+        )
         if error_response is not None:
             return error_response
         return _guardar_pdf_oficial(request, "seguimiento", seguimiento)

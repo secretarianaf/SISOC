@@ -1309,7 +1309,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/AccionResultado'
+                $ref: '#/components/schemas/ActualizarRegistroErroneoResultado'
           description: ''
   /api/celiaquia/expedientes/{id}/registros-erroneos/reprocesar/:
     post:
@@ -2064,6 +2064,34 @@ paths:
       responses:
         '200':
           description: No response body
+  /api/celiaquia/legajos/comentarios-tecnicos/catalogo/:
+    get:
+      operationId: legajos_comentarios_tecnicos_catalogo_list
+      description: |-
+        Respuestas precargadas del comentario técnico, por tipo de documento.
+
+        Es el mismo catálogo que embebe la pantalla clásica. Lo ve quien puede
+        comentar (Nación): la provincia recibe 403, como en el resto del panel.
+      parameters:
+      - name: page
+        required: false
+        in: query
+        description: Un número de página dentro del conjunto de resultados paginado.
+        schema:
+          type: integer
+      tags:
+      - legajos
+      security:
+      - tokenAuth: []
+      - cookieAuth: []
+      - ApiKeyAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedTipoComentarioCatalogoList'
+          description: ''
   /api/celiaquia/organismos/:
     get:
       operationId: organismos_list
@@ -2517,6 +2545,41 @@ components:
             type: string
       required:
       - datos
+    ActualizarRegistroErroneoResultado:
+      type: object
+      description: 'Respuesta de corregir una fila: el resumen de procesar esa sola
+        fila.'
+      properties:
+        creados:
+          type: integer
+        errores:
+          type: integer
+        errores_detalle:
+          type: array
+          items:
+            type: string
+        excluidos:
+          type: integer
+        excluidos_detalle:
+          type: array
+          items:
+            type: object
+            additionalProperties: {}
+        registros_restantes:
+          type: integer
+        alerta_resumen:
+          type: string
+        detalle:
+          type: string
+      required:
+      - alerta_resumen
+      - creados
+      - detalle
+      - errores
+      - errores_detalle
+      - excluidos
+      - excluidos_detalle
+      - registros_restantes
     AltaExcel:
       type: object
       description: Alta y procesamiento en una operación, después de la vista previa.
@@ -3548,6 +3611,20 @@ components:
     NullEnum:
       enum:
       - null
+    ObservacionCatalogo:
+      type: object
+      description: Una respuesta precargada del catálogo de comentarios técnicos.
+      properties:
+        codigo:
+          type: string
+        texto:
+          type: string
+        libre:
+          type: boolean
+      required:
+      - codigo
+      - libre
+      - texto
     ObservacionSubsanacion:
       type: object
       description: |-
@@ -3932,6 +4009,29 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Subsanacion'
+    PaginatedTipoComentarioCatalogoList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/TipoComentarioCatalogo'
     PaginatedUsuarioResumenList:
       type: object
       required:
@@ -4196,6 +4296,7 @@ components:
         Fila del Excel que no pudo importarse.
 
         `datos_raw` sale tal cual entro: es lo que el usuario tiene que corregir.
+        `invalid_fields` son los campos que `mensaje_error` senala, para marcarlos.
       properties:
         id:
           type: integer
@@ -4223,12 +4324,18 @@ components:
           type: string
           format: date-time
           nullable: true
+        invalid_fields:
+          type: array
+          items:
+            type: string
+          readOnly: true
       required:
       - creado_en
       - datos_raw
       - expediente
       - fila_excel
       - id
+      - invalid_fields
       - mensaje_error
     Reporte:
       type: object
@@ -4641,6 +4748,22 @@ components:
       description: |-
         * `PENDIENTE` - Pendiente de respuesta
         * `RESPONDIDA` - Respondida por la provincia
+    TipoComentarioCatalogo:
+      type: object
+      description: Un tipo de documento con las respuestas precargadas que admite.
+      properties:
+        tipo:
+          type: string
+        etiqueta:
+          type: string
+        observaciones:
+          type: array
+          items:
+            $ref: '#/components/schemas/ObservacionCatalogo'
+      required:
+      - etiqueta
+      - observaciones
+      - tipo
     TipoComentarioEnum:
       enum:
       - VALIDACION_TECNICA

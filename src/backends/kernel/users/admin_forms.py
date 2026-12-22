@@ -21,7 +21,10 @@ from users.admin_operations import (
 )
 from users.models import Profile
 from users.profile_utils import get_profile_or_none
-from users.services_datacalle import validar_alcance_coordinador
+from users.services_datacalle import (
+    auditar_acceso_datacalle,
+    validar_alcance_coordinador,
+)
 from users.territorial_scope import sync_profile_territorial_scopes
 
 
@@ -109,7 +112,10 @@ class IdentityAdminForm(
             raise ValueError(
                 "El ABM de identidad requiere commit=True para ser atómico."
             )
-        with transaction.atomic():
+        with (
+            transaction.atomic(),
+            auditar_acceso_datacalle(self.instance, self.actor, commit=commit),
+        ):
             creating = not bool(self.instance.pk)
             if not creating:
                 current = User.objects.select_for_update().get(pk=self.instance.pk)

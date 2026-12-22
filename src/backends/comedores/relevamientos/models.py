@@ -1867,9 +1867,14 @@ class PrimerSeguimiento(ValidacionCoordinadorMixin, OrigenRegistroMixin, models.
         (TIPO_VIRTUAL, "Seguimiento virtual"),
         (TIPO_ACTA_EXCEPCION, "Acta de excepción"),
     ]
-    # Tipos que el territorial puede autoactivar desde la app (N18); "primer"
-    # siempre lo asigna SISOC.
-    TIPOS_CREABLES_DESDE_APP = (TIPO_POSTERIOR, TIPO_VIRTUAL, TIPO_ACTA_EXCEPCION)
+    # Tipos que el territorial puede autoactivar desde la app (N18). El primer
+    # seguimiento se suma con SISOC#3052 REQ-02: uno por relevamiento, nº1.
+    TIPOS_CREABLES_DESDE_APP = (
+        TIPO_PRIMER,
+        TIPO_POSTERIOR,
+        TIPO_VIRTUAL,
+        TIPO_ACTA_EXCEPCION,
+    )
 
     fecha_hora = models.DateTimeField(null=True, blank=True)
     id_relevamiento = models.ForeignKey(

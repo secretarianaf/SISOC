@@ -293,6 +293,20 @@ Uso funcional:
 - saber si una oferta requiere o consume vouchers,
 - preparar la navegación hacia el nivel de comisión.
 
+Para listar únicamente cursos con opciones de inscripción disponibles:
+
+`GET /api/vat/cursos/buscar/?disponible_para_inscripcion=true`
+
+El filtro opcional admite `true` o `false` y se combina con los filtros del
+buscador. Cuando se activa, devuelve cursos activos con al menos una comisión
+activa que no haya vencido y que tenga vacantes regulares o lugares disponibles
+en una lista de espera habilitada. Cada curso incluye solo las comisiones que
+cumplen la condición. La paginación y el total de resultados se aplican después
+del filtro. La comisión que finaliza hoy todavía se considera vigente.
+
+La disponibilidad cambia con las inscripciones. La API de inscripción vuelve a
+validarla al confirmar el alta.
+
 ### 5. Comisiones de curso
 
 Endpoint principal:

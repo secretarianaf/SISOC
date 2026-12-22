@@ -4,6 +4,12 @@
 
 {% block title %}Actualizar fechas de acreditaci&oacute;n{% endblock %}
 
+{% block head %}
+    <link rel="stylesheet" href="{% static 'custom/css/cdf.css' %}" />
+    <link rel="stylesheet"
+          href="{% static 'custom/css/importarexpediente.css' %}" />
+{% endblock %}
+
 {% block breadcrumb %}
     <ol class="breadcrumb float-sm-right">
         <li class="breadcrumb-item">
@@ -16,41 +22,73 @@
 {% block app-header %}{% endblock %}
 
 {% block content %}
-    <div class="container-fluid">
-        <div class="card">
-            <div class="card-header">
-                <h3 class="card-title">Actualizar fechas de acreditaci&oacute;n</h3>
-            </div>
-            <div class="card-body">
-                {% if messages %}
-                    <div class="mb-3">
-                        {% for message in messages %}
-                            <div class="alert alert-{{ message.tags|default:'info' }} alert-dismissible fade show"
-                                 role="alert">
-                                {{ message }}
-                                <button type="button"
-                                        class="btn-close"
-                                        data-bs-dismiss="alert"
-                                        aria-label="Close"></button>
-                            </div>
-                        {% endfor %}
+    {# Mismo diseño que la carga masiva de preinscriptos (#3024). #}
+    <div class="container-fluid cdf-page cdf-cm">
+        {% if messages %}
+            <div class="mb-3">
+                {% for message in messages %}
+                    <div class="alert alert-{{ message.tags|default:'info' }} alert-dismissible fade show"
+                         role="alert">
+                        {{ message }}
+                        <button type="button"
+                                class="btn-close"
+                                data-bs-dismiss="alert"
+                                aria-label="Close"></button>
                     </div>
-                {% endif %}
-                <div class="alert alert-info">
-                    El archivo debe ser CSV o XLSX y contener las columnas <strong>ID</strong> y
-                    <strong>Fecha de Acreditaci&oacute;n</strong>. La fecha debe cargarse con
-                    formato <strong>DD/MM/AAAA</strong>. Todas las filas deben informar la
-                    misma fecha; solo se actualizar&aacute;n los expedientes de los comedores
-                    informados en el archivo.
-                </div>
-                <form method="post" enctype="multipart/form-data">
-                    {% csrf_token %}
-                    {{ form|crispy }}
-                    <button class="btn btn-primary" type="submit">
-                        <i class="fas fa-calendar-check me-1"></i>Actualizar fechas
-                    </button>
-                </form>
+                {% endfor %}
             </div>
-        </div>
+        {% endif %}
+        <form method="post" enctype="multipart/form-data">
+            {% csrf_token %}
+            {% if form.non_field_errors %}<div class="alert alert-danger">{{ form.non_field_errors }}</div>{% endif %}
+            <section class="cdf-card" aria-labelledby="exp-fechas">
+                <div class="cdf-card-head" id="exp-fechas">
+                    <i class="fas fa-calendar-check" aria-hidden="true"></i>Actualizar fechas de acreditaci&oacute;n
+                </div>
+                <div class="cdf-card-body">
+                    <ol class="cdf-cm-pasos exp-pasos--2">
+                        <li class="cdf-cm-paso">
+                            <span class="cdf-cm-paso-n" aria-hidden="true">1</span>
+                            <div>
+                                <h2 class="cdf-cm-paso-t">Prepare el archivo</h2>
+                                <p class="cdf-cm-paso-s mb-0">
+                                    El archivo debe ser CSV o XLSX y contener las columnas <strong>ID</strong> y
+                                    <strong>Fecha de Acreditaci&oacute;n</strong>. La fecha debe cargarse con
+                                    formato <strong>DD/MM/AAAA</strong>. Todas las filas deben informar la
+                                    misma fecha; solo se actualizar&aacute;n los expedientes de los comedores
+                                    informados en el archivo.
+                                </p>
+                            </div>
+                        </li>
+                        <li class="cdf-cm-paso">
+                            <span class="cdf-cm-paso-n" aria-hidden="true">2</span>
+                            <div>
+                                <h2 class="cdf-cm-paso-t">Suba el archivo</h2>
+                                <p class="cdf-cm-paso-s">Se actualiza la fecha de acreditaci&oacute;n de los expedientes del lote.</p>
+                                <label for="{{ form.file.id_for_label }}"
+                                       class="cdf-cm-drop exp-drop{% if form.file.errors %} is-invalid{% endif %}"
+                                       id="exp-drop">
+                                    {{ form.file }}
+                                    <i class="fas fa-cloud-upload-alt" aria-hidden="true"></i>
+                                    <span class="cdf-cm-drop-t" id="exp-drop-texto">Arrastre el archivo acá o <u>elíjalo desde su equipo</u></span>
+                                    <span class="cdf-cm-drop-s">{{ form.file.label }}</span>
+                                </label>
+                                {% for error in form.file.errors %}<p class="text-danger small mt-2 mb-0" role="alert">{{ error }}</p>{% endfor %}
+                                <div class="cdf-actions mt-3">
+                                    <button class="cdf-btn cdf-btn--primary" type="submit">
+                                        <i class="fas fa-calendar-check" aria-hidden="true"></i>Actualizar fechas
+                                    </button>
+                                    <a href="{% url 'importarexpediente_detail' batch_id %}" class="cdf-btn">Cancelar</a>
+                                </div>
+                            </div>
+                        </li>
+                    </ol>
+                </div>
+            </section>
+        </form>
     </div>
+{% endblock %}
+
+{% block customJS %}
+    <script src="{% static 'custom/js/importarexpedienteArchivo.js' %}"></script>
 {% endblock %}

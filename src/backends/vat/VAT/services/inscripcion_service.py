@@ -4,6 +4,7 @@ from contextlib import nullcontext
 from django.utils import timezone
 from django.contrib.auth import get_user_model
 from django.db import transaction
+from django.db.models import Count, F, Q
 
 from ciudadanos.models import Ciudadano
 from VAT.models import (
@@ -30,6 +31,37 @@ ESTADOS_INSCRIPCION_OCUPAN_CUPO = (
     "inscripta",
     "validada_presencial",
 )
+
+
+def filtrar_comisiones_disponibles_para_inscripcion(queryset):
+    return (
+        queryset.filter(
+            estado="activa", curso__estado="activo", fecha_fin__gte=timezone.localdate()
+        )
+        .annotate(
+            total_inscriptos=Count(
+                "inscripciones",
+                filter=Q(
+                    inscripciones__estado__in=ESTADOS_INSCRIPCION_OCUPAN_CUPO,
+                    inscripciones__deleted_at__isnull=True,
+                ),
+                distinct=True,
+            ),
+            total_en_espera=Count(
+                "inscripciones",
+                filter=Q(
+                    inscripciones__estado="en_espera",
+                    inscripciones__deleted_at__isnull=True,
+                ),
+                distinct=True,
+            ),
+        )
+        .filter(
+            Q(cupo_total__gt=F("total_inscriptos"))
+            | Q(acepta_lista_espera=True, cupo_lista_espera__gt=F("total_en_espera"))
+        )
+    )
+
 
 MENSAJE_COMISION_VENCIDA = "La comisión ya finalizó y no admite nuevas inscripciones."
 

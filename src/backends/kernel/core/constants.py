@@ -31,6 +31,28 @@ class UserGroups:
     SIMEPI_EGP = "SIMEPI - EGP"
     USUARIOS_GESTOR_COMEDORES = "Usuarios - Gestor Comedores"
 
+    # Grupos de permisos de Centro de Infancia (anteriores a los roles CDI y
+    # SIMEPI). Hay usuarios de CDI que todavía los tienen junto a su rol.
+    CENTRO_DE_INFANCIA_PERMISOS = (
+        "Centro de Infancia Total",
+        "Centro de Infancia Listar",
+        "Centro de Infancia Ver",
+        "Centro de Infancia Crear",
+        "Centro de Infancia Editar",
+        "Centro de Infancia Eliminar",
+        "Centro de Infancia Nomina Ver",
+        "Centro de Infancia Nomina Crear",
+        "Centro de Infancia Nomina Editar",
+        "Centro de Infancia Nomina Borrar",
+        "Centro de Infancia Intervencion Crear",
+        "Centro de Infancia Intervencion Editar",
+        "Centro de Infancia Intervencion Borrar",
+        "Centro de Infancia Formulario Ver",
+        "Centro de Infancia Formulario Crear",
+        "Centro de Infancia Formulario Editar",
+        "Centro de Infancia Formulario Borrar",
+    )
+
     # =========================================================================
     # Grupos de permisos específicos
     # =========================================================================
@@ -154,7 +176,9 @@ GROUP_INHERITANCE = {
 
 GROUP_DELEGATION = {
     # Administrador gestiona a todos los usuarios de CDI salvo a otros
-    # administradores (definición de producto, pedidos CDI 2026-10).
+    # administradores (definición de producto, pedidos CDI 2026-10). Incluye
+    # los grupos de permisos de Centro de Infancia: sin ellos, un usuario de
+    # CDI que todavía los tiene queda fuera de su alcance y da 404 al editarlo.
     UserGroups.SIMEPI_ADMINISTRADOR: (
         UserGroups.SIMEPI_EQUIPO_NACIONAL,
         UserGroups.SIMEPI_EGP,
@@ -162,6 +186,7 @@ GROUP_DELEGATION = {
         UserGroups.SIMEPI_AUDITORIA,
         UserGroups.CDI_REFERENTE_CENTRO,
         UserGroups.CDI_TRABAJADOR,
+        *UserGroups.CENTRO_DE_INFANCIA_PERMISOS,
     ),
     UserGroups.SIMEPI_EQUIPO_NACIONAL: (
         UserGroups.SIMEPI_EGP,

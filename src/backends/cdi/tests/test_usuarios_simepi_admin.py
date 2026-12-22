@@ -2,6 +2,9 @@
 
 Antes veía a todos los usuarios del sistema pero solo podía editar a los de
 SIMEPI - Equipo Nacional, así que al abrir cualquier otro recibía un 404.
+
+Los usuarios de CDI que además tienen grupos de permisos "Centro de Infancia *"
+también son de CDI: el administrador los ve, los edita y los desactiva.
 """
 
 import pytest
@@ -20,6 +23,7 @@ GRUPOS_CDI_ADMINISTRABLES = (
     UserGroups.SIMEPI_AUDITORIA,
     UserGroups.CDI_REFERENTE_CENTRO,
     UserGroups.CDI_TRABAJADOR,
+    *UserGroups.CENTRO_DE_INFANCIA_PERMISOS,
 )
 
 
@@ -41,7 +45,7 @@ def admin_simepi(db):
     actor.user_permissions.add(
         *Permission.objects.filter(
             content_type__app_label="auth",
-            codename__in=("view_user", "change_user"),
+            codename__in=("view_user", "change_user", "delete_user"),
         )
     )
     return User.objects.get(pk=actor.pk)
@@ -53,6 +57,17 @@ def usuarios(db):
         nombre: _usuario(f"cdi-{indice}", nombre)
         for indice, nombre in enumerate(GRUPOS_CDI_ADMINISTRABLES)
     }
+    # Usuarios de CDI que conservan grupos de permisos "Centro de Infancia *".
+    cdi["referente_ci_total"] = _usuario(
+        "referente-ci-total",
+        UserGroups.CDI_REFERENTE_CENTRO,
+        "Centro de Infancia Total",
+    )
+    cdi["trabajador_ci_crear"] = _usuario(
+        "trabajador-ci-crear",
+        UserGroups.CDI_TRABAJADOR,
+        "Centro de Infancia Crear",
+    )
     fuera = {
         "otro_programa": _usuario("comedores", "Grupo de otro programa"),
         "mixto": _usuario(
@@ -119,3 +134,31 @@ def test_admin_no_edita_usuarios_fuera_de_cdi(client, admin_simepi, usuarios, ca
     respuesta = client.get(reverse("usuario_editar", kwargs={"pk": fuera[caso].pk}))
 
     assert respuesta.status_code == 404
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("caso", ["referente_ci_total", "trabajador_ci_crear"])
+def test_admin_desactiva_usuario_cdi_con_grupos_centro_de_infancia(
+    client, admin_simepi, usuarios, caso
+):
+    cdi, _ = usuarios
+    user = cdi[caso]
+    client.force_login(admin_simepi)
+
+    respuesta = client.post(reverse("usuario_borrar", kwargs={"pk": user.pk}))
+
+    assert respuesta.status_code == 302
+    user.refresh_from_db()
+    assert user.is_active is False
+
+
+@pytest.mark.django_db
+def test_admin_no_desactiva_usuarios_fuera_de_cdi(client, admin_simepi, usuarios):
+    _, fuera = usuarios
+    client.force_login(admin_simepi)
+
+    respuesta = client.post(reverse("usuario_borrar", kwargs={"pk": fuera["mixto"].pk}))
+
+    assert respuesta.status_code == 404
+    fuera["mixto"].refresh_from_db()
+    assert fuera["mixto"].is_active is True

@@ -47,6 +47,29 @@
                     </p>
                     {% include "dashboard_formulario_lote.html" with formulario_lote=formulario_concesion titulo_tableros="Los que ya da se cambian con el lápiz." boton="Sumar tablero" %}
                 </div>
+                {% if n_tableros %}
+                    <form method="get" class="adm-buscador" role="search">
+                        {% if busqueda_personas %}<input type="hidden" name="qp" value="{{ busqueda_personas }}" />{% endif %}
+                        <div class="adm-buscador-campo">
+                            <label for="f-qt">Buscar tablero</label>
+                            <input class="form-control"
+                                   id="f-qt"
+                                   name="qt"
+                                   value="{{ busqueda_tableros }}"
+                                   maxlength="100"
+                                   placeholder="Nombre del tablero" />
+                        </div>
+                        <div>
+                            <button type="submit" class="btn btn-primary">Buscar</button>
+                        </div>
+                        {% if busqueda_tableros %}
+                            <div>
+                                <a href="?{% if busqueda_personas %}qp={{ busqueda_personas|urlencode }}{% endif %}"
+                                   class="btn btn-link px-0">Limpiar</a>
+                            </div>
+                        {% endif %}
+                    </form>
+                {% endif %}
                 {% if tableros_que_da.paginator.count %}
                     <div class="table-responsive">
                         <table class="table table-striped align-middle mb-0">
@@ -107,6 +130,8 @@
                         </table>
                     </div>
                     {% include "dashboard_adm_paginado.html" with pagina=tableros_que_da rotulo="tableros" %}
+                {% elif busqueda_tableros %}
+                    <p class="adm-vacio mb-0">Ningún tablero de la audiencia coincide con la búsqueda.</p>
                 {% else %}
                     <p class="adm-vacio mb-0">Esta audiencia todavía no da ningún tablero. Usá “Sumar tablero”.</p>
                 {% endif %}
@@ -143,6 +168,29 @@
                         </div>
                     </form>
                 </div>
+                {% if n_personas %}
+                    <form method="get" class="adm-buscador" role="search">
+                        {% if busqueda_tableros %}<input type="hidden" name="qt" value="{{ busqueda_tableros }}" />{% endif %}
+                        <div class="adm-buscador-campo">
+                            <label for="f-qp">Buscar usuario</label>
+                            <input class="form-control"
+                                   id="f-qp"
+                                   name="qp"
+                                   value="{{ busqueda_personas }}"
+                                   maxlength="100"
+                                   placeholder="Nombre, apellido, usuario o email" />
+                        </div>
+                        <div>
+                            <button type="submit" class="btn btn-primary">Buscar</button>
+                        </div>
+                        {% if busqueda_personas %}
+                            <div>
+                                <a href="?{% if busqueda_tableros %}qt={{ busqueda_tableros|urlencode }}{% endif %}"
+                                   class="btn btn-link px-0">Limpiar</a>
+                            </div>
+                        {% endif %}
+                    </form>
+                {% endif %}
                 {% if miembros.paginator.count %}
                     <div class="table-responsive">
                         <table class="table table-striped align-middle mb-0">
@@ -188,6 +236,8 @@
                         </table>
                     </div>
                     {% include "dashboard_adm_paginado.html" with pagina=miembros rotulo="usuarios" %}
+                {% elif busqueda_personas %}
+                    <p class="adm-vacio mb-0">Ningún usuario de la audiencia coincide con la búsqueda.</p>
                 {% else %}
                     <p class="adm-vacio mb-0">La audiencia no tiene usuarios. Usá “Sumar usuarios”.</p>
                 {% endif %}

@@ -4,6 +4,9 @@
 ## Actualizaciones
 
 - [sin-area] fix(comedores): corregir el selector de admisiones (#3116). (PR #3120)
+## Nuevas Funcionalidades
+
+- [INET/VAT.] Filtro de disponibilidad de inscripción en el buscador de cursos. (PR #3119)
 <!-- AUTO-GENERATED RELEASE END: 2026-12-23 -->
 
 <!-- AUTO-GENERATED RELEASE START: 2026-12-02 -->

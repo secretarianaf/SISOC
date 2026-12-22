@@ -48,6 +48,28 @@
                         </div>
                     </form>
                 </div>
+                {% if hay_audiencias %}
+                    <form method="get" class="adm-buscador" role="search">
+                        <div class="adm-buscador-campo">
+                            <label for="e-q">Audiencia o tablero</label>
+                            <input class="form-control"
+                                   id="e-q"
+                                   name="q"
+                                   value="{{ busqueda }}"
+                                   maxlength="100"
+                                   placeholder="Ej.: DataCalle 2da, Celiaquía" />
+                        </div>
+                        <div>
+                            <button type="submit" class="btn btn-primary">Buscar</button>
+                        </div>
+                        {% if busqueda %}
+                            <div>
+                                <a href="{% url 'dashboard_audiencias_datos' %}"
+                                   class="btn btn-link px-0">Limpiar</a>
+                            </div>
+                        {% endif %}
+                    </form>
+                {% endif %}
                 {% if audiencias.paginator.count %}
                     <div class="table-responsive">
                         <table class="table table-striped align-middle mb-0">
@@ -90,6 +112,8 @@
                         </table>
                     </div>
                     {% include "dashboard_adm_paginado.html" with pagina=audiencias rotulo="audiencias" %}
+                {% elif busqueda %}
+                    <p class="adm-vacio mb-0">Ninguna audiencia coincide con la búsqueda.</p>
                 {% else %}
                     <p class="adm-vacio mb-0">
                         Todavía no hay audiencias. Creá una cuando haya varios usuarios que necesiten el mismo acceso.

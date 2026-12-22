@@ -22,6 +22,7 @@ from rest_framework.views import APIView
 from audittrail.context import audit_context
 from centrodeinfancia.public_api import centros_cdi_de_usuario
 from core.api_auth import HasAPIKey
+from core.credito_fiscal import HasCreditoFiscalKey
 from ticketera.api_serializers import (
     TicketeraAuthCambiarPasswordResponseSerializer,
     TicketeraAuthCambiarPasswordSerializer,
@@ -214,7 +215,7 @@ class TicketeraUsuarioCreateView(APIView):
 class TicketeraAuthVerificarView(APIView):
     """Verifica credenciales de un usuario por cuenta de la Ticketera."""
 
-    permission_classes = [HasAPIKey]
+    permission_classes = [HasCreditoFiscalKey | HasAPIKey]
 
     @extend_schema(
         summary="Verificación de credenciales por cuenta de la Ticketera",
@@ -248,7 +249,8 @@ class TicketeraAuthVerificarView(APIView):
 
         username = data["username"]
         password = data["password"]
-        source = data.get("source", "ticketera")
+        es_cf = HasCreditoFiscalKey().has_permission(request, self)
+        source = "credito_fiscal" if es_cf else data.get("source", "ticketera")
 
         # Identidad ip:username: rotar usernames desde una IP ya no resetea por
         # completo el contador (mismo patrón que PasswordResetRequestViewSet).
@@ -274,7 +276,7 @@ class TicketeraAuthVerificarView(APIView):
                 status=status.HTTP_401_UNAUTHORIZED,
             )
 
-        centros_cdi = centros_cdi_de_usuario(user)
+        centros_cdi = [] if es_cf else centros_cdi_de_usuario(user)
 
         with audit_context(
             source=AUDIT_SOURCE,
@@ -333,7 +335,7 @@ class TicketeraAuthCambiarPasswordView(APIView):
     primer ingreso (que exige sesión web y exime `/api/`).
     """
 
-    permission_classes = [HasAPIKey]
+    permission_classes = [HasCreditoFiscalKey | HasAPIKey]
 
     @extend_schema(
         summary="Cambio de contraseña temporal por cuenta de la Ticketera",
@@ -376,7 +378,8 @@ class TicketeraAuthCambiarPasswordView(APIView):
         username = data["username"]
         current_password = data["current_password"]
         new_password = data["new_password"]
-        source = data.get("source", "ticketera")
+        es_cf = HasCreditoFiscalKey().has_permission(request, self)
+        source = "credito_fiscal" if es_cf else data.get("source", "ticketera")
 
         # Identidad ip:username, igual que verificar: rotar usernames desde una
         # IP no resetea por completo el contador.

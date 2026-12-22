@@ -582,6 +582,7 @@ SIIS_LOGIN_URL = os.environ.get(
 # Default True: los endpoints operan igual que hoy. En False responden 503 con
 # un JSON de error. Ver
 # docs/registro/cambios/2026-05-27-integracion-ticketera.md
+CREDITO_FISCAL_API_KEY = os.environ.get("CREDITO_FISCAL_API_KEY", "").strip()
 TICKETERA_ENABLED = _safe_bool_env("TICKETERA_ENABLED", True)
 SENTRY_DSN = os.getenv("SENTRY_DSN", "").strip()
 SENTRY_LOG_EVENT_LEVEL = "WARNING"

@@ -1031,3 +1031,22 @@ def test_solicitar_reset_supera_rate_limit_devuelve_429_en_el_intento_6(
 
     assert bloqueado.status_code == status.HTTP_429_TOO_MANY_REQUESTS
     assert bloqueado.data["error"] == "too_many_attempts"
+
+
+@pytest.mark.django_db
+def test_clave_credito_fiscal_solo_autenticacion(settings, monkeypatch):
+    settings.CREDITO_FISCAL_API_KEY = "a" * 40
+    settings.TICKETERA_ENABLED = True
+    client = APIClient()
+    client.credentials(HTTP_AUTHORIZATION="Api-Key " + settings.CREDITO_FISCAL_API_KEY)
+    monkeypatch.setattr(
+        "ticketera.api_views.centros_cdi_de_usuario",
+        lambda user: pytest.fail("No consultar CDI para Crédito Fiscal"),
+    )
+    user = User.objects.create_user(username="escuela", password="temporal-123")
+    datos = {"username": user.username, "password": "temporal-123"}
+    assert client.post(VERIFICAR_URL, datos).json()["centros_cdi"] == []
+    assert client.post(CAMBIAR_PASSWORD_URL, {}).status_code == 400
+    for url in (USUARIOS_URL, SOLICITAR_RESET_URL):
+        assert client.post(url, {}).status_code in (401, 403)
+    assert client.patch(_usuario_url(user.username), {}).status_code in (401, 403)

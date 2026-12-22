@@ -1,12 +1,17 @@
 <!-- AUTO-GENERATED RELEASE START: 2026-12-23 -->
 # Versión SISOC 23.12.2026
 
-## Actualizaciones
-
-- [sin-area] fix(comedores): corregir el selector de admisiones (#3116). (PR #3120)
 ## Nuevas Funcionalidades
 
 - [INET/VAT.] Filtro de disponibilidad de inscripción en el buscador de cursos. (PR #3119)
+
+## Actualizaciones
+
+- [sin-area] fix(comedores): corregir el selector de admisiones (#3116). (PR #3120)
+
+## Corrección de Errores
+
+- [Auditoría y Papelera.] Recuperación de dispositivos y soporte de UUID de DataCalle en Papelera. (PR #3123)
 <!-- AUTO-GENERATED RELEASE END: 2026-12-23 -->
 
 <!-- AUTO-GENERATED RELEASE START: 2026-12-02 -->

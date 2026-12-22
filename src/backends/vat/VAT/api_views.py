@@ -1,7 +1,7 @@
 # pylint: disable=too-many-lines
 import logging
 
-from django.db.models import Count, Prefetch, Q
+from django.db.models import Count, Exists, OuterRef, Prefetch, Q
 from drf_spectacular.utils import PolymorphicProxySerializer, extend_schema
 from drf_spectacular.utils import OpenApiParameter, inline_serializer
 from drf_spectacular.types import OpenApiTypes
@@ -40,7 +40,10 @@ from VAT.api_schema_examples import (
     CURSO_PRIORITARIOS_EXAMPLES,
 )
 from VAT.pagination import VATPageNumberPagination
-from VAT.services.inscripcion_service import ESTADOS_INSCRIPCION_OCUPAN_CUPO
+from VAT.services.inscripcion_service import (
+    ESTADOS_INSCRIPCION_OCUPAN_CUPO,
+    filtrar_comisiones_disponibles_para_inscripcion,
+)
 from VAT.serializers import (
     CentroSerializer,
     CentroCueDetalleSerializer,
@@ -709,14 +712,24 @@ class CursoViewSet(SoftDeleteDestroyMixin, VATModelViewSet):
             queryset = queryset.filter(estado=estado)
         return queryset
 
-    def _get_busqueda_queryset(self):
-        return (
-            self._apply_curso_filters(
-                Curso.objects.filter(
-                    estado="activo",
-                    comisiones__estado="activa",
+    def _get_busqueda_queryset(self, disponible_para_inscripcion=False):
+        comisiones = ComisionCurso.objects.filter(estado="activa")
+        cursos = Curso.objects.filter(estado="activo", comisiones__estado="activa")
+        if disponible_para_inscripcion:
+            comisiones = filtrar_comisiones_disponibles_para_inscripcion(comisiones)
+            cursos = Curso.objects.filter(estado="activo").filter(
+                Exists(comisiones.filter(curso_id=OuterRef("pk")))
+            )
+        else:
+            comisiones = comisiones.annotate(
+                total_inscriptos=Count(
+                    "inscripciones",
+                    filter=Q(inscripciones__estado__in=ESTADOS_INSCRIPCION_OCUPAN_CUPO),
+                    distinct=True,
                 )
             )
+        return (
+            self._apply_curso_filters(cursos)
             .select_related(
                 "centro",
                 "centro__referente",
@@ -744,21 +757,11 @@ class CursoViewSet(SoftDeleteDestroyMixin, VATModelViewSet):
                 Prefetch(
                     "comisiones",
                     queryset=(
-                        ComisionCurso.objects.select_related(
+                        comisiones.select_related(
                             "ubicacion",
                             "ubicacion__localidad",
                             "ubicacion__localidad__municipio",
                             "ubicacion__localidad__municipio__provincia",
-                        )
-                        .filter(estado="activa")
-                        .annotate(
-                            total_inscriptos=Count(
-                                "inscripciones",
-                                filter=Q(
-                                    inscripciones__estado__in=ESTADOS_INSCRIPCION_OCUPAN_CUPO
-                                ),
-                                distinct=True,
-                            )
                         )
                         .prefetch_related(
                             "horarios__dia_semana",
@@ -803,6 +806,15 @@ class CursoViewSet(SoftDeleteDestroyMixin, VATModelViewSet):
                 required=False,
             ),
             OpenApiParameter(
+                "disponible_para_inscripcion",
+                OpenApiTypes.BOOL,
+                OpenApiParameter.QUERY,
+                description=(
+                    "Si es true, solo devuelve cursos y comisiones vigentes con "
+                    "vacantes de inscripción o de lista de espera."
+                ),
+            ),
+            OpenApiParameter(
                 "centro_id",
                 OpenApiTypes.INT,
                 OpenApiParameter.QUERY,
@@ -845,7 +857,14 @@ class CursoViewSet(SoftDeleteDestroyMixin, VATModelViewSet):
     @action(detail=False, methods=["get"], url_path="buscar")
     def buscar(self, request, *args, **kwargs):
         texto = (request.query_params.get("q") or "").strip()
-        queryset = self._get_busqueda_queryset()
+        disponible = request.query_params.get(
+            "disponible_para_inscripcion", "false"
+        ).lower()
+        if disponible not in ("true", "false"):
+            raise ValidationError(
+                {"disponible_para_inscripcion": ["Debe ser true o false."]}
+            )
+        queryset = self._get_busqueda_queryset(disponible == "true")
 
         if texto and len(texto) < 3:
             raise ValidationError(

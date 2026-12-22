@@ -1,3 +1,11 @@
+<!-- AUTO-GENERATED RELEASE START: 2026-12-23 -->
+# Versión SISOC 23.12.2026
+
+## Nuevas Funcionalidades
+
+- [INET/VAT.] Filtro de disponibilidad de inscripción en el buscador de cursos. (PR #3119)
+<!-- AUTO-GENERATED RELEASE END: 2026-12-23 -->
+
 <!-- AUTO-GENERATED RELEASE START: 2026-12-02 -->
 # Versión SISOC 02.12.2026
 

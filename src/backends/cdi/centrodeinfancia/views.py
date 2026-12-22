@@ -39,26 +39,31 @@ from ciudadanos.api import (
     resolver_nacionalidad_desde_renaper,
 )
 from ciudadanos.models import Ciudadano
-from ciudadanos.services_renaper_validacion import (
-    build_validacion_renaper_payload,
-    identidad_coincide,
-)
 from core.decorators import permissions_any_required
 from core.models import Nacionalidad, Provincia, Sexo
 from core.security import safe_redirect
+from core.services.advanced_filters.payload import load_payload
 from core.services.column_preferences import build_columns_context_from_fields
 from core.soft_delete.view_helpers import SoftDeleteDeleteViewMixin
 from iam.services import user_has_permission_code
 from users.rate_limits import hit_rate_limit
 
 from centrodeinfancia.access import (
+    aplicar_visibilidad_dias_apertura_cdi,
+    acciones_gestion_trabajadores_cdi,
     aplicar_scope_centros_cdi as _aplicar_scope_centros_cdi,
     es_auditor_simepi,
     es_egp_simepi,
     get_provincias_completas_egp_ids,
     get_object_scoped_cdi_or_404,
     puede_administrar_usuarios_cdi,
+    ids_centros_trabajadores_visibles,
+    puede_cambiar_dias_apertura_cdi,
+    puede_corregir_dias_apertura_cdi,
+    puede_ver_dias_apertura_cdi,
+    puede_cambiar_estado_cdi,
     puede_generar_usuario_cdi,
+    puede_ver_trabajadores_cdi,
     puede_gestionar_referentes_cdi,
     puede_ver_credenciales_cdi,
     puede_ver_usuarios_cdi,
@@ -75,6 +80,7 @@ from centrodeinfancia.forms import (
 from centrodeinfancia.formulario_cdi_schema import CAMPOS_OPCIONES_MULTIPLES
 from centrodeinfancia.views_formulario_calidad import contexto_legajo_calidad
 from centrodeinfancia.filter_config import (
+    CAMPOS_DIAS_APERTURA,
     CENTRODEINFANCIA_ADVANCED_FILTER,
     get_filters_ui_config,
 )
@@ -95,8 +101,19 @@ from centrodeinfancia.services import (
     AsistenciaNominaCentroInfanciaService,
     CentroDeInfanciaService,
     bloquear_ciudadano_para_nomina_cdi,
+    pasar_nomina_a_pendiente_por_edad,
     puede_reactivar_nomina_cdi_bajo_bloqueo,
     tiene_nomina_cdi_vigente_en_otro_centro,
+)
+from centrodeinfancia.services_dias_apertura import (
+    anotar_dias_apertura,
+    meses_ventana,
+    resumen_dias_apertura,
+)
+from centrodeinfancia.services_renaper_intentos import (
+    evaluar_intento_renaper,
+    intentos_para_ficha,
+    registrar_intento_renaper,
 )
 from centrodeinfancia.services_renaper_bloques import (
     BLOQUE_NINO,
@@ -233,7 +250,13 @@ def _nomina_cdi_queryset_scoped(user):
 
 def _trabajadores_cdi_queryset_scoped(user):
     queryset = Trabajador.objects.select_related("centro")
-    return _aplicar_scope_provincia_centro_relacion(queryset, user)
+    queryset = _aplicar_scope_provincia_centro_relacion(queryset, user)
+    # Fuerza de Trabajo (#2943): además del alcance, la regla por CDI. Ficha,
+    # edición y baja fuera de ella responden 404, como un CDI fuera de alcance.
+    centros_visibles = ids_centros_trabajadores_visibles(user)
+    if centros_visibles is not None:
+        queryset = queryset.filter(centro_id__in=centros_visibles)
+    return queryset
 
 
 def _build_initial_with_centro_provincia(
@@ -274,14 +297,22 @@ def _parse_fecha_renaper(fecha_raw):
 
 
 def _build_trabajadores_context(request, centro):
+    # Sin la regla de la Fuerza de Trabajo (#2943) no se muestran el contador, la
+    # tarjeta ni sus botones.
+    puede_ver = puede_ver_trabajadores_cdi(request.user, centro)
+    acciones = (
+        acciones_gestion_trabajadores_cdi(request.user, centro) if puede_ver else set()
+    )
     return {
-        "trabajadores": centro.trabajadores.order_by("apellido", "nombre"),
-        "puede_editar_trabajadores": request.user.has_perm(
-            "centrodeinfancia.change_trabajador"
+        "puede_ver_trabajadores": puede_ver,
+        "trabajadores": (
+            centro.trabajadores.order_by("apellido", "nombre")
+            if puede_ver
+            else Trabajador.objects.none()
         ),
-        "puede_eliminar_trabajadores": request.user.has_perm(
-            "centrodeinfancia.delete_trabajador"
-        ),
+        "puede_crear_trabajadores": "add" in acciones,
+        "puede_editar_trabajadores": "change" in acciones,
+        "puede_eliminar_trabajadores": "delete" in acciones,
     }
 
 
@@ -306,6 +337,23 @@ class _AuditoriaSoloLecturaMixin:
         ):
             raise PermissionDenied("El rol Auditoría tiene acceso de solo lectura.")
         return super().dispatch(request, *args, **kwargs)
+
+
+class _GestionTrabajadorCDIMixin:
+    """Valida la acción independientemente del alcance de consulta."""
+
+    def _validar_accion_trabajador(self, centro):
+        if self.accion_trabajador not in acciones_gestion_trabajadores_cdi(
+            self.request.user, centro
+        ):
+            raise PermissionDenied(
+                "No tiene permiso para gestionar trabajadores en este CDI."
+            )
+
+    def get_object(self, queryset=None):
+        trabajador = super().get_object(queryset)
+        self._validar_accion_trabajador(trabajador.centro)
+        return trabajador
 
 
 def _unir_valores_renaper(valores_por_bloque):
@@ -374,6 +422,47 @@ class _AutomaticReferenteProvisioningMixin:
         return response
 
 
+def aplicar_filtros_listado_cdi(queryset, request):
+    """Aplica filtros al alcance ya resuelto de la lista y su exportación."""
+    payload = load_payload(request.GET.get("filters")) or {}
+    items = payload.get("items")
+    if not isinstance(items, list):
+        return queryset
+
+    dias, otros = [], []
+    for item in items:
+        if isinstance(item, dict):
+            grupo = dias if item.get("field") in CAMPOS_DIAS_APERTURA else otros
+            grupo.append(item)
+
+    logica = payload.get("logic")
+    filtro_dias = CENTRODEINFANCIA_ADVANCED_FILTER.build_q(
+        {"filters": {"logic": logica, "items": dias}}
+    )
+    filtro_otros = CENTRODEINFANCIA_ADVANCED_FILTER.build_q(
+        {"filters": {"logic": logica, "items": otros}}
+    )
+    if filtro_dias is None:
+        return queryset.filter(filtro_otros) if filtro_otros is not None else queryset
+
+    visibles = aplicar_visibilidad_dias_apertura_cdi(queryset, request.user)
+    campos = {item["field"] for item in dias}
+    for campo, periodo in zip(CAMPOS_DIAS_APERTURA, meses_ventana()):
+        if campo in campos:
+            visibles = anotar_dias_apertura(visibles, campo, periodo)
+    visibles = visibles.filter(filtro_dias)
+
+    if filtro_otros is None:
+        return visibles
+    if str(logica or "AND").upper() == "OR":
+        # Solo la rama de apertura requiere acceso al dato. Las condiciones
+        # sobre otros campos siguen buscando en el alcance de la lista.
+        return queryset.filter(
+            filtro_otros | Q(pk__in=visibles.order_by().values("pk"))
+        )
+    return visibles.filter(filtro_otros)
+
+
 class CentroDeInfanciaListView(LoginRequiredMixin, ListView):
     model = CentroDeInfancia
     template_name = "centrodeinfancia/centrodeinfancia_list.html"
@@ -392,9 +481,7 @@ class CentroDeInfanciaListView(LoginRequiredMixin, ListView):
         # Sin `distinct()`: todos los campos de `filter_config` son locales o FK
         # hacia adelante, asi que ninguna fila se duplica. En MySQL forzaria un
         # SELECT DISTINCT sobre todas las columnas y un COUNT por subconsulta.
-        queryset = CENTRODEINFANCIA_ADVANCED_FILTER.filter_queryset(
-            queryset, self.request
-        )
+        queryset = aplicar_filtros_listado_cdi(queryset, self.request)
         query = self.request.GET.get("busqueda", "").strip()
         if query:
             queryset = queryset.filter(
@@ -515,6 +602,7 @@ class CentroDeInfanciaDetailView(LoginRequiredMixin, DetailView):
         )
         context["cdi_formularios_visible"] = settings.CDI_FORMULARIOS_VISIBLE
         context["cdi_intervenciones_visible"] = settings.CDI_INTERVENCIONES_VISIBLE
+        pasar_nomina_a_pendiente_por_edad(centro_id=self.object.pk)
         nomina_qs = self.object.nominas.select_related(
             "ciudadano",
             "ciudadano__sexo",
@@ -845,6 +933,24 @@ class CentroDeInfanciaDetailView(LoginRequiredMixin, DetailView):
         context["puede_generar_usuario_cdi"] = puede_generar_usuario_cdi(
             self.request.user, self.object
         )
+        context["puede_cambiar_estado_cdi"] = puede_cambiar_estado_cdi(
+            self.request.user
+        )
+        context["estados_cdi"] = CentroDeInfancia.Estado.choices
+        context["puede_cambiar_dias_apertura_cdi"] = puede_cambiar_dias_apertura_cdi(
+            self.request.user, self.object
+        )
+        context["puede_ver_dias_apertura_cdi"] = puede_ver_dias_apertura_cdi(
+            self.request.user, self.object
+        )
+        context["puede_corregir_dias_apertura_cdi"] = context[
+            "puede_ver_dias_apertura_cdi"
+        ] and puede_corregir_dias_apertura_cdi(self.request.user)
+        context["dias_apertura"] = (
+            resumen_dias_apertura(self.object)
+            if context["puede_ver_dias_apertura_cdi"]
+            else None
+        )
         context["puede_gestionar_referentes_cdi"] = puede_gestionar_referentes_cdi(
             self.request.user, self.object
         )
@@ -935,9 +1041,11 @@ class CentroDeInfanciaDeleteView(
 
 class TrabajadorCentroInfanciaCreateView(
     _AuditoriaSoloLecturaMixin,
+    _GestionTrabajadorCDIMixin,
     LoginRequiredMixin,
     CreateView,
 ):
+    accion_trabajador = "add"
     model = Trabajador
     form_class = TrabajadorCDIForm
     template_name = "centrodeinfancia/trabajador_form.html"
@@ -954,6 +1062,9 @@ class TrabajadorCentroInfanciaCreateView(
 
     def dispatch(self, request, *args, **kwargs):
         self.centro = _get_centro_cdi_scoped_or_404(request.user, pk=kwargs["pk"])
+        if not puede_ver_trabajadores_cdi(request.user, self.centro):
+            raise Http404
+        self._validar_accion_trabajador(self.centro)
         return super().dispatch(request, *args, **kwargs)
 
     def _get_form_initial(self, initial=None):
@@ -1012,7 +1123,7 @@ class TrabajadorCentroInfanciaCreateView(
                 messages.info(self.request, renaper_result["message"])
             return [], self._build_initial_from_renaper(renaper_result)
         if renaper_result.get("message"):
-            messages.warning(self.request, renaper_result["message"])
+            messages.warning(self.request, _aviso_renaper_fallido(renaper_result))
         return [], None
 
     def _set_form_initial(  # pylint: disable=too-many-arguments
@@ -1193,9 +1304,11 @@ class TrabajadorCentroInfanciaCreateView(
 
 class TrabajadorCentroInfanciaUpdateView(
     _AuditoriaSoloLecturaMixin,
+    _GestionTrabajadorCDIMixin,
     LoginRequiredMixin,
     UpdateView,
 ):
+    accion_trabajador = "change"
     model = Trabajador
     form_class = TrabajadorCDIForm
     template_name = "centrodeinfancia/trabajador_form.html"
@@ -1247,21 +1360,22 @@ class TrabajadorCentroInfanciaDetailView(LoginRequiredMixin, DetailView):
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         context["centro"] = self.object.centro
-        context["puede_editar_trabajadores"] = self.request.user.has_perm(
-            "centrodeinfancia.change_trabajador"
+        acciones = acciones_gestion_trabajadores_cdi(
+            self.request.user, self.object.centro
         )
-        context["puede_eliminar_trabajadores"] = self.request.user.has_perm(
-            "centrodeinfancia.delete_trabajador"
-        )
+        context["puede_editar_trabajadores"] = "change" in acciones
+        context["puede_eliminar_trabajadores"] = "delete" in acciones
         return context
 
 
 class TrabajadorCentroInfanciaDeleteView(
     _AuditoriaSoloLecturaMixin,
+    _GestionTrabajadorCDIMixin,
     SoftDeleteDeleteViewMixin,
     LoginRequiredMixin,
     DeleteView,
 ):
+    accion_trabajador = "delete"
     model = Trabajador
     pk_url_kwarg = "trabajador_id"
     template_name = "centrodeinfancia/trabajador_confirm_delete.html"
@@ -1353,6 +1467,14 @@ def load_departamentos_ipi(request):
     )
 
 
+AVISO_CARGA_MANUAL_RENAPER = "Podés continuar con la carga manual."
+
+
+def _aviso_renaper_fallido(renaper_result):
+    """Mensaje de RENAPER más la indicación de que la carga sigue a mano."""
+    return f"{renaper_result['message']} {AVISO_CARGA_MANUAL_RENAPER}"
+
+
 RENAPER_BLOQUE_LIMITE_CONSULTAS = 30
 RENAPER_BLOQUE_VENTANA_SEGUNDOS = 600
 
@@ -1437,6 +1559,7 @@ class NominaCentroInfanciaDetailView(LoginRequiredMixin, ListView):
 
     def get_queryset(self):
         centro = self._get_centro()
+        pasar_nomina_a_pendiente_por_edad(centro_id=centro.pk)
         return (
             NominaCentroInfancia.objects.select_related(
                 "ciudadano",
@@ -1727,25 +1850,15 @@ class NominaCentroInfanciaCreateView(
         return payload, token
 
     def _payload_validacion_renaper(self, cleaned_data):
-        values = self._valores_renaper_nino(None)
-        if (
-            not cleaned_data.get("dni")
-            or str(cleaned_data["dni"]) != str(values.get("dni"))
-            or not identidad_coincide(cleaned_data, values)
-        ):
+        """Payload del ciudadano a crear; deja el intento en ``_intento_renaper``."""
+        self._intento_renaper = evaluar_intento_renaper(
+            cleaned_data,
+            self._valores_renaper_nino(None),
+            obtener_datos_ciudadano_desde_renaper,
+        )
+        if self._intento_renaper is None:
             return {"origen_dato": "manual"}
-        try:
-            result = obtener_datos_ciudadano_desde_renaper(str(values["dni"]))
-            data = result.get("data") or {}
-            if (
-                result.get("success")
-                and str(data.get("documento") or data.get("dni")) == str(values["dni"])
-                and identidad_coincide(values, data)
-            ):
-                return build_validacion_renaper_payload(result)
-        except Exception:  # pylint: disable=broad-exception-caught
-            logger.warning("No se pudo revalidar la precarga RENAPER de nómina CDI.")
-        return {"origen_dato": "manual"}
+        return self._intento_renaper.payload
 
     def _get_centro(self):
         if not hasattr(self, "_centro_cache"):
@@ -1890,7 +2003,9 @@ class NominaCentroInfanciaCreateView(
                     if mensaje:
                         messages.info(self.request, mensaje)
                 elif renaper_result.get("message"):
-                    messages.warning(self.request, renaper_result["message"])
+                    messages.warning(
+                        self.request, _aviso_renaper_fallido(renaper_result)
+                    )
 
         if not form:
             if selected_ciudadano:
@@ -2022,6 +2137,7 @@ class NominaCentroInfanciaCreateView(
                 context = self.get_context_data(form=form)
                 return self.render_to_response(context)
         validacion_payload = {"origen_dato": "manual"}
+        self._intento_renaper = None
         if (
             ciudadano is None
             and not Ciudadano.objects.filter(
@@ -2075,6 +2191,10 @@ class NominaCentroInfanciaCreateView(
                     ciudadano=ciudadano,
                     form=form,
                 )
+                if creado:
+                    registrar_intento_renaper(
+                        form.instance, self._intento_renaper, request.user
+                    )
         except Exception:  # noqa: BLE001
             logger.exception(
                 "Error al guardar ficha en nómina de CDI",
@@ -2143,6 +2263,7 @@ class NominaCentroInfanciaDestinatariosDetailView(LoginRequiredMixin, DetailView
         context["puede_editar"] = self.request.user.has_perm(
             "centrodeinfancia.change_nominacentroinfancia"
         )
+        context["intentos_renaper"] = intentos_para_ficha(self.object)
         return context
 
 
@@ -2279,7 +2400,9 @@ class IntervencionCentroInfanciaDetailView(LoginRequiredMixin, DetailView):
         return context
 
 
-class ObservacionCentroInfanciaCreateView(LoginRequiredMixin, CreateView):
+class ObservacionCentroInfanciaCreateView(
+    _AuditoriaSoloLecturaMixin, LoginRequiredMixin, CreateView
+):
     model = ObservacionCentroInfancia
     form_class = ObservacionCentroInfanciaForm
     template_name = "centrodeinfancia/observacion_form.html"
@@ -2318,7 +2441,9 @@ class ObservacionCentroInfanciaDetailView(LoginRequiredMixin, DetailView):
         return _observaciones_cdi_queryset_scoped(self.request.user)
 
 
-class ObservacionCentroInfanciaUpdateView(LoginRequiredMixin, UpdateView):
+class ObservacionCentroInfanciaUpdateView(
+    _AuditoriaSoloLecturaMixin, LoginRequiredMixin, UpdateView
+):
     model = ObservacionCentroInfancia
     form_class = ObservacionCentroInfanciaForm
     template_name = "centrodeinfancia/observacion_form.html"
@@ -2344,6 +2469,7 @@ class ObservacionCentroInfanciaUpdateView(LoginRequiredMixin, UpdateView):
 
 
 class ObservacionCentroInfanciaDeleteView(
+    _AuditoriaSoloLecturaMixin,
     SoftDeleteDeleteViewMixin,
     LoginRequiredMixin,
     DeleteView,
@@ -2457,6 +2583,7 @@ class AsistenciaNominaCentroView(LoginRequiredMixin, TemplateView):
         context = super().get_context_data(**kwargs)
         centro = self._get_centro()
         fecha = self._parse_fecha(self.request.GET.get("fecha"))
+        pasar_nomina_a_pendiente_por_edad(centro_id=centro.pk)
         nominas = AsistenciaNominaCentroInfanciaService.nominas_editables(
             centro,
             fecha,

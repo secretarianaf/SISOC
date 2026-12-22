@@ -6,7 +6,7 @@ backoffice (``users.territorial_scope``).
 """
 
 from django.contrib.auth.models import User
-from django.db.models import Count
+from django.db.models import Count, Q
 
 from core.models import Municipio, Provincia
 from datacalle.models import Relevamiento
@@ -35,6 +35,14 @@ def _provincia_ids_del_usuario(user):
     return get_full_province_scope_ids(user)
 
 
+def usuario_sin_provincia(user):
+    """Usuario provincial sin ninguna provincia configurada (no ve nada).
+
+    El alcance nacional (``None``) no cuenta: ve todo.
+    """
+    return _provincia_ids_del_usuario(user) == []
+
+
 def apply_relevamientos_scope(queryset, user):
     """Acota el queryset a la provincia del usuario.
 
@@ -59,9 +67,17 @@ def get_provincias_para_usuario(user):
     return queryset.filter(id__in=provincia_ids)
 
 
-def get_dispositivos_para_usuario(user):
-    """Dispositivos de alojamiento que el usuario puede elegir."""
-    queryset = Dispositivo.objects.all().order_by("nombre_institucion")
+def get_dispositivos_para_usuario(user, incluir_id=None):
+    """Dispositivos de alojamiento que el usuario puede elegir.
+
+    Solo los activos (RN-18: uno dado de baja no se elige para operativos
+    nuevos). ``incluir_id`` suma el dispositivo que ya tiene el operativo que se
+    edita, para que siga siendo un valor válido aunque esté dado de baja.
+    """
+    activos = Q(estado=Dispositivo.Estado.ACTIVO)
+    if incluir_id:
+        activos |= Q(pk=incluir_id)
+    queryset = Dispositivo.objects.filter(activos).order_by("nombre_institucion")
     provincia_ids = _provincia_ids_del_usuario(user)
     if provincia_ids is None:
         return queryset
@@ -70,7 +86,7 @@ def get_dispositivos_para_usuario(user):
     return queryset.filter(provincia_id__in=provincia_ids)
 
 
-def get_dispositivos_para_provincia(user, provincia_id):
+def get_dispositivos_para_provincia(user, provincia_id, incluir_id=None):
     """Dispositivos de una provincia concreta, dentro del alcance del usuario.
 
     QA-0010: el selector tiene que mostrar sólo los de la provincia elegida en
@@ -79,7 +95,9 @@ def get_dispositivos_para_provincia(user, provincia_id):
     """
     if not provincia_id:
         return Dispositivo.objects.none()
-    return get_dispositivos_para_usuario(user).filter(provincia_id=provincia_id)
+    return get_dispositivos_para_usuario(user, incluir_id).filter(
+        provincia_id=provincia_id
+    )
 
 
 def get_entrevistadores_para_usuario(user):

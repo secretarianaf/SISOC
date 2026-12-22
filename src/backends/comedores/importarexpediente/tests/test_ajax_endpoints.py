@@ -45,9 +45,7 @@ def seed_imports(client_logged, tmp_media):
     # Create a couple of batches to paginate/search using new headers
     headers = "ID;COMEDOR;ORGANIZACIÃƒÆ’Ã¢â‚¬Å“N;EXPEDIENTE del CONVENIO;Expediente de Pago;TOTAL;Mes de Pago;Año\n"
     for i in range(3):
-        row = (
-            f"{i+1};Comedor {i};Org {i};EX-2024-{i};EX-2025-{i};$ 1.000,00;enero;2025\n"
-        )
+        row = f"{i+1};Comedor {i};Org {i};EX-2024-{i};EX-2025-{i};$ 1.000,00;{i + 1};2025\n"
         content = headers + row
         uploaded = SimpleUploadedFile(
             f"expedientes_{i}.csv", content.encode("utf-8"), content_type="text/csv"
@@ -240,7 +238,8 @@ def test_user_can_list_and_interact_with_another_users_import(client_logged, tmp
     )
     assert import_response.status_code == 302
 
+    # Deshacer o eliminar un lote exige permiso de gestion, no solo de lectura.
     delete_response = client_logged.post(
         reverse("borrar_datos_importados", kwargs={"id_archivo": batch.id})
     )
-    assert delete_response.status_code == 302
+    assert delete_response.status_code == 403

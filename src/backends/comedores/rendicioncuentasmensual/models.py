@@ -113,7 +113,7 @@ class DocumentacionAdjunta(SoftDeleteModelMixin, models.Model):
         {
             "codigo": CATEGORIA_FORMULARIO_I,
             "label": "Formulario I - Certificación de Cuenta Bancaria",
-            "description": "Adjuntar sólo si hubo cambios en los datos bancarios",
+            "description": "Presentar solo si cambió la cuenta o los firmantes",
             "required": False,
             "multiple": True,
             "order": 13,
@@ -248,7 +248,7 @@ class DocumentacionAdjunta(SoftDeleteModelMixin, models.Model):
             {
                 "codigo": CATEGORIA_FORMULARIO_V_SIPH,
                 "label": "Formulario V - Certificación de SIPH",
-                "filename": "FORM.V.MS.-.CERTIF.SS.INT.PRO.HUM.1.xlsx",
+                "filename": "FORM_V_MS_-_CERTIF_SS_INT_PRO_HUM.xlsx",
                 "order": 7,
             },
             {
@@ -298,7 +298,7 @@ class DocumentacionAdjunta(SoftDeleteModelMixin, models.Model):
             {
                 "codigo": CATEGORIA_FORMULARIO_V_SIPH,
                 "label": "Formulario V - Certificación de SIPH",
-                "filename": "FORM.V.CERTIF.SIPH.1.xlsx",
+                "filename": "FORM_V_MS_-_CERTIF_SS_INT_PRO_HUM.xlsx",
                 "order": 7,
             },
             {
@@ -717,6 +717,10 @@ class RendicionCuentaMensual(SoftDeleteModelMixin, models.Model):
             (
                 "manage_regularizacion_stage",
                 "Puede gestionar la etapa Regularización",
+            ),
+            (
+                "change_review_stage_state",
+                "Puede modificar el estado de rendiciones en revisión",
             ),
         ]
         verbose_name = "Rendición de Cuenta Mensual"

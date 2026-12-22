@@ -6,7 +6,13 @@ x-hml-runtime: &hml-runtime
     USER: sisoc-app
 
 services:
-  django: {<<: *hml-runtime}
+  django:
+    <<: *hml-runtime
+    environment:
+      HOME: /tmp
+      USER: sisoc-app
+      # PAS v2 (/v2/pas/) solo en HML; produccion no define este origen.
+      FRONT_PAS_ORIGIN: http://front_pas:8080
   backend_dispositivos: {<<: *hml-runtime}
   backend_comedores: {<<: *hml-runtime}
   backend_ocr: {<<: *hml-runtime}

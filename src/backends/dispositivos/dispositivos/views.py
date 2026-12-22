@@ -1,7 +1,7 @@
 import json
 import os
 
-from django.http import JsonResponse
+from django.http import FileResponse, JsonResponse
 from django.shortcuts import get_object_or_404
 from django.views import View
 
@@ -10,6 +10,8 @@ from django.contrib.auth.mixins import LoginRequiredMixin
 from django.db.models import ProtectedError, Q
 from django.http import HttpResponseRedirect
 from django.urls import reverse
+from django.utils.cache import patch_cache_control
+from django.views.generic.detail import SingleObjectMixin
 from django.views.generic import (
     CreateView,
     DeleteView,
@@ -31,13 +33,17 @@ from .dispositivos_filter_config import (
 from .forms import DispositivoForm, DispositivoUbicacionForm
 from .models import Dispositivo
 from .services import (
+    BajaBloqueadaError,
+    abrir_documentacion,
     apply_dispositivos_scope,
+    cambiar_estado_dispositivo,
     delete_dispositivo,
     get_dispositivos_queryset,
     get_dispositivo_map_query,
     get_saved_dispositivo_location,
     geolocate_dispositivo,
     save_dispositivo_from_form,
+    url_documentacion,
 )
 
 
@@ -54,13 +60,401 @@ def _format_display_list(values, choices):
     return [labels.get(v, v) for v in values]
 
 
-def _format_file(file_field):
+def _format_file(dispositivo, campo):
+    file_field = getattr(dispositivo, campo)
     if not file_field:
         return None
     return {
         "name": os.path.basename(file_field.name),
-        "url": file_field.url,
+        "url": url_documentacion(dispositivo, campo),
     }
+
+
+def build_detalle_secciones(dispositivo):
+    """Secciones del legajo (``dispositivos_detail.html``) para el HTML y la API web."""
+    return [
+        {
+            "titulo": "Identificación del dispositivo",
+            "icono": "fas fa-building",
+            "items": [
+                {
+                    "label": "Nombre de la institución",
+                    "value": _format_value(dispositivo.nombre_institucion),
+                },
+                {
+                    "label": "Tipo de gestión",
+                    "value": dispositivo.get_tipo_gestion_display(),
+                },
+                {
+                    "label": "Tipo de gestión - detalle",
+                    "value": _format_value(dispositivo.tipo_gestion_otra),
+                },
+                {
+                    "label": "Razón social",
+                    "value": _format_value(dispositivo.razon_social),
+                },
+                {
+                    "label": "CUIT",
+                    "value": _format_value(dispositivo.cuit_institucion),
+                },
+                {
+                    "label": "Provincia",
+                    "value": _format_value(str(dispositivo.provincia)),
+                },
+                {
+                    "label": "Municipio",
+                    "value": _format_value(str(dispositivo.municipio)),
+                },
+                {
+                    "label": "Localidad",
+                    "value": (
+                        str(dispositivo.localidad) if dispositivo.localidad_id else "-"
+                    ),
+                },
+                {"label": "Latitud", "value": _format_value(dispositivo.latitud)},
+                {"label": "Longitud", "value": _format_value(dispositivo.longitud)},
+                {
+                    "label": "Calle",
+                    "value": _format_value(dispositivo.calle),
+                },
+                {
+                    "label": "Altura",
+                    "value": _format_value(dispositivo.altura),
+                },
+                {
+                    "label": "Teléfono",
+                    "value": _format_value(
+                        f"{dispositivo.telefono_prefijo} {dispositivo.telefono_numero}".strip()
+                        or None
+                    ),
+                },
+                {
+                    "label": "Correo electrónico",
+                    "value": _format_value(dispositivo.correo_electronico),
+                },
+                {
+                    "label": "Responsable",
+                    "value": _format_value(dispositivo.responsable_nombre_completo),
+                },
+                {
+                    "label": "DNI del responsable",
+                    "value": _format_value(dispositivo.responsable_dni),
+                },
+            ],
+        },
+        {
+            "titulo": "Características del dispositivo",
+            "icono": "fas fa-cogs",
+            "items": [
+                {
+                    "label": "Tipo de dispositivo",
+                    "value": dispositivo.get_tipo_dispositivo_display(),
+                },
+                {
+                    "label": "Tipo de dispositivo - detalle",
+                    "value": _format_value(dispositivo.tipo_dispositivo_otro),
+                },
+                {
+                    "label": "Modalidad de funcionamiento",
+                    "value": dispositivo.get_modalidad_funcionamiento_display(),
+                },
+                {
+                    "label": "Capacidad total de plazas",
+                    "value": dispositivo.get_capacidad_total_plazas_display(),
+                },
+                {
+                    "label": "Días de atención",
+                    "value": _format_display_list(
+                        dispositivo.dias_atencion,
+                        DispositivoForm.DIAS_ATENCION_CHOICES,
+                    ),
+                    "kind": "list",
+                },
+                {
+                    "label": "Horarios de funcionamiento",
+                    "value": _format_display_list(
+                        dispositivo.horarios_funcionamiento,
+                        DispositivoForm.HORARIOS_FUNCIONAMIENTO_CHOICES,
+                    ),
+                    "kind": "list",
+                },
+            ],
+        },
+        {
+            "titulo": "Población destinataria",
+            "icono": "fas fa-users",
+            "items": [
+                {
+                    "label": "Población destinataria",
+                    "value": _format_display_list(
+                        dispositivo.poblacion_destinataria,
+                        DispositivoForm.POBLACION_DESTINATARIA_CHOICES,
+                    ),
+                    "kind": "list",
+                },
+                {
+                    "label": "Detalle población",
+                    "value": _format_value(dispositivo.poblacion_destinataria_otro),
+                },
+                {
+                    "label": "Franja etaria",
+                    "value": _format_display_list(
+                        dispositivo.franja_etaria_destinataria,
+                        DispositivoForm.FRANJA_ETARIA_CHOICES,
+                    ),
+                    "kind": "list",
+                },
+                {
+                    "label": "Tiempo promedio de permanencia",
+                    "value": (
+                        dispositivo.get_tiempo_permanencia_promedio_display()
+                        if dispositivo.tiempo_permanencia_promedio
+                        else "-"
+                    ),
+                },
+                {
+                    "label": "Detalle permanencia",
+                    "value": _format_value(dispositivo.tiempo_permanencia_otro),
+                },
+            ],
+        },
+        {
+            "titulo": "Modalidad de ingreso",
+            "icono": "fas fa-sign-in-alt",
+            "items": [
+                {
+                    "label": "Modalidad de ingreso",
+                    "value": _format_display_list(
+                        dispositivo.modalidad_ingreso,
+                        DispositivoForm.MODALIDAD_INGRESO_CHOICES,
+                    ),
+                    "kind": "list",
+                },
+                {
+                    "label": "Detalle modalidad",
+                    "value": _format_value(dispositivo.modalidad_ingreso_otro),
+                },
+                {
+                    "label": "Documentación para el ingreso",
+                    "value": _format_display_list(
+                        dispositivo.documentacion_ingreso,
+                        DispositivoForm.DOCUMENTACION_INGRESO_CHOICES,
+                    ),
+                    "kind": "list",
+                },
+                {
+                    "label": "Detalle documentación",
+                    "value": _format_value(dispositivo.documentacion_ingreso_otro),
+                },
+                {
+                    "label": "Requisitos para el ingreso",
+                    "value": _format_display_list(
+                        dispositivo.requisitos_ingreso,
+                        DispositivoForm.REQUISITOS_INGRESO_CHOICES,
+                    ),
+                    "kind": "list",
+                },
+                {
+                    "label": "Detalle requisitos",
+                    "value": _format_value(dispositivo.requisitos_ingreso_otro),
+                },
+            ],
+        },
+        {
+            "titulo": "Servicios brindados",
+            "icono": "fas fa-hands-helping",
+            "items": [
+                {
+                    "label": "Servicios brindados",
+                    "value": _format_display_list(
+                        dispositivo.servicios_brindados,
+                        DispositivoForm.SERVICIOS_BRINDADOS_CHOICES,
+                    ),
+                    "kind": "list",
+                },
+                {
+                    "label": "Detalle servicios",
+                    "value": _format_value(dispositivo.servicios_brindados_otro),
+                },
+                {
+                    "label": "Ofrece actividades formativas",
+                    "value": (
+                        dispositivo.get_ofrece_actividades_formativas_display()
+                        if dispositivo.ofrece_actividades_formativas
+                        else "-"
+                    ),
+                },
+                {
+                    "label": "Tipos de actividades formativas",
+                    "value": _format_display_list(
+                        dispositivo.tipos_actividades_formativas,
+                        DispositivoForm.TIPO_ACTIVIDADES_FORMATIVAS_CHOICES,
+                    ),
+                    "kind": "list",
+                },
+                {
+                    "label": "Detalle actividades",
+                    "value": _format_value(
+                        dispositivo.tipos_actividades_formativas_otro
+                    ),
+                },
+                {
+                    "label": "Certificación oficial de actividades",
+                    "value": (
+                        dispositivo.get_actividades_certificacion_oficial_display()
+                        if dispositivo.actividades_certificacion_oficial
+                        else "-"
+                    ),
+                },
+            ],
+        },
+        {
+            "titulo": "Sistema de registro de personas usuarias",
+            "icono": "fas fa-clipboard-list",
+            "items": [
+                {
+                    "label": "Registra información de personas",
+                    "value": (
+                        dispositivo.get_registra_informacion_personas_display()
+                        if dispositivo.registra_informacion_personas
+                        else "-"
+                    ),
+                },
+                {
+                    "label": "Modo de registro",
+                    "value": (
+                        dispositivo.get_modo_registro_display()
+                        if dispositivo.modo_registro
+                        else "-"
+                    ),
+                },
+                {
+                    "label": "Detalle modo de registro",
+                    "value": _format_value(dispositivo.modo_registro_otro),
+                },
+                {
+                    "label": "Tipo de información registrada",
+                    "value": _format_display_list(
+                        dispositivo.tipo_informacion_registrada,
+                        DispositivoForm.TIPO_INFO_REGISTRADA_CHOICES,
+                    ),
+                    "kind": "list",
+                },
+                {
+                    "label": "Detalle información",
+                    "value": _format_value(
+                        dispositivo.tipo_informacion_registrada_otro
+                    ),
+                },
+            ],
+        },
+        {
+            "titulo": "Infraestructura y necesidades",
+            "icono": "fas fa-tools",
+            "items": [
+                {
+                    "label": "Infraestructura disponible",
+                    "value": _format_display_list(
+                        dispositivo.infraestructura_disponible,
+                        DispositivoForm.INFRAESTRUCTURA_DISPONIBLE_CHOICES,
+                    ),
+                    "kind": "list",
+                },
+                {
+                    "label": "Detalle infraestructura",
+                    "value": _format_value(dispositivo.infraestructura_disponible_otro),
+                },
+                {
+                    "label": "Infraestructura de accesibilidad",
+                    "value": _format_display_list(
+                        dispositivo.infraestructura_accesibilidad,
+                        DispositivoForm.INFRAESTRUCTURA_ACCESIBILIDAD_CHOICES,
+                    ),
+                    "kind": "list",
+                },
+                {
+                    "label": "Detalle accesibilidad",
+                    "value": _format_value(
+                        dispositivo.infraestructura_accesibilidad_otro
+                    ),
+                },
+                {
+                    "label": "Principales limitaciones",
+                    "value": _format_value(dispositivo.principales_limitaciones),
+                    "wide": True,
+                },
+                {
+                    "label": "Necesidades prioritarias",
+                    "value": _format_value(dispositivo.necesidades_prioritarias),
+                    "wide": True,
+                },
+            ],
+        },
+        {
+            "titulo": "Articulaciones institucionales",
+            "icono": "fas fa-network-wired",
+            "items": [
+                {
+                    "label": "Articulaciones institucionales",
+                    "value": _format_display_list(
+                        dispositivo.articulaciones_institucionales,
+                        DispositivoForm.ARTICULACIONES_CHOICES,
+                    ),
+                    "kind": "list",
+                },
+                {
+                    "label": "Detalle articulaciones",
+                    "value": _format_value(
+                        dispositivo.articulaciones_institucionales_otro
+                    ),
+                },
+            ],
+        },
+        {
+            "titulo": "Observaciones y documentación",
+            "icono": "fas fa-file-alt",
+            "items": [
+                {
+                    "label": "Observaciones adicionales",
+                    "value": _format_value(dispositivo.observaciones_adicionales),
+                    "wide": True,
+                },
+                {
+                    "label": "Documentación del dispositivo",
+                    "value": _format_file(dispositivo, "documentacion_dispositivo"),
+                    "kind": "file",
+                },
+                {
+                    "label": "Documentación adicional 1",
+                    "value": _format_file(
+                        dispositivo, "documentacion_dispositivo_adicional_1"
+                    ),
+                    "kind": "file",
+                },
+                {
+                    "label": "Documentación adicional 2",
+                    "value": _format_file(
+                        dispositivo, "documentacion_dispositivo_adicional_2"
+                    ),
+                    "kind": "file",
+                },
+                {
+                    "label": "Documentación adicional 3",
+                    "value": _format_file(
+                        dispositivo, "documentacion_dispositivo_adicional_3"
+                    ),
+                    "kind": "file",
+                },
+                {
+                    "label": "Documentación adicional 4",
+                    "value": _format_file(
+                        dispositivo, "documentacion_dispositivo_adicional_4"
+                    ),
+                    "kind": "file",
+                },
+            ],
+        },
+    ]
 
 
 DISPOSITIVOS_ADVANCED_FILTER = AdvancedFilterEngine(
@@ -84,6 +478,11 @@ class DispositivoListView(LoginRequiredMixin, ListView):
         queryset = get_dispositivos_queryset()
         queryset = apply_dispositivos_scope(queryset, self.request.user)
         queryset = DISPOSITIVOS_ADVANCED_FILTER.filter_queryset(queryset, self.request)
+
+        # Chips Todos/Activos/Baja: un valor desconocido no filtra (Todos).
+        estado = self.request.GET.get("estado")
+        if estado in Dispositivo.Estado.values:
+            queryset = queryset.filter(estado=estado)
 
         query = (self.request.GET.get("busqueda") or "").strip()
         if query:
@@ -135,393 +534,7 @@ class DispositivoDetailView(LoginRequiredMixin, DetailView):
             {"text": "Dispositivos", "url": reverse("dispositivos_listar")},
             {"text": dispositivo.nombre_institucion},
         ]
-        context["detalle_secciones"] = [
-            {
-                "titulo": "Identificación del dispositivo",
-                "icono": "fas fa-building",
-                "items": [
-                    {
-                        "label": "Nombre de la institución",
-                        "value": _format_value(dispositivo.nombre_institucion),
-                    },
-                    {
-                        "label": "Tipo de gestión",
-                        "value": dispositivo.get_tipo_gestion_display(),
-                    },
-                    {
-                        "label": "Tipo de gestión - detalle",
-                        "value": _format_value(dispositivo.tipo_gestion_otra),
-                    },
-                    {
-                        "label": "Razón social",
-                        "value": _format_value(dispositivo.razon_social),
-                    },
-                    {
-                        "label": "CUIT",
-                        "value": _format_value(dispositivo.cuit_institucion),
-                    },
-                    {
-                        "label": "Provincia",
-                        "value": _format_value(str(dispositivo.provincia)),
-                    },
-                    {
-                        "label": "Municipio",
-                        "value": _format_value(str(dispositivo.municipio)),
-                    },
-                    {
-                        "label": "Localidad",
-                        "value": (
-                            str(dispositivo.localidad)
-                            if dispositivo.localidad_id
-                            else "-"
-                        ),
-                    },
-                    {"label": "Latitud", "value": _format_value(dispositivo.latitud)},
-                    {"label": "Longitud", "value": _format_value(dispositivo.longitud)},
-                    {
-                        "label": "Calle",
-                        "value": _format_value(dispositivo.calle),
-                    },
-                    {
-                        "label": "Altura",
-                        "value": _format_value(dispositivo.altura),
-                    },
-                    {
-                        "label": "Teléfono",
-                        "value": _format_value(
-                            f"{dispositivo.telefono_prefijo} {dispositivo.telefono_numero}".strip()
-                            or None
-                        ),
-                    },
-                    {
-                        "label": "Correo electrónico",
-                        "value": _format_value(dispositivo.correo_electronico),
-                    },
-                    {
-                        "label": "Responsable",
-                        "value": _format_value(dispositivo.responsable_nombre_completo),
-                    },
-                    {
-                        "label": "DNI del responsable",
-                        "value": _format_value(dispositivo.responsable_dni),
-                    },
-                ],
-            },
-            {
-                "titulo": "Características del dispositivo",
-                "icono": "fas fa-cogs",
-                "items": [
-                    {
-                        "label": "Tipo de dispositivo",
-                        "value": dispositivo.get_tipo_dispositivo_display(),
-                    },
-                    {
-                        "label": "Tipo de dispositivo - detalle",
-                        "value": _format_value(dispositivo.tipo_dispositivo_otro),
-                    },
-                    {
-                        "label": "Modalidad de funcionamiento",
-                        "value": dispositivo.get_modalidad_funcionamiento_display(),
-                    },
-                    {
-                        "label": "Capacidad total de plazas",
-                        "value": dispositivo.get_capacidad_total_plazas_display(),
-                    },
-                    {
-                        "label": "Días de atención",
-                        "value": _format_display_list(
-                            dispositivo.dias_atencion,
-                            DispositivoForm.DIAS_ATENCION_CHOICES,
-                        ),
-                        "kind": "list",
-                    },
-                    {
-                        "label": "Horarios de funcionamiento",
-                        "value": _format_display_list(
-                            dispositivo.horarios_funcionamiento,
-                            DispositivoForm.HORARIOS_FUNCIONAMIENTO_CHOICES,
-                        ),
-                        "kind": "list",
-                    },
-                ],
-            },
-            {
-                "titulo": "Población destinataria",
-                "icono": "fas fa-users",
-                "items": [
-                    {
-                        "label": "Población destinataria",
-                        "value": _format_display_list(
-                            dispositivo.poblacion_destinataria,
-                            DispositivoForm.POBLACION_DESTINATARIA_CHOICES,
-                        ),
-                        "kind": "list",
-                    },
-                    {
-                        "label": "Detalle población",
-                        "value": _format_value(dispositivo.poblacion_destinataria_otro),
-                    },
-                    {
-                        "label": "Franja etaria",
-                        "value": _format_display_list(
-                            dispositivo.franja_etaria_destinataria,
-                            DispositivoForm.FRANJA_ETARIA_CHOICES,
-                        ),
-                        "kind": "list",
-                    },
-                    {
-                        "label": "Tiempo promedio de permanencia",
-                        "value": (
-                            dispositivo.get_tiempo_permanencia_promedio_display()
-                            if dispositivo.tiempo_permanencia_promedio
-                            else "-"
-                        ),
-                    },
-                    {
-                        "label": "Detalle permanencia",
-                        "value": _format_value(dispositivo.tiempo_permanencia_otro),
-                    },
-                ],
-            },
-            {
-                "titulo": "Modalidad de ingreso",
-                "icono": "fas fa-sign-in-alt",
-                "items": [
-                    {
-                        "label": "Modalidad de ingreso",
-                        "value": _format_display_list(
-                            dispositivo.modalidad_ingreso,
-                            DispositivoForm.MODALIDAD_INGRESO_CHOICES,
-                        ),
-                        "kind": "list",
-                    },
-                    {
-                        "label": "Detalle modalidad",
-                        "value": _format_value(dispositivo.modalidad_ingreso_otro),
-                    },
-                    {
-                        "label": "Documentación para el ingreso",
-                        "value": _format_display_list(
-                            dispositivo.documentacion_ingreso,
-                            DispositivoForm.DOCUMENTACION_INGRESO_CHOICES,
-                        ),
-                        "kind": "list",
-                    },
-                    {
-                        "label": "Detalle documentación",
-                        "value": _format_value(dispositivo.documentacion_ingreso_otro),
-                    },
-                    {
-                        "label": "Requisitos para el ingreso",
-                        "value": _format_display_list(
-                            dispositivo.requisitos_ingreso,
-                            DispositivoForm.REQUISITOS_INGRESO_CHOICES,
-                        ),
-                        "kind": "list",
-                    },
-                    {
-                        "label": "Detalle requisitos",
-                        "value": _format_value(dispositivo.requisitos_ingreso_otro),
-                    },
-                ],
-            },
-            {
-                "titulo": "Servicios brindados",
-                "icono": "fas fa-hands-helping",
-                "items": [
-                    {
-                        "label": "Servicios brindados",
-                        "value": _format_display_list(
-                            dispositivo.servicios_brindados,
-                            DispositivoForm.SERVICIOS_BRINDADOS_CHOICES,
-                        ),
-                        "kind": "list",
-                    },
-                    {
-                        "label": "Detalle servicios",
-                        "value": _format_value(dispositivo.servicios_brindados_otro),
-                    },
-                    {
-                        "label": "Ofrece actividades formativas",
-                        "value": (
-                            dispositivo.get_ofrece_actividades_formativas_display()
-                            if dispositivo.ofrece_actividades_formativas
-                            else "-"
-                        ),
-                    },
-                    {
-                        "label": "Tipos de actividades formativas",
-                        "value": _format_display_list(
-                            dispositivo.tipos_actividades_formativas,
-                            DispositivoForm.TIPO_ACTIVIDADES_FORMATIVAS_CHOICES,
-                        ),
-                        "kind": "list",
-                    },
-                    {
-                        "label": "Detalle actividades",
-                        "value": _format_value(
-                            dispositivo.tipos_actividades_formativas_otro
-                        ),
-                    },
-                    {
-                        "label": "Certificación oficial de actividades",
-                        "value": (
-                            dispositivo.get_actividades_certificacion_oficial_display()
-                            if dispositivo.actividades_certificacion_oficial
-                            else "-"
-                        ),
-                    },
-                ],
-            },
-            {
-                "titulo": "Sistema de registro de personas usuarias",
-                "icono": "fas fa-clipboard-list",
-                "items": [
-                    {
-                        "label": "Registra información de personas",
-                        "value": (
-                            dispositivo.get_registra_informacion_personas_display()
-                            if dispositivo.registra_informacion_personas
-                            else "-"
-                        ),
-                    },
-                    {
-                        "label": "Modo de registro",
-                        "value": (
-                            dispositivo.get_modo_registro_display()
-                            if dispositivo.modo_registro
-                            else "-"
-                        ),
-                    },
-                    {
-                        "label": "Detalle modo de registro",
-                        "value": _format_value(dispositivo.modo_registro_otro),
-                    },
-                    {
-                        "label": "Tipo de información registrada",
-                        "value": _format_display_list(
-                            dispositivo.tipo_informacion_registrada,
-                            DispositivoForm.TIPO_INFO_REGISTRADA_CHOICES,
-                        ),
-                        "kind": "list",
-                    },
-                    {
-                        "label": "Detalle información",
-                        "value": _format_value(
-                            dispositivo.tipo_informacion_registrada_otro
-                        ),
-                    },
-                ],
-            },
-            {
-                "titulo": "Infraestructura y necesidades",
-                "icono": "fas fa-tools",
-                "items": [
-                    {
-                        "label": "Infraestructura disponible",
-                        "value": _format_display_list(
-                            dispositivo.infraestructura_disponible,
-                            DispositivoForm.INFRAESTRUCTURA_DISPONIBLE_CHOICES,
-                        ),
-                        "kind": "list",
-                    },
-                    {
-                        "label": "Detalle infraestructura",
-                        "value": _format_value(
-                            dispositivo.infraestructura_disponible_otro
-                        ),
-                    },
-                    {
-                        "label": "Infraestructura de accesibilidad",
-                        "value": _format_display_list(
-                            dispositivo.infraestructura_accesibilidad,
-                            DispositivoForm.INFRAESTRUCTURA_ACCESIBILIDAD_CHOICES,
-                        ),
-                        "kind": "list",
-                    },
-                    {
-                        "label": "Detalle accesibilidad",
-                        "value": _format_value(
-                            dispositivo.infraestructura_accesibilidad_otro
-                        ),
-                    },
-                    {
-                        "label": "Principales limitaciones",
-                        "value": _format_value(dispositivo.principales_limitaciones),
-                        "wide": True,
-                    },
-                    {
-                        "label": "Necesidades prioritarias",
-                        "value": _format_value(dispositivo.necesidades_prioritarias),
-                        "wide": True,
-                    },
-                ],
-            },
-            {
-                "titulo": "Articulaciones institucionales",
-                "icono": "fas fa-network-wired",
-                "items": [
-                    {
-                        "label": "Articulaciones institucionales",
-                        "value": _format_display_list(
-                            dispositivo.articulaciones_institucionales,
-                            DispositivoForm.ARTICULACIONES_CHOICES,
-                        ),
-                        "kind": "list",
-                    },
-                    {
-                        "label": "Detalle articulaciones",
-                        "value": _format_value(
-                            dispositivo.articulaciones_institucionales_otro
-                        ),
-                    },
-                ],
-            },
-            {
-                "titulo": "Observaciones y documentación",
-                "icono": "fas fa-file-alt",
-                "items": [
-                    {
-                        "label": "Observaciones adicionales",
-                        "value": _format_value(dispositivo.observaciones_adicionales),
-                        "wide": True,
-                    },
-                    {
-                        "label": "Documentación del dispositivo",
-                        "value": _format_file(dispositivo.documentacion_dispositivo),
-                        "kind": "file",
-                    },
-                    {
-                        "label": "Documentación adicional 1",
-                        "value": _format_file(
-                            dispositivo.documentacion_dispositivo_adicional_1
-                        ),
-                        "kind": "file",
-                    },
-                    {
-                        "label": "Documentación adicional 2",
-                        "value": _format_file(
-                            dispositivo.documentacion_dispositivo_adicional_2
-                        ),
-                        "kind": "file",
-                    },
-                    {
-                        "label": "Documentación adicional 3",
-                        "value": _format_file(
-                            dispositivo.documentacion_dispositivo_adicional_3
-                        ),
-                        "kind": "file",
-                    },
-                    {
-                        "label": "Documentación adicional 4",
-                        "value": _format_file(
-                            dispositivo.documentacion_dispositivo_adicional_4
-                        ),
-                        "kind": "file",
-                    },
-                ],
-            },
-        ]
+        context["detalle_secciones"] = build_detalle_secciones(dispositivo)
         return context
 
 
@@ -545,7 +558,9 @@ class DispositivoCreateView(LoginRequiredMixin, CreateView):
 
     def form_valid(self, form):
         self.object = save_dispositivo_from_form(form)
-        messages.success(self.request, "Dispositivo creado correctamente.")
+        messages.success(
+            self.request, f"Dispositivo {self.object.nombre_institucion} guardado"
+        )
         return HttpResponseRedirect(self.get_success_url())
 
     def get_success_url(self):
@@ -579,7 +594,9 @@ class DispositivoUpdateView(LoginRequiredMixin, UpdateView):
 
     def form_valid(self, form):
         self.object = save_dispositivo_from_form(form, instance=self.get_object())
-        messages.success(self.request, "Dispositivo actualizado correctamente.")
+        messages.success(
+            self.request, f"Dispositivo {self.object.nombre_institucion} guardado"
+        )
         return HttpResponseRedirect(self.get_success_url())
 
     def get_success_url(self):
@@ -615,6 +632,65 @@ class DispositivoDeleteView(LoginRequiredMixin, DeleteView):
 
     def get_success_url(self):
         return reverse("dispositivos_listar")
+
+
+class _DispositivoEstadoView(LoginRequiredMixin, SingleObjectMixin, View):
+    """POST de baja o reactivación con el alcance territorial (404 fuera de él)."""
+
+    model = Dispositivo
+    accion = ""
+    http_method_names = ["post"]
+
+    def get_queryset(self):
+        return apply_dispositivos_scope(get_dispositivos_queryset(), self.request.user)
+
+    def post(self, request, *args, **kwargs):
+        dispositivo = self.get_object()
+        try:
+            cambiado, mensaje, _ = cambiar_estado_dispositivo(dispositivo, self.accion)
+        except BajaBloqueadaError as exc:
+            messages.error(request, exc.motivo)
+        else:
+            (messages.success if cambiado else messages.info)(request, mensaje)
+        return HttpResponseRedirect(
+            reverse("dispositivos_detalle", kwargs={"pk": dispositivo.pk})
+        )
+
+
+class DispositivoDocumentacionView(LoginRequiredMixin, SingleObjectMixin, View):
+    """Serve one saved document with the territorial scope (404 outside it).
+
+    The URL permission is ``view_dispositivo`` or ``change_dispositivo``, the
+    same that open the detail and the edit form. Not served through ``/media/``.
+    """
+
+    model = Dispositivo
+    http_method_names = ["get", "head"]
+
+    def get_queryset(self):
+        return apply_dispositivos_scope(get_dispositivos_queryset(), self.request.user)
+
+    def get(self, request, *args, **kwargs):
+        archivo, nombre, content_type, en_linea = abrir_documentacion(
+            self.get_object(), kwargs["campo"]
+        )
+        response = FileResponse(
+            archivo,
+            as_attachment=not en_linea,
+            filename=nombre,
+            content_type=content_type,
+        )
+        response["X-Content-Type-Options"] = "nosniff"
+        patch_cache_control(response, private=True, no_store=True)
+        return response
+
+
+class DispositivoDarDeBajaView(_DispositivoEstadoView):
+    accion = "baja"
+
+
+class DispositivoReactivarView(_DispositivoEstadoView):
+    accion = "reactivar"
 
 
 class DispositivoMapView(DispositivoListView):

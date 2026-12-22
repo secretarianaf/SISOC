@@ -10,6 +10,7 @@ from django.shortcuts import get_object_or_404, render
 from django.views.decorators.http import require_POST
 from django.http import FileResponse, Http404, JsonResponse
 from django.urls import reverse, reverse_lazy
+from django.utils.functional import cached_property
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.paginator import Paginator
 from django.db import transaction
@@ -118,12 +119,19 @@ class RendicionCuentaMensualListView(LoginRequiredMixin, ListView):
         """Retorna rendiciones ordenadas para evitar warning de paginación"""
         return RendicionCuentaMensual.objects.order_by("-id")
 
+    @cached_property
+    def comedor(self):
+        # Shared by the native page and the React transport: same user scope.
+        return ComedorService.get_scoped_comedor_or_404(
+            self.kwargs["comedor_id"], self.request.user
+        )
+
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         comedor_id = self.kwargs.get("comedor_id")
         context["rendiciones_cuentas_mensuales"] = (
             RendicionCuentaMensualService.obtener_rendiciones_cuentas_mensuales(
-                ComedorService.get_scoped_comedor_or_404(comedor_id, self.request.user)
+                self.comedor
             )
         )
         context["comedorid"] = comedor_id
@@ -317,6 +325,9 @@ class RendicionCuentaMensualDetailView(
     )
     PERMISSION_AUDITORIA = "rendicioncuentasmensual.manage_auditoria_stage"
     PERMISSION_REGULARIZACION = "rendicioncuentasmensual.manage_regularizacion_stage"
+    PERMISSION_CAMBIAR_ESTADO_REVISION = (
+        "rendicioncuentasmensual.change_review_stage_state"
+    )
 
     @staticmethod
     def format_validation_error(error):
@@ -443,6 +454,27 @@ class RendicionCuentaMensualDetailView(
                         }
                     )
                 messages.success(request, "Solicitud de documento faltante registrada.")
+            return HttpResponseRedirect(
+                reverse("rendicioncuentasmensual_detail", kwargs={"pk": rendicion.pk})
+            )
+        estado_revision = (request.POST.get("estado_revision") or "").strip()
+        if estado_revision:
+            if not user_has_permission_code(
+                request.user, self.PERMISSION_CAMBIAR_ESTADO_REVISION
+            ):
+                raise PermissionDenied
+            etapa, _, subestado = estado_revision.partition(":")
+            try:
+                RendicionProcesoService.cambiar_estado_revision(
+                    rendicion=rendicion,
+                    etapa=etapa,
+                    subestado=subestado,
+                    actor=request.user,
+                )
+            except ValidationError as exc:
+                messages.error(request, self.format_validation_error(exc))
+            else:
+                messages.success(request, "Estado de la rendición actualizado.")
             return HttpResponseRedirect(
                 reverse("rendicioncuentasmensual_detail", kwargs={"pk": rendicion.pk})
             )
@@ -576,9 +608,10 @@ class RendicionCuentaMensualDetailView(
                             "estado": rendicion.estado,
                             "estado_display": rendicion.get_estado_display(),
                             "puede_descargar_pdf": (
-                                RendicionCuentaMensualService.rendicion_esta_completamente_validada(
+                                RendicionCuentaMensualService.modo_descarga_pdf(
                                     rendicion
                                 )
+                                is not None
                             ),
                             "download_url": (
                                 reverse(
@@ -612,10 +645,10 @@ class RendicionCuentaMensualDetailView(
         context["scope_proyecto"] = (
             RendicionCuentaMensualService.obtener_scope_proyecto(rendicion)
         )
-        context["puede_descargar_pdf"] = (
-            RendicionCuentaMensualService.rendicion_esta_completamente_validada(
-                rendicion
-            )
+        modo_pdf = RendicionCuentaMensualService.modo_descarga_pdf(rendicion)
+        context["puede_descargar_pdf"] = modo_pdf is not None
+        context["pdf_es_previsualizacion"] = (
+            modo_pdf == RendicionCuentaMensualService.PDF_MODO_PREVISUALIZACION
         )
         context["puede_revisar_documentos"] = self._user_can_review_documentos(
             self.request.user, rendicion
@@ -673,8 +706,16 @@ class RendicionCuentaMensualDetailView(
             RendicionCuentaMensual.SUBESTADO_SUBSANADO,
             RendicionCuentaMensual.SUBESTADO_EN_CURSO,
         }
+        context["estados_revision_disponibles"] = (
+            RendicionProcesoService.estados_revision_disponibles(rendicion)
+            if user_has_permission_code(
+                self.request.user, self.PERMISSION_CAMBIAR_ESTADO_REVISION
+            )
+            else []
+        )
         context["mostrar_acciones_proceso"] = any(
             [
+                bool(context["estados_revision_disponibles"]),
                 context["puede_gestionar_auditoria"],
                 context["puede_revision_territorial"]
                 and rendicion.etapa_proceso
@@ -739,29 +780,7 @@ class RendicionAuditoriaView(LoginRequiredMixin, View):
                         "rendicioncuentasmensual_auditoria", kwargs={"pk": rendicion.pk}
                     )
                 )
-            busqueda_form = AuditoriaBusquedaForm.desde_parametros(request.GET)
-            busqueda_realizada = busqueda_form.is_bound
-            disponibles = (
-                AuditoriaService.buscar(busqueda_form.cleaned_data)
-                if busqueda_realizada and busqueda_form.is_valid()
-                else AuditoriaService.disponibles().none()
-            )
-            page_obj = Paginator(
-                disponibles.order_by("proyecto__codigo", "periodo_inicio", "pk"), 20
-            ).get_page(request.GET.get("page"))
-            return render(
-                request,
-                self.template_name,
-                {
-                    "disponibles": page_obj,
-                    "page_obj": page_obj,
-                    "is_paginated": page_obj.has_other_pages(),
-                    "busqueda_form": busqueda_form,
-                    "busqueda_realizada": busqueda_realizada,
-                    "busqueda_valida": busqueda_realizada and not busqueda_form.errors,
-                    "volver_url": reverse("rendicioncuentasmensual_global_list"),
-                },
-            )
+            return render(request, self.template_name, self._contexto_busqueda(request))
         rendicion = get_object_or_404(AuditoriaService.disponibles(), pk=pk)
         form = AuditoriaForm(
             rendicion=rendicion,
@@ -771,6 +790,27 @@ class RendicionAuditoriaView(LoginRequiredMixin, View):
             },
         )
         return self._render(request, rendicion, form)
+
+    def _contexto_busqueda(self, request):
+        busqueda_form = AuditoriaBusquedaForm.desde_parametros(request.GET)
+        busqueda_realizada = busqueda_form.is_bound
+        disponibles = (
+            AuditoriaService.buscar(busqueda_form.cleaned_data)
+            if busqueda_realizada and busqueda_form.is_valid()
+            else AuditoriaService.disponibles().none()
+        )
+        page_obj = Paginator(
+            disponibles.order_by("proyecto__codigo", "periodo_inicio", "pk"), 20
+        ).get_page(request.GET.get("page"))
+        return {
+            "disponibles": page_obj,
+            "page_obj": page_obj,
+            "is_paginated": page_obj.has_other_pages(),
+            "busqueda_form": busqueda_form,
+            "busqueda_realizada": busqueda_realizada,
+            "busqueda_valida": busqueda_realizada and not busqueda_form.errors,
+            "volver_url": reverse("rendicioncuentasmensual_global_list"),
+        }
 
     def post(self, request, pk=None):
         if pk is None:
@@ -797,6 +837,11 @@ class RendicionAuditoriaView(LoginRequiredMixin, View):
         return self._render(request, rendicion, form)
 
     def _render(self, request, rendicion, form):
+        return render(
+            request, self.template_name, self._contexto(request, rendicion, form)
+        )
+
+    def _contexto(self, request, rendicion, form):
         volver_a_busqueda = request.GET.get("origen") == "busqueda"
         volver_url = (
             reverse("rendicioncuentasmensual_auditoria_nueva")
@@ -815,21 +860,17 @@ class RendicionAuditoriaView(LoginRequiredMixin, View):
             }
             for item in [rendicion, *candidatas]
         ]
-        return render(
-            request,
-            self.template_name,
-            {
-                "rendicion": rendicion,
-                "form": form,
-                "scope_proyecto": RendicionCuentaMensualService.obtener_scope_proyecto(
-                    rendicion
-                ),
-                "resumenes": resumenes,
-                "volver_url": volver_url,
-                "volver_a_busqueda": volver_a_busqueda,
-                "volver_transitoria": True,
-            },
-        )
+        return {
+            "rendicion": rendicion,
+            "form": form,
+            "scope_proyecto": RendicionCuentaMensualService.obtener_scope_proyecto(
+                rendicion
+            ),
+            "resumenes": resumenes,
+            "volver_url": volver_url,
+            "volver_a_busqueda": volver_a_busqueda,
+            "volver_transitoria": True,
+        }
 
 
 class RendicionCuentaMensualDownloadPdfView(LoginRequiredMixin, DetailView):
@@ -897,15 +938,20 @@ class RendicionCuentaMensualDownloadPdfView(LoginRequiredMixin, DetailView):
         if solicitud is None:
             messages.info(
                 request,
-                "El PDF todavía no está listo. Usá «Generar descarga» y esperá "
-                "a que termine.",
+                "El PDF todavía no está listo. Generalo desde el botón del "
+                "detalle y esperá a que termine.",
             )
             return HttpResponseRedirect(detalle_url)
 
+        es_previsualizacion = (
+            RendicionCuentaMensualService.modo_descarga_pdf(rendicion)
+            == RendicionCuentaMensualService.PDF_MODO_PREVISUALIZACION
+        )
         return FileResponse(
             solicitud.archivo.open("rb"),
             as_attachment=True,
-            filename=self.construir_nombre_archivo(rendicion),
+            filename=("PREVISUALIZACION-" if es_previsualizacion else "")
+            + self.construir_nombre_archivo(rendicion),
             content_type="application/pdf",
         )
 
@@ -1018,7 +1064,6 @@ class RendicionCuentaMensualCreateView(LoginRequiredMixin, CreateView):
         context = super().get_context_data(**kwargs)
         comedor_id = self.kwargs.get("comedor_id")
         context["comedorid"] = comedor_id
-        context["form"] = RendicionCuentaMensualForm()
         context["documentacion_adjunta_form"] = DocumentacionAdjuntaForm()
         return context
 

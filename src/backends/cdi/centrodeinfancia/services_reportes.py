@@ -16,10 +16,13 @@ from django.core.exceptions import FieldDoesNotExist
 from django.db.models import Count, Exists, OuterRef
 from django.utils import timezone
 from openpyxl import Workbook
+from openpyxl.cell import WriteOnlyCell
 from openpyxl.utils import get_column_letter
 
 from centrodeinfancia.access import (
     aplicar_scope_centros_cdi,
+    aplicar_visibilidad_dias_apertura_cdi,
+    ids_centros_trabajadores_visibles,
     tiene_alcance_simepi_nacional,
 )
 from centrodeinfancia.formulario_cdi_schema import (
@@ -30,8 +33,14 @@ from centrodeinfancia.formulario_cdi_schema import (
 from centrodeinfancia.models import (
     AccesoCDI,
     CentroDeInfancia,
+    DiasAperturaCDI,
     NominaCentroInfancia,
     Trabajador,
+)
+from centrodeinfancia.services_dias_apertura import (
+    ESTADOS_MES,
+    estados_del_mes,
+    meses_ventana,
 )
 from centrodeinfancia.services_renaper_estado import (
     build_adult_validation_map,
@@ -84,6 +93,10 @@ COLUMNAS_CDI = (
     "horarios_funcionamiento",
     "oferta_servicios",
     "referente_con_acceso_activo",
+    "estado",
+    # Días de apertura (#3013): el mes anterior a la descarga; el detalle por mes
+    # va en la hoja "Dias de apertura". Al final para no desplazar lo que lee BI.
+    "dias_apertura_mes_anterior",
 )
 
 RUTAS_CDI = {
@@ -143,11 +156,14 @@ COLUMNAS_TRABAJADORES = (
     "tiene_cud",
     "numero_cud",
     "campos_verificados_renaper",
+    "estado_cdi",
 )
 
 RUTAS_TRABAJADORES = {
     "cdi_id": "centro_id",
     "cdi_nombre": "centro.nombre",
+    # Estado del CDI (#2945); `estado_cdi` para no confundirlo con el del niño.
+    "estado_cdi": "centro.estado",
     "provincia_contacto": "provincia_contacto.nombre",
     "municipio_contacto": "municipio_contacto.nombre",
     "localidad_contacto": "localidad_contacto.nombre",
@@ -255,6 +271,7 @@ COLUMNAS_NOMINA = (
     "renaper_responsable_1",
     "renaper_responsable_2",
     "renaper_nino_motivo",
+    "estado_cdi",
 )
 
 # Variante reducida: la que descargan los roles CDI/SIMEPI sin acceso al
@@ -285,6 +302,7 @@ COLUMNAS_TRABAJADORES_REDUCIDO = (
     "pais_nacimiento",
     "nacionalidad_trabajador",
     "email",
+    "estado_cdi",
 )
 
 COLUMNAS_NOMINA_REDUCIDO = (
@@ -310,7 +328,28 @@ COLUMNAS_NOMINA_REDUCIDO = (
     "responsable_legal_1_pais_nacimiento",
     "responsable_legal_1_nacionalidad",
     "responsable_legal_1_sexo_registral",
+    "estado_cdi",
 )
+
+# Una fila por CDI y mes cargado (#3013). Igual en las dos variantes.
+HOJA_DIAS_APERTURA = "Dias de apertura"
+COLUMNAS_DIAS_APERTURA = (
+    "cdi_id",
+    "cdi_nombre",
+    "provincia",
+    "periodo",
+    "abrio_90",
+    "registrado_por",
+    "fecha_registro",
+    "corregido_por",
+    "fecha_correccion",
+    "motivo_correccion",
+)
+RUTAS_DIAS_APERTURA = {
+    "cdi_id": "centro_id",
+    "cdi_nombre": "centro.nombre",
+    "provincia": "centro.provincia.nombre",
+}
 
 REPORTE_COMPLETO = "completo"
 REPORTE_REDUCIDO = "reducido"
@@ -323,11 +362,13 @@ COLUMNAS_POR_VARIANTE = {
         "CDI": COLUMNAS_CDI,
         "Trabajadores": COLUMNAS_TRABAJADORES,
         "Nomina": COLUMNAS_NOMINA,
+        HOJA_DIAS_APERTURA: COLUMNAS_DIAS_APERTURA,
     },
     REPORTE_REDUCIDO: {
         "CDI": COLUMNAS_CDI,
         "Trabajadores": COLUMNAS_TRABAJADORES_REDUCIDO,
         "Nomina": COLUMNAS_NOMINA_REDUCIDO,
+        HOJA_DIAS_APERTURA: COLUMNAS_DIAS_APERTURA,
     },
 }
 # Únicos roles que pueden descargar el reporte completo (además del superusuario).
@@ -343,6 +384,7 @@ COLUMNAS_METADATOS = ("dato", "valor")
 RUTAS_NOMINA = {
     "cdi_id": "centro_id",
     "cdi_nombre": "centro.nombre",
+    "estado_cdi": "centro.estado",
     "provincia_domicilio": "provincia_domicilio.nombre",
     "departamento_ipi_domicilio": "departamento.nombre",
     "decil_ipi_domicilio": "departamento.decil_ipi",
@@ -436,17 +478,28 @@ def queryset_cdi(user, provincia_id=None):
     )
 
 
+def ve_trabajadores_en_reporte(user):
+    """Perfiles con la regla de la Fuerza de Trabajo en algún CDI (#2943).
+
+    Sin ella la hoja Trabajadores sale solo con encabezados y el Resumen omite
+    las filas de trabajadores; la estructura del archivo no cambia.
+    """
+    return ids_centros_trabajadores_visibles(user) != set()
+
+
 def queryset_trabajadores(user, provincia_id=None):
-    return (
-        Trabajador.objects.filter(centro__in=centros_en_alcance(user, provincia_id))
-        .select_related(
-            "centro",
-            "provincia_contacto",
-            "municipio_contacto",
-            "localidad_contacto",
-        )
-        .order_by("centro_id", "apellido", "nombre")
+    queryset = Trabajador.objects.filter(
+        centro__in=centros_en_alcance(user, provincia_id)
     )
+    centros_visibles = ids_centros_trabajadores_visibles(user)
+    if centros_visibles is not None:
+        queryset = queryset.filter(centro_id__in=centros_visibles)
+    return queryset.select_related(
+        "centro",
+        "provincia_contacto",
+        "municipio_contacto",
+        "localidad_contacto",
+    ).order_by("centro_id", "apellido", "nombre")
 
 
 def queryset_nomina(user, provincia_id=None):
@@ -508,21 +561,32 @@ def filas_resumen(user, provincia_id=None):
     trabajadores = queryset_trabajadores(user, provincia_id)
     nominas = queryset_nomina(user, provincia_id)
 
+    ve_trabajadores = ve_trabajadores_en_reporte(user)
+
     filas = [
         ("Totales", "Centros de Desarrollo Infantil", centros.count()),
-        ("Totales", "Trabajadores", trabajadores.count()),
+        *(
+            [("Totales", "Trabajadores", trabajadores.count())]
+            if ve_trabajadores
+            else []
+        ),
         ("Totales", "Fichas de nómina", nominas.count()),
         (
             "Cobertura",
             "CDI sin fichas de nómina",
             centros.exclude(pk__in=nominas.order_by().values("centro_id")).count(),
         ),
-        (
-            "Cobertura",
-            "CDI sin trabajadores",
-            centros.exclude(pk__in=trabajadores.order_by().values("centro_id")).count(),
-        ),
     ]
+    if ve_trabajadores:
+        filas.append(
+            (
+                "Cobertura",
+                "CDI sin trabajadores",
+                centros.exclude(
+                    pk__in=trabajadores.order_by().values("centro_id")
+                ).count(),
+            )
+        )
     for etiqueta, cantidad in _contar_por(
         nominas, "estado", dict(NominaCentroInfancia.ESTADO_CHOICES)
     ):
@@ -544,6 +608,7 @@ _MODELOS_POR_HOJA = (
     ("CDI", CentroDeInfancia, RUTAS_CDI),
     ("Trabajadores", Trabajador, RUTAS_TRABAJADORES),
     ("Nomina", NominaCentroInfancia, RUTAS_NOMINA),
+    (HOJA_DIAS_APERTURA, DiasAperturaCDI, RUTAS_DIAS_APERTURA),
 )
 
 
@@ -563,8 +628,18 @@ def resolver_variante(user, pedida=None):
     return pedida if pedida in disponibles else disponibles[0]
 
 
+# Columnas que vienen de otro modelo y declaran choices allá.
+OPCIONES_POR_RUTA = {
+    "estado_cdi": CentroDeInfancia.Estado.choices,
+    "dias_apertura_mes_anterior": ESTADOS_MES,
+    "abrio_90": (("si", "Sí"), ("no", "No")),
+}
+
+
 def _opciones_de_columna(modelo, columna, rutas):
     """Etiquetas de una columna: primero el campo del modelo, luego el catálogo."""
+    if columna in OPCIONES_POR_RUTA:
+        return list(OPCIONES_POR_RUTA[columna])
     if columna not in rutas:
         try:
             campo = modelo._meta.get_field(columna)  # pylint: disable=protected-access
@@ -607,6 +682,8 @@ def _filas_metadatos(user, totales, provincia_id=None, variante=REPORTE_COMPLETO
         ("Filas hoja CDI", totales["cdi"]),
         ("Filas hoja Trabajadores", totales["trabajadores"]),
         ("Filas hoja Nomina", totales["nomina"]),
+        ("Filas hoja Dias de apertura", totales["dias_apertura"]),
+        ("Mes de la columna dias_apertura_mes_anterior", f"{meses_ventana()[0]:%Y-%m}"),
         (
             "Datos personales",
             "Contiene datos de niños, niñas y responsables. No compartir fuera "
@@ -631,11 +708,15 @@ def _escribir_resumen(workbook, user, provincia_id=None):
 def _escribir_cdi(workbook, user, provincia_id=None):
     hoja = _abrir_hoja(workbook, "CDI", COLUMNAS_CDI)
     filas = 0
-    for centro in queryset_cdi(user, provincia_id):
+    centros = queryset_cdi(user, provincia_id)
+    centros_con_dias = aplicar_visibilidad_dias_apertura_cdi(centros, user)
+    dias_apertura = estados_del_mes(centros_con_dias, meses_ventana()[0])
+    for centro in centros:
         extra = {
             "horarios_funcionamiento": _horarios_funcionamiento(centro),
             "oferta_servicios": _oferta_servicios(centro),
             "referente_con_acceso_activo": centro.tiene_referente_activo,
+            "dias_apertura_mes_anterior": dias_apertura.get(centro.pk),
         }
         hoja.append(_fila(centro, COLUMNAS_CDI, RUTAS_CDI, extra))
         filas += 1
@@ -668,6 +749,44 @@ def _escribir_nomina(workbook, user, provincia_id=None, columnas=COLUMNAS_NOMINA
     return _cerrar_hoja(hoja, columnas, filas)
 
 
+def _usuario_reporte(user):
+    return (user.get_full_name() or user.username) if user else None
+
+
+def _escribir_dias_apertura(workbook, user, provincia_id=None):
+    hoja = _abrir_hoja(workbook, HOJA_DIAS_APERTURA, COLUMNAS_DIAS_APERTURA)
+    centros = aplicar_visibilidad_dias_apertura_cdi(
+        centros_en_alcance(user, provincia_id), user
+    )
+    queryset = (
+        DiasAperturaCDI.objects.filter(centro_id__in=centros.values("pk"))
+        .select_related(
+            "centro", "centro__provincia", "registrado_por", "actualizado_por"
+        )
+        .order_by("centro__nombre", "centro_id", "periodo")
+    )
+    filas = 0
+    for registro in queryset.iterator(chunk_size=CHUNK_SIZE):
+        corregido = registro.fecha_correccion is not None
+        motivo = None
+        if registro.motivo_correccion:
+            motivo = WriteOnlyCell(hoja, value=registro.motivo_correccion)
+            # Conservar el texto sin que Excel lo interprete como fórmula o error.
+            motivo.data_type = "s"
+        extra = {
+            "periodo": f"{registro.periodo:%Y-%m}",
+            "abrio_90": "si" if registro.abrio_90 else "no",
+            "registrado_por": _usuario_reporte(registro.registrado_por),
+            "corregido_por": (
+                _usuario_reporte(registro.actualizado_por) if corregido else None
+            ),
+            "motivo_correccion": motivo,
+        }
+        hoja.append(_fila(registro, COLUMNAS_DIAS_APERTURA, RUTAS_DIAS_APERTURA, extra))
+        filas += 1
+    return _cerrar_hoja(hoja, COLUMNAS_DIAS_APERTURA, filas)
+
+
 def generar_reporte_cdi_xlsx(
     user, provincia_id=None, variante=REPORTE_COMPLETO
 ) -> bytes:
@@ -687,6 +806,7 @@ def generar_reporte_cdi_xlsx(
             workbook, user, provincia_id, columnas["Trabajadores"]
         ),
         "nomina": _escribir_nomina(workbook, user, provincia_id, columnas["Nomina"]),
+        "dias_apertura": _escribir_dias_apertura(workbook, user, provincia_id),
     }
     _escribir_filas(
         workbook, "Diccionario", COLUMNAS_DICCIONARIO, _filas_diccionario(variante)

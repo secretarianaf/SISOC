@@ -95,8 +95,12 @@ def test_provincia_responde_subsanacion_con_multiples_archivos(client):
         reverse("subsanacion_responder", args=[expediente.pk, legajo.pk]),
         data={
             "archivos": [
-                SimpleUploadedFile("dni_frente.pdf", b"nuevo1"),
-                SimpleUploadedFile("biopsia.pdf", b"nuevo2"),
+                SimpleUploadedFile(
+                    "dni_frente.pdf", b"nuevo1", content_type="application/pdf"
+                ),
+                SimpleUploadedFile(
+                    "biopsia.pdf", b"nuevo2", content_type="application/pdf"
+                ),
             ],
             "descripcion": "DNI y biopsia corregidos",
         },
@@ -161,7 +165,7 @@ def test_responder_sin_subsanacion_pendiente_falla(client):
 
 
 @pytest.mark.django_db
-def test_responder_falla_si_hay_subsanacion_renaper_pendiente(client):
+def test_responder_tecnica_no_acepta_un_pedido_solo_renaper(client):
     provincia = Provincia.objects.create(nombre="Salta Renaper")
     municipio = Municipio.objects.create(nombre="Capital Renaper", provincia=provincia)
     localidad = Localidad.objects.create(nombre="Centro Renaper", municipio=municipio)
@@ -185,11 +189,6 @@ def test_responder_falla_si_hay_subsanacion_renaper_pendiente(client):
         estado=estado_legajo,
         revision_tecnico=RevisionTecnico.SUBSANAR,
         estado_validacion_renaper=3,
-    )
-    Subsanacion.objects.create(
-        legajo=legajo,
-        estado=SubsanacionEstado.PENDIENTE,
-        solicitada_por=user,
     )
 
     client.force_login(user)

@@ -32,7 +32,11 @@ from comedores.utils import (
 from core.utils import format_fecha_django
 from relevamientos.models import SeguimientoPnud
 from relevamientos.service import RelevamientoService
-from relevamientos.pnud_formularios import campos_tabla, opciones_exclusivas
+from relevamientos.pnud_formularios import (
+    campos_tabla,
+    clave_definicion,
+    opciones_exclusivas,
+)
 
 # Tope de las respuestas de un seguimiento PNUD (N22): los cinco formularios en
 # papel caben holgados; evita que un cliente guarde blobs (p.ej. firmas base64).
@@ -53,15 +57,20 @@ LINEA_SECOS = "secos"
 LINEA_TRADICIONAL = "tradicional"
 # Ids de fixture (comedores/fixtures/programas.json) como respaldo del nombre.
 _PROGRAMA_ID_POR_LINEA = {3: LINEA_SECOS, 4: LINEA_TRADICIONAL}
-# El Seguimiento SIPH (#2651) es común a las dos líneas de Abordaje Comunitario.
+# El Seguimiento SIPH (#2651) y el Acta de Seguimiento SIPH son comunes a las dos
+# líneas de Abordaje Comunitario.
+FORMULARIOS_SIPH = (
+    SeguimientoPnud.FORMULARIO_SIPH,
+    SeguimientoPnud.FORMULARIO_ACTA_SIPH,
+)
 FORMULARIOS_POR_LINEA = {
-    LINEA_SECOS: (SeguimientoPnud.FORMULARIO_SECOS, SeguimientoPnud.FORMULARIO_SIPH),
+    LINEA_SECOS: (SeguimientoPnud.FORMULARIO_SECOS, *FORMULARIOS_SIPH),
     LINEA_TRADICIONAL: (
         SeguimientoPnud.FORMULARIO_II_A,
         SeguimientoPnud.FORMULARIO_II_A1,
         SeguimientoPnud.FORMULARIO_II_B,
         SeguimientoPnud.FORMULARIO_II_B1,
-        SeguimientoPnud.FORMULARIO_SIPH,
+        *FORMULARIOS_SIPH,
     ),
 }
 
@@ -372,6 +381,8 @@ class SeguimientosPnudTerritorialMixin:
         tamanio = len(json.dumps(datos, ensure_ascii=False).encode("utf-8"))
         if tamanio > MAX_DATOS_PNUD_BYTES:
             return None, _error("Las respuestas exceden el tamaño máximo (512 KB).")
+        # El SIPH se valida con la definición de su versión (v1 o v2).
+        formulario = clave_definicion(formulario, datos)
         tablas = _tablas_invalidas(datos, formulario)
         if tablas:
             return None, _error(
@@ -559,12 +570,14 @@ class SeguimientosPnudTerritorialMixin:
         url_path=r"seguimientos-pnud/(?P<pnud_id>[0-9]+)/pdf",
     )
     def pdf_seguimiento_pnud(self, request, pk=None, pnud_id=None):
-        """PDF del Seguimiento SIPH para Gestionar (#2651, QA del 14/10).
+        """PDF del Seguimiento o del Acta SIPH para Gestionar (#2651, QA del 14/10).
 
         Es el mismo archivo que descarga SISOC: la app no arma uno propio, así
-        las dos muestran la misma versión. Solo el SIPH tiene PDF oficial.
+        las dos muestran la misma versión. Solo el SIPH y su Acta tienen PDF
+        oficial.
         """
         from relevamientos.siph_docx import (  # pylint: disable=import-outside-toplevel
+            nombre_archivo_siph,
             pdf_siph,
         )
 
@@ -573,16 +586,14 @@ class SeguimientosPnudTerritorialMixin:
             return self._fuera_de_zona()
         seguimiento = (
             SeguimientoPnud.objects.select_related("comedor", "tecnico")
-            .filter(
-                pk=pnud_id, comedor=comedor, formulario=SeguimientoPnud.FORMULARIO_SIPH
-            )
+            .filter(pk=pnud_id, comedor=comedor, formulario__in=FORMULARIOS_SIPH)
             .first()
         )
         if seguimiento is None:
             return _error("Seguimiento SIPH no encontrado.", status.HTTP_404_NOT_FOUND)
         response = HttpResponse(pdf_siph(seguimiento), content_type="application/pdf")
         response["Content-Disposition"] = (
-            f'inline; filename="seguimiento-siph-{seguimiento.pk}.pdf"'
+            f'inline; filename="{nombre_archivo_siph(seguimiento)}.pdf"'
         )
         return response
 

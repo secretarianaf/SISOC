@@ -1,0 +1,39 @@
+<div class="cursos-formset"
+     data-curso-formset="{{ formset.prefix }}"
+     data-max="{{ formset.max_num }}"
+     data-titulo="{{ titulo }}">
+    {% if formset.prefix == "pregunta" %}
+        {% load static %}
+        <details class="cursos-fila cursos-importacion" data-importacion hidden>
+            <summary>
+                <i class="bi bi-upload" aria-hidden="true"></i> Importar preguntas
+            </summary>
+            <div class="cursos-fila-contenido">
+                <p class="mb-0">
+                    Cargá un JSON con el formato de SISOC o del constructor FCH. Las preguntas se agregan al borrador para que las puedas revisar antes de guardar.
+                </p>
+                <a href="{% static 'cursos/preguntas-ejemplo.json' %}" download>Descargar ejemplo JSON</a>
+                <div class="cursos-campo">
+                    <label for="cursos-importar-preguntas">Archivo de preguntas</label>
+                    <input type="file"
+                           id="cursos-importar-preguntas"
+                           accept=".json,application/json" />
+                </div>
+                <p role="status" class="mb-0" data-importacion-estado></p>
+            </div>
+        </details>
+    {% endif %}
+    {{ formset.management_form }}
+    {{ formset.non_form_errors }}
+    <div data-filas>
+        {% for fila in formset %}
+            {% include "cursos/fila.html" with fila=fila titulo=titulo only %}
+        {% endfor %}
+    </div>
+    <template>
+        {% include "cursos/fila.html" with fila=formset.empty_form titulo=titulo only %}
+    </template>
+    <button class="btn btn-outline-primary" type="button" data-agregar hidden>
+        <i class="bi bi-plus-lg me-1" aria-hidden="true"></i> {{ texto }}
+    </button>
+</div>

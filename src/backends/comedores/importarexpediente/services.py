@@ -10,10 +10,13 @@ from typing import List, Optional, Tuple
 
 from django.core.exceptions import ValidationError
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import Max
+from django.utils import timezone
 from openpyxl import load_workbook
 
 from comedores.models import (
+    DURACION_CONVENIO_CHOICES,
+    DURACION_CONVENIO_DEFAULT,
     Comedor,
     EstadoActividad,
     EstadoDetalle,
@@ -22,11 +25,30 @@ from comedores.models import (
 )
 from comedores.services.estado_manager import registrar_cambio_estado
 from expedientespagos.models import ExpedientePago
-from importarexpediente.models import ArchivosImportados, RegistroImportado
+from importarexpediente.models import (
+    ArchivosImportados,
+    BloqueoImportacion,
+    CambioEstadoImportacion,
+    ErroresImportacion,
+    ExitoImportacion,
+    PeriodoPago,
+    RegistroImportado,
+    TIPO_LOTE_PRINCIPAL,
+)
+from importarexpediente.periodos import (
+    filtro_periodos_anteriores,
+    periodo_ids_desde,
+    periodo_tiene_carga,
+    periodos_previos_con_carga,
+    presencia_por_periodo,
+)
 
 # Formatos de fecha aceptados
 DATE_FORMATS = ["%Y-%m-%d", "%d/%m/%Y", "%d-%m-%Y"]
 ALIMENTAR_COMUNIDAD_PROGRAMA_ID = 2
+DURACIONES_CONVENIO = tuple(valor for valor, _etiqueta in DURACION_CONVENIO_CHOICES)
+# Los ultimos 3 meses de cada convenio quedan "En plazo de renovacion".
+MESES_PLAZO_RENOVACION = 3
 ACTIVO = "Activo"
 INACTIVO = "Inactivo"
 EN_EJECUCION = "En ejecuci\u00f3n"
@@ -58,6 +80,10 @@ HEADER_MAP = {
     # Mes y anio
     "mes de pago": "mes_pago",
     "mes de convenio": "mes_convenio",
+    "duraci\u00f3n convenio": "duracion_convenio",
+    "duracion convenio": "duracion_convenio",
+    "duraci\u00f3n del convenio": "duracion_convenio",
+    "duracion del convenio": "duracion_convenio",
     "a\u00f1o": "ano",
     "a\u00f1o de pago": "ano",
     # Prestaciones mensuales
@@ -88,6 +114,7 @@ FIELD_LABELS = {
     "total": "Total",
     "mes_pago": "Mes de pago",
     "mes_convenio": "Mes de convenio",
+    "duracion_convenio": "Duraci\u00f3n convenio",
     "ano": "A\u00f1o",
     "comedor_id": "ID",
     "fecha_pago_al_banco": "Fecha de pago al banco",
@@ -436,11 +463,12 @@ def expediente_pago_from_row(parsed_file, row):  # pylint: disable=too-many-bran
                 )
             kwargs[field] = parsed_int
         elif field == "mes_convenio":
+            # Se valida al final, contra la duracion de la misma fila.
+            kwargs[field] = parse_int(val)
+        elif field == "duracion_convenio":
             parsed_int = parse_int(val)
-            if parsed_int not in range(1, 7):
-                specific_errors.append(
-                    _field_warning(field, "Debe ser un n\u00famero entre 1 y 6")
-                )
+            if parsed_int not in DURACIONES_CONVENIO:
+                specific_errors.append(_field_warning(field, "Debe ser 6 o 12"))
             kwargs[field] = parsed_int
         elif field == "ano":
             val_digits = val.replace(" ", "")
@@ -451,7 +479,36 @@ def expediente_pago_from_row(parsed_file, row):  # pylint: disable=too-many-bran
             kwargs[field] = val or None
         else:
             kwargs[field] = val or None
+    if "mes_convenio" in kwargs:
+        error_mes = _error_mes_convenio(
+            kwargs["mes_convenio"], kwargs.get("duracion_convenio")
+        )
+        if error_mes:
+            specific_errors.append(_field_warning("mes_convenio", error_mes))
     return kwargs, specific_errors
+
+
+def _error_mes_convenio(mes_convenio, duracion_convenio):
+    """El mes debe ir de 1 a la duracion de la fila (6 si la fila no la informa)."""
+    if duracion_convenio not in DURACIONES_CONVENIO:
+        duracion_convenio = (
+            max(DURACIONES_CONVENIO)
+            if duracion_convenio is not None
+            else DURACION_CONVENIO_DEFAULT
+        )
+    if mes_convenio is None or not 1 <= mes_convenio <= duracion_convenio:
+        return f"Debe ser un número entre 1 y {duracion_convenio}"
+    return None
+
+
+def validar_columnas_convenio(parsed_file):
+    """Un archivo con "Mes de convenio" debe traer tambien "Duracion convenio"."""
+    columnas = set(parsed_file.mapped_headers)
+    if "mes_convenio" in columnas and "duracion_convenio" not in columnas:
+        raise ValidationError(
+            'El archivo debe incluir la columna "Duración convenio" '
+            '(6 o 12) junto con "Mes de convenio".'
+        )
 
 
 def extract_numero_expediente_pago(parsed_file, row):
@@ -525,48 +582,6 @@ def _estado_catalogo():
     }
 
 
-def _new_imported_batches_before(batch):
-    return list(
-        ArchivosImportados.objects.filter(
-            Q(fecha_subida__lt=batch.fecha_subida)
-            | Q(fecha_subida=batch.fecha_subida, id__lt=batch.id),
-            importacion_completada=True,
-            exitos__registros__expediente_pago__mes_convenio__isnull=False,
-        )
-        .exclude(pk=batch.pk)
-        .distinct()
-        .order_by("-fecha_subida", "-id")
-        .values_list("id", "fecha_subida")
-    )
-
-
-def _previous_presence_by_batch(batch_ids):
-    presence_by_batch = {batch_id: set() for batch_id in batch_ids}
-    rows = (
-        RegistroImportado.objects.filter(
-            exito_importacion__archivo_importado_id__in=batch_ids,
-            expediente_pago__mes_convenio__isnull=False,
-            expediente_pago__comedor__programa_id=ALIMENTAR_COMUNIDAD_PROGRAMA_ID,
-        )
-        .values_list(
-            "exito_importacion__archivo_importado_id",
-            "expediente_pago__comedor_id",
-        )
-        .distinct()
-    )
-    for batch_id, comedor_id in rows:
-        presence_by_batch.setdefault(batch_id, set()).add(comedor_id)
-    return presence_by_batch
-
-
-def _batch_ids_since(previous_batches, since):
-    if since is None:
-        return [batch_id for batch_id, _fecha_subida in previous_batches]
-    return [
-        batch_id for batch_id, fecha_subida in previous_batches if fecha_subida >= since
-    ]
-
-
 def _latest_execution_state_by_comedor(comedor_ids):
     latest_by_comedor = {}
     rows = (
@@ -594,16 +609,16 @@ def _inicio_conteo_ausencias(comedor, latest_execution_at):
     return max(fechas)
 
 
-def _ausencias_consecutivas(comedor_id, previous_batch_ids, presence_by_batch):
+def _ausencias_consecutivas(comedor_id, previous_ids, presence):
     count = 1
-    for batch_id in previous_batch_ids:
-        if comedor_id in presence_by_batch.get(batch_id, set()):
+    for previous_id in previous_ids:
+        if comedor_id in presence.get(previous_id, set()):
             break
         count += 1
     return count
 
 
-def _registrar_estado(  # pylint: disable=too-many-arguments
+def _registrar_estado(  # pylint: disable=too-many-arguments,too-many-positional-arguments
     comedor, catalogo, actividad_key, proceso_key, detalle_key, usuario
 ):
     detalle = catalogo[detalle_key] if detalle_key else None
@@ -616,92 +631,211 @@ def _registrar_estado(  # pylint: disable=too-many-arguments
     )
 
 
-def _actualizar_mes_ejecucion(comedor, mes_ejecucion):
-    if comedor.mes_ejecucion == mes_ejecucion:
+def _actualizar_mes_ejecucion(comedor, mes_ejecucion, duracion_convenio=None):
+    cambios = {}
+    if comedor.mes_ejecucion != mes_ejecucion:
+        cambios["mes_ejecucion"] = mes_ejecucion
+    if duracion_convenio and comedor.duracion_convenio != duracion_convenio:
+        cambios["duracion_convenio"] = duracion_convenio
+    if not cambios:
         return
-    Comedor.objects.filter(pk=comedor.pk).update(mes_ejecucion=mes_ejecucion)
-    comedor.mes_ejecucion = mes_ejecucion
+    Comedor.objects.filter(pk=comedor.pk).update(**cambios)
+    for campo, valor in cambios.items():
+        setattr(comedor, campo, valor)
 
 
-def aplicar_estados_por_lote(batch, usuario=None):  # pylint: disable=too-many-locals
-    registros_actuales = list(
+def _en_plazo_renovacion(mes_convenio, duracion_convenio):
+    """Meses 4-6 de un convenio de 6 y 10-12 de uno de 12."""
+    return mes_convenio > duracion_convenio - MESES_PLAZO_RENOVACION
+
+
+def _cambio_estado(batch, comedor, anterior):
+    """Arma el registro para deshacer el lote, o None si el comedor no cambio.
+
+    ``anterior`` es (estado, mes de ejecucion, duracion) antes de importar.
+    """
+    estado_anterior_id, mes_anterior, duracion_anterior = anterior
+    if (
+        comedor.ultimo_estado_id == estado_anterior_id
+        and comedor.mes_ejecucion == mes_anterior
+        and comedor.duracion_convenio == duracion_anterior
+    ):
+        return None
+    return CambioEstadoImportacion(
+        archivo_importado=batch,
+        comedor_id=comedor.pk,
+        estado_anterior_id=estado_anterior_id,
+        estado_nuevo_id=comedor.ultimo_estado_id,
+        mes_ejecucion_anterior=mes_anterior,
+        mes_ejecucion_nuevo=comedor.mes_ejecucion,
+        duracion_convenio_anterior=duracion_anterior,
+        duracion_convenio_nuevo=comedor.duracion_convenio,
+    )
+
+
+def _estado_previo(comedor):
+    return (comedor.ultimo_estado_id, comedor.mes_ejecucion, comedor.duracion_convenio)
+
+
+def _registrar_fecha_importacion(batch):
+    batch.fecha_importacion = timezone.now()
+    ArchivosImportados.objects.filter(pk=batch.pk).update(
+        fecha_importacion=batch.fecha_importacion
+    )
+
+
+def aplicar_estados_por_lote(batch, usuario=None):
+    """Actualiza los estados de los comedores y guarda como estaban para deshacerlo.
+
+    Los comedores que figuran en el lote pasan a "En ejecución". Si el lote es
+    una principal, antes se cierran los períodos anteriores que seguían
+    abiertos y se evalúan sus ausencias. Un complementario nunca genera
+    ausencias.
+    """
+    tocados = {}
+    updated_count = _aplicar_estados_por_lote(batch, usuario, tocados)
+    CambioEstadoImportacion.objects.bulk_create(
+        [
+            cambio
+            for cambio in (
+                _cambio_estado(batch, comedor, anterior)
+                for comedor, anterior in tocados.values()
+            )
+            if cambio is not None
+        ]
+    )
+    _registrar_fecha_importacion(batch)
+    return updated_count
+
+
+def _tocar(tocados, comedor):
+    """Registra el comedor a actualizar, conservando el estado previo al lote."""
+    previo = tocados.get(comedor.pk)
+    tocados[comedor.pk] = (
+        comedor,
+        previo[1] if previo else _estado_previo(comedor),
+    )
+
+
+def _presentes_en_lote(batch):
+    registros = (
         RegistroImportado.objects.filter(
             exito_importacion__archivo_importado=batch,
             expediente_pago__mes_convenio__isnull=False,
             expediente_pago__comedor__programa_id=ALIMENTAR_COMUNIDAD_PROGRAMA_ID,
         )
-        .select_related("expediente_pago__comedor")
+        .select_related("expediente_pago")
         .order_by("id")
     )
-    if not registros_actuales:
-        return 0
-
-    catalogo = _estado_catalogo()
-    present_mes_by_comedor = {}
-    for registro in registros_actuales:
+    presentes = {}
+    for registro in registros:
         expediente = registro.expediente_pago
-        present_mes_by_comedor.setdefault(
+        presentes.setdefault(
             expediente.comedor_id,
-            expediente.mes_convenio,
+            (expediente.mes_convenio, expediente.duracion_convenio),
         )
+    return presentes
 
-    present_ids = set(present_mes_by_comedor)
-    updated_count = 0
-    comedores_presentes = Comedor.objects.filter(id__in=present_ids).select_related(
+
+def _aplicar_estados_por_lote(batch, usuario, tocados):
+    presentes = _presentes_en_lote(batch)
+    catalogo = {}
+
+    def obtener_catalogo():
+        # Solo se consulta si hay comedores a actualizar.
+        if not catalogo:
+            catalogo.update(_estado_catalogo())
+        return catalogo
+
+    if batch.tipo_lote == TIPO_LOTE_PRINCIPAL and batch.periodo_id is not None:
+        _cerrar_periodos_anteriores(
+            batch, usuario, obtener_catalogo, set(presentes), tocados
+        )
+    if presentes:
+        _aplicar_presentes(presentes, usuario, obtener_catalogo(), tocados)
+    return len(tocados)
+
+
+def _aplicar_presentes(presentes, usuario, catalogo, tocados):
+    comedores = Comedor.objects.filter(id__in=presentes).select_related(
         "ultimo_estado__estado_general__estado_actividad"
     )
-    for comedor in comedores_presentes:
-        mes_convenio = present_mes_by_comedor[comedor.id]
-        if mes_convenio in (1, 2, 3):
-            _registrar_estado(
-                comedor,
-                catalogo,
-                "activo",
-                "en_ejecucion",
-                None,
-                usuario,
-            )
-        else:
-            _registrar_estado(
-                comedor,
-                catalogo,
-                "activo",
-                "en_ejecucion",
-                "en_plazo_renovacion",
-                usuario,
-            )
-        _actualizar_mes_ejecucion(comedor, mes_convenio)
-        updated_count += 1
+    for comedor in comedores:
+        _tocar(tocados, comedor)
+        mes_convenio, duracion_convenio = presentes[comedor.id]
+        detalle = (
+            "en_plazo_renovacion"
+            if _en_plazo_renovacion(mes_convenio, duracion_convenio)
+            else None
+        )
+        _registrar_estado(comedor, catalogo, "activo", "en_ejecucion", detalle, usuario)
+        _actualizar_mes_ejecucion(comedor, mes_convenio, duracion_convenio)
 
-    previous_batches = _new_imported_batches_before(batch)
-    previous_batch_ids = [batch_id for batch_id, _fecha_subida in previous_batches]
-    presence_by_batch = _previous_presence_by_batch(previous_batch_ids)
+
+def _cerrar_periodos_anteriores(batch, usuario, obtener_catalogo, presentes, tocados):
+    """Cierra los períodos anteriores al del lote y evalúa sus ausencias.
+
+    Los comedores que figuran en el lote no se evalúan: igual quedan "En
+    ejecución" al aplicar el lote.
+    """
+    periodos = (
+        PeriodoPago.objects.filter(
+            filtro_periodos_anteriores(batch.periodo.clave),
+            cerrado_en__isnull=True,
+            lotes__importacion_completada=True,
+        )
+        .distinct()
+        .order_by("ano", "mes")
+    )
+    for periodo in periodos:
+        if periodo_tiene_carga(periodo):
+            _evaluar_ausencias(periodo, usuario, obtener_catalogo, presentes, tocados)
+        periodo.cerrado_en = timezone.now()
+        periodo.cerrado_por = batch
+        periodo.save(update_fields=["cerrado_en", "cerrado_por"])
+
+
+def _evaluar_ausencias(periodo, usuario, obtener_catalogo, presentes, tocados):
+    """Ausencias de los comedores del programa que no figuran en el período."""
+    en_periodo = presencia_por_periodo([periodo.pk], ALIMENTAR_COMUNIDAD_PROGRAMA_ID)[
+        periodo.pk
+    ]
+    previous_periods = periodos_previos_con_carga(periodo)
+    presence_by_period = presencia_por_periodo(
+        [periodo_id for periodo_id, _fecha in previous_periods],
+        ALIMENTAR_COMUNIDAD_PROGRAMA_ID,
+    )
     comedores_ausentes = list(
         Comedor.objects.filter(programa_id=ALIMENTAR_COMUNIDAD_PROGRAMA_ID)
-        .exclude(id__in=present_ids)
+        .exclude(id__in=en_periodo | presentes)
         .select_related("ultimo_estado__estado_general__estado_actividad")
     )
     latest_execution_by_comedor = _latest_execution_state_by_comedor(
         [comedor.id for comedor in comedores_ausentes]
     )
+    ultima_subida = periodo.lotes.filter(importacion_completada=True).aggregate(
+        fecha=Max("fecha_subida")
+    )["fecha"]
+    catalogo = obtener_catalogo() if comedores_ausentes else None
     for comedor in comedores_ausentes:
+        inicio_conteo = _inicio_conteo_ausencias(
+            comedor,
+            latest_execution_by_comedor.get(comedor.id),
+        )
+        if inicio_conteo and ultima_subida and ultima_subida < inicio_conteo:
+            # Se dio de alta o volvió a "En ejecución" después de la carga del
+            # período: ese período no cuenta como ausencia.
+            continue
+        _tocar(tocados, comedor)
         ultimo_estado = getattr(comedor, "ultimo_estado", None)
         actividad_actual = None
         if ultimo_estado and ultimo_estado.estado_general_id:
             actividad_actual = ultimo_estado.estado_general.estado_actividad.estado
 
-        inicio_conteo = _inicio_conteo_ausencias(
-            comedor,
-            latest_execution_by_comedor.get(comedor.id),
-        )
-        previous_batch_ids_for_comedor = _batch_ids_since(
-            previous_batches,
-            inicio_conteo,
-        )
         ausencias = _ausencias_consecutivas(
             comedor.id,
-            previous_batch_ids_for_comedor,
-            presence_by_batch,
+            periodo_ids_desde(previous_periods, inicio_conteo),
+            presence_by_period,
         )
         if actividad_actual == INACTIVO or ausencias >= 3:
             _registrar_estado(
@@ -723,9 +857,90 @@ def aplicar_estados_por_lote(batch, usuario=None):  # pylint: disable=too-many-l
                 usuario,
             )
             _actualizar_mes_ejecucion(comedor, -ausencias)
-        updated_count += 1
 
-    return updated_count
+
+def bloquear_importaciones():
+    """Serializa importaciones y reversiones dentro de la transaccion actual."""
+    BloqueoImportacion.objects.select_for_update().get_or_create(pk=1)
+
+
+def revertir_estados_por_lote(batch):
+    """Devuelve los comedores al estado previo a importar el lote.
+
+    No toca los comedores que alguien cambio despues de la importacion.
+    Retorna (comedores revertidos, comedores con cambios posteriores respetados).
+    """
+    cambios = list(CambioEstadoImportacion.objects.filter(archivo_importado=batch))
+    revertidos = 0
+    respetados = 0
+    historiales_a_borrar = []
+    for cambio in cambios:
+        filtro = {
+            "pk": cambio.comedor_id,
+            "ultimo_estado_id": cambio.estado_nuevo_id,
+            "mes_ejecucion": cambio.mes_ejecucion_nuevo,
+        }
+        valores = {
+            "ultimo_estado_id": cambio.estado_anterior_id,
+            "mes_ejecucion": cambio.mes_ejecucion_anterior,
+        }
+        if cambio.duracion_convenio_nuevo is not None:
+            filtro["duracion_convenio"] = cambio.duracion_convenio_nuevo
+            valores["duracion_convenio"] = cambio.duracion_convenio_anterior
+        actualizados = Comedor.all_objects.filter(**filtro).update(**valores)
+        if not actualizados:
+            respetados += 1
+            continue
+        if (
+            cambio.estado_nuevo_id
+            and cambio.estado_nuevo_id != cambio.estado_anterior_id
+        ):
+            historiales_a_borrar.append(cambio.estado_nuevo_id)
+        revertidos += 1
+
+    CambioEstadoImportacion.objects.filter(archivo_importado=batch).delete()
+    EstadoHistorial.objects.filter(id__in=historiales_a_borrar).delete()
+    return revertidos, respetados
+
+
+def deshacer_importacion(batch):
+    """Borra los expedientes del lote y revierte los estados de los comedores.
+
+    El lote queda listo para volver a importarse. Debe llamarse dentro de una
+    transaccion y solo si ``motivo_no_deshacer_importacion`` devuelve None.
+    """
+    registros_qs = RegistroImportado.objects.filter(
+        exito_importacion__archivo_importado=batch
+    )
+    expediente_ids = list(registros_qs.values_list("expediente_pago_id", flat=True))
+    registros_qs.delete()
+    expedientes_eliminados, _ = ExpedientePago.all_objects.filter(
+        id__in=expediente_ids
+    ).hard_delete()
+    revertidos, respetados = revertir_estados_por_lote(batch)
+    # Los períodos que cerró esta principal vuelven a quedar abiertos: sus
+    # ausencias se revirtieron junto con el resto de los estados.
+    PeriodoPago.objects.filter(cerrado_por=batch).update(
+        cerrado_en=None, cerrado_por=None
+    )
+    batch.importacion_completada = False
+    batch.fecha_importacion = None
+    batch.save(update_fields=["importacion_completada", "fecha_importacion"])
+    return expedientes_eliminados, revertidos, respetados
+
+
+def eliminar_lote(batch):
+    """Borra un lote que no fue importado, con sus filas validadas y su archivo."""
+    if batch.importacion_completada:
+        raise ValueError("No se puede eliminar un lote importado.")
+    archivo = batch.archivo
+    nombre_archivo = archivo.name
+    ErroresImportacion.objects.filter(archivo_importado=batch).delete()
+    ExitoImportacion.objects.filter(archivo_importado=batch).delete()
+    batch.delete()
+    if nombre_archivo:
+        storage = archivo.storage
+        transaction.on_commit(lambda: storage.delete(nombre_archivo))
 
 
 def friendly_error_message(exc: Exception) -> str:

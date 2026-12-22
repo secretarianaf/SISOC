@@ -48,7 +48,10 @@
                     {% for exp in expedientes %}
                         <tr data-exp-id="{{ exp.pk }}">
                             <td data-id="{{ exp.pk }}">{{ exp.pk }}</td>
-                            <td data-numero="{{ exp.numero_expediente|default:'-' }}">{{ exp.numero_expediente|default:"-" }}</td>
+                            <td data-numero="{{ exp.numero_expediente|default:'-' }}">
+                                {{ exp.numero_expediente|default:"-" }}
+                                {% if exp.tiene_novedad %}<span class="badge bg-info text-dark">Novedad</span>{% endif %}
+                            </td>
                             <td data-fecha="{{ exp.fecha_creacion|date:'Y-m-d H:i' }}">{{ exp.fecha_creacion|date:"d/m/Y H:i" }}</td>
                             <td data-provincia="{{ exp.provincia_derivada|default:'' }}">{{ exp.provincia_derivada|default:"-" }}</td>
                             <td data-estado="{{ exp.estado.display_name }}">
@@ -82,16 +85,19 @@
                                                     {% for t in tecnicos %}<option value="{{ t.id }}">{{ t.get_full_name|default:t.username }}</option>{% endfor %}
                                                 </select>
                                                 <!-- Badges de técnicos asignados -->
-                                                {% if exp.asignaciones_tecnicos.all %}
+                                                {% if exp.asignaciones_activas %}
                                                     <div class="mt-2">
-                                                        {% for asignacion in exp.asignaciones_tecnicos.all %}
+                                                        {% for asignacion in exp.asignaciones_activas %}
                                                             <span class="badge bg-primary me-1 mb-1">
                                                                 {{ asignacion.tecnico.get_full_name|default:asignacion.tecnico.username }}
-                                                                <button type="button"
-                                                                        class="btn-close btn-close-white ms-1 js-remove-tecnico"
-                                                                        data-tecnico-id="{{ asignacion.tecnico.id }}"
-                                                                        data-exp-id="{{ exp.pk }}"
-                                                                        style="font-size: 0.7em"></button>
+                                                                {% if exp.asignaciones_activas|length > 1 %}
+                                                                    <button type="button"
+                                                                            class="btn-close btn-close-white ms-1 js-remove-tecnico"
+                                                                            data-tecnico-id="{{ asignacion.tecnico.id }}"
+                                                                            data-exp-id="{{ exp.pk }}"
+                                                                            aria-label="Quitar {{ asignacion.tecnico.get_full_name|default:asignacion.tecnico.username }}"
+                                                                            style="font-size: 0.7em"></button>
+                                                                {% endif %}
                                                             </span>
                                                         {% endfor %}
                                                     </div>
@@ -101,8 +107,8 @@
                                             <span class="text-muted">—</span>
                                         {% endif %}
                                     {% else %}
-                                        {% if exp.asignaciones_tecnicos.all %}
-                                            {% for asignacion in exp.asignaciones_tecnicos.all %}
+                                        {% if exp.asignaciones_activas %}
+                                            {% for asignacion in exp.asignaciones_activas %}
                                                 <span class="badge bg-primary me-1">{{ asignacion.tecnico.get_full_name|default:asignacion.tecnico.username }}</span>
                                             {% endfor %}
                                         {% else %}

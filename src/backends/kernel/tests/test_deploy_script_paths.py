@@ -27,13 +27,14 @@ def _script(path, content):
     path.chmod(0o755)
 
 
-@pytest.mark.parametrize("fail_preflight", [False, True])
+@pytest.mark.parametrize("refresh_falla", [None, "preflight", "build_sin_fase"])
 @pytest.mark.parametrize("rollback_legacy", [False, True])
 @pytest.mark.parametrize("fail_health", [False, True])
 @pytest.mark.parametrize("cleanup_falla", [False, True])
 def test_wrapper_transicion_y_rollback(
-    tmp_path, rollback_legacy, fail_health, cleanup_falla, fail_preflight
+    tmp_path, rollback_legacy, fail_health, cleanup_falla, refresh_falla
 ):
+    fail_preflight = refresh_falla is not None
     checkout = tmp_path / "checkout"
     (checkout / ".git").mkdir(parents=True)
     registry = checkout / "src/backends/config/backends.json"
@@ -48,8 +49,11 @@ def test_wrapper_transicion_y_rollback(
     refresh = 'printf "refresh:%s\\n" "$*" >> "$MOCK_LOG"\n'
     # El deploy_refresh.sh nuevo admite --diff-base; el de main lo rechaza.
     pending = "# --diff-base\n" + refresh
-    if fail_preflight:
+    if refresh_falla == "preflight":
         pending += 'printf precut > "$SISOC_DEPLOY_PHASE_FILE"\nexit 73\n'
+    elif refresh_falla == "build_sin_fase":
+        # #3091: el build muere (SIGKILL) antes de que el refresh escriba nada.
+        pending += "exit 137\n"
     else:
         pending += 'if [[ -n "${SISOC_DEPLOY_PHASE_FILE:-}" ]]; then printf cut > "$SISOC_DEPLOY_PHASE_FILE"; fi\n'
     _script(checkout / "pending_refresh.sh", pending)
@@ -77,6 +81,7 @@ shift 2
 case "$1" in
   branch) echo homologacion ;;
   diff|fetch) exit 0 ;;
+  show) printf "exit 0\n" ;;
   rev-parse)
     if [[ "$2" == HEAD ]]; then cat "$repo/.head"; else echo "$MOCK_EXPECTED"; fi ;;
   merge)
@@ -157,7 +162,9 @@ exit 0
     assert calls.startswith(f"merge:{EXPECTED}\nrefresh:"), result.stderr
     assert "--skip-pull" in calls
     if fail_preflight:
-        assert result.returncode == 73, result.stderr
+        assert result.returncode == (73 if refresh_falla == "preflight" else 137)
+        assert "Fallo antes del corte" in result.stdout, result.stdout
+        assert f"version activa sigue siendo {PREVIOUS}" in result.stdout
         assert f"reset:{PREVIOUS}" in calls
         assert calls.count("refresh:") == 1
         assert "docker:" not in calls
@@ -198,4 +205,59 @@ exit 0
             assert "docker:builder prune -f --filter until=72h" in calls
     assert (checkout / ".head").read_text(encoding="utf-8").strip() == (
         PREVIOUS if fail_health else EXPECTED
+    )
+
+
+def test_checkout_sucio_informa_el_primer_error_sin_tocar_nada(tmp_path):
+    """#3091: el reintento tras un rollback interrumpido debe decir por qué se frena."""
+    checkout = tmp_path / "checkout"
+    (checkout / ".git").mkdir(parents=True)
+    fake_bin = tmp_path / "bin"
+    log = tmp_path / "calls.log"
+    _script(
+        fake_bin / "git",
+        """[[ "$1" == "-C" ]]
+shift 2
+printf 'git:%s\\n' "$*" >> "$MOCK_LOG"
+case "$1" in
+  branch) echo main ;;
+  diff) exit 1 ;;
+  status) printf ' M src/a.py\\n D src/b.py\\n' ;;
+  *) exit 2 ;;
+esac
+""",
+    )
+    _script(fake_bin / "docker", 'printf "docker:%s\\n" "$*" >> "$MOCK_LOG"\n')
+    env = os.environ.copy()
+    env.update(
+        SISOC_ROOT_DIR=checkout.as_posix(),
+        MOCK_LOG=log.as_posix(),
+        PATH=str(fake_bin) + os.pathsep + env["PATH"],
+    )
+    result = subprocess.run(
+        [
+            BASH,
+            WRAPPER.as_posix(),
+            "--environment",
+            "production",
+            "--expected-revision",
+            EXPECTED,
+        ],
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=15,
+    )
+    calls = log.read_text(encoding="utf-8")
+    assert result.returncode == 1
+    assert "2 archivos tracked modificados" in result.stderr, result.stderr
+    assert "src/b.py" in result.stderr
+    assert "deploy_automatizado.md" in result.stderr
+    assert "docker:" not in calls
+    assert not any(
+        line.startswith(
+            ("git:fetch", "git:merge", "git:reset", "git:checkout", "git:stash")
+        )
+        for line in calls.splitlines()
     )

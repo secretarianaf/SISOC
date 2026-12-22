@@ -1,0 +1,221 @@
+.cursos-ui {
+    --cursos-borde: var(--bs-border-color);
+    --cursos-superficie: var(--bs-body-bg);
+    --cursos-fondo: var(--bs-tertiary-bg);
+    --cursos-acento: var(--bs-primary-text-emphasis);
+    --cursos-acento-fondo: var(--bs-primary-bg-subtle);
+    max-width: 76rem;
+    margin-inline: auto;
+    padding-block: .25rem 2rem;
+}
+
+.cursos-ui--selector { max-width: 45rem; }
+.cursos-vista { max-width: 62rem; }
+
+.cursos-cabecera {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: clamp(1rem, 3vw, 2rem);
+    margin-bottom: 1.25rem;
+    border: 1px solid var(--cursos-borde);
+    border-inline-start: .25rem solid var(--bs-primary);
+    border-radius: .85rem;
+    background: var(--cursos-superficie);
+}
+
+.cursos-ui--selector .cursos-cabecera { justify-content: flex-start; }
+.cursos-cabecera > div:first-child { min-width: 0; }
+
+.cursos-cabecera h1 {
+    margin: 0;
+    font-size: clamp(1.65rem, 3vw, 2.3rem);
+    font-weight: 700;
+    overflow-wrap: anywhere;
+}
+
+.cursos-cabecera p { margin: .35rem 0 0; color: var(--bs-secondary-color); }
+.cursos-cabecera .cursos-etiqueta { margin: 0 0 .35rem; color: var(--cursos-acento); }
+.cursos-etiqueta { font-size: .875rem; font-weight: 600; }
+
+.cursos-icono {
+    display: inline-grid;
+    place-items: center;
+    width: 3rem;
+    height: 3rem;
+    border-radius: .75rem;
+    background: var(--cursos-acento-fondo);
+    color: var(--cursos-acento);
+    font-size: 1.4rem;
+}
+
+.cursos-panel {
+    padding: clamp(1rem, 2vw, 1.5rem);
+    border: 1px solid var(--cursos-borde);
+    border-radius: .85rem;
+    background: var(--cursos-superficie);
+}
+
+.cursos-panel h2 { font-size: 1.15rem; font-weight: 700; margin: 0 0 .5rem; }
+.cursos-panel h3 { font-size: 1rem; font-weight: 650; }
+.cursos-panel > :last-child { margin-bottom: 0; }
+.cursos-ui--selector form button { margin-top: 1rem; }
+
+.cursos-ui .btn-outline-primary {
+    --bs-btn-color: var(--cursos-acento);
+    --bs-btn-border-color: var(--cursos-acento);
+    --bs-btn-hover-color: var(--cursos-acento);
+    --bs-btn-hover-bg: var(--cursos-acento-fondo);
+    --bs-btn-hover-border-color: var(--cursos-acento);
+}
+
+.cursos-ui .btn-outline-secondary {
+    --bs-btn-color: var(--bs-body-color);
+    --bs-btn-border-color: var(--cursos-borde);
+    --bs-btn-hover-color: var(--bs-body-color);
+    --bs-btn-hover-bg: var(--cursos-fondo);
+    --bs-btn-hover-border-color: var(--bs-secondary-color);
+}
+
+.cursos-acciones { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.cursos-tabla { padding: 0; }
+.cursos-tabla th, .cursos-tabla td { padding: .9rem 1rem; }
+.cursos-tabla thead th { background: var(--cursos-fondo); }
+.cursos-tabla tbody tr:last-child > * { border-bottom: 0; }
+.cursos-tabla th a { text-decoration: underline; text-underline-offset: .15em; }
+.cursos-vacio { text-align: center; padding-block: 3rem; }
+.cursos-vacio .cursos-icono { margin-bottom: 1rem; }
+.cursos-vacio p { color: var(--bs-secondary-color); }
+
+.cursos-editor {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1rem;
+    align-items: start;
+}
+
+.cursos-formulario, .cursos-vista { display: grid; gap: 1rem; min-width: 0; }
+.cursos-vista .cursos-cabecera { margin-bottom: 0; }
+
+.cursos-indice { display: flex; flex-wrap: wrap; gap: .25rem; }
+.cursos-indice h2 { flex-basis: 100%; font-size: 1rem; }
+.cursos-indice a {
+    display: inline-flex;
+    align-items: center;
+    gap: .55rem;
+    padding: .55rem .65rem;
+    color: var(--bs-body-color);
+    border-radius: .45rem;
+    text-decoration: none;
+}
+.cursos-indice a:hover, .cursos-indice a:focus-visible {
+    background: var(--cursos-acento-fondo);
+    color: var(--cursos-acento);
+}
+.cursos-formulario section[id] { scroll-margin-top: 6rem; }
+.cursos-formulario section:target { border-color: var(--bs-primary); }
+
+.cursos-campos { display: grid; gap: 1rem; }
+.cursos-campo { min-width: 0; }
+.cursos-campo > label, .cursos-casilla label { font-weight: 600; }
+.cursos-campo > label { display: block; margin-bottom: .3rem; }
+.cursos-campo input:not([type="checkbox"]),
+.cursos-campo select,
+.cursos-campo textarea {
+    width: 100%;
+    min-height: 2.55rem;
+    padding: .45rem .65rem;
+    border: 1px solid var(--cursos-borde);
+    border-radius: .45rem;
+    color: var(--bs-body-color);
+    background-color: var(--cursos-superficie);
+}
+.cursos-campo select.form-select { padding-inline-end: 2.25rem; }
+.cursos-campo textarea { resize: vertical; }
+
+.cursos-ui :is(input, select, textarea, summary, a, button):focus-visible {
+    outline: 2px solid var(--cursos-acento);
+    outline-offset: 2px;
+}
+.cursos-campo--error :is(input, select, textarea) { border-color: var(--bs-danger); }
+.cursos-ui .errorlist {
+    margin: .35rem 0 0;
+    padding-inline-start: 1.4rem;
+    color: var(--bs-danger-text-emphasis);
+}
+
+.cursos-formset { margin: .9rem 0 1.25rem; }
+.cursos-fila {
+    margin-bottom: .75rem;
+    border: 1px solid var(--cursos-borde);
+    border-radius: .65rem;
+    background: var(--cursos-superficie);
+}
+.cursos-fila summary {
+    display: flex;
+    align-items: center;
+    gap: .65rem;
+    padding: .8rem 1rem;
+    border-radius: .65rem;
+    background: var(--cursos-fondo);
+    cursor: pointer;
+    list-style: none;
+    font-weight: 650;
+    overflow-wrap: anywhere;
+}
+.cursos-fila summary::-webkit-details-marker { display: none; }
+.cursos-fila[open] summary {
+    border-radius: .65rem .65rem 0 0;
+    border-bottom: 1px solid var(--cursos-borde);
+}
+.cursos-fila[open] summary .bi-chevron-right { transform: rotate(90deg); }
+.cursos-fila-aviso { margin-inline-start: auto; font-size: .8rem; }
+.cursos-fila-contenido { display: grid; gap: .85rem; padding: 1rem; }
+.cursos-fila-opciones {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    gap: 1rem;
+    padding-top: .75rem;
+    border-top: 1px solid var(--cursos-borde);
+}
+.cursos-fila-opciones .cursos-campo { width: 6.5rem; }
+.cursos-casilla { display: flex; align-items: center; gap: .5rem; min-height: 2.55rem; }
+.cursos-casilla input { accent-color: var(--bs-primary); }
+.cursos-pie { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .75rem; }
+.cursos-valor {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: .55rem;
+    width: fit-content;
+    padding: .6rem .9rem;
+    border-radius: .6rem;
+    color: var(--cursos-acento);
+    background: var(--cursos-acento-fondo);
+    margin: 0;
+}
+.cursos-recorrido { padding-inline-start: 1.5rem; }
+.cursos-recorrido > li { padding: .6rem .25rem; border-bottom: 1px solid var(--cursos-borde); }
+.cursos-recorrido > li:last-child { border-bottom: 0; }
+.cursos-recorrido li p { margin: .3rem 0 0; }
+
+@media (min-width: 576px) {
+    .cursos-campos { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .cursos-campo-ancho { grid-column: 1 / -1; }
+}
+
+@media (min-width: 1200px) {
+    .cursos-editor { grid-template-columns: 13rem minmax(0, 1fr); }
+    .cursos-indice { position: sticky; top: 5.5rem; display: grid; }
+    .cursos-pie { position: sticky; bottom: .5rem; z-index: 2; box-shadow: var(--bs-box-shadow-sm); }
+    .cursos-formulario { padding-bottom: .5rem; }
+}
+
+
+.cursos-preview-pregunta { margin-top: .4rem; }
+.cursos-preview-pregunta legend { color: var(--bs-secondary-color); }
+.cursos-preview-pregunta label { display: block; margin-bottom: .25rem; }
+.cursos-preview-pregunta input { margin-inline-end: .35rem; }

@@ -9,6 +9,7 @@ from django.contrib.messages import constants as messages
 from django.utils.module_loading import import_string
 from dotenv import load_dotenv
 from config.backends import load_backends_registry
+from config.encuesta_cdi_settings import claves_turnstile_encuesta_cdi
 from config.runtime import is_running_tests
 
 # Cargar variables de entorno
@@ -213,10 +214,12 @@ CORE_APPS = [
     "dashboard.apps.DashboardConfig",
     "insumos",
     "encuestas",
+    "cursos",
 ]
 INSTALLED_APPS = SHARED_APPS + KERNEL_APPS + CORE_APPS
 
 # Middleware (orden CORS correcto)
+# pylint: disable-next=invalid-name
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
@@ -225,6 +228,9 @@ MIDDLEWARE = [
     "users.middleware_admin_body.UserAdminBodyMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    # G1 v1: drops the client gate header; a vertical runtime verifies it
+    # before any view or CSRF reads the body (core.web_gate).
+    "core.web_gate.WebGateMiddleware",
     "users.middleware.FirstLoginPasswordChangeMiddleware",
     "users.middleware.ProfileConfirmationMiddleware",
     "encuestas.middleware.EncuestaObligatoriaMiddleware",
@@ -232,7 +238,7 @@ MIDDLEWARE = [
     "auditlog.middleware.AuditlogMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
-    "django.contrib.admindocs.middleware.XViewMiddleware",
+    "config.middlewares.admindocs.WebSessionXViewMiddleware",
     "config.middlewares.xss_protection.XSSProtectionMiddleware",
     "config.middlewares.csp.ContentSecurityPolicyMiddleware",
     "config.middlewares.threadlocals.ThreadLocalMiddleware",
@@ -280,7 +286,36 @@ FRONTEND_V2_UPSTREAMS = {
     "inet": os.getenv("FRONT_INET_ORIGIN", "http://front_inet:8080"),
     "vpsl": os.getenv("FRONT_VPSL_ORIGIN", "http://front_vpsl:8080"),
     "celiaquia": os.getenv("FRONT_CELIAQUIA_ORIGIN", "http://front_celiaquia:8080"),
+    "sisoc": os.getenv("FRONT_SISOC_ORIGIN", "http://front_sisoc:8080"),
 }
+# Carpeta con el build congelado de apps/sisoc (index.html + assets/) que leen las entradas
+# web_preview_* de los runtimes. Vacía: no hay build congelado (las entradas no se montan).
+SISOC_REACT_BUILD_DIR = os.getenv("SISOC_REACT_BUILD_DIR", "")
+
+
+# Activación de las pantallas React migradas (#2785, core.react_activation).
+# Sin la variable: "todas" (cada clave de react_activation.REGISTRO). Lista separada por
+# comas de claves ("pas,cdi") para limitar; "ninguna" o la variable definida y vacía
+# apagan todo (Django sirve todas las pantallas). Solo se monta con el build congelado.
+def parse_react_verticales(valor):
+    """Interpreta ``REACT_VERTICALES_ACTIVAS``: ``None`` (sin definir) = todas."""
+    if valor is None:
+        return frozenset({"todas"})
+    return frozenset(
+        clave.strip()
+        for clave in valor.split(",")
+        if clave.strip() and clave.strip() != "ninguna"
+    )
+
+
+REACT_VERTICALES_ACTIVAS = parse_react_verticales(os.getenv("REACT_VERTICALES_ACTIVAS"))
+# SISOC_REACT_BUILD_DIR (build de apps/sisoc) lo define el bloque de FRONTEND_V2.
+# Build de apps/pas, solo para la DDJJ pública.
+SISOC_REACT_PAS_BUILD_DIR = os.getenv("SISOC_REACT_PAS_BUILD_DIR", "")
+if DEBUG or os.getenv("FRONT_PAS_ORIGIN"):
+    FRONTEND_V2_UPSTREAMS["pas"] = (
+        os.getenv("FRONT_PAS_ORIGIN") or "http://front_pas:8080"
+    )
 # Backends por vertical que el core atiende como proxy (src/backends/kernel/core/backend_proxy.py).
 # Fuente única: src/backends/config/backends.json. settings_all.py lo vacía porque ahí cada
 # backend corre dentro del mismo proceso.
@@ -294,6 +329,10 @@ SISOC_BACKENDS = {
     }
     for name, spec in load_backends_registry().items()
 }
+# Core web prerequisites (web access, password, profile, survey) the G1 gate
+# evaluates before /api/web/<vertical>/ (core.web_gate). Dotted path: the
+# kernel never imports the core.
+SISOC_WEB_ACCESS_POLICY = "usuarios.web_session.resolve_web_access"
 FRONTEND_V2_HMR_ORIGINS = (
     [
         origin.strip()
@@ -398,6 +437,7 @@ DB_CONN_HEALTH_CHECKS = os.getenv(
     "true" if IS_PRODUCTION_LIKE_ENVIRONMENT else "false",
 ).strip().lower() in ("1", "true", "yes", "on")
 
+# pylint: disable-next=invalid-name
 DATABASES = {
     "default": {
         "ENGINE": "django.db.backends.mysql",
@@ -421,6 +461,7 @@ if RUNNING_TESTS and not SECRET_KEY:
     SECRET_KEY = "test-secret-key"
 USE_SQLITE_FOR_TESTS = _safe_bool_env("USE_SQLITE_FOR_TESTS", True)
 if RUNNING_TESTS and (USE_SQLITE_FOR_TESTS or not os.environ.get("DATABASE_HOST")):
+    # pylint: disable-next=invalid-name
     DATABASES = {
         "default": {
             "ENGINE": "django.db.backends.sqlite3",
@@ -498,6 +539,22 @@ SPECTACULAR_SETTINGS = {
     },
     "SECURITY": [{"ApiKeyAuth": []}],
     "ENUM_NAME_OVERRIDES": {
+        # `rol` de la sesion de Celiaquia y `rol` del legajo: los dos tienen el
+        # campo `rol`, y ante el choque spectacular renombraria ambos (el
+        # contrato existente `RolEnum` pasaria a `LegajoRolEnum`). Van literales
+        # porque config no importa verticales; `test_api_sesion` verifica que
+        # coincidan con `celiaquia.scope.ROL_SESION_CHOICES` y
+        # `ExpedienteCiudadano.ROLE_CHOICES`.
+        "SesionRolEnum": [
+            ("provincia", "Provincia"),
+            ("coordinacion", "Coordinación"),
+            ("tecnico", "Equipo técnico"),
+        ],
+        "RolEnum": [
+            ("beneficiario", "Solo Beneficiario"),
+            ("responsable", "Solo Responsable"),
+            ("beneficiario_y_responsable", "Beneficiario y Responsable"),
+        ],
         "ActividadCentroEstadoEnum": [
             ("planificada", "Planificada"),
             ("en_curso", "En curso"),
@@ -516,6 +573,10 @@ if os.getenv("FRONTEND_V2_SCHEMA_ONLY") == "1":
 # Dominios / Integraciones
 DOMINIO = os.environ.get("DOMINIO", "localhost:8001")
 PWA_BASE_URL = os.environ.get("PWA_BASE_URL", "")
+# Login de SIIS para "Volver a SIIS" al terminar el recupero (#3015). Solo http(s).
+SIIS_LOGIN_URL = os.environ.get(
+    "SIIS_LOGIN_URL", "https://siis.politicassociales.gob.ar/login"
+).strip()
 
 # Kill-switch de la API server-to-server con la Ticketera (/api/ticketera/).
 # Default True: los endpoints operan igual que hoy. En False responden 503 con
@@ -545,6 +606,24 @@ else:
     SENTRY_REPLAY_ENABLED = False
     SENTRY_REPLAYS_SESSION_SAMPLE_RATE = 0.0
     SENTRY_REPLAYS_ON_ERROR_SAMPLE_RATE = 0.0
+(
+    ENCUESTA_CDI_TURNSTILE_SITE_KEY,
+    ENCUESTA_CDI_TURNSTILE_SECRET_KEY,
+) = claves_turnstile_encuesta_cdi(
+    os.environ, permitir_claves_de_prueba=DEBUG or RUNNING_TESTS
+)
+# Clave del HMAC de la IP (fuera de la base). Vacía: se usa SECRET_KEY.
+ENCUESTA_CDI_IP_HMAC_KEY = os.getenv("ENCUESTA_CDI_IP_HMAC_KEY", "").strip()
+ENCUESTA_CDI_TOKEN_MINUTOS = max(1, _safe_int_env("ENCUESTA_CDI_TOKEN_MINUTOS", 60))
+ENCUESTA_CDI_LIMITE_IP_24H = max(1, _safe_int_env("ENCUESTA_CDI_LIMITE_IP_24H", 10))
+ENCUESTA_CDI_RETENCION_IP_DIAS = max(
+    1, _safe_int_env("ENCUESTA_CDI_RETENCION_IP_DIAS", 30)
+)
+# Proxies delante del backend que agregan X-Forwarded-For: nginx y el core.
+ENCUESTA_CDI_PROXIES_CONFIABLES = max(
+    1, _safe_int_env("ENCUESTA_CDI_PROXIES_CONFIABLES", 2)
+)
+
 RENAPER_API_USERNAME = os.getenv("RENAPER_API_USERNAME")
 RENAPER_API_PASSWORD = os.getenv("RENAPER_API_PASSWORD")
 RENAPER_API_URL = "https://wsv2.secretarianaf.gob.ar/api"
@@ -578,6 +657,7 @@ CHANGELOG_GITHUB_URL = (
 INTERNAL_IPS = ["127.0.0.1", "::1"]
 
 # Logging (asegurar directorio)
+# pylint: disable-next=invalid-name
 LOG_DIR = Path(os.getenv("LOG_DIR", str(BASE_DIR / "logs")))
 try:
     os.makedirs(LOG_DIR, exist_ok=True)
@@ -594,6 +674,7 @@ except OSError as exc:
         f"'{LOG_DIR}' ({exc}). Usando fallback '{fallback_log_dir}'.",
         file=sys.stderr,
     )
+    # pylint: disable-next=invalid-name
     LOG_DIR = fallback_log_dir
 
 LOGGING = {
@@ -797,7 +878,6 @@ UNFOLD = {
     "SITE_URL": "/",
     "SHOW_VIEW_ON_SITE": False,
     "ENVIRONMENT": "core.admin_navigation.badge_entorno",
-    "DASHBOARD_CALLBACK": "core.admin_dashboard.dashboard_callback",
     "ENVIRONMENT_TITLE_PREFIX": "core.admin_navigation.prefijo_titulo_entorno",
     "SIDEBAR": {
         "show_search": True,

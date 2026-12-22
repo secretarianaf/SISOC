@@ -96,6 +96,12 @@ def get_tracked_model_definitions():
             excluded_fields=("fecha_creacion",),
         ),
         TrackedModelDefinition(
+            label="Días de apertura CDI",
+            model_getter=_model_getter("centrodeinfancia.models.DiasAperturaCDI"),
+            # Historial de cada mes (#3013): valor anterior y nuevo, con usuario.
+            excluded_fields=("fecha_registro", "fecha_actualizacion"),
+        ),
+        TrackedModelDefinition(
             label="Formulario CDI",
             model_getter=_model_getter("centrodeinfancia.models.FormularioCDI"),
             excluded_fields=("created_at", "updated_at"),
@@ -602,6 +608,22 @@ def get_tracked_model_definitions():
         TrackedModelDefinition(
             label="Tablero",
             model_getter=_model_getter("dashboard.models.Tablero"),
+        ),
+        TrackedModelDefinition(
+            label="Audiencia de tableros",
+            model_getter=_model_getter("dashboard.models.AudienciaTableros"),
+        ),
+        TrackedModelDefinition(
+            label="Membresía de audiencia de tableros",
+            model_getter=_model_getter("dashboard.models.MiembroAudienciaTableros"),
+        ),
+        TrackedModelDefinition(
+            label="Concesión de tablero",
+            model_getter=_model_getter("dashboard.models.ConcesionTablero"),
+        ),
+        TrackedModelDefinition(
+            label="Configuración de tablero interno",
+            model_getter=_model_getter("dashboard.models.ConfiguracionTableroInterno"),
         ),
     )
 

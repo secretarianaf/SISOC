@@ -151,6 +151,26 @@ def generar_pdf_placeholder(nombre):
     return pdf_buffer.getvalue()
 
 
+def generar_pdf_portada_previsualizacion(titulo):
+    """Portada que identifica al PDF consolidado como previsualización (#2728)."""
+    pdf_buffer = BytesIO()
+    page_width, page_height = A4
+    pdf = canvas.Canvas(pdf_buffer, pagesize=A4)
+    pdf.setFont("Helvetica-Bold", 28)
+    pdf.drawCentredString(page_width / 2, page_height / 2 + 40, "PREVISUALIZACIÓN")
+    pdf.setFont("Helvetica", 13)
+    pdf.drawCentredString(page_width / 2, page_height / 2, titulo)
+    pdf.setFont("Helvetica", 11)
+    pdf.drawCentredString(
+        page_width / 2,
+        page_height / 2 - 28,
+        "Versión no definitiva: la revisión de la etapa todavía no fue finalizada.",
+    )
+    pdf.showPage()
+    pdf.save()
+    return pdf_buffer.getvalue()
+
+
 def convertir_documento_office_a_pdf(archivo, extension):
     with tempfile.TemporaryDirectory(prefix="rendicion-office-") as temp_dir:
         temp_path = Path(temp_dir)

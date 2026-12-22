@@ -19,6 +19,7 @@ from centrodeinfancia.formulario_cdi_schema import (
 )
 import centrodeinfancia.models_cdi_relaciones as _models_cdi_relaciones
 import centrodeinfancia.models_formulario_calidad as _models_formulario_calidad
+import centrodeinfancia.models_encuesta_satisfaccion as _models_encuesta_satisfaccion
 
 FormularioCDIArticulationFrequency = (
     _models_cdi_relaciones.FormularioCDIArticulationFrequency
@@ -28,6 +29,14 @@ FormularioCDIWaitlistByAgeGroup = _models_cdi_relaciones.FormularioCDIWaitlistBy
 IntervencionCentroInfancia = _models_cdi_relaciones.IntervencionCentroInfancia
 ObservacionCentroInfancia = _models_cdi_relaciones.ObservacionCentroInfancia
 FormularioCalidadCDI = _models_formulario_calidad.FormularioCalidadCDI
+EncuestaSatisfaccionToken = _models_encuesta_satisfaccion.EncuestaSatisfaccionToken
+EncuestaSatisfaccionRespuesta = (
+    _models_encuesta_satisfaccion.EncuestaSatisfaccionRespuesta
+)
+EncuestaSatisfaccionRechazo = _models_encuesta_satisfaccion.EncuestaSatisfaccionRechazo
+EncuestaSatisfaccionDescarga = (
+    _models_encuesta_satisfaccion.EncuestaSatisfaccionDescarga
+)
 
 
 CUIT_VALIDATOR = RegexValidator(
@@ -83,7 +92,24 @@ class OfertaServicio(models.Model):
 
 
 class CentroDeInfancia(SoftDeleteModelMixin, models.Model):
+    class Estado(models.TextChoices):
+        """Estado operativo del CDI (#2945).
+
+        Pendiente y Baja sacan al CDI, sus trabajadores y su nómina de los PDF
+        descargables; el resto del sistema no cambia. No es el borrado lógico.
+        """
+
+        ACTIVO = "activo", "Activo"
+        PENDIENTE = "pendiente", "Pendiente"
+        BAJA = "baja", "Baja"
+
     nombre = models.CharField(max_length=255, verbose_name="Nombre del CDI")
+    estado = models.CharField(
+        max_length=16,
+        choices=Estado.choices,
+        default=Estado.ACTIVO,
+        verbose_name="Estado",
+    )
     codigo_cdi = models.CharField(
         max_length=32,
         unique=True,
@@ -205,6 +231,17 @@ class CentroDeInfancia(SoftDeleteModelMixin, models.Model):
         verbose_name = "Centro de Desarrollo Infantil"
         verbose_name_plural = "Centros de Desarrollo Infantil"
         ordering = ["nombre"]
+        permissions = [
+            ("cambiar_estado_centrodeinfancia", "Puede cambiar el estado del CDI"),
+            (
+                "cambiar_dias_apertura_centrodeinfancia",
+                "Puede declarar los días de apertura del CDI",
+            ),
+            (
+                "corregir_dias_apertura_centrodeinfancia",
+                "Puede corregir los días de apertura cargados del CDI",
+            ),
+        ]
 
     def __str__(self):
         return str(self.nombre)
@@ -298,6 +335,75 @@ class CentroDeInfanciaHorarioFuncionamiento(models.Model):
             )
         if errors:
             raise ValidationError(errors)
+
+
+class DiasAperturaCDI(models.Model):
+    """Días de apertura declarados para un mes del CDI (#3013).
+
+    Responde "¿El CDI abrió el 90% o más de los días de apertura previstos?"
+    para un mes. Una fila por (centro, mes), que se carga una sola vez. Solo
+    SIMEPI Administrador puede corregirla, con un motivo; la corrección queda
+    en la fila y en el audittrail. Un mes sin fila es "Sin dato".
+    El dato es declarado por un usuario: SISOC no tiene los días efectivamente
+    abiertos para calcularlo.
+    """
+
+    centro = models.ForeignKey(
+        CentroDeInfancia,
+        on_delete=models.CASCADE,
+        related_name="dias_apertura",
+        verbose_name="CDI",
+    )
+    periodo = models.DateField(
+        verbose_name="Mes",
+        help_text="Primer día del mes declarado.",
+    )
+    abrio_90 = models.BooleanField(
+        verbose_name="Abrió el 90% o más de los días previstos",
+    )
+    registrado_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="dias_apertura_cdi_registrados",
+        verbose_name="Registrado por",
+    )
+    fecha_registro = models.DateTimeField(
+        auto_now_add=True, verbose_name="Fecha de registro"
+    )
+    actualizado_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="dias_apertura_cdi_actualizados",
+        verbose_name="Actualizado por",
+    )
+    fecha_actualizacion = models.DateTimeField(
+        auto_now=True, verbose_name="Fecha de actualización"
+    )
+    fecha_correccion = models.DateTimeField(
+        null=True, blank=True, verbose_name="Fecha de corrección"
+    )
+    motivo_correccion = models.TextField(
+        blank=True, default="", verbose_name="Motivo de la corrección"
+    )
+
+    class Meta:
+        verbose_name = "Días de apertura del CDI"
+        verbose_name_plural = "Días de apertura del CDI"
+        ordering = ["-periodo"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["centro", "periodo"],
+                name="uniq_cdi_dias_apertura_periodo",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(periodo__day=1),
+                name="cdi_dias_apertura_periodo_dia_1",
+            ),
+        ]
+
+    def __str__(self):
+        valor = "Sí" if self.abrio_90 else "No"
+        return f"{self.centro} — {self.periodo:%m/%Y} [{valor}]"
 
 
 class DepartamentoIpi(models.Model):
@@ -1642,6 +1748,15 @@ class NominaCentroInfancia(SoftDeleteModelMixin, models.Model):
         blank=True,
         null=True,
     )
+    # Día en que el sistema pasó la ficha de Activo a Pendiente por cumplir 4
+    # años (#2925). Si después se corrige una fecha de nacimiento mal cargada y
+    # deja de tener 4 años, la ficha vuelve sola a Activo.
+    pendiente_por_edad_desde = models.DateField(
+        blank=True,
+        null=True,
+        editable=False,
+        verbose_name="Pendiente por edad desde",
+    )
 
     # ── Sección 8: Domicilio (campos extendidos) ──────────────────────────────
     tipo_barrio = models.CharField(
@@ -1992,6 +2107,52 @@ class NominaCentroInfanciaDerivacion(models.Model):
         verbose_name = "Derivación de nómina CDI"
         verbose_name_plural = "Derivaciones de nómina CDI"
         ordering = ["-fecha"]
+
+
+class ValidacionRenaperNomina(models.Model):
+    """Resultado de un intento de validación RENAPER hecho al dar de alta una ficha.
+
+    Guarda solo el resultado, los nombres de los campos que no coincidieron o
+    faltaron y un código de error técnico. Nunca guarda valores de RENAPER.
+    """
+
+    RESULTADO_VALIDADO = "validado"
+    RESULTADO_DISCREPANCIA = "discrepancia"
+    RESULTADO_SIN_COINCIDENCIA = "sin_coincidencia"
+    RESULTADO_FALLECIDO = "fallecido"
+    RESULTADO_ERROR_TECNICO = "error_tecnico"
+    RESULTADO_CHOICES = [
+        (RESULTADO_VALIDADO, "Validado"),
+        (RESULTADO_DISCREPANCIA, "Discrepancia"),
+        (RESULTADO_SIN_COINCIDENCIA, "Sin coincidencia"),
+        (RESULTADO_FALLECIDO, "Fallecimiento informado"),
+        (RESULTADO_ERROR_TECNICO, "Error técnico"),
+    ]
+
+    nomina = models.ForeignKey(
+        NominaCentroInfancia,
+        on_delete=models.CASCADE,
+        related_name="validaciones_renaper",
+    )
+    resultado = models.CharField(max_length=20, choices=RESULTADO_CHOICES)
+    campos = models.JSONField(default=list, blank=True)
+    error_tipo = models.CharField(max_length=40, blank=True, default="")
+    usuario = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+    )
+    fecha = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "Validación RENAPER de nómina CDI"
+        verbose_name_plural = "Validaciones RENAPER de nómina CDI"
+        ordering = ["-fecha", "-pk"]
+
+    def __str__(self):
+        return f"{self.get_resultado_display()} ({self.fecha:%d/%m/%Y})"
 
 
 class FormularioCDI(SoftDeleteModelMixin, models.Model):

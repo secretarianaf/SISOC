@@ -181,30 +181,44 @@ def test_formulario_bancario_al_final_del_catalogo(linea):
         DocumentacionAdjunta.CATEGORIA_OTROS,
     ]
     assert categorias[-2]["description"] == (
-        "Adjuntar sólo si hubo cambios en los datos bancarios"
+        "Presentar solo si cambió la cuenta o los firmantes"
     )
     if linea == DocumentacionAdjunta.LINEA_TRADICIONAL:
         assert codigos[-3] == DocumentacionAdjunta.CATEGORIA_PLANILLA_SEGUROS
 
 
 @pytest.mark.parametrize(
-    ("linea", "nombre", "huella"),
+    ("linea", "categoria", "nombre", "huella"),
     [
         (
             DocumentacionAdjunta.LINEA_SECOS,
+            DocumentacionAdjunta.CATEGORIA_FORMULARIO_V_ALIMENTARIO,
             "FORM.V.MS.-.CERTIF.PRESTAC.ALIM.1.xlsx",
             "2e17b00794462b973f238e01bf6386a3e0984ef7bcf848d3b93ac66b39cefb10",
         ),
         (
             DocumentacionAdjunta.LINEA_TRADICIONAL,
+            DocumentacionAdjunta.CATEGORIA_FORMULARIO_V_ALIMENTARIO,
             "FORM_V_CERTIF_ALIM.xlsx",
             "7b3fb4539995e67d84efdbecb3cf6ebb3205c6e9079134975622ee15b1d4d3e9",
+        ),
+        (
+            DocumentacionAdjunta.LINEA_SECOS,
+            DocumentacionAdjunta.CATEGORIA_FORMULARIO_V_SIPH,
+            "FORM_V_MS_-_CERTIF_SS_INT_PRO_HUM.xlsx",
+            "a96813c94f121039708a3217d2b4a09111b8477681139179e6ddb2d0dcb498ae",
+        ),
+        (
+            DocumentacionAdjunta.LINEA_TRADICIONAL,
+            DocumentacionAdjunta.CATEGORIA_FORMULARIO_V_SIPH,
+            "FORM_V_MS_-_CERTIF_SS_INT_PRO_HUM.xlsx",
+            "a96813c94f121039708a3217d2b4a09111b8477681139179e6ddb2d0dcb498ae",
         ),
     ],
 )
 @pytest.mark.django_db
-def test_descarga_modelo_formulario_v_alimentario_segun_linea(
-    mocker, linea, nombre, huella
+def test_descarga_modelo_formulario_v_segun_linea(
+    mocker, linea, categoria, nombre, huella
 ):
     from comedores.api_views import ComedorDetailViewSet
 
@@ -215,7 +229,7 @@ def test_descarga_modelo_formulario_v_alimentario_segun_linea(
         request=None,
         pk=1,
         linea_programatica=linea,
-        modelo_codigo=DocumentacionAdjunta.CATEGORIA_FORMULARIO_V_ALIMENTARIO,
+        modelo_codigo=categoria,
     )
     try:
         assert response.status_code == 200

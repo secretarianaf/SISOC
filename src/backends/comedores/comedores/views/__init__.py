@@ -29,6 +29,7 @@ from .nomina import (
     nomina_derivar,
     nomina_editar_ajax,
 )
+from .nomina_identidad_reservada import nomina_identidad_reservada
 from .observacion import (
     ObservacionCreateView,
     ObservacionDeleteView,
@@ -52,11 +53,13 @@ from .actividades_pnud import (
 )
 from .actividad_espacio_pwa import (
     ActividadEspacioPWACreateView,
+    ActividadEspacioPWADeleteView,
     ActividadEspacioPWAUpdateView,
 )
 
 __all__ = [
     "ActividadEspacioPWACreateView",
+    "ActividadEspacioPWADeleteView",
     "ActividadEspacioPWAUpdateView",
     "ActividadPnudCreateView",
     "ActividadPnudDeactivateView",
@@ -91,6 +94,7 @@ __all__ = [
     "nomina_cambiar_estado",
     "nomina_derivar",
     "nomina_editar_ajax",
+    "nomina_identidad_reservada",
     "relevamiento_crear_editar_ajax",
     "capacitacion_certificado_estado_ajax",
     "CursoAppMobileCreateView",

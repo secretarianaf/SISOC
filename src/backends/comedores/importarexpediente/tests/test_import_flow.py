@@ -20,10 +20,13 @@ from comedores.models import (
 )
 from comedores.services.estado_manager import registrar_cambio_estado
 from expedientespagos.models import ExpedientePago
+from importarexpediente.services import normalize_header, parse_import_file
 from importarexpediente.models import (
     ArchivosImportados,
+    CambioEstadoImportacion,
     ErroresImportacion,
     ExitoImportacion,
+    PeriodoPago,
     RegistroImportado,
 )
 
@@ -35,6 +38,21 @@ EN_PROCESO_RENOVACION = "En proceso - Renovaci\u00f3n"
 BAJA = "Baja"
 EN_PLAZO_RENOVACION = "En plazo de renovaci\u00f3n"
 NO_RENOVACION_COMEDOR = "No renovaci\u00f3n (Comedor)"
+# Campos de domicilio que el issue #2926 (RF-5) saca de la plantilla.
+COLUMNAS_DOMICILIO = (
+    "Provincia",
+    "PARTIDO / DEPARTAMENTO",
+    "Municipio",
+    "LOCALIDAD",
+    "BARRIO",
+    "CALLE",
+    "ALTURA",
+    "ENTRE CALLE 1",
+    "ENTRE CALLE 2",
+    "MZ",
+    "LOTE",
+)
+DOMICILIO_PRIMERA_COLUMNA = 19
 
 # Enable DB access for all tests in this module
 pytestmark = pytest.mark.django_db
@@ -58,13 +76,31 @@ def client_logged(client, user):
 
 
 @pytest.fixture
+def client_gestion(client_logged, user):
+    user.user_permissions.add(
+        Permission.objects.get(
+            content_type__app_label="importarexpediente",
+            codename="change_archivosimportados",
+        )
+    )
+    return client_logged
+
+
+@pytest.fixture
 def tmp_media(settings, tmp_path):
     settings.MEDIA_ROOT = tmp_path / "media"
     settings.MEDIA_ROOT.mkdir(parents=True, exist_ok=True)
     return settings.MEDIA_ROOT
 
 
-def _make_csv(comedor_pk, mes_convenio=None, expediente_pago="EX-2025-BBB"):
+def _make_csv(
+    comedor_pk,
+    mes_convenio=None,
+    expediente_pago="EX-2025-BBB",
+    duracion_convenio=6,
+    mes_pago="septiembre",
+):
+    """``duracion_convenio=None`` omite la columna (archivo sin "Duracion convenio")."""
     headers = (
         "ID;COMEDOR;ORGANIZACION;EXPEDIENTE del CONVENIO;Expediente de Pago;"
         "Prestaciones Mensuales Desayuno;Prestaciones Mensuales Almuerzo;"
@@ -73,16 +109,21 @@ def _make_csv(comedor_pk, mes_convenio=None, expediente_pago="EX-2025-BBB"):
         "Monto Mensuales Merienda;Monto Mensuales Cena;Total Prestaciones;"
         "Gastos Accesorios 6%;TOTAL;Mes de Pago;A\u00f1o"
     )
+    con_duracion = mes_convenio is not None and duracion_convenio is not None
     if mes_convenio is not None:
         headers += ";Mes de Convenio"
+    if con_duracion:
+        headers += ";Duración convenio"
     headers += "\n"
     row = (
         f"{comedor_pk};Comedor Prueba;Org X;EX-2024-AAA;{expediente_pago};150;0;0;750;"
         "$ 57.450,00;$ 0,00;$ 0,00;$ 572.250,00;$ 594.000,00;$ 35.700,00;"
-        "$ 629.700,00;septiembre;2025"
+        f"$ 629.700,00;{mes_pago};2025"
     )
     if mes_convenio is not None:
         row += f";{mes_convenio}"
+    if con_duracion:
+        row += f";{duracion_convenio}"
     row += "\n"
     return headers + row
 
@@ -92,6 +133,7 @@ def _make_xlsx(
     mes_convenio=4,
     total_prestaciones=594000,
     gastos_accesorios=35700,
+    con_domicilio=True,
 ):
     workbook = Workbook()
     sheet = workbook.active
@@ -128,6 +170,7 @@ def _make_xlsx(
             "MZ",
             "LOTE",
             "Mes de Convenio",
+            "Duración convenio",
         ]
     )
     sheet.append(
@@ -162,8 +205,12 @@ def _make_xlsx(
             "",
             "",
             mes_convenio,
+            6,
         ]
     )
+    if not con_domicilio:
+        # Plantilla sin los campos de domicilio (#2926, RF-5): Provincia a LOTE.
+        sheet.delete_cols(DOMICILIO_PRIMERA_COLUMNA, len(COLUMNAS_DOMICILIO))
     output = BytesIO()
     workbook.save(output)
     return output.getvalue()
@@ -244,10 +291,19 @@ def _estado_tuple(comedor):
     )
 
 
-def _upload_csv_and_import(client_logged, comedor, mes_convenio, expediente_pago):
+def _upload_csv_and_import(
+    client_logged,
+    comedor,
+    mes_convenio,
+    expediente_pago,
+    duracion_convenio=6,
+    mes_pago="septiembre",
+):
     uploaded = SimpleUploadedFile(
         f"{expediente_pago}.csv",
-        _make_csv(comedor.pk, mes_convenio, expediente_pago).encode("utf-8"),
+        _make_csv(
+            comedor.pk, mes_convenio, expediente_pago, duracion_convenio, mes_pago
+        ).encode("utf-8"),
         content_type="text/csv",
     )
     client_logged.post(
@@ -852,6 +908,63 @@ def test_update_fecha_acreditacion_hides_unexpected_error(
     assert "detalle interno" not in response_body
 
 
+def test_campos_de_domicilio_no_se_leen_de_la_plantilla():
+    """RF-5: los campos de domicilio no se mapean a ningún dato del expediente."""
+    parsed = parse_import_file(_make_xlsx(1), "expedientes.xlsx", ";", True)
+
+    por_cabecera = dict(zip(parsed.headers, parsed.mapped_headers))
+    assert [por_cabecera[normalize_header(c)] for c in COLUMNAS_DOMICILIO] == [
+        None
+    ] * len(COLUMNAS_DOMICILIO)
+    assert not {
+        "provincia",
+        "partido",
+        "municipio",
+        "localidad",
+        "barrio",
+        "calle",
+        "altura",
+        "entre_calle_1",
+        "entre_calle_2",
+        "manzana",
+        "lote",
+    } & {campo.name for campo in ExpedientePago._meta.get_fields()}
+
+
+@pytest.mark.parametrize("con_domicilio", [False, True])
+def test_import_xlsx_con_y_sin_campos_de_domicilio(
+    client_logged, tmp_media, con_domicilio
+):
+    """RF-5: la plantilla nueva (sin domicilio) y la anterior importan igual."""
+    _estado_catalog()
+    comedor = Comedor.objects.create(
+        nombre="Comedor Plantilla", programa=_programa_alimentar()
+    )
+    contenido = _make_xlsx(comedor.pk, con_domicilio=con_domicilio)
+    parsed = parse_import_file(contenido, "expedientes.xlsx", ";", True)
+    assert ("provincia" in parsed.headers) is con_domicilio
+    uploaded = SimpleUploadedFile(
+        "expedientes.xlsx",
+        contenido,
+        content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    )
+
+    client_logged.post(
+        reverse("upload"),
+        {"file": uploaded, "delimiter": ";", "has_header": True},
+    )
+    batch = ArchivosImportados.objects.latest("id")
+    assert (batch.count_exitos, batch.count_errores) == (1, 0)
+    client_logged.post(reverse("importar_datos", kwargs={"id_archivo": batch.id}))
+
+    expediente = ExpedientePago.objects.get()
+    assert expediente.comedor_id == comedor.pk
+    assert (expediente.mes_convenio, expediente.duracion_convenio) == (4, 6)
+    assert expediente.total_prestaciones == Decimal("594000")
+    comedor.refresh_from_db()
+    assert comedor.mes_ejecucion == 4
+
+
 def test_import_xlsx_preserves_decimal_new_totals(client_logged, tmp_media, db):
     comedor = Comedor.objects.create(nombre="Comedor Totales Decimales")
     uploaded = SimpleUploadedFile(
@@ -976,6 +1089,139 @@ def test_import_updates_present_mes_6_to_active_execution_en_plazo(
     assert comedor.historial_estados.count() == 1
 
 
+def _upload(client, contenido, nombre="expedientes.csv"):
+    uploaded = SimpleUploadedFile(
+        nombre, contenido.encode("utf-8"), content_type="text/csv"
+    )
+    return client.post(
+        reverse("upload"),
+        {"file": uploaded, "delimiter": ";", "has_header": True},
+        follow=True,
+    )
+
+
+def test_upload_rejects_mes_convenio_without_duracion_column(client_logged, tmp_media):
+    """CA-1: sin la columna "Duracion convenio" el archivo se rechaza."""
+    comedor = Comedor.objects.create(nombre="Comedor sin duracion")
+
+    resp = _upload(
+        client_logged, _make_csv(comedor.pk, mes_convenio=1, duracion_convenio=None)
+    )
+
+    assert not ArchivosImportados.objects.exists()
+    assert "Duración convenio" in resp.content.decode()
+
+
+def test_upload_without_mes_convenio_keeps_legacy_format(client_logged, tmp_media):
+    """Los archivos sin "Mes de convenio" siguen sin pedir la duracion."""
+    comedor = Comedor.objects.create(nombre="Comedor formato viejo")
+
+    _upload(client_logged, _make_csv(comedor.pk))
+
+    assert ArchivosImportados.objects.get().count_exitos == 1
+
+
+@pytest.mark.parametrize(
+    "mes,duracion,error",
+    [
+        (8, 6, "Debe ser un número entre 1 y 6"),  # CA-2
+        (13, 12, "Debe ser un número entre 1 y 12"),
+        (1, 9, "Debe ser 6 o 12"),
+        (1, "", "Debe ser 6 o 12"),
+    ],
+)
+def test_upload_validates_mes_against_duracion(
+    client_logged, tmp_media, mes, duracion, error
+):
+    comedor = Comedor.objects.create(nombre="Comedor duracion invalida")
+
+    _upload(
+        client_logged,
+        _make_csv(comedor.pk, mes_convenio=mes, duracion_convenio=duracion),
+    )
+
+    batch = ArchivosImportados.objects.get()
+    assert batch.count_exitos == 0
+    assert ErroresImportacion.objects.filter(
+        archivo_importado=batch, mensaje__icontains=error
+    ).exists()
+
+
+def test_import_rejects_pending_batch_without_duracion_column(client_logged, tmp_media):
+    """Un lote subido antes del cambio, sin la columna, no se importa."""
+    programa = _programa_alimentar()
+    comedor = Comedor.objects.create(nombre="Comedor lote viejo", programa=programa)
+    batch = ArchivosImportados.objects.create(
+        archivo=SimpleUploadedFile(
+            "viejo.csv",
+            _make_csv(comedor.pk, mes_convenio=1, duracion_convenio=None).encode(),
+        ),
+        usuario=User.objects.get(username="tester"),
+        delimiter=";",
+    )
+
+    client_logged.post(reverse("importar_datos", kwargs={"id_archivo": batch.id}))
+
+    batch.refresh_from_db()
+    assert batch.importacion_completada is False
+    assert not ExpedientePago.objects.exists()
+
+
+@pytest.mark.parametrize(
+    "mes,duracion,en_plazo",
+    [
+        (3, 6, False),
+        (4, 6, True),
+        (7, 12, False),  # CA-4
+        (9, 12, False),
+        (10, 12, True),  # CA-3
+        (12, 12, True),
+    ],
+)
+def test_import_estado_por_mes_y_duracion(
+    client_logged, tmp_media, mes, duracion, en_plazo
+):
+    estados = _estado_catalog()
+    programa = _programa_alimentar()
+    comedor = Comedor.objects.create(nombre="Comedor duracion", programa=programa)
+
+    _upload_csv_and_import(
+        client_logged, comedor, mes, f"EX-2025-D{duracion}-M{mes}", duracion
+    )
+
+    detalle = estados["en_plazo"].estado if en_plazo else None
+    assert _estado_tuple(comedor) == (ACTIVO, EN_EJECUCION, detalle)
+    comedor.refresh_from_db()
+    assert comedor.mes_ejecucion == mes
+    assert comedor.duracion_convenio == duracion
+    assert comedor.mes_ejecucion_display == f"{mes}/{duracion}"
+    assert ExpedientePago.objects.get().duracion_convenio == duracion
+
+
+def test_import_inactive_present_with_12_months_returns_to_execution(
+    client_logged, tmp_media
+):
+    """CA-18 con un convenio de 12 meses."""
+    estados = _estado_catalog()
+    programa = _programa_alimentar()
+    comedor = Comedor.objects.create(nombre="Comedor dado de baja", programa=programa)
+    _set_estado(comedor, estados["inactivo"], estados["baja"], estados["no_renovacion"])
+
+    _upload_csv_and_import(client_logged, comedor, 2, "EX-2025-BAJA-12", 12)
+
+    assert _estado_tuple(comedor) == (ACTIVO, EN_EJECUCION, None)
+
+
+def test_mes_ejecucion_display_keeps_absences_and_legacy_as_6():
+    """CA-20: los comedores con datos previos son de 6 meses."""
+    comedor = Comedor(nombre="Comedor previo", mes_ejecucion=5)
+    assert comedor.mes_ejecucion_display == "5/6"
+    comedor.mes_ejecucion = -1
+    assert comedor.mes_ejecucion_display == -1
+    comedor.mes_ejecucion = None
+    assert comedor.mes_ejecucion_display is None
+
+
 def test_import_does_not_update_estado_for_other_program(client_logged, tmp_media, db):
     estados = _estado_catalog()
     programa = _programa_no_alimentar()
@@ -988,26 +1234,31 @@ def test_import_does_not_update_estado_for_other_program(client_logged, tmp_medi
     assert comedor.historial_estados.count() == 1
 
 
-def test_import_updates_absent_active_program2_by_consecutive_batches(
+def test_import_updates_absent_active_program2_by_consecutive_periods(
     client_logged, tmp_media, db
 ):
+    """Las ausencias se cuentan por período, al cerrarlo con la principal siguiente."""
     estados = _estado_catalog()
     programa = _programa_alimentar()
     present = Comedor.objects.create(nombre="Comedor Presente", programa=programa)
     absent = Comedor.objects.create(nombre="Comedor Ausente", programa=programa)
     _set_estado(absent, estados["activo"], estados["en_ejecucion"])
 
-    _upload_csv_and_import(client_logged, present, 1, "EX-2025-AUS-1")
+    _upload_csv_and_import(client_logged, present, 1, "EX-2025-AUS-1", mes_pago="6")
+    # El período 06 sigue abierto: todavía no hay ausencias.
+    assert _estado_tuple(absent) == (ACTIVO, EN_EJECUCION, None)
+
+    _upload_csv_and_import(client_logged, present, 1, "EX-2025-AUS-2", mes_pago="7")
     assert _estado_tuple(absent) == (ACTIVO, EN_PROCESO_RENOVACION, None)
     absent.refresh_from_db()
     assert absent.mes_ejecucion == -1
 
-    _upload_csv_and_import(client_logged, present, 1, "EX-2025-AUS-2")
+    _upload_csv_and_import(client_logged, present, 1, "EX-2025-AUS-3", mes_pago="8")
     assert _estado_tuple(absent) == (ACTIVO, EN_PROCESO_RENOVACION, None)
     absent.refresh_from_db()
     assert absent.mes_ejecucion == -2
 
-    _upload_csv_and_import(client_logged, present, 1, "EX-2025-AUS-3")
+    _upload_csv_and_import(client_logged, present, 1, "EX-2025-AUS-4", mes_pago="9")
     assert _estado_tuple(absent) == (INACTIVO, BAJA, NO_RENOVACION_COMEDOR)
     absent.refresh_from_db()
     assert absent.mes_ejecucion is None
@@ -1027,14 +1278,20 @@ def test_import_absent_reactivated_active_starts_first_absence(
         estados["no_renovacion"],
     )
 
-    _upload_csv_and_import(client_logged, present, 1, "EX-2025-PREV-1")
-    _upload_csv_and_import(client_logged, present, 1, "EX-2025-PREV-2")
-    _upload_csv_and_import(client_logged, present, 1, "EX-2025-PREV-3")
+    _upload_csv_and_import(client_logged, present, 1, "EX-2025-PREV-1", mes_pago="5")
+    _upload_csv_and_import(client_logged, present, 1, "EX-2025-PREV-2", mes_pago="6")
+    _upload_csv_and_import(client_logged, present, 1, "EX-2025-PREV-3", mes_pago="7")
     _set_estado(reactivated, estados["activo"], estados["en_ejecucion"])
 
-    _upload_csv_and_import(client_logged, present, 1, "EX-2025-FIRST-MISSING")
+    # Cierra el período 07, cargado antes de reactivarlo: no cuenta.
+    _upload_csv_and_import(client_logged, present, 1, "EX-2025-PREV-4", mes_pago="8")
+    assert _estado_tuple(reactivated) == (ACTIVO, EN_EJECUCION, None)
 
+    # Cierra el período 08, el primero en el que falta después de reactivarlo.
+    _upload_csv_and_import(client_logged, present, 1, "EX-2025-FIRST", mes_pago="9")
     assert _estado_tuple(reactivated) == (ACTIVO, EN_PROCESO_RENOVACION, None)
+    reactivated.refresh_from_db()
+    assert reactivated.mes_ejecucion == -1
 
 
 def test_import_keeps_inactive_absent_program2_as_no_renovacion(
@@ -1055,7 +1312,8 @@ def test_import_keeps_inactive_absent_program2_as_no_renovacion(
         estados["no_renovacion"],
     )
 
-    _upload_csv_and_import(client_logged, present, 1, "EX-2025-INACTIVO")
+    _upload_csv_and_import(client_logged, present, 1, "EX-2025-INACT-1", mes_pago="8")
+    _upload_csv_and_import(client_logged, present, 1, "EX-2025-INACT-2", mes_pago="9")
 
     assert _estado_tuple(inactive_absent) == (
         INACTIVO,
@@ -1092,7 +1350,8 @@ def test_import_is_idempotent_when_completed(client_logged, tmp_media, db):
     assert comedor.historial_estados.count() == 1
 
 
-def test_delete_resets_flag_and_removes_records(client_logged, tmp_media, db):
+def test_delete_resets_flag_and_removes_records(client_gestion, tmp_media, db):
+    client_logged = client_gestion
     comedor = Comedor.objects.create(nombre="Comedor Cuatro")
 
     csv_bytes = _make_csv(comedor.pk).encode("utf-8")
@@ -1120,3 +1379,268 @@ def test_delete_resets_flag_and_removes_records(client_logged, tmp_media, db):
     assert RegistroImportado.objects.count() == 0
     batch.refresh_from_db()
     assert batch.importacion_completada is False
+
+
+def _upload_csv(
+    client,
+    comedor,
+    mes_convenio=None,
+    expediente_pago="EX-2025-DEL",
+    mes_pago="septiembre",
+):
+    uploaded = SimpleUploadedFile(
+        f"{expediente_pago}.csv",
+        _make_csv(comedor.pk, mes_convenio, expediente_pago, mes_pago=mes_pago).encode(
+            "utf-8"
+        ),
+        content_type="text/csv",
+    )
+    client.post(
+        reverse("upload"),
+        {"file": uploaded, "delimiter": ";", "has_header": True},
+    )
+    return ArchivosImportados.objects.latest("id")
+
+
+def _comedores_con_estado_previo():
+    catalogo = _estado_catalog()
+    programa = _programa_alimentar()
+    presente = Comedor.objects.create(
+        nombre="Presente", programa=programa, mes_ejecucion=-1
+    )
+    _set_estado(presente, catalogo["activo"], catalogo["en_proceso_renovacion"])
+    ausente = Comedor.objects.create(
+        nombre="Ausente", programa=programa, mes_ejecucion=3
+    )
+    _set_estado(ausente, catalogo["activo"], catalogo["en_ejecucion"])
+    presente.refresh_from_db()
+    ausente.refresh_from_db()
+    return presente, ausente
+
+
+def test_eliminar_lote_no_importado_borra_lote_filas_y_archivo(
+    client_gestion, tmp_media, django_capture_on_commit_callbacks
+):
+    comedor = Comedor.objects.create(nombre="Comedor Eliminar")
+    batch = _upload_csv(client_gestion, comedor)
+    ErroresImportacion.objects.create(archivo_importado=batch, fila=3, mensaje="x")
+    ruta_archivo = tmp_media / batch.archivo.name
+    assert ruta_archivo.exists()
+    assert ExitoImportacion.objects.filter(archivo_importado=batch).exists()
+
+    with django_capture_on_commit_callbacks(execute=True):
+        response = client_gestion.post(
+            reverse("eliminar_archivo_importado", kwargs={"id_archivo": batch.id})
+        )
+
+    assert response.status_code == 302
+    assert response.url == reverse("importarexpedientes_list")
+    assert not ArchivosImportados.objects.filter(pk=batch.pk).exists()
+    assert ExitoImportacion.objects.count() == 0
+    assert ErroresImportacion.objects.count() == 0
+    assert not ruta_archivo.exists()
+
+
+def test_eliminar_lote_importado_no_borra_nada(client_gestion, tmp_media):
+    comedor = Comedor.objects.create(nombre="Comedor Importado")
+    batch = _upload_csv(client_gestion, comedor)
+    client_gestion.post(reverse("importar_datos", kwargs={"id_archivo": batch.id}))
+
+    response = client_gestion.post(
+        reverse("eliminar_archivo_importado", kwargs={"id_archivo": batch.id}),
+        follow=True,
+    )
+
+    assert ArchivosImportados.objects.filter(pk=batch.pk).exists()
+    assert ExpedientePago.objects.count() == 1
+    assert "primero deshac" in response.content.decode()
+
+
+def _importar(client, comedor, mes_convenio, expediente_pago, mes_pago):
+    batch = _upload_csv(
+        client, comedor, mes_convenio, expediente_pago, mes_pago=mes_pago
+    )
+    client.post(reverse("importar_datos", kwargs={"id_archivo": batch.id}))
+    batch.refresh_from_db()
+    return batch
+
+
+def test_deshacer_importacion_revierte_estados_y_mes_ejecucion(
+    client_gestion, tmp_media
+):
+    presente, ausente = _comedores_con_estado_previo()
+    _importar(client_gestion, presente, 3, "EX-2025-AGO", mes_pago="8")
+    presente.refresh_from_db()
+    ausente.refresh_from_db()
+    estado_previo_presente = presente.ultimo_estado_id
+    estado_previo_ausente = ausente.ultimo_estado_id
+    assert (presente.mes_ejecucion, ausente.mes_ejecucion) == (3, 3)
+
+    # La principal de septiembre cierra agosto: el ausente suma su ausencia.
+    batch = _importar(client_gestion, presente, 4, "EX-2025-SEP", mes_pago="9")
+
+    presente.refresh_from_db()
+    ausente.refresh_from_db()
+    assert presente.mes_ejecucion == 4
+    assert ausente.mes_ejecucion == -1
+    assert presente.historial_estados.count() == 3
+    assert ausente.historial_estados.count() == 2
+    assert batch.fecha_importacion is not None
+    agosto = PeriodoPago.objects.get(ano=2025, mes=8)
+    assert agosto.cerrado and agosto.cerrado_por_id == batch.pk
+
+    response = client_gestion.post(
+        reverse("borrar_datos_importados", kwargs={"id_archivo": batch.id}),
+        follow=True,
+    )
+
+    presente.refresh_from_db()
+    ausente.refresh_from_db()
+    assert presente.ultimo_estado_id == estado_previo_presente
+    assert presente.mes_ejecucion == 3
+    assert presente.historial_estados.count() == 2
+    assert ausente.ultimo_estado_id == estado_previo_ausente
+    assert ausente.mes_ejecucion == 3
+    assert ausente.historial_estados.count() == 1
+    assert ExpedientePago.objects.count() == 1
+    assert not CambioEstadoImportacion.objects.filter(archivo_importado=batch).exists()
+    batch.refresh_from_db()
+    assert batch.importacion_completada is False
+    assert batch.fecha_importacion is None
+    agosto.refresh_from_db()
+    assert not agosto.cerrado and agosto.cerrado_por is None
+    assert "2 comedores volvieron a su estado anterior" in response.content.decode()
+
+
+def test_deshacer_importacion_revierte_duracion_convenio(client_gestion, tmp_media):
+    presente, _ausente = _comedores_con_estado_previo()
+    uploaded = SimpleUploadedFile(
+        "doce.csv",
+        _make_csv(presente.pk, 10, "EX-2025-DOCE", duracion_convenio=12).encode(),
+        content_type="text/csv",
+    )
+    client_gestion.post(
+        reverse("upload"), {"file": uploaded, "delimiter": ";", "has_header": True}
+    )
+    batch = ArchivosImportados.objects.latest("id")
+    client_gestion.post(reverse("importar_datos", kwargs={"id_archivo": batch.id}))
+    presente.refresh_from_db()
+    assert (presente.mes_ejecucion, presente.duracion_convenio) == (10, 12)
+
+    client_gestion.post(
+        reverse("borrar_datos_importados", kwargs={"id_archivo": batch.id})
+    )
+
+    presente.refresh_from_db()
+    assert (presente.mes_ejecucion, presente.duracion_convenio) == (-1, 6)
+
+
+def test_deshacer_importacion_respeta_cambios_manuales(client_gestion, tmp_media):
+    presente, ausente = _comedores_con_estado_previo()
+    _importar(client_gestion, presente, 3, "EX-2025-AGO", mes_pago="8")
+    presente.refresh_from_db()
+    estado_previo_presente = presente.ultimo_estado_id
+    batch = _importar(client_gestion, presente, 4, "EX-2025-SEP", mes_pago="9")
+    catalogo = _estado_catalog()
+    ausente.refresh_from_db()
+    _set_estado(
+        ausente, catalogo["inactivo"], catalogo["baja"], catalogo["no_renovacion"]
+    )
+
+    response = client_gestion.post(
+        reverse("borrar_datos_importados", kwargs={"id_archivo": batch.id}),
+        follow=True,
+    )
+
+    presente.refresh_from_db()
+    assert presente.ultimo_estado_id == estado_previo_presente
+    assert _estado_tuple(ausente) == (INACTIVO, BAJA, NO_RENOVACION_COMEDOR)
+    assert ausente.historial_estados.count() == 3
+    assert "1 comedores no se modificaron" in response.content.decode()
+
+
+def test_deshacer_solo_permite_el_ultimo_lote_importado(client_gestion, tmp_media):
+    _estado_catalog()
+    comedor = Comedor.objects.create(
+        nombre="Comedor Lotes", programa=_programa_alimentar()
+    )
+    primero = _importar(client_gestion, comedor, 1, "EX-1", mes_pago="8")
+    segundo = _importar(client_gestion, comedor, 2, "EX-2", mes_pago="9")
+
+    response = client_gestion.post(
+        reverse("borrar_datos_importados", kwargs={"id_archivo": primero.id}),
+        follow=True,
+    )
+    primero.refresh_from_db()
+    assert primero.importacion_completada is True
+    assert ExpedientePago.objects.count() == 2
+    assert "Solo se puede deshacer el último lote" in response.content.decode()
+
+    client_gestion.post(
+        reverse("borrar_datos_importados", kwargs={"id_archivo": segundo.id})
+    )
+    client_gestion.post(
+        reverse("borrar_datos_importados", kwargs={"id_archivo": primero.id})
+    )
+    primero.refresh_from_db()
+    segundo.refresh_from_db()
+    assert primero.importacion_completada is False
+    assert segundo.importacion_completada is False
+    assert ExpedientePago.objects.count() == 0
+
+
+def test_deshacer_bloqueado_en_lote_importado_antes_del_cambio(
+    client_gestion, tmp_media
+):
+    comedor = Comedor.objects.create(nombre="Comedor Viejo")
+    batch = _upload_csv(client_gestion, comedor)
+    client_gestion.post(reverse("importar_datos", kwargs={"id_archivo": batch.id}))
+    ArchivosImportados.objects.filter(pk=batch.pk).update(fecha_importacion=None)
+
+    detalle = client_gestion.get(
+        reverse("importarexpediente_detail", kwargs={"id_archivo": batch.id})
+    ).content.decode()
+    response = client_gestion.post(
+        reverse("borrar_datos_importados", kwargs={"id_archivo": batch.id}),
+        follow=True,
+    )
+
+    assert "Deshacer importaci" not in detalle
+    assert "no se puede deshacer" in detalle
+    assert ExpedientePago.objects.count() == 1
+    assert "no se puede deshacer" in response.content.decode()
+
+
+def test_detalle_muestra_boton_segun_estado_del_lote(client_gestion, tmp_media):
+    comedor = Comedor.objects.create(nombre="Comedor Botones")
+    batch = _upload_csv(client_gestion, comedor)
+    detalle_url = reverse("importarexpediente_detail", kwargs={"id_archivo": batch.id})
+
+    sin_importar = client_gestion.get(detalle_url).content.decode()
+    client_gestion.post(reverse("importar_datos", kwargs={"id_archivo": batch.id}))
+    importado = client_gestion.get(detalle_url).content.decode()
+
+    assert reverse("eliminar_archivo_importado", args=[batch.id]) in sin_importar
+    assert reverse("borrar_datos_importados", args=[batch.id]) not in sin_importar
+    assert reverse("borrar_datos_importados", args=[batch.id]) in importado
+    assert reverse("eliminar_archivo_importado", args=[batch.id]) not in importado
+
+
+def test_sin_permiso_de_gestion_no_puede_deshacer_ni_eliminar(client_logged, tmp_media):
+    comedor = Comedor.objects.create(nombre="Comedor Sin Permiso")
+    batch = _upload_csv(client_logged, comedor)
+
+    detalle = client_logged.get(
+        reverse("importarexpediente_detail", kwargs={"id_archivo": batch.id})
+    ).content.decode()
+    eliminar = client_logged.post(
+        reverse("eliminar_archivo_importado", kwargs={"id_archivo": batch.id})
+    )
+    deshacer = client_logged.post(
+        reverse("borrar_datos_importados", kwargs={"id_archivo": batch.id})
+    )
+
+    assert reverse("eliminar_archivo_importado", args=[batch.id]) not in detalle
+    assert eliminar.status_code == 403
+    assert deshacer.status_code == 403
+    assert ArchivosImportados.objects.filter(pk=batch.pk).exists()

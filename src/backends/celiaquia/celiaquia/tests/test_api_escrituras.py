@@ -219,7 +219,9 @@ def test_la_provincia_no_recepciona(client, territorio):
 def test_coordinacion_aprueba_un_legajo(client, territorio):
     owner = _provincial("prov_rev", territorio[0])
     coord = _coordinador("coord_rev")
-    _, legajo = _expediente_con_legajo(owner, territorio, "30111777", "REV")
+    _, legajo = _expediente_con_legajo(
+        owner, territorio, "30111777", "REV", estado="ASIGNADO"
+    )
     client.force_login(coord)
 
     response = client.post(
@@ -472,9 +474,22 @@ def test_actualizar_registro_erroneo_delega_en_el_service(client, territorio):
     registro = _registro_erroneo(expediente)
     client.force_login(owner)
 
-    with patch(
-        "celiaquia.services.registros_erroneos_service.actualizar"
-    ) as actualizar:
+    resumen = {
+        "creados": 1,
+        "errores": 0,
+        "errores_detalle": [],
+        "excluidos": 0,
+        "excluidos_detalle": [],
+        "registros_restantes": 0,
+        "alerta_resumen": "",
+    }
+    with (
+        patch("celiaquia.services.registros_erroneos_service.actualizar") as actualizar,
+        patch(
+            "celiaquia.services.registros_erroneos_service.reprocesar",
+            return_value=resumen,
+        ) as reprocesar,
+    ):
         response = client.post(
             reverse(
                 "celiaquia-expediente-actualizar-registro-erroneo",
@@ -487,6 +502,8 @@ def test_actualizar_registro_erroneo_delega_en_el_service(client, territorio):
     assert response.status_code == 200
     assert actualizar.called
     assert actualizar.call_args.args[1].pk == registro.pk
+    assert reprocesar.call_args.kwargs["registros_ids"] == [registro.pk]
+    assert response.json()["creados"] == 1
 
 
 def test_actualizar_registro_erroneo_devuelve_los_campos_invalidos(client, territorio):
@@ -822,7 +839,9 @@ def test_un_error_de_renaper_sale_como_400_y_no_como_200(client, territorio):
 
 def test_guardar_validacion_renaper_subsanar_deja_el_motivo(client, territorio):
     owner = _provincial("prov_renaper_4", territorio[0])
-    _, legajo = _expediente_con_legajo(owner, territorio, "40000023", "REN4")
+    _, legajo = _expediente_con_legajo(
+        owner, territorio, "40000023", "REN4", estado="ASIGNADO"
+    )
     client.force_login(_coordinador("coord_renaper_4"))
 
     response = client.post(
@@ -872,8 +891,12 @@ def test_corregir_una_fila_limpia_el_error_viejo(client, territorio):
     assert registro.mensaje_error
     client.force_login(owner)
 
-    with patch(
-        "celiaquia.services.registros_erroneos_service._validar_datos_registro_erroneo"
+    # El procesado posterior de la fila tiene sus propios tests.
+    with (
+        patch(
+            "celiaquia.services.registros_erroneos_service._validar_datos_registro_erroneo"
+        ),
+        patch("celiaquia.services.registros_erroneos_service.reprocesar"),
     ):
         response = client.post(
             reverse(
@@ -1377,6 +1400,48 @@ def test_asignar_tecnico_exige_expediente_recepcionado(client, territorio):
     assert expediente.estado.nombre == "CRUCE_FINALIZADO"
 
 
+def test_asignaciones_conservan_equipo_y_exigen_quitar_un_tecnico_identificado(
+    client, territorio
+):
+    owner = _provincial("prov_equipo", territorio[0])
+    expediente, _ = _expediente_con_legajo(
+        owner, territorio, "40000110", "EQUIPO", estado="RECEPCIONADO"
+    )
+    primero = _tecnico("tecnico_equipo_1")
+    segundo = _tecnico("tecnico_equipo_2")
+    cliente_coord = _coordinador("coord_equipo")
+    client.force_login(cliente_coord)
+    args = {"pk": expediente.pk}
+    alta = reverse("celiaquia-expediente-asignar-tecnico", kwargs=args)
+    baja = reverse("celiaquia-expediente-desasignar-tecnico", kwargs=args)
+    legacy = reverse("expediente_asignar_tecnico", kwargs=args)
+    detalle = reverse("celiaquia-expediente-detail", kwargs=args)
+
+    assert client.post(alta, {"tecnico_id": primero.pk}).status_code == 200
+    assert (
+        client.post(
+            legacy, {"tecnico_id": segundo.pk}, HTTP_X_REQUESTED_WITH="XMLHttpRequest"
+        ).status_code
+        == 200
+    )
+    assert set(client.get(detalle).json()["equipo_tecnico"]) == {
+        primero.username,
+        segundo.username,
+    }
+    assert client.post(baja).status_code == 400
+    assert client.post(baja, {"tecnico_id": primero.pk}).status_code == 200
+    assert client.get(detalle).json()["equipo_tecnico"] == [segundo.username]
+    assert client.delete(f"{legacy}?tecnico_id={segundo.pk}").status_code == 400
+    assert client.get(detalle).json()["equipo_tecnico"] == [segundo.username]
+
+    assert client.post(alta, {"tecnico_id": primero.pk}).status_code == 200
+    assert client.delete(f"{legacy}?tecnico_id={segundo.pk}").status_code == 200
+    assert client.post(baja, {"tecnico_id": primero.pk}).status_code == 400
+    resumen = client.get(detalle).json()
+    assert resumen["equipo_tecnico"] == [primero.username]
+    assert resumen["estado"] == "ASIGNADO"
+
+
 def test_no_se_confirma_el_envio_con_registros_erroneos_pendientes(client, territorio):
     from celiaquia.models import RegistroErroneo
 
@@ -1477,3 +1542,286 @@ def test_los_titulares_del_cupo_no_hacen_una_consulta_por_legajo(client, territo
         assert len(client.get(url).json()) == 4
 
     assert len(cuatro.captured_queries) == len(uno.captured_queries)
+
+
+def test_finalizar_y_reabrir_expediente_con_historial(client, territorio):
+    from celiaquia.models import AsignacionTecnico
+
+    owner = _provincial("prov_final", territorio[0])
+    tecnico = _tecnico("tec_final")
+    coordinador = _coordinador("coord_final")
+    expediente, _ = _expediente_con_legajo(
+        owner, territorio, "30912911", "FINAL", estado="CRUCE_FINALIZADO"
+    )
+    asignacion = AsignacionTecnico.objects.create(
+        expediente=expediente, tecnico=tecnico, activa=False
+    )
+    finalizar = reverse("celiaquia-expediente-finalizar", args=[expediente.pk])
+    reabrir = reverse("celiaquia-expediente-reabrir", args=[expediente.pk])
+    detalle = reverse("celiaquia-expediente-detail", args=[expediente.pk])
+
+    client.force_login(owner)
+    assert client.post(finalizar).status_code == 403
+    client.force_login(tecnico)
+    assert client.post(finalizar).status_code == 404
+    asignacion.activa = True
+    asignacion.save(update_fields=["activa"])
+    assert client.post(finalizar).status_code == 200
+    assert client.get(detalle).json()["estado"] == "FINALIZADO"
+    assert client.post(reabrir, {"motivo": "Revisar"}).status_code == 403
+
+    client.force_login(coordinador)
+    assert client.post(finalizar).status_code == 400
+    assert client.post(reabrir, {"motivo": "  "}).status_code == 400
+    assert client.get(detalle).json()["estado"] == "FINALIZADO"
+    assert client.post(reabrir, {"motivo": "  Revisar acta  "}).status_code == 200
+    assert client.get(detalle).json()["estado"] == "CRUCE_FINALIZADO"
+    assert list(
+        expediente.historial.values_list("estado_nuevo__nombre", "observaciones")
+    ) == [("CRUCE_FINALIZADO", "Revisar acta"), ("FINALIZADO", None)]
+
+
+def test_finalizado_bloquea_edicion_api_y_vista_sin_bloquear_lectura(
+    client, territorio
+):
+    from celiaquia.models import AsignacionTecnico
+
+    owner = _provincial("prov_lock", territorio[0])
+    tecnico = _tecnico("tec_lock")
+    expediente, legajo = _expediente_con_legajo(
+        owner, territorio, "30912912", "LOCK", estado="FINALIZADO"
+    )
+    AsignacionTecnico.objects.create(expediente=expediente, tecnico=tecnico)
+    client.force_login(tecnico)
+
+    assert (
+        client.get(reverse("celiaquia-legajo-detail", args=[legajo.pk])).status_code
+        == 200
+    )
+    assert client.get(reverse("celiaquia-expediente-exportar")).status_code == 200
+    assert (
+        client.post(
+            reverse("celiaquia-legajo-guardar-validacion-renaper", args=[legajo.pk]),
+            {"estado": "1"},
+        ).status_code
+        == 403
+    )
+    assert (
+        client.post(
+            reverse("legajo_editar", args=[expediente.pk, legajo.pk]),
+            {"nombre": "Cambio"},
+        ).status_code
+        == 403
+    )
+
+    legajo.refresh_from_db()
+    assert legajo.estado_validacion_renaper == 0
+    assert legajo.ciudadano.nombre == "Ana"
+
+
+def test_finalizacion_en_detalle_django_sin_react(client, territorio, settings):
+    settings.REACT_VERTICALES_ACTIVAS = ()
+    owner = _provincial("prov_final_html", territorio[0])
+    coordinador = _coordinador("coord_final_html")
+    expediente, _ = _expediente_con_legajo(
+        owner, territorio, "30912913", "FINAL-HTML", estado="CRUCE_FINALIZADO"
+    )
+    detalle = reverse("expediente_detail", args=[expediente.pk])
+    finalizar = reverse("expediente_finalizar", args=[expediente.pk])
+    reabrir = reverse("expediente_reabrir", args=[expediente.pk])
+    client.force_login(coordinador)
+
+    assert f'action="{finalizar}"' in client.get(detalle).content.decode()
+    assert client.post(finalizar).status_code == 302
+    html = client.get(detalle).content.decode()
+    assert f'action="{reabrir}"' in html
+    assert 'name="motivo"' in html
+    assert 'data-mode="reprocess"' not in html
+    assert client.post(reabrir, {"motivo": "Control de seguimiento"}).status_code == 302
+
+    expediente.refresh_from_db()
+    assert expediente.estado.nombre == "CRUCE_FINALIZADO"
+
+
+@pytest.mark.parametrize(
+    "ruta", ["celiaquia-expediente-cruce", "expediente_cruce_cuit"]
+)
+def test_coordinacion_puede_subir_cruce_sin_asignacion_tecnica(
+    client, territorio, ruta
+):
+    from django.core.files.uploadedfile import SimpleUploadedFile
+
+    owner = _provincial("prov_cruce_coord", territorio[0])
+    expediente, _ = _expediente_con_legajo(
+        owner, territorio, "30912914", "CRUCE-COORD", estado="ASIGNADO"
+    )
+    client.force_login(_coordinador("coord_cruce_sin_asignacion"))
+    with patch(
+        "celiaquia.services.cruce_service.CruceService.procesar_cruce_por_cuit",
+        return_value={"procesados": 1},
+    ) as procesar:
+        response = client.post(
+            reverse(ruta, args=[expediente.pk]),
+            {"archivo": SimpleUploadedFile("cruce.xlsx", b"archivo")},
+        )
+    assert response.status_code == 200
+    procesar.assert_called_once()
+    assert procesar.call_args.args[0].pk == expediente.pk
+
+
+@pytest.mark.parametrize(
+    ("rol", "estado", "asignado", "permitido"),
+    [
+        ("provincia", "EN_ESPERA", False, True),
+        ("provincia", "CONFIRMACION_DE_ENVIO", False, False),
+        ("tecnico", "EN_ESPERA", True, False),
+        ("tecnico", "ASIGNADO", False, False),
+        ("tecnico", "ASIGNADO", True, True),
+        ("tecnico", "FINALIZADO", True, False),
+        ("coordinacion", "CREADO", False, True),
+        ("coordinacion", "FINALIZADO", False, True),
+    ],
+)
+def test_edicion_datos_legajo_respeta_envio_y_equipo(
+    client, territorio, rol, estado, asignado, permitido
+):
+    from celiaquia.models import AsignacionTecnico
+    from core.models import Nacionalidad, Sexo
+
+    owner = _provincial("prov_edita_wanda", territorio[0])
+    expediente, legajo = _expediente_con_legajo(
+        owner, territorio, "30912915", "EDICION", estado=estado
+    )
+    if rol == "provincia":
+        usuario = owner
+    elif rol == "coordinacion":
+        usuario = _coordinador("coord_edita_wanda")
+    else:
+        usuario = _tecnico("tec_edita_wanda")
+        if asignado:
+            AsignacionTecnico.objects.create(expediente=expediente, tecnico=usuario)
+    client.force_login(usuario)
+    url = reverse("legajo_editar", args=[expediente.pk, legajo.pk])
+
+    lectura = client.get(url)
+    sexo, _ = Sexo.objects.get_or_create(sexo="Femenino")
+    nacionalidad, _ = Nacionalidad.objects.get_or_create(nacionalidad="Argentina")
+    escritura = client.post(
+        url,
+        {
+            "apellido": "Perez",
+            "nombre": "Elena",
+            "documento": "20123456783",
+            "fecha_nacimiento": "1990-01-01",
+            "sexo": sexo.pk,
+            "nacionalidad": nacionalidad.pk,
+            "localidad": territorio[2].pk,
+        },
+    )
+
+    assert lectura.status_code == (200 if permitido else 403)
+    assert escritura.status_code == (200 if permitido else 403), escritura.content
+    legajo.ciudadano.refresh_from_db()
+    assert legajo.ciudadano.nombre == ("Elena" if permitido else "Ana")
+
+
+@pytest.mark.parametrize("primero_renaper", [True, False])
+@pytest.mark.parametrize("confirmacion", ["individual", "masiva", "api"])
+def test_los_pedidos_tecnico_y_renaper_se_responden_por_separado(
+    client, territorio, settings, primero_renaper, confirmacion
+):
+    from django.core.files.uploadedfile import SimpleUploadedFile
+
+    from celiaquia.models import Subsanacion, SubsanacionEstado
+
+    settings.REACT_VERTICALES_ACTIVAS = ()
+    owner = _provincial("prov_subsanaciones_independientes", territorio[0])
+    expediente, legajo = _expediente_con_legajo(
+        owner, territorio, "30912916", "SUB-INDEPENDIENTES", estado="ASIGNADO"
+    )
+    legajo.revision_tecnico = RevisionTecnico.SUBSANAR
+    legajo.estado_validacion_renaper = 3
+    legajo.archivo2 = "pruebas/dni.pdf"
+    legajo.archivo3 = "pruebas/diagnostico.pdf"
+    legajo.subsanacion_renaper_motivo = "Rectificar RENAPER"
+    legajo.save()
+    solicitud = Subsanacion.objects.create(legajo=legajo)
+    client.force_login(owner)
+
+    renaper = reverse("respuesta_subsanacion_renaper", args=[expediente.pk, legajo.pk])
+    tecnica = reverse("subsanacion_responder", args=[expediente.pk, legajo.pk])
+    if confirmacion == "api":
+        confirmar = reverse("celiaquia-legajo-confirmar-subsanacion", args=[legajo.pk])
+    else:
+        confirmar = reverse("expediente_confirm_subsanacion", args=[expediente.pk])
+    datos = {"legajo_id": legajo.pk} if confirmacion == "individual" else {}
+
+    detalle = client.get(reverse("expediente_detail", args=[expediente.pk]))
+    html = detalle.content.decode()
+    assert "Subsanación RENAPER" in html
+    assert "Rectificar RENAPER" in html
+    assert "Subsanación solicitada" in html
+    if primero_renaper:
+        respuesta = client.post(renaper, {"comentario": "Respuesta RENAPER"})
+        assert respuesta.status_code == 200 and respuesta.json()["success"] is True
+        legajo.refresh_from_db()
+        solicitud.refresh_from_db()
+        assert legajo.revision_tecnico == RevisionTecnico.SUBSANAR
+        assert solicitud.estado == SubsanacionEstado.PENDIENTE
+
+    respuesta_tecnica = client.post(
+        tecnica,
+        {
+            "archivos": SimpleUploadedFile(
+                "correccion.pdf", b"pdf", content_type="application/pdf"
+            )
+        },
+    )
+    assert respuesta_tecnica.status_code == 200, respuesta_tecnica.content
+    assert client.post(confirmar, datos).status_code == 200
+    if not primero_renaper:
+        legajo.refresh_from_db()
+        assert legajo.revision_tecnico == RevisionTecnico.SUBSANAR
+        assert not legajo.subsanacion_renaper_comentario
+        respuesta = client.post(renaper, {"comentario": "Respuesta RENAPER"})
+        assert respuesta.status_code == 200 and respuesta.json()["success"] is True
+
+    legajo.refresh_from_db()
+    solicitud.refresh_from_db()
+    assert legajo.revision_tecnico == RevisionTecnico.SUBSANADO
+    assert legajo.subsanacion_renaper_comentario == "Respuesta RENAPER"
+    assert solicitud.estado == SubsanacionEstado.RESPONDIDA
+    assert solicitud.archivos.count() == 1
+    assert legajo.archivo2.name == "pruebas/dni.pdf"
+    assert legajo.archivo3.name == "pruebas/diagnostico.pdf"
+
+
+def test_responder_renaper_no_reabre_un_pedido_tecnico_historico(client, territorio):
+    from django.utils import timezone
+
+    from celiaquia.models import Subsanacion, SubsanacionEstado
+
+    owner = _provincial("prov_renaper_historial", territorio[0])
+    expediente, legajo = _expediente_con_legajo(
+        owner, territorio, "30912917", "RENAPER-HISTORIAL", estado="ASIGNADO"
+    )
+    anterior = Subsanacion.objects.create(
+        legajo=legajo, estado=SubsanacionEstado.RESPONDIDA
+    )
+    legajo.subsanacion_enviada_en = timezone.now()
+    legajo.estado_validacion_renaper = 3
+    legajo.revision_tecnico = RevisionTecnico.SUBSANAR
+    legajo.save()
+    client.force_login(owner)
+
+    respuesta = client.post(
+        reverse("respuesta_subsanacion_renaper", args=[expediente.pk, legajo.pk]),
+        {"comentario": "Respuesta actual"},
+    )
+
+    assert respuesta.status_code == 200 and respuesta.json()["success"]
+    legajo.refresh_from_db()
+    anterior.refresh_from_db()
+    assert legajo.revision_tecnico == RevisionTecnico.SUBSANADO
+    assert legajo.subsanacion_renaper_comentario == "Respuesta actual"
+    assert anterior.estado == SubsanacionEstado.RESPONDIDA

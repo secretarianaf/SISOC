@@ -32,6 +32,22 @@
                 <a href="{% url 'audittrail:log_instance' 'centrodeinfancia' 'centrodeinfancia' centro.pk %}"
                    class="btn btn-md btn-outline-light"><i class="bi bi-journal-text me-1"></i>Historial</a>
             {% endif %}
+            {% if puede_cambiar_estado_cdi %}
+                <button type="button"
+                        class="btn btn-md btn-outline-light"
+                        data-bs-toggle="modal"
+                        data-bs-target="#modalEstadoCentro">
+                    <i class="bi bi-toggles me-1"></i>Estado
+                </button>
+            {% endif %}
+            {% if puede_cambiar_dias_apertura_cdi or puede_corregir_dias_apertura_cdi %}
+                <button type="button"
+                        class="btn btn-md btn-outline-light"
+                        data-bs-toggle="modal"
+                        data-bs-target="#modalDiasApertura">
+                    <i class="bi bi-calendar-check me-1"></i>Días de apertura
+                </button>
+            {% endif %}
             <div class="btn-group">
                 <button class="btn btn-md dropdown-toggle"
                         type="button"
@@ -76,16 +92,37 @@
             </div>
             <div class="cdf-hero-side">
                 {% if centro.codigo_cdi %}<span class="cdf-pill cdf-pill--gold">N° {{ centro.codigo_cdi }}</span>{% endif %}
-                <span class="cdf-pill cdf-pill--success">Activo</span>
+                <span class="cdf-pill {% if centro.estado == 'activo' %}cdf-pill--success{% elif centro.estado == 'pendiente' %}cdf-pill--gold{% else %}cdf-pill--muted{% endif %}"
+                      id="cdiEstadoPill">{{ centro.get_estado_display }}</span>
+                {% if dias_apertura %}
+                    {% with ultimo=dias_apertura.ultimo %}
+                        <span class="cdf-pill {% if not ultimo %}cdf-pill--muted{% elif ultimo.valor == 'si' %}cdf-pill--success{% else %}cdf-pill--danger{% endif %}"
+                              id="cdiDiasAperturaPill"
+                              title="¿El CDI abrió el 90% o más de los días de apertura previstos?">
+                            {% if ultimo %}
+                                Días de apertura {{ ultimo.periodo_display }}: {{ ultimo.valor_display }}
+                            {% else %}
+                                Días de apertura: Sin dato
+                            {% endif %}
+                        </span>
+                    {% endwith %}
+                    {% if dias_apertura.pendientes %}
+                        <span class="cdf-pill cdf-pill--gold" id="cdiDiasAperturaPendiente" title="Meses abiertos sin cargar: {% for mes in dias_apertura.pendientes %}{{ mes.nombre }}{% if not forloop.last %}, {% endif %}{% endfor %}">
+                            Días de apertura: Pendiente
+                        </span>
+                    {% endif %}
+                {% endif %}
             </div>
             <div class="cdi-hero-stats">
                 <div class="cdi-hero-stat">
                     <b>{{ nomina_total }}</b><span>Nómina</span>
                 </div>
-                <div class="cdi-hero-stat-sep"></div>
-                <div class="cdi-hero-stat">
-                    <b>{{ trabajadores|length }}</b><span>Trabajadores</span>
-                </div>
+                {% if puede_ver_trabajadores %}
+                    <div class="cdi-hero-stat-sep"></div>
+                    <div class="cdi-hero-stat">
+                        <b>{{ trabajadores|length }}</b><span>Trabajadores</span>
+                    </div>
+                {% endif %}
                 {% if cdi_formularios_visible and request.user|has_perm_code:'centrodeinfancia.view_formulariocdi' %}
                     <div class="cdi-hero-stat-sep"></div>
                     <div class="cdi-hero-stat">
@@ -518,78 +555,80 @@
             </div>
         </div>
 
-        <!-- 4) TRABAJADORES -->
-        <div class="cdf-card">
-            <div class="cdf-card-head">
-                <i class="bi bi-person-badge"></i>
-                <span>Trabajadores</span>
-                <div class="cdf-head-tools">
-                    <input id="trabajadorSearch"
-                           type="search"
-                           class="cdf-search"
-                           placeholder="Buscar trabajador…" />
-                    {% if puede_editar_trabajadores %}
-                        <a href="{% url 'centrodeinfancia_trabajador_crear' centro.id %}"
-                           class="cdf-btn cdf-btn--gold">Agregar trabajador</a>
-                    {% endif %}
+        <!-- 4) TRABAJADORES: solo con la regla de la Fuerza de Trabajo (#2943) -->
+        {% if puede_ver_trabajadores %}
+            <div class="cdf-card">
+                <div class="cdf-card-head">
+                    <i class="bi bi-person-badge"></i>
+                    <span>Trabajadores</span>
+                    <div class="cdf-head-tools">
+                        <input id="trabajadorSearch"
+                               type="search"
+                               class="cdf-search"
+                               placeholder="Buscar trabajador…" />
+                        {% if puede_crear_trabajadores %}
+                            <a href="{% url 'centrodeinfancia_trabajador_crear' centro.id %}"
+                               class="cdf-btn cdf-btn--gold">Agregar trabajador</a>
+                        {% endif %}
+                    </div>
+                </div>
+                <div class="cdf-tbl-scroll">
+                    <table class="cdf-table" id="tablaTrabajadores">
+                        <thead>
+                            <tr>
+                                <th>Apellido y nombre</th>
+                                <th>Subcomponente</th>
+                                <th>Función</th>
+                                <th>Fecha de carga</th>
+                                <th>Acciones</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for trabajador in trabajadores %}
+                                <tr>
+                                    <td>{{ trabajador.apellido }}, {{ trabajador.nombre }}</td>
+                                    <td>{{ trabajador.get_subcomponente_display|default:"-" }}</td>
+                                    <td>
+                                        {% if trabajador.funcion_cdi %}
+                                            {{ trabajador.get_funcion_cdi_display }}
+                                        {% elif trabajador.funcion_egp %}
+                                            {{ trabajador.get_funcion_egp_display }}
+                                        {% else %}
+                                            -
+                                        {% endif %}
+                                    </td>
+                                    <td>{{ trabajador.fecha_carga|default:"-" }}</td>
+                                    <td>
+                                        <div class="cdf-actions">
+                                            <a href="{% url 'centrodeinfancia_trabajador_ver' centro.id trabajador.id %}"
+                                               class="cdf-btn cdf-btn--primary">Ver</a>
+                                            {% if puede_editar_trabajadores %}
+                                                <a href="{% url 'centrodeinfancia_trabajador_editar' centro.id trabajador.id %}"
+                                                   class="cdf-btn cdf-btn--gold">Editar</a>
+                                            {% endif %}
+                                            {% if puede_eliminar_trabajadores %}
+                                                <button type="button"
+                                                        class="cdf-btn cdf-btn--danger trabajador-eliminar-btn"
+                                                        data-bs-toggle="modal"
+                                                        data-bs-target="#modalEliminarTrabajador"
+                                                        data-delete-url="{% url 'centrodeinfancia_trabajador_eliminar' centro.id trabajador.id %}"
+                                                        data-full-name="{{ trabajador.apellido }}, {{ trabajador.nombre }}">
+                                                    Eliminar
+                                                </button>
+                                            {% endif %}
+                                        </div>
+                                    </td>
+                                </tr>
+                            {% empty %}
+                                <tr>
+                                    <td colspan="5" class="text-center cdf-td-muted py-3">No hay trabajadores asociados a este centro.</td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
                 </div>
             </div>
-            <div class="cdf-tbl-scroll">
-                <table class="cdf-table" id="tablaTrabajadores">
-                    <thead>
-                        <tr>
-                            <th>Apellido y nombre</th>
-                            <th>Subcomponente</th>
-                            <th>Función</th>
-                            <th>Fecha de carga</th>
-                            <th>Acciones</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {% for trabajador in trabajadores %}
-                            <tr>
-                                <td>{{ trabajador.apellido }}, {{ trabajador.nombre }}</td>
-                                <td>{{ trabajador.get_subcomponente_display|default:"-" }}</td>
-                                <td>
-                                    {% if trabajador.funcion_cdi %}
-                                        {{ trabajador.get_funcion_cdi_display }}
-                                    {% elif trabajador.funcion_egp %}
-                                        {{ trabajador.get_funcion_egp_display }}
-                                    {% else %}
-                                        -
-                                    {% endif %}
-                                </td>
-                                <td>{{ trabajador.fecha_carga|default:"-" }}</td>
-                                <td>
-                                    <div class="cdf-actions">
-                                        <a href="{% url 'centrodeinfancia_trabajador_ver' centro.id trabajador.id %}"
-                                           class="cdf-btn cdf-btn--primary">Ver</a>
-                                        {% if puede_editar_trabajadores %}
-                                            <a href="{% url 'centrodeinfancia_trabajador_editar' centro.id trabajador.id %}"
-                                               class="cdf-btn cdf-btn--gold">Editar</a>
-                                        {% endif %}
-                                        {% if puede_eliminar_trabajadores %}
-                                            <button type="button"
-                                                    class="cdf-btn cdf-btn--danger trabajador-eliminar-btn"
-                                                    data-bs-toggle="modal"
-                                                    data-bs-target="#modalEliminarTrabajador"
-                                                    data-delete-url="{% url 'centrodeinfancia_trabajador_eliminar' centro.id trabajador.id %}"
-                                                    data-full-name="{{ trabajador.apellido }}, {{ trabajador.nombre }}">
-                                                Eliminar
-                                            </button>
-                                        {% endif %}
-                                    </div>
-                                </td>
-                            </tr>
-                        {% empty %}
-                            <tr>
-                                <td colspan="5" class="text-center cdf-td-muted py-3">No hay trabajadores asociados a este centro.</td>
-                            </tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
-            </div>
-        </div>
+        {% endif %}
 
         <!-- 5) FORMULARIOS -->
         {% if cdi_formularios_visible and request.user|has_perm_code:'centrodeinfancia.view_formulariocdi' %}
@@ -877,6 +916,238 @@
                                 <button type="submit" class="btn btn-primary">Guardar intervención</button>
                             </div>
                         </form>
+                    </div>
+                </div>
+            </div>
+        {% endif %}
+
+        {% if puede_cambiar_estado_cdi %}
+            <div class="modal fade"
+                 id="modalEstadoCentro"
+                 tabindex="-1"
+                 aria-labelledby="modalEstadoCentroLabel"
+                 aria-hidden="true">
+                <div class="modal-dialog modal-dialog-centered cdi-estado-modal">
+                    <div class="modal-content">
+                        <form method="post"
+                              action="{% url 'centrodeinfancia_estado' centro.id %}"
+                              id="centroEstadoForm">
+                            {% csrf_token %}
+                            <div class="modal-header">
+                                <h5 class="modal-title" id="modalEstadoCentroLabel">Estado del CDI</h5>
+                                <button type="button"
+                                        class="btn-close btn-close-white"
+                                        data-bs-dismiss="modal"
+                                        aria-label="Cerrar"></button>
+                            </div>
+                            <div class="modal-body">
+                                <fieldset>
+                                    <legend class="cdi-estado-legend">
+                                        Elegí el estado de <strong>«{{ centro.nombre }}»</strong>
+                                    </legend>
+                                    <div class="cdi-estado-opciones">
+                                        {% for valor, etiqueta in estados_cdi %}
+                                            <label class="cdi-estado-opcion" for="centroEstado-{{ valor }}">
+                                                <input class="form-check-input"
+                                                       type="radio"
+                                                       name="estado"
+                                                       id="centroEstado-{{ valor }}"
+                                                       value="{{ valor }}"
+                                                       {% if centro.estado == valor %}checked{% endif %}
+                                                       required />
+                                                <span class="cdi-estado-opcion__nombre">{{ etiqueta }}</span>
+                                                <span class="cdi-estado-dot cdi-estado-dot--{{ valor }}" aria-hidden="true"></span>
+                                            </label>
+                                        {% endfor %}
+                                    </div>
+                                </fieldset>
+                                <p class="cdi-estado-nota mb-0">
+                                    <i class="bi bi-info-circle" aria-hidden="true"></i>
+                                    <span>Un CDI en Pendiente o Baja no figura en los PDF descargables, ni él ni sus trabajadores ni su nómina. El cambio queda registrado en el historial.</span>
+                                </p>
+                            </div>
+                            <div class="modal-footer">
+                                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                                <button type="submit" class="btn btn-primary" id="centroEstadoConfirmar">Confirmar</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        {% endif %}
+
+        {% if puede_cambiar_dias_apertura_cdi or puede_corregir_dias_apertura_cdi %}
+            <div class="modal fade"
+                 id="modalDiasApertura"
+                 tabindex="-1"
+                 aria-labelledby="modalDiasAperturaLabel"
+                 aria-hidden="true">
+                <div class="modal-dialog modal-dialog-centered cdi-estado-modal">
+                    <div class="modal-content">
+                        <div class="modal-header">
+                            <h5 class="modal-title" id="modalDiasAperturaLabel">Días de apertura</h5>
+                            <button type="button"
+                                    class="btn-close btn-close-white"
+                                    data-bs-dismiss="modal"
+                                    aria-label="Cerrar"></button>
+                        </div>
+                        <div class="modal-body">
+                            {% if puede_cambiar_dias_apertura_cdi %}
+                                {% if dias_apertura.sin_meses_funcionamiento %}
+                                    <p class="cdi-estado-nota" id="diasAperturaSinMeses">
+                                        <i class="bi bi-exclamation-triangle" aria-hidden="true"></i>
+                                        <span>El CDI no tiene cargados sus meses de funcionamiento. Completalos desde Editar.</span>
+                                    </p>
+                                {% endif %}
+                                {% if dias_apertura.pendientes %}
+                                    <form method="post"
+                                          action="{% url 'centrodeinfancia_dias_apertura' centro.id %}"
+                                          id="diasAperturaForm">
+                                        {% csrf_token %}
+                                        <div class="cdi-dias-campo">
+                                            <label class="cdi-estado-legend d-block" for="diasAperturaPeriodo">Mes</label>
+                                            <select class="cdf-input" name="periodo" id="diasAperturaPeriodo" required>
+                                                {% for mes in dias_apertura.pendientes %}<option value="{{ mes.periodo }}">{{ mes.nombre }}</option>{% endfor %}
+                                            </select>
+                                        </div>
+                                        <fieldset>
+                                            <legend class="cdi-estado-legend">El CDI abrió el 90% o más de los días de apertura previstos</legend>
+                                            <div class="cdi-estado-opciones cdi-dias-opciones">
+                                                <label class="cdi-estado-opcion" for="diasApertura-si">
+                                                    <input class="form-check-input"
+                                                           type="radio"
+                                                           name="abrio_90"
+                                                           id="diasApertura-si"
+                                                           value="si"
+                                                           required />
+                                                    <span class="cdi-estado-opcion__nombre">Sí</span>
+                                                    <span class="cdi-estado-dot cdi-estado-dot--si" aria-hidden="true"></span>
+                                                </label>
+                                                <label class="cdi-estado-opcion" for="diasApertura-no">
+                                                    <input class="form-check-input"
+                                                           type="radio"
+                                                           name="abrio_90"
+                                                           id="diasApertura-no"
+                                                           value="no"
+                                                           required />
+                                                    <span class="cdi-estado-opcion__nombre">No</span>
+                                                    <span class="cdi-estado-dot cdi-estado-dot--no" aria-hidden="true"></span>
+                                                </label>
+                                            </div>
+                                        </fieldset>
+                                        <p class="cdi-estado-nota mb-0" id="diasAperturaAviso">
+                                            <i class="bi bi-info-circle" aria-hidden="true"></i>
+                                            <span>Una vez confirmada, la respuesta no se puede modificar.</span>
+                                        </p>
+                                    </form>
+                                {% else %}
+                                    <p class="cdi-estado-nota mb-0" id="diasAperturaSinPendientes">
+                                        <i class="bi bi-info-circle" aria-hidden="true"></i>
+                                        <span>No hay meses para cargar. Se puede cargar el mes anterior y el mes en curso, solo si el CDI funciona en ese mes y todavía no tiene respuesta.</span>
+                                    </p>
+                                {% endif %}
+                            {% endif %}
+                            {% if dias_apertura.historial %}
+                                <div class="table-responsive cdi-dias-historial">
+                                    <table class="table table-sm" id="diasAperturaHistorial">
+                                        <caption class="caption-top">Meses cargados</caption>
+                                        <thead>
+                                            <tr>
+                                                <th scope="col">Mes</th>
+                                                <th scope="col">Respuesta</th>
+                                                <th scope="col">Cargado</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            {% for mes in dias_apertura.historial %}
+                                                <tr>
+                                                    <td>{{ mes.periodo_display }}</td>
+                                                    <td>{{ mes.valor_display }}</td>
+                                                    <td>
+                                                        {{ mes.fecha_registro }} por {{ mes.registrado_por }}
+                                                        {% if mes.correccion %}
+                                                            <span class="cdi-dias-correccion-nota">Corregido el {{ mes.correccion.fecha }} por {{ mes.correccion.por }}: {{ mes.correccion.motivo }}</span>
+                                                        {% endif %}
+                                                    </td>
+                                                </tr>
+                                            {% endfor %}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            {% elif not puede_cambiar_dias_apertura_cdi %}
+                                <p class="cdi-estado-nota mb-0" id="diasAperturaSinCargados">
+                                    <i class="bi bi-info-circle" aria-hidden="true"></i>
+                                    <span>El CDI todavía no cargó ningún mes: no hay nada para corregir.</span>
+                                </p>
+                            {% endif %}
+                            {% if puede_corregir_dias_apertura_cdi and dias_apertura.historial %}
+                                <form method="post"
+                                      action="{% url 'centrodeinfancia_dias_apertura_corregir' centro.id %}"
+                                      id="diasAperturaCorregirForm"
+                                      class="cdi-dias-correccion">
+                                    {% csrf_token %}
+                                    <h6 class="cdi-estado-legend">Corregir un mes cargado</h6>
+                                    <div class="cdi-dias-campo">
+                                        <label class="cdi-estado-legend d-block" for="diasAperturaCorregirPeriodo">Mes</label>
+                                        <select class="cdf-input"
+                                                name="periodo"
+                                                id="diasAperturaCorregirPeriodo"
+                                                required>
+                                            {% for mes in dias_apertura.historial %}
+                                                <option value="{{ mes.periodo }}">{{ mes.periodo_display }} ({{ mes.valor_display }})</option>
+                                            {% endfor %}
+                                        </select>
+                                    </div>
+                                    <fieldset>
+                                        <legend class="cdi-estado-legend">Respuesta correcta</legend>
+                                        <div class="cdi-estado-opciones cdi-dias-opciones">
+                                            <label class="cdi-estado-opcion" for="diasAperturaCorregir-si">
+                                                <input class="form-check-input"
+                                                       type="radio"
+                                                       name="abrio_90"
+                                                       id="diasAperturaCorregir-si"
+                                                       value="si"
+                                                       required />
+                                                <span class="cdi-estado-opcion__nombre">Sí</span>
+                                                <span class="cdi-estado-dot cdi-estado-dot--si" aria-hidden="true"></span>
+                                            </label>
+                                            <label class="cdi-estado-opcion" for="diasAperturaCorregir-no">
+                                                <input class="form-check-input"
+                                                       type="radio"
+                                                       name="abrio_90"
+                                                       id="diasAperturaCorregir-no"
+                                                       value="no"
+                                                       required />
+                                                <span class="cdi-estado-opcion__nombre">No</span>
+                                                <span class="cdi-estado-dot cdi-estado-dot--no" aria-hidden="true"></span>
+                                            </label>
+                                        </div>
+                                    </fieldset>
+                                    <div class="cdi-dias-campo">
+                                        <label class="cdi-estado-legend d-block" for="diasAperturaCorregirMotivo">Motivo</label>
+                                        <textarea class="cdf-input"
+                                                  name="motivo"
+                                                  id="diasAperturaCorregirMotivo"
+                                                  rows="2"
+                                                  maxlength="500"
+                                                  required></textarea>
+                                    </div>
+                                    <p class="cdi-estado-nota" id="diasAperturaCorregirAviso">
+                                        <i class="bi bi-info-circle" aria-hidden="true"></i>
+                                        <span>La corrección queda registrada con tu usuario, la fecha y el motivo.</span>
+                                    </p>
+                                    <div class="text-end">
+                                        <button type="submit" class="btn btn-warning">Corregir</button>
+                                    </div>
+                                </form>
+                            {% endif %}
+                        </div>
+                        <div class="modal-footer">
+                            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                            {% if puede_cambiar_dias_apertura_cdi and dias_apertura.pendientes %}
+                                <button type="submit" class="btn btn-primary" form="diasAperturaForm">Confirmar</button>
+                            {% endif %}
+                        </div>
                     </div>
                 </div>
             </div>
@@ -1268,6 +1539,7 @@
                 });
             }
             {% endif %}
+
         });
     </script>
 {% endblock %}

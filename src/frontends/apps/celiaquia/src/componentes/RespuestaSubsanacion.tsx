@@ -1,178 +1,225 @@
 import { useRef, useState } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Alert from "@mui/material/Alert";
 import Button from "@mui/material/Button";
-import Chip from "@mui/material/Chip";
+import MenuItem from "@mui/material/MenuItem";
+import Card from "@mui/material/Card";
+import CardContent from "@mui/material/CardContent";
+import Paper from "@mui/material/Paper";
+import Stack from "@mui/material/Stack";
 import TextField from "@mui/material/TextField";
-import Typography from "@mui/material/Typography";
-import AttachFileIcon from "@mui/icons-material/AttachFile";
-import { Stack } from "@sisoc/ui";
+import AddIcon from "@mui/icons-material/Add";
+import { FileField, SectionHeader, useNotify } from "@sisoc/ui/ds";
 import { mensajeDeError } from "@sisoc/api";
 import { api } from "../api";
+import { FORMATOS_DOCUMENTO, MAX_ARCHIVO_BYTES } from "./detalle/formato";
 
-/** Los mismos formatos que acepta la pantalla Django. */
-const FORMATOS = ".pdf,.jpg,.jpeg,.png";
+const MAX_DESCRIPCION = 255;
+
+type Respuesta = { key: number; archivo: File | null; observacionId: string; descripcion: string };
+
+/** Fallo de una subida, con lo que ya había quedado guardado. */
+class SubidaFallida extends Error {
+  constructor(
+    readonly subidos: string[],
+    readonly fallido: string,
+    readonly pendientes: string[],
+    readonly causa: unknown,
+  ) {
+    super(mensajeDeError(causa));
+  }
+}
+
+const nombreDe = (r: Respuesta) => r.archivo?.name ?? "archivo";
+
+/** Plain-language account of what was stored and what was not. */
+function textoDeFallo({ subidos, fallido, pendientes, message }: SubidaFallida) {
+  const partes = [
+    subidos.length > 0 ? `Ya se subió: ${subidos.join(", ")}.` : "",
+    `No se pudo subir: ${fallido} (${message}).`,
+    pendientes.length > 0 ? `Falta subir: ${pendientes.join(", ")}.` : "",
+    "Tocá Confirmar subsanación para reintentar: solo se vuelve a subir lo que falta.",
+  ];
+  return partes.filter(Boolean).join(" ");
+}
+
+const respuestaVacia = (key: number): Respuesta => ({ key, archivo: null, observacionId: "", descripcion: "" });
 
 /**
- * Respuesta de la provincia a una subsanación.
+ * Respuesta de la provincia a una subsanación (N14).
  *
- * Solo aparece cuando el legajo está en SUBSANAR: el back lo exige
- * (`SubsanacionService.exigir_puede_responder`) y mostrar el formulario
- * cuando no corresponde solo lleva a un 400.
+ * Un solo camino para todas las observaciones, también las de identidad:
+ * archivos apilables, cada uno con "Responde a" y una descripción de hasta 255
+ * caracteres. Confirmar la subsanación exige al menos un archivo: sube cada
+ * respuesta y después pasa el legajo a revisión técnica.
  *
- * Los archivos son **evidencia nueva**: no reemplazan la documentación
- * original del legajo, se suman. Por eso se adjuntan varios de una vez.
+ * Las respuestas se suben de a una. Las que ya quedaron guardadas se recuerdan
+ * (por clave de fila) y un reintento no las vuelve a subir; el formulario no se
+ * borra al fallar. La subsanación se confirma una sola vez, con todo subido.
+ *
+ * Solo aparece cuando el legajo está en SUBSANAR (lo exige el back).
  */
 export function RespuestaSubsanacion({
   legajoId,
   expedienteId,
-  motivo,
   deshabilitado = false,
+  onCancelar,
+  onConfirmada,
 }: {
   legajoId: number;
   expedienteId: number;
-  motivo?: string | null;
   deshabilitado?: boolean;
+  /** "Cancelar" del pie de la página: vuelve sin confirmar. */
+  onCancelar?: () => void;
+  /** Se llama cuando la subsanación quedó confirmada. */
+  onConfirmada?: () => void;
 }) {
   const queryClient = useQueryClient();
-  const input = useRef<HTMLInputElement | null>(null);
-  const [archivos, setArchivos] = useState<File[]>([]);
-  const [descripcion, setDescripcion] = useState("");
+  const notify = useNotify();
+  const [respuestas, setRespuestas] = useState<Respuesta[]>([respuestaVacia(0)]);
+  const [siguiente, setSiguiente] = useState(1);
   const [error, setError] = useState("");
-  const [aviso, setAviso] = useState("");
+  // Filas ya subidas: se salta en el reintento. Ref para leerlo dentro del bucle sin esperar un render.
+  const subidas = useRef(new Set<number>());
+
+  // Las observaciones abiertas para "Responde a". Si el servidor no las
+  // entrega, la respuesta vale para todas.
+  const observaciones = useQuery({
+    queryKey: ["legajo", legajoId, "motivo-preview"],
+    queryFn: () => api.legajos.motivoPreview(legajoId),
+    retry: false,
+  });
+
+  const actualizar = (key: number, cambios: Partial<Respuesta>) => {
+    // Otro archivo en una fila ya subida es una respuesta nueva: hay que subirla.
+    if (cambios.archivo !== undefined) subidas.current.delete(key);
+    setRespuestas((previas) => previas.map((r) => (r.key === key ? { ...r, ...cambios } : r)));
+  };
+
+  const conArchivo = respuestas.filter((r) => r.archivo);
 
   const confirmar = useMutation({
-    mutationFn: () => api.legajos.confirmarSubsanacion(legajoId),
+    mutationFn: async () => {
+      for (const [i, r] of conArchivo.entries()) {
+        if (subidas.current.has(r.key)) continue;
+        try {
+          await api.legajos.responderSubsanacion(legajoId, [r.archivo as File], {
+            descripcion: r.descripcion.trim() || undefined,
+            observacion_id: r.observacionId ? Number(r.observacionId) : undefined,
+          });
+        } catch (e) {
+          throw new SubidaFallida(
+            conArchivo.filter((x) => subidas.current.has(x.key)).map(nombreDe),
+            nombreDe(r),
+            conArchivo.slice(i + 1).filter((x) => !subidas.current.has(x.key)).map(nombreDe),
+            e,
+          );
+        }
+        subidas.current.add(r.key);
+      }
+      await api.legajos.confirmarSubsanacion(legajoId);
+    },
     onSuccess: () => {
       setError("");
-      setAviso("Subsanación confirmada: el legajo vuelve a revisión técnica.");
-      queryClient.invalidateQueries({
-        queryKey: ["expediente", expedienteId, "legajos"],
-      });
+      notify(`Subsanación del legajo ${legajoId} confirmada`);
+      queryClient.invalidateQueries({ queryKey: ["expediente", expedienteId] });
+      onConfirmada?.();
     },
-    onError: (e) => setError(mensajeDeError(e)),
+    onError: (e) => setError(e instanceof SubidaFallida ? textoDeFallo(e) : mensajeDeError(e)),
   });
 
-  const responder = useMutation({
-    mutationFn: () =>
-      api.legajos.responderSubsanacion(legajoId, archivos, {
-        descripcion: descripcion.trim() || undefined,
-      }),
-    onSuccess: (r) => {
-      setError("");
-      setAviso(
-        `${r.detail ?? "Archivos cargados."} ` +
-          "Falta confirmar para que vuelva a revisión técnica.",
-      );
-      setArchivos([]);
-      setDescripcion("");
-      queryClient.invalidateQueries({
-        queryKey: ["expediente", expedienteId, "legajos"],
-      });
-    },
-    onError: (e) => setError(mensajeDeError(e)),
-  });
+  const bloqueado = deshabilitado || confirmar.isPending;
 
   return (
-    <Stack spacing={1.5}>
-      <Stack spacing={0.5}>
-        <Typography variant="captionBold" color="text.secondary">
-          Subsanación solicitada
-        </Typography>
-        <Typography variant="body2">
-          {motivo || "Sin motivo registrado."}
-        </Typography>
-      </Stack>
+    <>
+      <Card component="section" aria-label="Tu respuesta">
+        <CardContent>
+          <Stack spacing={2}>
+            <SectionHeader
+              title="Tu respuesta"
+              subtitle="Sumá uno o más archivos e indicá a qué observación responde cada uno."
+            />
+            {error ? (
+              <Alert severity="error" onClose={() => setError("")}>
+                {error}
+              </Alert>
+            ) : null}
 
-      {error ? (
-        <Alert severity="error" onClose={() => setError("")}>
-          {error}
-        </Alert>
-      ) : null}
-      {aviso ? (
-        <Alert severity="success" onClose={() => setAviso("")}>
-          {aviso}
-        </Alert>
-      ) : null}
+            {respuestas.map((r) => (
+              <Paper key={r.key} variant="outlined" sx={{ p: 2 }}>
+                <Stack spacing={2}>
+                  <FileField
+                    label="Archivo de respuesta"
+                    value={r.archivo}
+                    onChange={(archivo) => actualizar(r.key, { archivo })}
+                    accept={FORMATOS_DOCUMENTO}
+                    maxSizeBytes={MAX_ARCHIVO_BYTES}
+                    helperText="PDF, JPG o PNG, hasta 10 MB"
+                    disabled={bloqueado}
+                  />
+                  <Stack direction={{ xs: "column", md: "row" }} spacing={2}>
+                    <TextField
+                      select
+                      label="Responde a"
+                      value={r.observacionId}
+                      onChange={(e) => actualizar(r.key, { observacionId: e.target.value })}
+                      disabled={bloqueado}
+                      sx={{ minWidth: { md: 240 } }}
+                    >
+                      <MenuItem value="">Todas las observaciones</MenuItem>
+                      {(observaciones.data?.opciones ?? []).map((o) => (
+                        <MenuItem key={o.id} value={String(o.id)}>
+                          {o.etiqueta}
+                        </MenuItem>
+                      ))}
+                    </TextField>
+                    <TextField
+                      label="Descripción"
+                      value={r.descripcion}
+                      onChange={(e) => actualizar(r.key, { descripcion: e.target.value })}
+                      disabled={bloqueado}
+                      fullWidth
+                      slotProps={{ htmlInput: { maxLength: MAX_DESCRIPCION } }}
+                      helperText={`Hasta ${MAX_DESCRIPCION} caracteres`}
+                    />
+                  </Stack>
+                </Stack>
+              </Paper>
+            ))}
 
-      <input
-        ref={input}
-        type="file"
-        accept={FORMATOS}
-        multiple
-        hidden
-        onChange={(e) => {
-          setArchivos(Array.from(e.target.files ?? []));
-          e.target.value = "";
-        }}
-      />
+            <Stack direction="row" sx={{ justifyContent: "flex-start" }}>
+              <Button
+                variant="text"
+                startIcon={<AddIcon />}
+                disabled={bloqueado}
+                onClick={() => {
+                  setRespuestas((previas) => [...previas, respuestaVacia(siguiente)]);
+                  setSiguiente((n) => n + 1);
+                }}
+              >
+                Agregar archivo
+              </Button>
+            </Stack>
+          </Stack>
+        </CardContent>
+      </Card>
 
-      <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
-        <Button
-          size="small"
-          variant="outlined"
-          startIcon={<AttachFileIcon />}
-          disabled={deshabilitado || responder.isPending}
-          onClick={() => input.current?.click()}
-        >
-          Adjuntar evidencia
-        </Button>
-        {archivos.map((a) => (
-          <Chip
-            key={a.name}
-            size="small"
-            label={a.name}
-            onDelete={() =>
-              setArchivos((previos) => previos.filter((x) => x !== a))
-            }
-          />
-        ))}
-      </Stack>
-
-      <TextField
-        size="small"
-        multiline
-        minRows={2}
-        label="Descripción (opcional)"
-        value={descripcion}
-        onChange={(e) => setDescripcion(e.target.value)}
-        disabled={deshabilitado || responder.isPending}
-      />
-
-      <Stack direction="row" spacing={1} alignItems="center">
+      {/* Pie de la página, fuera de la tarjeta (Figma). */}
+      <Stack direction="row" spacing={1} sx={{ justifyContent: "flex-end" }}>
+        {onCancelar ? (
+          <Button variant="text" onClick={onCancelar} disabled={bloqueado}>
+            Cancelar
+          </Button>
+        ) : null}
         <Button
           variant="contained"
-          size="small"
-          disabled={
-            deshabilitado || responder.isPending || archivos.length === 0
-          }
-          onClick={() => responder.mutate()}
-        >
-          {responder.isPending ? "Enviando…" : "Enviar respuesta"}
-        </Button>
-        {archivos.length === 0 ? (
-          <Typography variant="caption" color="text.secondary">
-            Adjuntá al menos un archivo
-          </Typography>
-        ) : null}
-      </Stack>
-
-      <Stack spacing={0.5}>
-        <Button
-          variant="outlined"
-          size="small"
-          color="success"
-          disabled={deshabilitado || confirmar.isPending}
+          disabled={deshabilitado || conArchivo.length === 0}
+          loading={confirmar.isPending}
           onClick={() => confirmar.mutate()}
-          sx={{ alignSelf: "flex-start" }}
         >
-          {confirmar.isPending ? "Confirmando…" : "Confirmar subsanación"}
+          Confirmar subsanación
         </Button>
-        <Typography variant="caption" color="text.secondary">
-          Subir la evidencia no alcanza: hasta que no confirmes, el legajo sigue
-          en SUBSANAR y no se puede aprobar ni rechazar.
-        </Typography>
       </Stack>
-    </Stack>
+    </>
   );
 }

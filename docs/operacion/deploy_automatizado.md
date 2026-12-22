@@ -23,9 +23,11 @@ correspondiente. El runner local:
    workflow, antes de bajar Docker;
 4. ejecuta `deploy_verified.sh`, que registra la revision previa, refresca
    solo SISOC y valida migraciones y healthcheck;
-5. si falla el refresh o su verificacion, vuelve automaticamente al commit
-   anterior, reconstruye el stack y verifica la recuperacion. Las migraciones
-   de base de datos no se revierten automaticamente.
+5. si falla antes del corte (por ejemplo, un build), solo restaura el checkout:
+   la version activa no cambio. Si falla despues del corte, vuelve
+   automaticamente al commit anterior, reconstruye el stack y verifica la
+   recuperacion (ver [Rollback](#rollback)). Las migraciones de base de datos
+   no se revierten automaticamente.
 
 En **QA**, el workflow primero hace un fetch limitado de `development`, verifica
 que sea el SHA del evento y aplica `merge --ff-only` antes del downtime. Luego
@@ -101,6 +103,69 @@ almacenamiento ni datos pendientes de sincronización.
 Las plantillas de la skill contienen la matriz y la secuencia operativa. La
 restricción de no mergear ni armar PRs finales y el ciclo semanal HML se conservan
 para SISOC; no describen los PRs satélite ya mergeados durante el pre-deploy.
+
+## Front v2 SISOC (`front_sisoc`)
+
+El servicio `front_sisoc` (imagen de `docker/frontends/Dockerfile` con `APP=sisoc`) sirve el build React compartido en
+`/v2/sisoc/` y `/v2/sisoc/assets/`. El core lo proxea con el upstream `sisoc` de `FRONTEND_V2_UPSTREAMS`
+(`FRONT_SISOC_ORIGIN`, por defecto `http://front_sisoc:8080`). `deploy.yml` verifica `/v2/sisoc/` en QA, HML y producción.
+
+Las entradas `web_preview_*` leen un build congelado (`index.html` + `assets/`) que reciben por argumento; el setting
+`SISOC_REACT_BUILD_DIR` apunta a esa carpeta (vacío por defecto: sin build congelado). El stage `export` de
+`docker/frontends/Dockerfile` deja solo el `dist` para copiarlo a la imagen de cada runtime que monte entradas.
+
+Como ese build vive dentro de las imágenes de Django, un cambio en `src/frontends/apps/sisoc/`, en los paquetes compartidos,
+la configuración o el lockfile de `src/frontends/`, o en `src/scripts/frontends/` no alcanza con recrear `front_sisoc`:
+`deploy_targets.py` suma el core (`@core`) y todo servicio que declara `SISOC_REACT_BUILD_DIR` en
+`docker/compose/docker-compose.deploy.yml` (con los procesos que corren su mismo código). El resto de las apps (`inet`, `vpsl`,
+`celiaquia`) sigue desplegando solo su `front_<x>`.
+
+
+## Activación de las pantallas React por vertical (#2785)
+
+Las pantallas migradas están **activas por defecto**: sin la variable `REACT_VERTICALES_ACTIVAS` se montan todas las
+claves de `react_activation.REGISTRO`, siempre que el entorno tenga el build congelado. Se controlan con
+`REACT_VERTICALES_ACTIVAS` en el core y en los runtimes. Claves: `core` (páginas del core), `insumos`, `ciudadanos`, `audittrail`, `dashboard`,
+`encuestas`, `usuarios`, `pas`, `vat`, `cdi`, `cdf`, `comedores`, `dispositivos`, `inspecciones`, `ocr`
+(`src/backends/kernel/core/react_activation.py`). 
+
+| Valor de `REACT_VERTICALES_ACTIVAS` | Resultado |
+| --- | --- |
+| sin definir | todas las claves activas |
+| `ninguna` (o definida y vacía) | nada se monta: ruteo idéntico al anterior, Django sirve todo |
+| lista (`pas,cdi`) | solo esas claves |
+
+Sin build congelado (`SISOC_REACT_BUILD_DIR` sin `index.html`) no se monta nada, con cualquier valor. **Producción
+también recibe React al promover**, salvo que ese entorno defina `REACT_VERTICALES_ACTIVAS=ninguna` (o una lista).
+Ojo: un `env_file` o un compose que pase la variable vacía (`REACT_VERTICALES_ACTIVAS=`) la apaga.
+
+Requisitos por entorno, antes de la primera vertical:
+
+1. Imagen con el build congelado: `SISOC_REACT_BUILD_DIR=/opt/sisoc-react` en el core y en los runtimes, y
+   `front_sisoc` respondiendo en `/v2/sisoc/` (lo verifica `deploy.yml`).
+2. G1: el mismo `SECRET_KEY` (y `SECRET_KEY_FALLBACKS`) en el core y en todos los runtimes, `SISOC_BACKEND` correcto
+   en cada runtime, gunicorn con `RAW_URI` y timeouts 75 s (core) / 65 s (runtimes). G1 no se probó todavía con
+   nginx ni con carga real: mirar errores 403/503 de `/api/web/` en los logs durante la primera activación.
+
+Encendido de una vertical (QA, luego HML, luego producción):
+
+1. Por defecto ya está activa. Para limitar un entorno, definir `REACT_VERTICALES_ACTIVAS` con las claves deseadas y reiniciar el core y el runtime de esa vertical.
+2. Recorrer las pantallas de la vertical con un usuario con permisos y con uno sin permisos: mismas pantallas,
+   mismos permisos y mensajes que en Django; exportaciones y descargas siguen funcionando.
+3. Dejar registrado en `docs/registro/` la fecha, el entorno y el retorno ("Retorno: quitar la clave y reiniciar").
+
+Vuelta atrás: definir `REACT_VERTICALES_ACTIVAS=ninguna` (o quitar la clave de la lista) y reiniciar el core y el runtime;
+Django vuelve a servir las páginas. No hay datos que revertir: las APIs web ejecutan las vistas nativas.
+
+Para probar la primera vertical, empezar por `pas`. La imagen de `backend_pas` incluye también el build de la app de
+DDJJ pública en `/opt/sisoc-pas-react`. El compose de deploy asigna esa ruta a `SISOC_REACT_PAS_BUILD_DIR` solo en PAS.
+Con PAS activo y el build disponible, los enlaces de invitación y la confirmación conservan sus URLs canónicas y se
+renderizan en React sin exigir sesión al invitado. Los assets se sirven bajo `/pas/ddjj/react/assets/`.
+Si se desactiva PAS o falta el build, vuelven las vistas Django. Verificar invitación vigente, enlace usado/vencido,
+confirmación y descarga protegida; el build de la app pública no autoriza acceso al backoffice.
+## Movimiento de documentos CDI en el deploy
+
+`deploy_refresh.sh` ejecuta `mover_documentacion_cdi --aplicar` en el servicio `migrator` (que monta `./media`) despues de las migraciones, en cada deploy que despliega servicios (completo o selectivo, con o sin `MIGRAR`). Es idempotente: los deploys posteriores no mueven nada. Un fallo del comando detiene el deploy; los `CONFLICTO`, `PENDIENTE`, `EN USO`, `FALTANTE` y `OMITIDO` se listan con el prefijo `[REVISAR-CDI]` en el log sin fallarlo. El deploy no toma backup de `media/`. Detalle y reversa en `docs/operacion/comandos_administracion.md` (seccion "Centro de infancia (CDI)"). El cierre de `/media/cdi/` en Nginx sigue siendo manual por entorno.
 
 ## Inspeccion de talla legacy en produccion
 
@@ -368,9 +433,81 @@ despachan el deploy de forma explícita.
 
 ## Rollback
 
-`deploy_verified.sh` restaura automaticamente el commit anterior cuando falla
-el refresh, `migrate --check` o el healthcheck. Reconstruye el stack anterior
-y verifica nuevamente migraciones y salud antes de informar el resultado.
+`deploy_verified.sh` decide el rollback segun la fase en la que fallo
+(#3091). `deploy_refresh.sh` informa la fase al wrapper en los tres entornos:
+
+| Fase | Que paso | Que hace el wrapper |
+| --- | --- | --- |
+| Antes del corte (`precut`) | Fallo el fast-forward, `compose config`, la planificacion o un build. Los servicios en ejecucion y la base no cambiaron. | Informa `Fallo antes del corte`, restaura solo el checkout (`git reset --hard` a la revision previa) y no recrea servicios. |
+| Despues del corte (`cut`) | Ya empezo `down`, la migracion, el movimiento de documentos CDI o el `up`. | Informa `Fallo despues del corte`, restaura el commit anterior, reconstruye el stack anterior y verifica migraciones y salud. |
+
+El corte empieza justo antes del primer paso que cambia lo que corre o sus
+datos. Construir todas las imagenes queda antes del corte: un build
+interrumpido (por ejemplo, un `SIGKILL`) no toca la version activa.
+
+Este rollback cubre checkout y contenedores, no revierte migraciones de base de
+datos. Para una migracion incompatible se mantiene el procedimiento de
+`docs/operacion/infraestructura.md`, seccion 9, incluyendo el backup acordado.
+Que el checkout vuelva a la revision previa no significa que la base volvio.
+
+### Paralelismo de builds
+
+Compose construye todas las imagenes a la vez. En produccion eso coincidio con
+la interrupcion del build de #3091 (no se confirmo falta de memoria) y la
+recuperacion manual funciono con builds secuenciales. `deploy_refresh.sh`
+construye por lotes segun `DEPLOY_BUILD_PARALLELISM`:
+
+| Valor | Efecto |
+| --- | --- |
+| sin definir | `1` en homologacion y produccion; sin limite en QA y desarrollo |
+| `0` | Sin limite: un solo `docker compose build` como antes |
+| `N` | Lotes de `N` servicios por `docker compose build` |
+
+Se define en el entorno del runner o en el `.env` del checkout. No depende de la
+version de Buildx: el limite propio de Compose (`--parallel`) requiere Buildx
+0.38 o posterior. Si un lote falla, el log dice que servicios fallaron, con que
+codigo y que fue antes del corte.
+
+### Checkout con cambios despues de un fallo
+
+Si una restauracion se interrumpe, el checkout puede quedar con cambios
+tracked o staged. El siguiente deploy se frena antes de tocar Docker o la base e informa
+la cantidad de archivos y los primeros 20. No los descarta solo: podria haber
+cambios manuales.
+
+Recuperacion sin descartar cambios ni tocar datos, configuracion o volumenes:
+
+1. Confirmar que no hay un job de deploy en curso.
+2. Guardar evidencia: `git -C "$APP_ROOT" status --porcelain`,
+   `git -C "$APP_ROOT" rev-parse HEAD` y la revision de las imagenes en uso
+   (ver la verificacion de abajo).
+3. Preservar los cambios en una rama o un archivo de patch fuera del checkout
+   (`git -C "$APP_ROOT" diff HEAD > <ruta-segura>.patch`, que incluye lo
+   staged). Antes de un `stash`,
+   revisar que ningun archivo sin trackear quede en una ruta que el commit
+   destino convierte en directorio o archivo: el `stash` lo borraria.
+4. Con autorizacion del operador, volver el checkout a la revision que corre
+   y relanzar el job del commit aprobado. `.env`, `media/` y los volumenes no
+   son parte del checkout y no se tocan.
+
+### Verificacion del siguiente deploy autorizado
+
+El Summary del job es la primera evidencia, pero el SHA del checkout no prueba
+que los contenedores usen esas imagenes. Con `C` como el comando Compose de
+produccion (`docker compose -f docker/compose/docker-compose.deploy.yml -f
+docker/compose/docker-compose.produccion.yml --project-directory "$APP_ROOT"`):
+
+| Que | Comando | Esperado |
+| --- | --- | --- |
+| SHA del checkout | `git -C "$APP_ROOT" rev-parse HEAD` | El SHA aprobado de `main` |
+| Imagenes en uso | `$C ps -q \| xargs docker inspect --format '{{.Name}} {{.Config.Image}} {{.Image}}'` | Tags `sisoc/*:<SHA>` del deploy, o de un SHA anterior solo en servicios que el plan selectivo no recreo |
+| Migraciones | `SISOC_RELEASE_SHA=<SHA> $C --profile migrate run --rm -T migrator python manage.py migrate --check` | Exit 0 |
+| Salud | `bash "$APP_ROOT/src/scripts/infra/healthcheck_prod.sh"` | Exit 0 |
+| SISOC, VPSL e INET | `$C exec -T front_sisoc wget -q -O /dev/null http://127.0.0.1:8080/v2/sisoc/` (igual con `front_vpsl` en `/v2/vpsl/` y `front_inet` en `/v2/inet/`) | Exit 0 |
+
+Registrar en el issue o PR del release el SHA, los IDs de imagen y el
+resultado de cada fila. Un workflow fallido no significa que cambio la version
+en ejecucion: comprobarla con esta tabla.
 
 Este rollback cubre checkout y contenedores, no revierte migraciones de base de
 datos. Para una migracion incompatible se mantiene el procedimiento de
@@ -398,8 +535,14 @@ la reconstruye.
 | El job queda en cola | Runner offline o label incorrecto | Revisar `svc.sh status`, conectividad VPN/local y labels del runner |
 | Falla `APP_ROOT no esta configurado` | Falta variable del Environment | Definir `APP_ROOT` en `qa`, `homologacion` o `production` |
 | Falla por branch esperada | Checkout local en branch equivocada | Corregir branch en el servidor o revisar el mapping del entorno |
+| `El checkout tiene cambios tracked` | Una restauracion anterior se interrumpio o hubo cambios manuales | No se tocó Docker; seguir [checkout con cambios](#checkout-con-cambios-despues-de-un-fallo) |
+| `Fallo antes del corte` | Falló un build u otro paso previo | La versión activa no cambió; revisar el primer error del log antes de reintentar |
 | Falla `merge --ff-only` o SHA esperado | El checkout o la rama avanzaron fuera del evento | No se bajó Docker; revisar el SHA vigente y reintentar desde el job actual |
 | Falla `Origin inesperado para SISOC-Mobile` | El checkout apunta a otro repositorio | Verificar el remote; no forzar el deploy ni aceptar una URL no documentada |
 | PR descendente queda abierto | Hay conflicto o GitHub rechazo el merge | Resolver por PR en la rama afectada; el deploy queda correctamente bloqueado |
 | Tag estable bloqueado | Ya existe `AAAA.MM.DD-stable` con otro SHA | No sobrescribirlo; decidir explícitamente el tag/baseline antes de promover |
 | Falla Docker | Usuario sin grupo `docker` o daemon detenido | Revisar `id`, `systemctl status docker` y `docker compose version` |
+
+### Nginx por entorno
+
+El deploy no compara, instala ni recarga Nginx; las referencias versionadas no acreditan la configuración efectiva del servidor.

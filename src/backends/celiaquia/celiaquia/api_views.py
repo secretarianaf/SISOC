@@ -18,24 +18,36 @@ Ademas, cada ViewSet exige el permiso de modulo que piden las pantallas
 # modulo y de `ExpedienteViewSet` sigue a los 70 endpoints que expone.
 # pylint: disable=too-many-lines,too-many-public-methods
 
+import re
+from io import BytesIO
+
 from django.core.exceptions import PermissionDenied as DjangoPermissionDenied
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
-from django.db.models import Count
+from django.db.models import Count, Prefetch, Q
 from django.http import FileResponse, HttpResponse
 from django.shortcuts import get_object_or_404
+from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
-from rest_framework.exceptions import PermissionDenied, ValidationError
+from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 from rest_framework.parsers import FormParser, MultiPartParser
+from rest_framework.parsers import JSONParser
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
+from rest_framework.views import APIView
 
+from celiaquia.api_permissions import accesos_celiaquia
+from celiaquia import novedades
 from celiaquia.api_permissions import (
     TieneAccesoCupos,
     TieneAccesoExpedientes,
     TieneAccesoReporte,
+)
+from celiaquia.api_serializers_lectura import (
+    ExpedienteConteosSerializer,
+    SesionSerializer,
 )
 from celiaquia.api_serializers import (
     AccionResultadoSerializer,
@@ -44,20 +56,27 @@ from celiaquia.api_serializers import (
     AsignarTecnicoSerializer,
     ConfigurarCupoSerializer,
     CrearLegajosSerializer,
+    EditarDatosLegajoSerializer,
+    DatosEditablesLegajoSerializer,
     CrearPagoSerializer,
     CupoMovimientoSerializer,
     DocumentoLegajoSerializer,
     EstadoExpedienteSerializer,
     EstadoLegajoSerializer,
     ExpedienteCreateSerializer,
+    AltaExcelSerializer,
     ExpedienteEstadoHistorialSerializer,
     ExpedienteSerializer,
+    ExpedienteDetalleSerializer,
+    LeerNovedadesSerializer,
     ExpedienteUpdateSerializer,
     LegajoSerializer,
+    LegajoDetalleSerializer,
     MotivoSerializer,
     OrganismoSerializer,
     PagoExpedienteSerializer,
     PagoNominaSerializer,
+    ActualizarRegistroErroneoResultadoSerializer,
     ActualizarRegistroErroneoSerializer,
     GuardarValidacionRenaperSerializer,
     FilaCupoProvinciaSerializer,
@@ -69,14 +88,17 @@ from celiaquia.api_serializers import (
     OpcionCatalogoSerializer,
     ComentarioLegajoSerializer,
     CrearComentarioTecnicoSerializer,
+    TipoComentarioCatalogoSerializer,
     MotivoPreviewSerializer,
     ResponderSubsanacionSerializer,
+    ResponderSubsanacionRenaperSerializer,
     PreviewExcelResultadoSerializer,
     ReporteSerializer,
     ReprocesoResultadoSerializer,
     PreviewExcelSerializer,
     ProvinciaCupoSerializer,
     RegistroErroneoSerializer,
+    ReabrirExpedienteSerializer,
     RevisarLegajoSerializer,
     SolicitarSubsanacionSerializer,
     SubirArchivoLegajoSerializer,
@@ -86,6 +108,7 @@ from celiaquia.api_serializers import (
     UsuarioResumenSerializer,
 )
 from celiaquia.models import (
+    AsignacionTecnico,
     CupoMovimiento,
     EstadoExpediente,
     EstadoLegajo,
@@ -100,20 +123,39 @@ from celiaquia.models import (
     TipoCruce,
     TipoDocumento,
 )
+from celiaquia.permissions import error_edicion_datos_legajo
+from celiaquia.services.legajo_datos import (
+    actualizar_datos_legajo,
+    datos_editables_legajo,
+    nacionalidad_argentina,
+)
 from celiaquia.scope import (
     is_admin,
     is_coordinador,
     is_provincial,
     is_tecnico,
+    provincia_de_sesion,
+    rol_celiaquia,
     scope_expedientes,
+    tecnico_asignado,
     tecnicos_asignables,
 )
 from celiaquia.permissions import (
+    bloquear_expediente,
+    exigir_expediente_modificable,
+    puede_reabrir_expediente,
     can_confirm_subsanacion,
     can_edit_legajo_files,
     can_review_legajo,
     documentos_legajo_bloqueados,
     exigir_acceso_nacion_a_comentarios,
+    exigir_rol_nacion_a_comentarios,
+    exigir_expediente_en_revision,
+)
+
+from celiaquia.comentarios_tecnicos import (
+    TipoDocumentoComentario,
+    catalogo_serializable,
 )
 
 # Varios paquetes de `celiaquia/services/` se reemplazan por su `impl.py` en
@@ -132,6 +174,7 @@ from celiaquia.services.legajo_service import LegajoService
 from celiaquia.services.padron_final_service import PadronFinalService
 from celiaquia.services.pago_service import PagoService
 from celiaquia.services.reporte_service import build_report_payload
+from celiaquia.services.exportacion_service import libro_bandeja, libro_reporte
 from celiaquia.services.revision_service import RevisionService
 from celiaquia.services.subsanacion_service import SubsanacionService
 from celiaquia.services import registros_erroneos_service, validacion_renaper_service
@@ -216,7 +259,61 @@ class TipoDocumentoViewSet(CeliaquiaCatalogoViewSet):
         return DocumentosService.obtener_tipos_documento_activos()
 
 
-class ExpedienteViewSet(viewsets.ReadOnlyModelViewSet):
+XLSX_MEDIA_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+
+#: Legajos no dados de baja, para los Count sobre la relacion inversa.
+LEGAJO_VIGENTE = Q(expediente_ciudadanos__deleted_at__isnull=True)
+
+FILTROS_BANDEJA = [
+    OpenApiParameter("estado", str, description="Nombre exacto del estado."),
+    OpenApiParameter("numero_expediente", str, description="Coincidencia parcial."),
+    OpenApiParameter("id", int, description="ID exacto del expediente."),
+]
+
+
+def _respuesta_xlsx(contenido: bytes, nombre: str) -> FileResponse:
+    return FileResponse(
+        BytesIO(contenido),
+        as_attachment=True,
+        filename=nombre,
+        content_type=XLSX_MEDIA_TYPE,
+    )
+
+
+class _EscrituraExpedienteAtomica:
+    """Mantiene el lock del expediente desde get_object() hasta la escritura."""
+
+    def dispatch(self, request, *args, **kwargs):
+        # DRF aporta dispatch en las clases concretas que usan este mixin.
+        # pylint: disable=no-member
+        if request.method in {"POST", "PUT", "PATCH", "DELETE"}:
+            with transaction.atomic():
+                response = super().dispatch(request, *args, **kwargs)
+                if getattr(response, "exception", False):
+                    transaction.set_rollback(True)
+                return response
+        return super().dispatch(request, *args, **kwargs)
+
+    def get_object(self):
+        # La vista concreta de DRF aporta get_object, request y action.
+        # pylint: disable=no-member
+        obj = super().get_object()
+        if self.request.method in {"POST", "PUT", "PATCH", "DELETE"} and (
+            self.action not in {"finalizar", "reabrir", "leer_novedades"}
+        ):
+            expediente_id = obj.pk if isinstance(obj, Expediente) else obj.expediente_id
+            expediente = bloquear_expediente(expediente_id)
+            exigir_expediente_modificable(self.request.user, expediente)
+            # El objeto proviene de un queryset con anotaciones para el serializer,
+            # pero cualquier validación debe ver el estado posterior al lock.
+            if isinstance(obj, Expediente):
+                obj.estado = expediente.estado
+            else:
+                obj.expediente = expediente
+        return obj
+
+
+class ExpedienteViewSet(_EscrituraExpedienteAtomica, viewsets.ReadOnlyModelViewSet):
     """Expedientes visibles para el usuario, con sus transiciones de estado."""
 
     permission_classes = PERMISOS_EXPEDIENTES
@@ -224,34 +321,135 @@ class ExpedienteViewSet(viewsets.ReadOnlyModelViewSet):
     # Solo para que el schema derive el tipo del pk: get_queryset() manda.
     queryset = Expediente.objects.none()
 
-    def get_queryset(self):
-        queryset = (
-            Expediente.objects.select_related(
-                "estado", "usuario_provincia__profile__provincia"
-            )
-            .annotate(legajos_total_count=Count("expediente_ciudadanos", distinct=True))
-            .order_by("-fecha_creacion", "pk")
-        )
-        queryset = scope_expedientes(queryset, self.request.user)
+    def _visibles(self, *, filtrar_estado=True):
+        """Expedientes del alcance del usuario con los filtros de la bandeja.
 
-        estado = (self.request.query_params.get("estado") or "").strip()
-        if estado:
-            queryset = queryset.filter(estado__nombre__iexact=estado)
-        numero = (self.request.query_params.get("numero_expediente") or "").strip()
+        Listado, conteos y exportacion usan esta misma base: si divergieran,
+        un conteo o un Excel podrian incluir expedientes de otra provincia.
+        """
+
+        queryset = scope_expedientes(
+            Expediente.objects.order_by("-fecha_creacion", "pk"), self.request.user
+        )
+        params = self.request.query_params
+        if filtrar_estado:
+            estado = (params.get("estado") or "").strip()
+            if estado:
+                queryset = queryset.filter(estado__nombre__iexact=estado)
+        numero = (params.get("numero_expediente") or "").strip()
         if numero:
             queryset = queryset.filter(numero_expediente__icontains=numero)
+        expediente_id = (params.get("id") or "").strip()
+        if expediente_id:
+            # fullmatch ASCII: str.isdigit() acepta "²", que int() rechaza.
+            queryset = (
+                queryset.filter(pk=int(expediente_id))
+                if re.fullmatch(r"[0-9]+", expediente_id)
+                else queryset.none()
+            )
         return queryset
 
-    @extend_schema(
-        parameters=[
-            OpenApiParameter("estado", str, description="Nombre exacto del estado."),
-            OpenApiParameter(
-                "numero_expediente", str, description="Coincidencia parcial."
-            ),
-        ]
-    )
+    def get_queryset(self):
+        # Las anotaciones van sobre un pk__in del alcance: `scope_expedientes`
+        # une tablas y hace distinct, y contar encima de esos joins inflaria.
+        queryset = (
+            Expediente.objects.filter(pk__in=self._visibles().values("pk"))
+            .select_related("estado", "usuario_provincia__profile__provincia")
+            .annotate(
+                # El JOIN de Count no pasa por el SoftDeleteManager: sin este
+                # filtro se contarian legajos dados de baja.
+                legajos_total_count=Count(
+                    "expediente_ciudadanos", filter=LEGAJO_VIGENTE, distinct=True
+                ),
+                legajos_a_subsanar_count=Count(
+                    "expediente_ciudadanos",
+                    filter=LEGAJO_VIGENTE
+                    & Q(expediente_ciudadanos__revision_tecnico="SUBSANAR"),
+                    distinct=True,
+                ),
+                legajos_subsanados_count=Count(
+                    "expediente_ciudadanos",
+                    filter=LEGAJO_VIGENTE
+                    & Q(expediente_ciudadanos__revision_tecnico="SUBSANADO"),
+                    distinct=True,
+                ),
+            )
+            .prefetch_related(
+                Prefetch(
+                    "asignaciones_tecnicos",
+                    queryset=AsignacionTecnico.objects.filter(
+                        activa=True
+                    ).select_related("tecnico"),
+                    to_attr="asignaciones_activas",
+                )
+            )
+            .order_by("-fecha_creacion", "pk")
+        )
+
+        return novedades.anotar_novedades(queryset, self.request.user)
+
+    @extend_schema(responses=ExpedienteDetalleSerializer)
+    def retrieve(self, request, *args, **kwargs):
+        expediente = self.get_object()
+        expediente.novedades_pendientes = novedades.ids_pendientes(
+            expediente, request.user
+        )
+        return Response(
+            ExpedienteDetalleSerializer(
+                expediente, context=self.get_serializer_context()
+            ).data
+        )
+
+    @extend_schema(request=LeerNovedadesSerializer, responses={204: None})
+    @action(detail=True, methods=["post"], url_path="leer-novedades")
+    def leer_novedades(self, request, pk=None):
+        expediente = self.get_object()
+        serializer = LeerNovedadesSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        novedades.marcar_leidas(
+            expediente, request.user, serializer.validated_data["ids"]
+        )
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+    @extend_schema(parameters=FILTROS_BANDEJA)
     def list(self, request, *args, **kwargs):
         return super().list(request, *args, **kwargs)
+
+    @extend_schema(
+        parameters=FILTROS_BANDEJA[1:],
+        responses=ExpedienteConteosSerializer,
+        description="Expedientes visibles por estado. Ignora el filtro `estado`.",
+    )
+    @action(detail=False, methods=["get"], url_path="conteos")
+    def conteos(self, request):
+        visibles = self._visibles(filtrar_estado=False).values("pk")
+        filas = (
+            Expediente.objects.filter(pk__in=visibles)
+            .values("estado__nombre")
+            .annotate(n=Count("pk"))
+        )
+        por_estado = {fila["estado__nombre"]: fila["n"] for fila in filas}
+        return Response(
+            ExpedienteConteosSerializer(
+                {"total": sum(por_estado.values()), "por_estado": por_estado}
+            ).data
+        )
+
+    @extend_schema(
+        parameters=FILTROS_BANDEJA,
+        responses={(200, XLSX_MEDIA_TYPE): OpenApiTypes.BINARY},
+        description="La bandeja filtrada, en Excel.",
+    )
+    @action(detail=False, methods=["get"], url_path="exportar")
+    def exportar(self, request):
+        filas = [
+            {
+                **ExpedienteSerializer(expediente).data,
+                "creacion": expediente.fecha_creacion.strftime("%d/%m/%Y"),
+            }
+            for expediente in self.get_queryset()
+        ]
+        return _respuesta_xlsx(libro_bandeja(filas), "expedientes.xlsx")
 
     # --- Sub-recursos ------------------------------------------------------
 
@@ -416,6 +614,43 @@ class ExpedienteViewSet(viewsets.ReadOnlyModelViewSet):
             raise _traducir_error(exc) from exc
         return Response({"detail": "Tecnico asignado."})
 
+    @extend_schema(request=None, responses=AccionResultadoSerializer)
+    @action(detail=True, methods=["post"])
+    def finalizar(self, request, pk=None):
+        try:
+            expediente = ExpedienteService.finalizar(self.get_object().pk, request.user)
+        except DjangoValidationError as exc:
+            raise _traducir_error(exc) from exc
+        return Response(
+            {
+                "detail": "Expediente finalizado.",
+                "expediente": self.get_serializer(expediente).data,
+            }
+        )
+
+    @extend_schema(
+        request=ReabrirExpedienteSerializer, responses=AccionResultadoSerializer
+    )
+    @action(detail=True, methods=["post"])
+    def reabrir(self, request, pk=None):
+        expediente = self.get_object()
+        if not puede_reabrir_expediente(request.user):
+            raise PermissionDenied("Solo Coordinación puede reabrir el expediente.")
+        entrada = ReabrirExpedienteSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        try:
+            expediente = ExpedienteService.reabrir(
+                expediente.pk, request.user, entrada.validated_data["motivo"]
+            )
+        except DjangoValidationError as exc:
+            raise _traducir_error(exc) from exc
+        return Response(
+            {
+                "detail": "Expediente reabierto.",
+                "expediente": self.get_serializer(expediente).data,
+            }
+        )
+
     # --- Escrituras --------------------------------------------------------
 
     @extend_schema(request=ExpedienteCreateSerializer, responses=ExpedienteSerializer)
@@ -444,6 +679,42 @@ class ExpedienteViewSet(viewsets.ReadOnlyModelViewSet):
         return Response(
             ExpedienteSerializer(
                 expediente, context=self.get_serializer_context()
+            ).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+    @extend_schema(
+        request=AltaExcelSerializer,
+        responses={201: ProcesarExpedienteRespuestaSerializer},
+    )
+    @action(
+        detail=False,
+        methods=["post"],
+        url_path="alta-excel",
+        parser_classes=[MultiPartParser, FormParser],
+    )
+    def alta_excel(self, request):
+        """Crea y procesa la nómina que el usuario previsualizó."""
+
+        self._exigir_gestion()
+        entrada = AltaExcelSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        datos = entrada.validated_data
+        try:
+            expediente, resultado = ExpedienteService.crear_y_procesar_excel(
+                request.user, datos, datos["excel_masivo"], datos["preview_token"]
+            )
+        except DjangoValidationError as exc:
+            raise _traducir_error(exc) from exc
+
+        return Response(
+            ProcesarExpedienteRespuestaSerializer(
+                {
+                    "detail": "Expediente creado y procesado.",
+                    "expediente": expediente,
+                    "resultado": resultado,
+                },
+                context=self.get_serializer_context(),
             ).data,
             status=status.HTTP_201_CREATED,
         )
@@ -635,14 +906,18 @@ class ExpedienteViewSet(viewsets.ReadOnlyModelViewSet):
         entrada = PreviewExcelSerializer(data=request.data)
         entrada.is_valid(raise_exception=True)
         try:
-            preview = ImportacionService.preview_excel(
+            preview = ExpedienteService.previsualizar_alta(
                 entrada.validated_data["excel_masivo"],
+                request.user,
                 max_rows=entrada.validated_data.get("limit"),
             )
         except DjangoValidationError as exc:
             raise _traducir_error(exc) from exc
         # `all_rows` queda afuera: lo usa la vista web para su cache de sesion.
-        return Response(PreviewExcelResultadoSerializer(preview).data)
+        return Response(
+            PreviewExcelResultadoSerializer(preview).data,
+            headers={"Cache-Control": "private, no-store"},
+        )
 
     @extend_schema(request=None, responses=AccionResultadoSerializer)
     @action(detail=True, methods=["post"])
@@ -675,13 +950,13 @@ class ExpedienteViewSet(viewsets.ReadOnlyModelViewSet):
     def cruce(self, request, pk=None):
         """Sube el Excel de respuesta de Sintys y ejecuta el cruce por CUIT."""
 
-        # Igual que `SubirCruceExcelView`: admin o el tecnico asignado.
-        if not (is_admin(request.user) or is_tecnico(request.user)):
-            raise PermissionDenied("Solo la tecnica asignada ejecuta el cruce.")
+        gestion_nacional = is_admin(request.user) or is_coordinador(request.user)
+        if not (gestion_nacional or is_tecnico(request.user)):
+            raise PermissionDenied(
+                "Solo Coordinación o el equipo asignado pueden ejecutar el cruce."
+            )
         expediente = self.get_object()
-        if not is_admin(request.user) and not (
-            expediente.asignaciones_tecnicos.filter(tecnico=request.user).exists()
-        ):
+        if not gestion_nacional and not tecnico_asignado(expediente, request.user):
             raise PermissionDenied("No sos un técnico asignado a este expediente.")
         entrada = ArchivoSerializer(data=request.data)
         entrada.is_valid(raise_exception=True)
@@ -737,7 +1012,7 @@ class ExpedienteViewSet(viewsets.ReadOnlyModelViewSet):
 
     @extend_schema(
         request=ActualizarRegistroErroneoSerializer,
-        responses=AccionResultadoSerializer,
+        responses=ActualizarRegistroErroneoResultadoSerializer,
     )
     @action(
         detail=True,
@@ -759,14 +1034,29 @@ class ExpedienteViewSet(viewsets.ReadOnlyModelViewSet):
                 expediente, registro, entrada.validated_data["datos"], request.user
             )
         except DjangoValidationError as exc:
-            # Se devuelven los campos invalidos como los espera un formulario.
-            raise ValidationError(
+            # El servicio guarda el motivo actualizado; este 400 no debe
+            # revertir esa escritura al salir de la guarda transaccional.
+            error = ValidationError(
                 {
-                    "detail": str(exc),
+                    "detail": "; ".join(exc.messages),
                     "invalid_fields": registros_erroneos_service.campos_invalidos(exc),
                 }
-            ) from exc
-        return Response({"detalle": "Registro actualizado correctamente."})
+            )
+            return Response(error.detail, status=status.HTTP_400_BAD_REQUEST)
+        # Corregida la fila, se procesa igual que «Reprocesar todos»: crea el
+        # legajo (o la excluye por conflicto) y sale de la lista de errores.
+        try:
+            resumen = registros_erroneos_service.reprocesar(
+                expediente, request.user, registros_ids=[registro.pk]
+            )
+        except DjangoValidationError as exc:
+            raise _traducir_error(exc) from exc
+        return Response(
+            {
+                "detalle": "Registro actualizado correctamente.",
+                **ReprocesoResultadoSerializer(resumen).data,
+            }
+        )
 
     @extend_schema(request=None, responses=ReprocesoResultadoSerializer)
     @action(detail=True, methods=["post"], url_path="registros-erroneos/reprocesar")
@@ -833,17 +1123,48 @@ class ExpedienteViewSet(viewsets.ReadOnlyModelViewSet):
         contenido = PadronFinalService.generar_padron_final_excel(expediente)
         return _respuesta_excel(contenido, f"padron_final_{expediente.pk}.xlsx")
 
-    @extend_schema(request=None, responses=AccionResultadoSerializer)
+    @extend_schema(
+        request=AsignarTecnicoSerializer, responses=AccionResultadoSerializer
+    )
     @action(detail=True, methods=["post"], url_path="desasignar-tecnico")
     def desasignar_tecnico(self, request, pk=None):
         if not (is_admin(request.user) or is_coordinador(request.user)):
             raise PermissionDenied("Solo coordinacion puede desasignar tecnicos.")
         expediente = self.get_object()
+        entrada = AsignarTecnicoSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
         try:
-            AsignacionService.desasignar_tecnico(expediente, request.user)
+            AsignacionService.desasignar_tecnico(
+                expediente, entrada.validated_data["tecnico_id"], usuario=request.user
+            )
+        except AsignacionTecnico.DoesNotExist as exc:
+            raise NotFound("Asignación no encontrada.") from exc
         except DjangoValidationError as exc:
             raise _traducir_error(exc) from exc
         return Response({"detail": "Tecnico desasignado."})
+
+
+class SesionView(APIView):
+    """Rol, nombre y provincia de quien usa el modulo (solo lectura).
+
+    Cualquier usuario con sesion la consulta: describe al propio usuario y no
+    abre datos del modulo. Los permisos de cada accion siguen en sus vistas.
+    """
+
+    permission_classes = [IsAuthenticated]
+    http_method_names = ["get", "head", "options"]
+
+    @extend_schema(responses=SesionSerializer)
+    def get(self, request):
+        user = request.user
+        data = {
+            "id": user.pk,
+            "nombre": user.get_full_name() or user.username,
+            "rol": rol_celiaquia(user),
+            "provincia": provincia_de_sesion(user),
+            "accesos": accesos_celiaquia(user),
+        }
+        return Response(SesionSerializer(data).data)
 
 
 class ReporteViewSet(viewsets.ViewSet):
@@ -873,14 +1194,36 @@ class ReporteViewSet(viewsets.ViewSet):
     def list(self, request):
         return Response(ReporteSerializer(build_report_payload(request)).data)
 
+    @extend_schema(
+        parameters=[
+            OpenApiParameter("provincia", int),
+            OpenApiParameter("fecha_desde", str),
+            OpenApiParameter("fecha_hasta", str),
+        ],
+        responses={(200, XLSX_MEDIA_TYPE): OpenApiTypes.BINARY},
+        description="Resumen del reporte en Excel: solo agregados, sin datos personales.",
+    )
+    @action(detail=False, methods=["get"], url_path="exportar")
+    def exportar(self, request):
+        return _respuesta_xlsx(
+            libro_reporte(build_report_payload(request)), "reporte-celiaquia.xlsx"
+        )
 
-class LegajoViewSet(viewsets.ReadOnlyModelViewSet):
+
+class LegajoViewSet(_EscrituraExpedienteAtomica, viewsets.ReadOnlyModelViewSet):
     """Legajos, acotados a los expedientes que el usuario puede ver."""
 
     permission_classes = PERMISOS_EXPEDIENTES
     serializer_class = LegajoSerializer
     # Solo para que el schema derive el tipo del pk: get_queryset() manda.
     queryset = ExpedienteCiudadano.objects.none()
+
+    def get_serializer_class(self):
+        if self.action == "datos":
+            return EditarDatosLegajoSerializer
+        if self.action == "retrieve":
+            return LegajoDetalleSerializer
+        return LegajoSerializer
 
     def get_queryset(self):
         expedientes_visibles = scope_expedientes(
@@ -912,6 +1255,54 @@ class LegajoViewSet(viewsets.ReadOnlyModelViewSet):
     )
     def list(self, request, *args, **kwargs):
         return super().list(request, *args, **kwargs)
+
+    @extend_schema(
+        methods=["GET"],
+        request=None,
+        responses=DatosEditablesLegajoSerializer,
+    )
+    @extend_schema(
+        methods=["PUT"],
+        request=EditarDatosLegajoSerializer,
+        responses=DatosEditablesLegajoSerializer,
+    )
+    @action(
+        detail=True,
+        methods=["get", "put"],
+        url_path="datos",
+        parser_classes=[JSONParser],
+    )
+    def datos(self, request, pk=None):
+        """Lee o actualiza el formulario completo de datos editables."""
+        legajo = self.get_object()
+        error = error_edicion_datos_legajo(request.user, legajo.expediente, legajo)
+        if error:
+            raise PermissionDenied(error)
+        if request.method == "GET":
+            datos = datos_editables_legajo(legajo, nacionalidad_argentina())
+            for campo in (
+                "fecha_nacimiento",
+                "sexo",
+                "nacionalidad",
+                "municipio",
+                "localidad",
+            ):
+                datos[campo] = datos[campo] or None
+            return Response(DatosEditablesLegajoSerializer(instance=datos).data)
+
+        entrada = EditarDatosLegajoSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        try:
+            actualizar_datos_legajo(
+                legajo,
+                entrada.validated_data,
+                usuario=request.user,
+                exigir_municipio=True,
+            )
+        except DjangoValidationError as exc:
+            raise ValidationError(exc.messages) from exc
+        salida = datos_editables_legajo(legajo)
+        return Response(DatosEditablesLegajoSerializer(instance=salida).data)
 
     @extend_schema(request=None, responses=None)
     @action(detail=True, methods=["post"], url_path="validar-renaper")
@@ -970,6 +1361,36 @@ class LegajoViewSet(viewsets.ReadOnlyModelViewSet):
         return Response(
             ComentarioLegajoSerializer(
                 historial, many=True, context=self.get_serializer_context()
+            ).data
+        )
+
+    @extend_schema(responses=TipoComentarioCatalogoSerializer(many=True))
+    @action(
+        detail=False,
+        methods=["get"],
+        url_path="comentarios-tecnicos/catalogo",
+        url_name="catalogo-comentarios-tecnicos",
+    )
+    def catalogo_comentarios_tecnicos(self, request):
+        """Respuestas precargadas del comentario técnico, por tipo de documento.
+
+        Es el mismo catálogo que embebe la pantalla clásica. Lo ve quien puede
+        comentar (Nación): la provincia recibe 403, como en el resto del panel.
+        """
+
+        exigir_rol_nacion_a_comentarios(request.user)
+        catalogo = catalogo_serializable()
+        return Response(
+            TipoComentarioCatalogoSerializer(
+                [
+                    {
+                        "tipo": tipo.value,
+                        "etiqueta": tipo.label,
+                        "observaciones": catalogo[tipo.value],
+                    }
+                    for tipo in TipoDocumentoComentario
+                ],
+                many=True,
             ).data
         )
 
@@ -1079,6 +1500,36 @@ class LegajoViewSet(viewsets.ReadOnlyModelViewSet):
             raise _traducir_error(exc) from exc
         return Response({"detalle": "Archivos de subsanación cargados correctamente."})
 
+    @extend_schema(
+        request=ResponderSubsanacionRenaperSerializer,
+        responses=AccionResultadoSerializer,
+    )
+    @action(
+        detail=True,
+        methods=["post"],
+        url_path="responder-renaper",
+        parser_classes=[MultiPartParser, FormParser],
+    )
+    def responder_renaper(self, request, pk=None):
+        """La provincia responde el pedido RENAPER sin cerrar otro pedido técnico."""
+        legajo = self.get_object()
+        entrada = ResponderSubsanacionRenaperSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        try:
+            SubsanacionService.responder_renaper(
+                legajo,
+                comentario=entrada.validated_data["comentario"],
+                archivo=entrada.validated_data.get("archivo"),
+                usuario=request.user,
+            )
+        except DjangoPermissionDenied as exc:
+            raise PermissionDenied(str(exc)) from exc
+        except DjangoValidationError as exc:
+            raise _traducir_error(exc) from exc
+        return Response(
+            {"detalle": "Respuesta a la subsanación de RENAPER enviada correctamente."}
+        )
+
     @extend_schema(responses=DocumentoLegajoSerializer(many=True))
     @action(detail=True, methods=["get"])
     def documentos(self, request, pk=None):
@@ -1124,6 +1575,7 @@ class LegajoViewSet(viewsets.ReadOnlyModelViewSet):
         entrada = SolicitarSubsanacionSerializer(data=request.data)
         entrada.is_valid(raise_exception=True)
         try:
+            exigir_expediente_en_revision(legajo.expediente)
             LegajoService.solicitar_subsanacion(
                 legajo, entrada.validated_data["motivo"], request.user
             )
@@ -1375,9 +1827,12 @@ class ProvinciaCupoViewSet(viewsets.ReadOnlyModelViewSet):
             expediente__in=expedientes_visibles,
         )
 
+    @transaction.atomic
     def _mover_cupo(self, request, legajo_id, operacion, mensaje):
         self._exigir_gestion_cupo()
         legajo = self._legajo_de_cupo(legajo_id)
+        legajo.expediente = bloquear_expediente(legajo.expediente_id)
+        exigir_expediente_modificable(request.user, legajo.expediente)
         entrada = MotivoSerializer(data=request.data)
         entrada.is_valid(raise_exception=True)
         try:

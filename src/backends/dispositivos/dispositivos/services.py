@@ -2,11 +2,16 @@ import hashlib
 import json
 import logging
 import math
+import os
 from urllib.parse import quote
 
 from django.conf import settings
 from django.core.cache import cache
-from django.db.models import Q
+from django.db import transaction
+from django.db.models import Count, Q
+from django.http import Http404
+from django.urls import reverse
+from django.utils import timezone
 
 from users.territorial_scope import (
     get_effective_scopes,
@@ -17,6 +22,7 @@ from users.territorial_scope import (
 from core.services.geolocation import locate_address
 
 from .models import Dispositivo
+from .validators import DOCUMENTACION_UPLOAD_FIELDS
 
 
 def get_dispositivos_queryset():
@@ -79,6 +85,135 @@ def delete_dispositivo(instance):
     instance.delete()
 
 
+# --- Baja lógica (RN-18, HU-D08) y bloqueo por operativos (RN-06) -------------
+
+# Relación inversa de ``datacalle.Relevamiento.dispositivo``. Se usa por nombre
+# para no importar el modelo de DataCalle desde Dispositivos.
+_OPERATIVOS = "relevamientos_datacalle"
+# Solo cuentan los operativos vigentes: los que están en la papelera no se ven
+# en ninguna bandeja y, si se restauran, siguen mostrando su dispositivo.
+_OPERATIVOS_VIGENTES = Q(relevamientos_datacalle__deleted_at__isnull=True)
+
+MENSAJE_BAJA = (
+    "{nombre} dado de baja. Lo podés reactivar desde el listado o desde su legajo"
+)
+MENSAJE_YA_BAJA = "{nombre} ya estaba dado de baja."
+MENSAJE_REACTIVADO = "{nombre} reactivado: ya se puede elegir para operativos nuevos"
+MENSAJE_YA_ACTIVO = "{nombre} ya estaba activo."
+
+
+class BajaBloqueadaError(Exception):
+    """El dispositivo tiene operativos de DataCalle y no se puede dar de baja."""
+
+    def __init__(self, motivo):
+        super().__init__(motivo)
+        self.motivo = motivo
+
+
+def annotate_operativos_datacalle(queryset):
+    """Suma ``operativos_datacalle``: operativos vigentes de cada dispositivo."""
+    return queryset.annotate(
+        operativos_datacalle=Count(_OPERATIVOS, filter=_OPERATIVOS_VIGENTES)
+    )
+
+
+def contar_operativos_datacalle(dispositivo):
+    anotado = getattr(dispositivo, "operativos_datacalle", None)
+    if anotado is not None:
+        return anotado
+    return getattr(dispositivo, _OPERATIVOS).count()
+
+
+def motivo_baja_bloqueada(cantidad):
+    """Texto del Tooltip y del Alert de Baja bloqueada, o ``None`` si no aplica."""
+    if not cantidad:
+        return None
+    if cantidad == 1:
+        return (
+            "No se puede dar de baja porque tiene 1 operativo de DataCalle. "
+            "Se conserva activo para no perder la trazabilidad de ese relevamiento."
+        )
+    return (
+        f"No se puede dar de baja porque tiene {cantidad} operativos de DataCalle. "
+        "Se conserva activo para no perder la trazabilidad de esos relevamientos."
+    )
+
+
+def estado_de_baja(dispositivo):
+    """``puede_dar_de_baja`` y ``motivo_baja_bloqueada`` para las proyecciones."""
+    if dispositivo.estado == Dispositivo.Estado.BAJA:
+        return {"puede_dar_de_baja": False, "motivo_baja_bloqueada": None}
+    motivo = motivo_baja_bloqueada(contar_operativos_datacalle(dispositivo))
+    return {"puede_dar_de_baja": motivo is None, "motivo_baja_bloqueada": motivo}
+
+
+def dar_de_baja_dispositivo(dispositivo):
+    """Pasa el dispositivo a Baja. Idempotente: devuelve ``(dispositivo, cambiado)``.
+
+    Bloquea la fila para que dos bajas simultáneas no pisen ``fecha_baja`` y
+    lanza ``BajaBloqueadaError`` si tiene operativos de DataCalle vigentes.
+    """
+    with transaction.atomic():
+        actual = Dispositivo.objects.select_for_update().get(pk=dispositivo.pk)
+        if actual.estado == Dispositivo.Estado.BAJA:
+            cambiado = False
+        else:
+            motivo = motivo_baja_bloqueada(
+                getattr(actual, _OPERATIVOS).filter(deleted_at__isnull=True).count()
+            )
+            if motivo:
+                raise BajaBloqueadaError(motivo)
+            actual.estado = Dispositivo.Estado.BAJA
+            actual.fecha_baja = timezone.now()
+            actual.save(update_fields=["estado", "fecha_baja", "updated_at"])
+            cambiado = True
+    dispositivo.estado, dispositivo.fecha_baja = actual.estado, actual.fecha_baja
+    return dispositivo, cambiado
+
+
+def reactivar_dispositivo(dispositivo):
+    """Vuelve el dispositivo a Activo. Idempotente: ``(dispositivo, cambiado)``."""
+    with transaction.atomic():
+        actual = Dispositivo.objects.select_for_update().get(pk=dispositivo.pk)
+        cambiado = actual.estado != Dispositivo.Estado.ACTIVO
+        if cambiado:
+            actual.estado = Dispositivo.Estado.ACTIVO
+            actual.fecha_baja = None
+            actual.save(update_fields=["estado", "fecha_baja", "updated_at"])
+    dispositivo.estado, dispositivo.fecha_baja = actual.estado, actual.fecha_baja
+    return dispositivo, cambiado
+
+
+def cambiar_estado_dispositivo(dispositivo, accion):
+    """Baja (``accion="baja"``) o reactivación: ``(cambiado, mensaje, nivel)``.
+
+    Los mensajes son los Snackbars de la documentación de UX. Lanza
+    ``BajaBloqueadaError`` si la baja está bloqueada por RN-06.
+    """
+    if accion == "baja":
+        _, cambiado = dar_de_baja_dispositivo(dispositivo)
+        plantilla = MENSAJE_BAJA if cambiado else MENSAJE_YA_BAJA
+    else:
+        _, cambiado = reactivar_dispositivo(dispositivo)
+        plantilla = MENSAJE_REACTIVADO if cambiado else MENSAJE_YA_ACTIVO
+    mensaje = plantilla.format(nombre=dispositivo.nombre_institucion)
+    return cambiado, mensaje, "success" if cambiado else "info"
+
+
+def resumen_por_estado(queryset):
+    """Conteo por estado para los chips Todos/Activos/Baja (como DataCalle)."""
+    conteos = dict(
+        queryset.order_by().values_list("estado").annotate(total=Count("id"))
+    )
+    return {
+        "total": sum(conteos.values()),
+        "por_estado": [
+            {"valor": valor, "etiqueta": etiqueta, "total": conteos.get(valor, 0)}
+            for valor, etiqueta in Dispositivo.Estado.choices
+        ],
+    }
+
+
 logger = logging.getLogger(__name__)
 
 
@@ -99,6 +234,22 @@ def _location_signature(device):
 # Resultados definitivos para una dirección: solo cambian si se edita la dirección.
 # ``unavailable`` es transitorio y nunca se persiste.
 _PERSISTED_STATUSES = ("located", "ambiguous", "not_found")
+# Etiquetas de los chips de Georef (RN-04). ``unavailable`` solo lo devuelve la
+# consulta en vivo (503); sin resultado guardado el estado es ``pending``.
+UBICACION_ETIQUETAS = {
+    "located": "Ubicado",
+    "ambiguous": "Dirección ambigua",
+    "not_found": "Sin coincidencia",
+    "unavailable": "Servicio no disponible",
+}
+NO_UBICADOS = ("ambiguous", "not_found")
+
+
+def estado_de_ubicacion(device):
+    """``{status, label}`` de lo guardado, sin consultar Georef."""
+    saved = get_saved_dispositivo_location(device)
+    status = saved["status"] if saved else "pending"
+    return {"status": status, "label": UBICACION_ETIQUETAS.get(status)}
 
 
 def get_saved_dispositivo_location(device):
@@ -203,3 +354,39 @@ def get_dispositivo_map_query(device):
             )
         )
     return quote(query)
+
+
+# Types the browser may render inline; anything else is downloaded (#3068).
+DOCUMENTACION_TIPOS_EN_LINEA = {
+    ".pdf": "application/pdf",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".png": "image/png",
+}
+
+
+def url_documentacion(dispositivo, campo):
+    """Authorized route of one document slot; never the public ``/media/`` URL."""
+    return reverse("dispositivos_documentacion", args=[dispositivo.pk, campo])
+
+
+def abrir_documentacion(dispositivo, campo):
+    """Open a saved document as ``(file, name, content_type, inline)``.
+
+    Raises ``Http404`` for a field that is not a document slot, an empty slot
+    or a file missing from storage.
+    """
+    if campo not in DOCUMENTACION_UPLOAD_FIELDS:
+        raise Http404
+    archivo = getattr(dispositivo, campo)
+    if not archivo:
+        raise Http404
+    try:
+        abierto = archivo.open("rb")
+    except (OSError, ValueError) as exc:
+        raise Http404 from exc
+    nombre = os.path.basename(archivo.name)
+    content_type = DOCUMENTACION_TIPOS_EN_LINEA.get(os.path.splitext(nombre)[1].lower())
+    if content_type is None:
+        return abierto, nombre, "application/octet-stream", False
+    return abierto, nombre, content_type, True

@@ -39,7 +39,7 @@ urlpatterns = [
     ),
     path("papelera/", PapeleraWebView.as_view(), name="core_web_papelera"),
     path(
-        "papelera/restaurar/<str:app_label>/<str:model_name>/<int:pk>/",
+        "papelera/restaurar/<str:app_label>/<str:model_name>/<trash_id:pk>/",
         PapeleraRestaurarWebView.as_view(),
         name="core_web_papelera_restaurar",
     ),

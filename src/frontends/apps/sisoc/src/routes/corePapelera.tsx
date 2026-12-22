@@ -1,4 +1,5 @@
 /* eslint-disable react-refresh/only-export-components -- route module: the validators and the navigation seam are exported for the tests. */
+import { papeleraId } from "./papeleraId";
 import { NativeToasts } from "./nativeParity";
 import { internal, record, renderMain, text, useMainResource } from "./MainFrame";
 import { count, messagesValid, strings, urlsValid, type CoreMessage } from "./coreCommon";
@@ -14,7 +15,7 @@ const NAMES = ["model", "q", "deleted_by", "deleted_from", "deleted_to"] as cons
 export type PapeleraData = {
   filters: Record<(typeof NAMES)[number], Filter>; filter_errors: string[]; active_filters: { label: string; value: string }[];
   selected_model_label: string; show_all_models: boolean; deleted_count: number;
-  rows: { id: number; label: string; model_label: string; deleted_at: string; deleted_by: string | null; restore_url: string }[];
+  rows: { id: number | string; label: string; model_label: string; deleted_at: string; deleted_by: string | null; restore_url: string }[];
   pagination: { num_pages: number; number: number; previous: number | null; next: number | null; querystring: string };
   urls: { list: string; home: string }; messages: CoreMessage[];
 };
@@ -29,7 +30,7 @@ export const papeleraValid = (v: unknown): v is PapeleraData => {
   return strings(v.filter_errors) && messagesValid(v.messages) && urlsValid(v.urls, ["list", "home"]) &&
     Array.isArray(v.active_filters) && v.active_filters.every((a) => record(a) && text(a.label) && text(a.value)) &&
     text(v.selected_model_label) && typeof v.show_all_models === "boolean" && count(v.deleted_count) &&
-    Array.isArray(v.rows) && v.rows.every((r) => record(r) && count(r.id) && text(r.label) && text(r.model_label) && text(r.deleted_at) && (r.deleted_by === null || text(r.deleted_by)) && internal(r.restore_url)) &&
+    Array.isArray(v.rows) && v.rows.every((r) => record(r) && papeleraId(r.id) && text(r.label) && text(r.model_label) && text(r.deleted_at) && (r.deleted_by === null || text(r.deleted_by)) && internal(r.restore_url)) &&
     record(p) && count(p.num_pages) && count(p.number) && (p.previous === null || count(p.previous)) && (p.next === null || count(p.next)) && text(p.querystring);
 };
 

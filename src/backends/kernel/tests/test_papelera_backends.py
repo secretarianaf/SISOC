@@ -8,6 +8,7 @@ real, detrás de un transporte falso que reemplaza a ``requests``.
 
 import json
 from datetime import datetime, timezone
+from functools import partial
 from urllib.parse import urlencode
 
 import pytest
@@ -58,15 +59,15 @@ class _RespuestaBackend:
         return json.loads(self._respuesta.content)
 
 
-def _atender_como_backend_cdf(metodo, url, headers, **opciones):
-    """El pedido del core llega al backend de CDF con cookies y CSRF reales."""
+def _atender_como_backend(metodo, url, headers, *, backend=BACKEND_CDF, **opciones):
+    """El pedido del core llega al backend con cookies y CSRF reales."""
     assert url.startswith(ORIGEN_CDF)
     assert opciones["allow_redirects"] is False
     extra = {"HTTP_COOKIE": headers.get("cookie", "")}
     if "x-csrftoken" in headers:
         extra["HTTP_X_CSRFTOKEN"] = headers["x-csrftoken"]
     cuerpo = opciones.get("json")
-    with override_settings(**BACKEND_CDF):
+    with override_settings(**backend):
         respuesta = Client(enforce_csrf_checks=True).generic(
             metodo,
             url[len(ORIGEN_CDF) :],
@@ -93,7 +94,7 @@ def core_fixture(monkeypatch):
         "core.trash_views._soft_models_by_key", _solo_modelos_del_kernel
     )
     monkeypatch.setattr(
-        "core.internal_services.requests.request", _atender_como_backend_cdf
+        "core.internal_services.requests.request", _atender_como_backend
     )
     superusuario = get_user_model().objects.create_superuser(
         username="super_papelera", email="super@papelera.test", password="x"
@@ -555,3 +556,72 @@ def test_listado_remoto_mantiene_orden_total_entre_paginas(
         "Actividad",
         "Categoria anterior",
     ]
+
+
+def test_papelera_datacalle_uuid(core, quien_borra, monkeypatch):
+    from core.models import Provincia
+    from datacalle.models import Encuesta, Relevamiento
+
+    backend = {
+        **BACKEND_CDF,
+        "SISOC_BACKEND": "dispositivos",
+        "ROOT_URLCONF": "dispositivos_runtime.urls",
+    }
+    monkeypatch.setattr(
+        "core.internal_services.requests.request",
+        partial(_atender_como_backend, backend=backend),
+    )
+    operativo = Relevamiento.objects.create(
+        provincia=Provincia.objects.create(nombre="Prueba"),
+        denominacion="Operativo de prueba",
+        fecha_inicio="2026-01-01",
+        fecha_fin="2026-01-02",
+        fase="espacio_publico",
+        creado_por=quien_borra,
+    )
+    caso = Encuesta.objects.create(
+        relevamiento=operativo, estado="completa", respuestas={"dato": "privado-123"}
+    )
+    anterior = Encuesta.objects.create(relevamiento=operativo, estado="rechazada")
+    anterior.delete(user=quien_borra)
+    operativo.delete(user=quien_borra)
+    with override_settings(
+        SISOC_BACKENDS={"dispositivos": {"origin": ORIGEN_CDF, "url_prefixes": ()}}
+    ):
+        token = _csrf(core)
+        url = "/api/web/core/papelera/"
+        filas = core.get(url).json()["rows"]
+        assert {fila["id"] for fila in filas} == {
+            str(operativo.pk),
+            str(caso.pk),
+            str(anterior.pk),
+        }
+        assert core.get(url, {"q": str(caso.pk)}).json()["deleted_count"] == 1
+        for obj in (operativo, caso):
+            ruta = f"{url}restaurar/datacalle/{obj._meta.model_name}/{obj.pk}/"
+            preview = core.get(ruta).json()
+            assert preview["id"] == str(obj.pk)
+            assert "privado-123" not in str(preview)
+            if obj == operativo:
+                assert preview["total_afectados"] == 2
+            fila = next(f for f in filas if f["id"] == str(obj.pk))
+            assert core.get(fila["restore_url"]).status_code == 200
+        core.post(
+            f"{url}restaurar/datacalle/encuesta/{caso.pk}/",
+            {"confirmed": "1"},
+            HTTP_X_CSRFTOKEN=token,
+        )
+        assert not Encuesta.objects.filter(pk=caso.pk).exists()
+        ruta = f"{url}restaurar/datacalle/relevamiento/{operativo.pk}/"
+        assert core.post(ruta, {"confirmed": "1"}, HTTP_X_CSRFTOKEN=token).json()["ok"]
+        assert Relevamiento.objects.filter(pk=operativo.pk).exists()
+        assert Encuesta.objects.filter(pk=caso.pk).exists()
+        assert not Encuesta.objects.filter(pk=anterior.pk).exists()
+        historial = core.get(
+            "/api/web/auditoria/listado/",
+            {"model": "datacalle.encuesta", "object_pk": str(caso.pk)},
+        ).json()
+        assert len(historial["filas"]) == 3
+        assert all(f["instancia_texto"] == f"#{caso.pk}" for f in historial["filas"])
+        assert "privado-123" not in str(historial)
+        assert core.get(f"{url}restaurar/datacalle/encuesta/1/").status_code == 404

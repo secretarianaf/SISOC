@@ -29,6 +29,7 @@ class DeployNginxContract(unittest.TestCase):
                     "location ^~ /media/centrodefamilia/cargas_masivas/", config
                 )
                 self.assertIn("location ^~ /media/inspecciones/", config)
+                self.assertIn("location ^~ /media/dispositivos/", config)
 
 
 if __name__ == "__main__":

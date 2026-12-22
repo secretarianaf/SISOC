@@ -6,16 +6,44 @@ import {
 } from "./expedienteDetalle/Dialogs";
 import { LegajoDetalle, safeHref, type LegajoDialog } from "./expedienteDetalle/LegajoDetalle";
 import { RegistrosErroneos } from "./expedienteDetalle/RegistrosErroneos";
-import { formatDate, postNative, type NativeResult } from "./expedienteDetalle/native";
+import { ErrorText, Modal, deleteNative, formatDate, postNative, postNativeJson, type NativeResult } from "./expedienteDetalle/native";
 import { SearchableSelect } from "./expedienteDetalle/SearchableSelect";
 import { clearTimedAlert, expedienteIdFromPath, queueTimedAlert, readTimedAlert } from "./expedienteDetalle/timedAlert";
 import type { Detalle, Legajo, Notice } from "./expedienteDetalle/types";
 
 type Dialog =
   | { kind: LegajoDialog; legajo: Legajo; campo?: string }
-  | { kind: "cruce"; url: string }
+  | { kind: "cruce" | "finalizar" | "reabrir"; url: string }
   | { kind: "historial" }
   | { kind: "familias" };
+
+function FinalizacionDialog({ reapertura, url, run, pending, error, onClose }: {
+  reapertura: boolean; url: string; run: Run; pending: boolean; error: string; onClose: () => void;
+}) {
+  const [motivo, setMotivo] = useState("");
+  const onSubmit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (reapertura && !motivo.trim()) return;
+    const body = new FormData();
+    if (reapertura) body.set("motivo", motivo.trim());
+    void run(() => postNative(url, body));
+  };
+
+  return <Modal title={reapertura ? "Reabrir expediente" : "Finalizar expediente"} onClose={onClose}>
+    <form onSubmit={onSubmit}>
+      {reapertura
+        ? <label>Motivo de reapertura<textarea name="motivo" required rows={3} value={motivo} onChange={(event) => setMotivo(event.target.value)} /></label>
+        : <p>El expediente quedará en solo lectura excepto para Coordinación. Para reprocesar el cruce habrá que reabrirlo.</p>}
+      <ErrorText error={error} />
+      <div className="ed-toolbar">
+        <button type="button" onClick={onClose}>Cancelar</button>
+        <button type="submit" className="ed-primary" disabled={pending || (reapertura && !motivo.trim())}>
+          {reapertura ? "Confirmar reapertura" : "Confirmar finalización"}
+        </button>
+      </div>
+    </form>
+  </Modal>;
+}
 
 const ICONOS = { familia: "👨‍👩‍👧‍👦", adulto: "👨‍👩", menor: "👶" } as const;
 const STYLES = `.ed{max-width:1400px;margin:auto;padding:1rem;font-family:system-ui,sans-serif;color:#1d2733}
@@ -32,7 +60,7 @@ const STYLES = `.ed{max-width:1400px;margin:auto;padding:1rem;font-family:system
 .ed-scroll{overflow-x:auto;max-width:100%}.ed table{width:100%;border-collapse:collapse}.ed td,.ed th{padding:.55rem;text-align:left;border-bottom:1px solid #d5dbe2;vertical-align:top}
 .ed-chip{display:inline-block;padding:.1rem .45rem;margin:.1rem;border-radius:999px;background:#e7ebf0;font-size:.82rem}.ed-tone-success{background:#d6f0de}.ed-tone-warning{background:#fff0bf}.ed-tone-info{background:#d9e9fa}.ed-tone-danger,.ed-alertchip{background:#fbd5d5}
 .ed-state-aprobado{background:#d6f0de}.ed-state-rechazado{background:#fbd5d5}.ed-state-subsanar{background:#fff0bf}.ed-state-subsanado{background:#d3eef2}
-.ed-legajo-subsanar{border-left:4px solid #ffc107}.ed-legajo-subsanado{border-left:4px solid #17a2b8}.ed-legajo-aprobado{border-left:4px solid #28a745}.ed-legajo-rechazado{border-left:4px solid #dc3545}
+
 .ed-detail{background:#f6f8fa;padding:.75rem;border-radius:6px}.ed-detail-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:1rem}
 .ed-box{padding:.5rem .75rem;border:1px solid #d5dbe2;border-radius:6px;margin:.35rem 0}.ed-ok{color:#1e7a3c}.ed-pending{color:#8a5a00}.ed-file{margin-bottom:.6rem}.ed-list{list-style:none;padding:0}.ed-card{border:1px solid #d5dbe2;border-radius:6px;padding:.5rem;margin:.35rem 0}.ed-internal{background:#eceff2}
 .ed-toolbar{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:.35rem;margin-top:.5rem}.ed-child{padding-left:1.25rem}.ed-pre{white-space:pre-line}
@@ -125,6 +153,13 @@ export function ExpedienteDetalleScreen() {
   const [expanded, setExpanded] = useState<Set<number>>(new Set());
   const [search, setSearch] = useState("");
   const timed = useTimedAlert();
+  const novedades = data?.novedades;
+  useEffect(() => {
+    if (novedades?.ids.length) {
+      // Si falla la lectura, la bandeja conserva la novedad.
+      void postNativeJson(novedades.url, { ids: novedades.ids }).catch(() => {});
+    }
+  }, [novedades]);
 
   // Django messages arrive once per projection; show them with the local notices.
   const serverNotices = useMemo<Notice[]>(() => [
@@ -167,6 +202,8 @@ export function ExpedienteDetalleScreen() {
   if (!data) return <main className="ed"><style>{STYLES}</style><h1>Expediente</h1>{loadError ? <p role="alert">{loadError}</p> : <p role="status">Cargando…</p>}</main>;
 
   const { expediente, actions, roles } = data;
+  const equipo = expediente.equipo_tecnico ?? [];
+  const candidatos = data.tecnicos.filter((persona) => !equipo.some((activo) => activo.id === persona.id));
   const disabled = pending || uncertain;
   const common = { onClose: closeDialog, run, pending, error };
   const simplePost = (url: string, body?: FormData, fallback = "Acción realizada.") => void run(() => postNative(url, body), (r) => String(r.alerta_resumen ?? r.message ?? fallback));
@@ -214,6 +251,8 @@ export function ExpedienteDetalleScreen() {
       {actions.familias && <button type="button" onClick={() => setDialog({ kind: "familias" })}>Ver Familias</button>}
       {actions.subir_cruce && <button type="button" disabled={disabled} onClick={() => setDialog({ kind: "cruce", url: actions.subir_cruce! })}>Subir Excel de Documentos (Cruce)</button>}
       {actions.reprocesar_cruce && <button type="button" disabled={disabled} onClick={() => setDialog({ kind: "cruce", url: actions.reprocesar_cruce! })}>Reprocesar cruce</button>}
+      {actions.finalizar && <button type="button" disabled={disabled} onClick={() => setDialog({ kind: "finalizar", url: actions.finalizar! })}>Finalizar expediente</button>}
+      {actions.reabrir && <button type="button" disabled={disabled} onClick={() => setDialog({ kind: "reabrir", url: actions.reabrir! })}>Reabrir expediente</button>}
       {actions.padron_final && <a href={internal(actions.padron_final)}>Descargar nómina aprobados</a>}
     </div>
 
@@ -241,7 +280,13 @@ export function ExpedienteDetalleScreen() {
         </dl>
         <dl>
           <dt>Provincia</dt><dd>{expediente.provincia}</dd>
-          <dt>Técnicos asignados</dt><dd>{expediente.tecnicos.length ? expediente.tecnicos.map((t) => <span key={t} className="ed-chip">{t}</span>) : "No asignado"}</dd>
+          <dt>Técnicos asignados</dt><dd>{equipo.length ? equipo.map((persona) => <span key={persona.id} className="ed-chip">
+            {persona.name}
+            {actions.asignar_tecnico && equipo.length > 1 && <button type="button" disabled={disabled} aria-label={`Quitar a ${persona.name}`} onClick={() => void run(
+              () => deleteNative(`${actions.asignar_tecnico}?tecnico_id=${persona.id}`),
+              () => "Técnico removido.",
+            )}>Quitar</button>}
+          </span>) : "No asignado"}</dd>
         </dl>
       </div>
     </section>
@@ -264,7 +309,7 @@ export function ExpedienteDetalleScreen() {
       {data.legajos.length === 0 ? <p>No hay legajos cargados.</p> : <div className="ed-scroll" tabIndex={0} role="region" aria-label="Legajos del expediente"><table>
         <thead><tr><th scope="col">ID</th><th scope="col">Beneficiario</th><th scope="col">Estado</th><th scope="col" className="ed-hide-sm">Archivos</th><th scope="col" className="ed-hide-sm">Observaciones</th><th scope="col">Acciones</th></tr></thead>
         <tbody>{legajos.map((leg) => <Fragment key={leg.id}>
-          <tr className={`ed-legajo-${leg.estado.toLowerCase()}`}>
+          <tr>
             <td>#{leg.id}</td>
             <td><div className={leg.es_hijo ? "ed-child" : undefined}>
               <strong>{leg.es_hijo && "└─ "}<span aria-hidden="true">{ICONOS[leg.icono]} </span>{leg.nombre} {leg.apellido}</strong>
@@ -289,16 +334,17 @@ export function ExpedienteDetalleScreen() {
       {actions.confirmar_envio && <div className="ed-toolbar"><button type="button" className="ed-primary" disabled={disabled} onClick={() => simplePost(actions.confirmar_envio!, undefined, "Envío confirmado.")}>Confirmar Envío</button></div>}
     </section>
 
-    {data.registros_erroneos.length > 0 && <RegistrosErroneos registros={data.registros_erroneos} catalogos={data.catalogos} reprocesarUrl={actions.reprocesar_errores} run={run} disabled={disabled} />}
+    {data.registros_erroneos.length > 0 && <RegistrosErroneos registros={data.registros_erroneos} catalogos={data.catalogos} reprocesarUrl={actions.reprocesar_errores} run={run} disabled={disabled} readOnly={data.flags.expediente_bloqueado} />}
 
-    {actions.asignar_tecnico && <section className="ed-panel" aria-labelledby="ed-asignar"><h2 id="ed-asignar">Asignar Técnico</h2>
-      <form onSubmit={asignar}><SearchableSelect label="Seleccionar Técnico:" searchLabel="Buscar Técnico" name="tecnico_id" required options={data.tecnicos.map((t) => ({ value: String(t.id), label: t.name }))} />
+    {actions.asignar_tecnico && candidatos.length > 0 && <section className="ed-panel" aria-labelledby="ed-asignar"><h2 id="ed-asignar">Agregar técnico</h2>
+      <form onSubmit={asignar}><SearchableSelect label="Seleccionar Técnico:" searchLabel="Buscar Técnico" name="tecnico_id" required options={candidatos.map((t) => ({ value: String(t.id), label: t.name }))} />
         <button type="submit" className="ed-primary" disabled={disabled}>Asignar</button></form>
     </section>}
 
     {dialog?.kind === "historial" && <HistorialDialog historial={data.historial} onClose={closeDialog} onNavigate={navigate} />}
     {dialog?.kind === "familias" && <FamiliasDialog legajos={data.legajos} onClose={closeDialog} />}
     {dialog?.kind === "cruce" && <CruceDialog url={dialog.url} {...common} />}
+    {(dialog?.kind === "finalizar" || dialog?.kind === "reabrir") && <FinalizacionDialog reapertura={dialog.kind === "reabrir"} url={dialog.url} {...common} pending={disabled} />}
     {dialog && "legajo" in dialog && <>
       {(dialog.kind === "rechazar" || dialog.kind === "subsanar") && <MotivoDialog kind={dialog.kind === "rechazar" ? "RECHAZAR" : "SUBSANAR"} legajo={dialog.legajo} complementaria={data.complementaria} {...common} />}
       {dialog.kind === "corregir" && <CorregirDialog legajo={dialog.legajo} {...common} />}

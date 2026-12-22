@@ -102,6 +102,25 @@ def test_norm_col_estado_tipo_doc_and_edad(mocker):
     assert ok2 is False and "18" in err2
 
 
+def test_validar_edad_responsable_adulto_mas_joven_que_beneficiario_es_valido():
+    responsable = date.today() - timedelta(days=20 * 366)
+    beneficiario = date.today() - timedelta(days=30 * 366)
+    ok, warnings, err = module.validar_edad_responsable(responsable, beneficiario)
+    assert ok is True and warnings == [] and err is None
+
+
+def test_validar_edad_responsable_menor_falla_sin_fecha_de_beneficiario():
+    responsable = date.today() - timedelta(days=16 * 366)
+    ok, _w, err = module.validar_edad_responsable(responsable, None)
+    assert ok is False
+    assert err == "Responsable debe ser mayor de 18 años (tiene 16)"
+
+
+def test_validar_edad_responsable_sin_fecha_de_responsable_es_valido():
+    ok, _w, err = module.validar_edad_responsable(None, date.today())
+    assert ok is True and err is None
+
+
 def test_generar_plantilla_and_preview_csv(mocker):
     blob = module.ImportacionService.generar_plantilla_excel()
     assert isinstance(blob, bytes)
@@ -566,6 +585,8 @@ def test_importacion_helpers_responsable_payload_and_same_document():
         "documento_responsable": "20123456783",
         "sexo_responsable": "F",
         "domicilio_responsable": "Calle Resp 123",
+        "nacionalidad_responsable": "Argentina",
+        "municipio_responsable": "Rosario",
         "localidad_responsable": "Rosario",
         "documento": "20123456783",
     }
@@ -596,38 +617,33 @@ def test_importacion_helpers_responsable_payload_and_same_document():
         )
 
 
+def _mock_catalogo_territorial_responsable(mocker, municipio_id, localidad_id):
+    municipio = SimpleNamespace(pk=municipio_id, provincia_id=7)
+    municipios = mocker.Mock()
+    municipios.filter.return_value.filter.return_value = [municipio]
+    mocker.patch(
+        "celiaquia.services.importacion_service.Municipio.objects.all",
+        return_value=municipios,
+    )
+    localidades = mocker.patch(
+        "celiaquia.services.importacion_service.Localidad.objects.filter",
+    )
+    localidades.return_value.filter.return_value = [SimpleNamespace(pk=localidad_id)]
+    return municipio, localidades
+
+
 def test_importacion_helpers_responsable_enriquecimiento_y_relacion(mocker):
     warnings = []
 
     def _add_warning(fila, campo, detalle):
         warnings.append((fila, campo, detalle))
 
-    class _LocalidadesQS:
-        def filter(self, **kwargs):
-            if "municipio__provincia_id" in kwargs:
-                return self
-            if kwargs == {"nombre__iexact": "Rosario"}:
-                return [
-                    SimpleNamespace(
-                        pk=11, municipio=SimpleNamespace(pk=22, provincia_id=7)
-                    )
-                ]
-            if kwargs == {"nombre__icontains": "Rosario"}:
-                return [
-                    SimpleNamespace(
-                        pk=11, municipio=SimpleNamespace(pk=22, provincia_id=7)
-                    )
-                ]
-            return []
-
-    mocker.patch(
-        "celiaquia.services.importacion_service.Localidad.objects.select_related",
-        return_value=_LocalidadesQS(),
-    )
+    _mock_catalogo_territorial_responsable(mocker, 22, 11)
 
     responsable_payload = {"fecha_nacimiento": "2001-02-03"}
     payload = {
         "domicilio_responsable": "San Martin 1234",
+        "municipio_responsable": "22",
         "localidad_responsable": "Rosario",
     }
 
@@ -675,33 +691,18 @@ def test_importacion_helpers_responsable_enriquecimiento_y_relacion(mocker):
 
 
 def test_importacion_helpers_resuelve_localidad_responsable_con_parentesis(mocker):
-    class _LocalidadesQS:
-        def filter(self, **kwargs):
-            if "municipio__provincia_id" in kwargs:
-                return self
-            if kwargs == {"nombre__iexact": "Rosario"}:
-                return [
-                    SimpleNamespace(
-                        pk=44, municipio=SimpleNamespace(pk=55, provincia_id=7)
-                    )
-                ]
-            return []
-
-    mocker.patch(
-        "celiaquia.services.importacion_service.Localidad.objects.select_related",
-        return_value=_LocalidadesQS(),
-    )
-
+    municipio, localidades = _mock_catalogo_territorial_responsable(mocker, 55, 44)
     responsable_payload = {}
-    payload = {"localidad_responsable": "Rosario (Municipio Rosario)"}
-    module._resolver_localidad_responsable_payload_importacion(
-        responsable_payload=responsable_payload,
-        payload=payload,
-        provincia_usuario_id=7,
-        offset=1,
-        add_warning=lambda *_args, **_kwargs: None,
+    payload = {
+        "municipio_responsable": "55",
+        "localidad_responsable": "Rosario (Municipio Rosario)",
+    }
+    module._resolver_geografia_responsable_importacion(
+        responsable_payload, payload, provincia_usuario_id=7
     )
 
+    localidades.assert_called_once_with(municipio=municipio)
+    localidades.return_value.filter.assert_called_once_with(nombre__iexact="Rosario")
     assert responsable_payload["localidad"] == 44
     assert responsable_payload["municipio"] == 55
     assert responsable_payload["provincia"] == 7
@@ -970,7 +971,7 @@ def test_importacion_helpers_orquesta_beneficiario_y_detecta_responsable(mocker)
                 "apellido_responsable": "Gomez",
             }
         )
-        is False
+        is True  # D6: cualquier dato de responsable obliga a completarlos todos.
     )
     assert (
         module._debe_validarse_responsable_importacion(

@@ -9,7 +9,8 @@ from django.views.generic import View
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.core.exceptions import PermissionDenied
 from django.shortcuts import get_object_or_404
-from celiaquia.models import Expediente
+from celiaquia.models import ESTADO_FINALIZADO, ESTADOS_POST_CRUCE, Expediente
+from celiaquia.scope import scope_expedientes
 from celiaquia.services.padron_final_service import (  # pylint: disable=no-name-in-module
     PadronFinalService,
 )
@@ -37,6 +38,13 @@ class ExpedientePadronFinalExportView(LoginRequiredMixin, View):
 
         # Obtener expediente
         expediente = get_object_or_404(Expediente, pk=expediente_id)
+        if (
+            expediente.estado.nombre == ESTADO_FINALIZADO
+            and not scope_expedientes(
+                Expediente.objects.filter(pk=expediente.pk), request.user
+            ).exists()
+        ):
+            raise Http404
         if not self._esta_disponible(expediente):
             raise Http404("La nomina de aprobados no esta disponible.")
 
@@ -64,7 +72,7 @@ class ExpedientePadronFinalExportView(LoginRequiredMixin, View):
     @staticmethod
     def _esta_disponible(expediente):
         estado = getattr(getattr(expediente, "estado", None), "nombre", None)
-        return estado == "CRUCE_FINALIZADO" and PadronFinalService.hay_aprobados(
+        return estado in ESTADOS_POST_CRUCE and PadronFinalService.hay_aprobados(
             expediente
         )
 

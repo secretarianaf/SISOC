@@ -1,9 +1,13 @@
 """Servicio para gestión de asignaciones de técnicos."""
 
 from django.contrib.auth import get_user_model
+from django.core.exceptions import ValidationError
 from django.db import transaction
 
+from celiaquia import novedades
+from celiaquia.models import TipoNovedad
 from celiaquia.models import Expediente, AsignacionTecnico
+from celiaquia.services.comentarios_service import ComentariosService
 
 User = get_user_model()
 
@@ -12,77 +16,69 @@ class AsignacionService:
     """Servicio para gestionar asignaciones de técnicos a expedientes."""
 
     @staticmethod
+    def bloquear_expediente(expediente):
+        # Todas las altas y bajas toman el mismo lock antes de contar o escribir.
+        return Expediente.objects.select_for_update().get(pk=expediente.pk)
+
+    @staticmethod
     @transaction.atomic
     def asignar_tecnico(
         expediente: Expediente, tecnico: User, usuario_asignador: User = None
     ):
-        """
-        Asigna un técnico a un expediente.
-        Desactiva asignaciones anteriores si existen.
-        """
-        # Desactivar asignaciones anteriores
-        AsignacionTecnico.objects.filter(expediente=expediente, activa=True).update(
-            activa=False
+        """Agrega o reactiva al técnico sin desplazar al resto del equipo."""
+        from celiaquia.services.expediente_service import (
+            ESTADOS_PARA_ASIGNAR_TECNICO,
+            _set_estado,
+            exigir_estado,
         )
 
-        # Crear nueva asignación
-        asignacion = AsignacionTecnico.objects.create(
-            expediente=expediente, tecnico=tecnico, activa=True
+        expediente = AsignacionService.bloquear_expediente(expediente)
+        exigir_estado(expediente, ESTADOS_PARA_ASIGNAR_TECNICO, "asignar un técnico")
+        asignacion, creada = AsignacionTecnico.all_objects.get_or_create(
+            expediente=expediente, tecnico=tecnico
         )
+        activada = creada or asignacion.is_deleted or not asignacion.activa
+        if not creada:
+            if asignacion.is_deleted:
+                asignacion.restore(user=usuario_asignador, cascade=False)
+            if not asignacion.activa:
+                asignacion.activa = True
+                asignacion.save(update_fields=["activa"])
 
-        # Registrar comentario si hay servicio disponible
-        try:
-            from ..comentarios_service import ComentariosService
+        if expediente.estado.nombre != "ASIGNADO":
+            _set_estado(expediente, "ASIGNADO", usuario_asignador)
 
-            for legajo in expediente.expediente_ciudadanos.all():
-                ComentariosService.agregar_comentario(
-                    legajo=legajo,
-                    tipo_comentario="OBSERVACION_GENERAL",
-                    comentario=f"Expediente asignado a técnico: {tecnico.username}",
-                    usuario=usuario_asignador,
-                )
-        except ImportError:
-            pass
-
+        if activada:
+            novedades.registrar(
+                expediente.pk, TipoNovedad.ASIGNADO, destinatario_id=tecnico.pk
+            )
         return asignacion
 
     @staticmethod
-    def obtener_tecnico_activo(expediente: Expediente):
-        """Obtiene el técnico actualmente asignado al expediente."""
-        try:
-            asignacion = AsignacionTecnico.objects.get(
-                expediente=expediente, activa=True
-            )
-            return asignacion.tecnico
-        except AsignacionTecnico.DoesNotExist:
-            return None
-
-    @staticmethod
-    def desasignar_tecnico(expediente: Expediente, usuario_desasignador: User = None):
-        """Desasigna el técnico actual del expediente."""
-        asignaciones_activas = AsignacionTecnico.objects.filter(
+    @transaction.atomic
+    def desasignar_tecnico(
+        expediente: Expediente, tecnico_id: int, *, preview=False, usuario=None
+    ):
+        """Desactiva solo la asignación indicada; conserva el último técnico."""
+        expediente = AsignacionService.bloquear_expediente(expediente)
+        asignaciones_activas = AsignacionTecnico.objects.select_for_update().filter(
             expediente=expediente, activa=True
         )
-
-        for asignacion in asignaciones_activas:
+        asignacion = asignaciones_activas.get(tecnico_id=tecnico_id)
+        if not asignaciones_activas.exclude(pk=asignacion.pk).exists():
+            raise ValidationError("El expediente debe conservar al menos un técnico.")
+        if not preview:
             asignacion.activa = False
-            asignacion.save()
-
-            # Registrar comentario
-            try:
-                from ..comentarios_service import ComentariosService
-
+            asignacion.save(update_fields=["activa"])
+            if usuario is not None:
                 for legajo in expediente.expediente_ciudadanos.all():
                     ComentariosService.agregar_comentario(
                         legajo=legajo,
                         tipo_comentario="OBSERVACION_GENERAL",
                         comentario=f"Técnico {asignacion.tecnico.username} desasignado del expediente",
-                        usuario=usuario_desasignador,
+                        usuario=usuario,
                     )
-            except ImportError:
-                pass
-
-        return asignaciones_activas.count()
+        return asignacion
 
     @staticmethod
     def obtener_expedientes_asignados(tecnico: User):

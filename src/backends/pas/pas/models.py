@@ -60,6 +60,7 @@ class PasPersona(models.Model):
     nombres = models.CharField(max_length=150)
     dni = models.PositiveIntegerField(unique=True)
     cuit = models.CharField(max_length=20, blank=True)
+    fecha_nacimiento = models.DateField(null=True, blank=True)
     provincia = models.ForeignKey(Provincia, on_delete=models.PROTECT)
     municipio = models.ForeignKey(Municipio, on_delete=models.PROTECT)
     genero = models.CharField(max_length=1, choices=Genero.choices, blank=True)

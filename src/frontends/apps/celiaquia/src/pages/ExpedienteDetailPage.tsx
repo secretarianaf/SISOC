@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Alert from "@mui/material/Alert";
@@ -55,6 +55,14 @@ export function ExpedienteDetailPage() {
     queryFn: () => api.expedientes.obtener(expedienteId),
     enabled: habilitado,
   });
+
+  const novedades = expediente.data?.novedades_pendientes;
+  useEffect(() => {
+    if (!novedades?.length) return;
+    void api.expedientes.leerNovedades(expedienteId, novedades)
+      .then(() => queryClient.invalidateQueries({ queryKey: ["expedientes"] }))
+      .catch(() => {});
+  }, [expedienteId, novedades, queryClient]);
 
   const legajos = useQuery({
     queryKey: ["expediente", expedienteId, "legajos"],

@@ -11,12 +11,14 @@ from dispositivos.web_api_dispositivo_form import (
     DispositivoEditarWebView,
 )
 from dispositivos.web_api import (
+    DispositivoDarDeBajaWebView,
     DispositivoDetailWebView,
     DispositivoEliminarWebView,
     DispositivoListWebView,
     DispositivoLocationWebView,
     DispositivoMapWebView,
     DispositivoOptionsWebView,
+    DispositivoReactivarWebView,
 )
 
 urlpatterns = [
@@ -47,6 +49,16 @@ urlpatterns = [
         "<int:pk>/eliminar/",
         DispositivoEliminarWebView.as_view(),
         name="web_dispositivos_eliminar",
+    ),
+    path(
+        "<int:pk>/dar-de-baja/",
+        DispositivoDarDeBajaWebView.as_view(),
+        name="web_dispositivos_dar_de_baja",
+    ),
+    path(
+        "<int:pk>/reactivar/",
+        DispositivoReactivarWebView.as_view(),
+        name="web_dispositivos_reactivar",
     ),
     path(
         "crear/",

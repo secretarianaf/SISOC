@@ -1075,6 +1075,46 @@
   "regex": "^api/web/cdf/ciudadanos/(?P<pk>[0-9]+)/aportes/(?P<aporte>[^/]+)/\\Z"
  },
  {
+  "name": "cdi_encuesta_satisfaccion",
+  "namespace": "",
+  "regex": "^centrodeinfancia/encuesta\\-satisfaccion/\\Z"
+ },
+ {
+  "name": "cdi_encuesta_satisfaccion_centros",
+  "namespace": "",
+  "regex": "^centrodeinfancia/encuesta\\-satisfaccion/api/centros\\Z"
+ },
+ {
+  "name": "cdi_encuesta_satisfaccion_corta",
+  "namespace": "",
+  "regex": "^encuesta\\-cdi/\\Z"
+ },
+ {
+  "name": "cdi_encuesta_satisfaccion_departamentos",
+  "namespace": "",
+  "regex": "^centrodeinfancia/encuesta\\-satisfaccion/api/departamentos\\Z"
+ },
+ {
+  "name": "cdi_encuesta_satisfaccion_enlace_invalido",
+  "namespace": "",
+  "regex": "^centrodeinfancia/encuesta\\-satisfaccion/(?P<resto>[-a-zA-Z0-9_]+)/\\Z"
+ },
+ {
+  "name": "cdi_encuesta_satisfaccion_enviar",
+  "namespace": "",
+  "regex": "^centrodeinfancia/encuesta\\-satisfaccion/api/enviar\\Z"
+ },
+ {
+  "name": "cdi_encuesta_satisfaccion_iniciar",
+  "namespace": "",
+  "regex": "^centrodeinfancia/encuesta\\-satisfaccion/api/iniciar\\Z"
+ },
+ {
+  "name": "cdi_encuesta_satisfaccion_salas",
+  "namespace": "",
+  "regex": "^centrodeinfancia/encuesta\\-satisfaccion/api/salas\\Z"
+ },
+ {
   "name": "cdi_selector_tableros",
   "namespace": "",
   "regex": "^centrodeinfancia/interno/tableros/centros/\\Z"
@@ -1165,6 +1205,11 @@
   "regex": "^api/celiaquia/expedientes/(?P<pk>[^/.]+)/registros-erroneos/(?P<registro_id>[0-9]+)/actualizar/$"
  },
  {
+  "name": "celiaquia-expediente-alta-excel",
+  "namespace": "",
+  "regex": "^api/celiaquia/expedientes/alta-excel/$"
+ },
+ {
   "name": "celiaquia-expediente-asignaciones",
   "namespace": "",
   "regex": "^api/celiaquia/expedientes/(?P<pk>[^/.]+)/asignaciones/$"
@@ -1230,6 +1275,11 @@
   "regex": "^api/celiaquia/expedientes/exportar/$"
  },
  {
+  "name": "celiaquia-expediente-finalizar",
+  "namespace": "",
+  "regex": "^api/celiaquia/expedientes/(?P<pk>[^/.]+)/finalizar/$"
+ },
+ {
   "name": "celiaquia-expediente-fuera-de-cupo",
   "namespace": "",
   "regex": "^api/celiaquia/expedientes/(?P<pk>[^/.]+)/fuera-de-cupo/$"
@@ -1243,6 +1293,11 @@
   "name": "celiaquia-expediente-importar",
   "namespace": "",
   "regex": "^api/celiaquia/expedientes/(?P<pk>[^/.]+)/importar/$"
+ },
+ {
+  "name": "celiaquia-expediente-leer-novedades",
+  "namespace": "",
+  "regex": "^api/celiaquia/expedientes/(?P<pk>[^/.]+)/leer-novedades/$"
  },
  {
   "name": "celiaquia-expediente-legajos",
@@ -1290,6 +1345,11 @@
   "regex": "^api/celiaquia/expedientes/(?P<pk>[^/.]+)/procesar/$"
  },
  {
+  "name": "celiaquia-expediente-reabrir",
+  "namespace": "",
+  "regex": "^api/celiaquia/expedientes/(?P<pk>[^/.]+)/reabrir/$"
+ },
+ {
   "name": "celiaquia-expediente-recepcionar",
   "namespace": "",
   "regex": "^api/celiaquia/expedientes/(?P<pk>[^/.]+)/recepcionar/$"
@@ -1315,6 +1375,11 @@
   "regex": "^api/celiaquia/legajos/(?P<pk>[^/.]+)/archivos/$"
  },
  {
+  "name": "celiaquia-legajo-catalogo-comentarios-tecnicos",
+  "namespace": "",
+  "regex": "^api/celiaquia/legajos/comentarios-tecnicos/catalogo/$"
+ },
+ {
   "name": "celiaquia-legajo-comentarios",
   "namespace": "",
   "regex": "^api/celiaquia/legajos/(?P<pk>[^/.]+)/comentarios/$"
@@ -1328,6 +1393,11 @@
   "name": "celiaquia-legajo-crear-comentario-tecnico",
   "namespace": "",
   "regex": "^api/celiaquia/legajos/(?P<pk>[^/.]+)/comentarios/tecnico/$"
+ },
+ {
+  "name": "celiaquia-legajo-datos",
+  "namespace": "",
+  "regex": "^api/celiaquia/legajos/(?P<pk>[^/.]+)/datos/$"
  },
  {
   "name": "celiaquia-legajo-detail",
@@ -1353,6 +1423,11 @@
   "name": "celiaquia-legajo-motivo-preview",
   "namespace": "",
   "regex": "^api/celiaquia/legajos/(?P<pk>[^/.]+)/motivo-preview/$"
+ },
+ {
+  "name": "celiaquia-legajo-responder-renaper",
+  "namespace": "",
+  "regex": "^api/celiaquia/legajos/(?P<pk>[^/.]+)/responder-renaper/$"
  },
  {
   "name": "celiaquia-legajo-responder-subsanacion",
@@ -1530,6 +1605,16 @@
   "regex": "^centrodeinfancia/detalle/(?P<pk>[0-9]+)\\Z"
  },
  {
+  "name": "centrodeinfancia_dias_apertura",
+  "namespace": "",
+  "regex": "^centrodeinfancia/(?P<pk>[0-9]+)/dias\\-apertura/\\Z"
+ },
+ {
+  "name": "centrodeinfancia_dias_apertura_corregir",
+  "namespace": "",
+  "regex": "^centrodeinfancia/(?P<pk>[0-9]+)/dias\\-apertura/corregir/\\Z"
+ },
+ {
   "name": "centrodeinfancia_editar",
   "namespace": "",
   "regex": "^centrodeinfancia/editar/(?P<pk>[0-9]+)\\Z"
@@ -1690,6 +1775,16 @@
   "regex": "^centrodeinfancia/reportes/descargar/\\Z"
  },
  {
+  "name": "centrodeinfancia_reportes_encuesta_descargar",
+  "namespace": "",
+  "regex": "^centrodeinfancia/reportes/encuesta\\-satisfaccion/descargar/\\Z"
+ },
+ {
+  "name": "centrodeinfancia_reportes_encuesta_qr",
+  "namespace": "",
+  "regex": "^centrodeinfancia/reportes/encuesta\\-satisfaccion/qr/\\Z"
+ },
+ {
   "name": "centrodeinfancia_subir_archivo_intervencion",
   "namespace": "",
   "regex": "^centrodeinfancia/intervencion/(?P<intervencion_id>[0-9]+)/documentacion/subir/\\Z"
@@ -1748,6 +1843,16 @@
   "name": "centrodeinfancia_web_centro_detalle",
   "namespace": "",
   "regex": "^api/web/cdi/centros/(?P<pk>[0-9]+)/\\Z"
+ },
+ {
+  "name": "centrodeinfancia_web_centro_dias_apertura",
+  "namespace": "",
+  "regex": "^api/web/cdi/centros/(?P<pk>[0-9]+)/dias\\-apertura/\\Z"
+ },
+ {
+  "name": "centrodeinfancia_web_centro_dias_apertura_corregir",
+  "namespace": "",
+  "regex": "^api/web/cdi/centros/(?P<pk>[0-9]+)/dias\\-apertura/corregir/\\Z"
  },
  {
   "name": "centrodeinfancia_web_centro_editar",
@@ -2855,6 +2960,11 @@
   "regex": "^comedores/(?P<pk>[0-9]+)/certificaciones\\-prestaciones/(?P<certificacion_id>[0-9]+)/descargar/\\Z"
  },
  {
+  "name": "descargar_plantilla_expedientes",
+  "namespace": "",
+  "regex": "^importarexpedientes/plantilla/\\Z"
+ },
+ {
   "name": "detalle_acompanamiento",
   "namespace": "",
   "regex": "^acompanamientos/acompanamiento/(?P<comedor_id>[0-9]+)/detalle/\\Z"
@@ -2870,9 +2980,19 @@
   "regex": "^dispositivos/crear\\Z"
  },
  {
+  "name": "dispositivos_dar_de_baja",
+  "namespace": "",
+  "regex": "^dispositivos/(?P<pk>[0-9]+)/dar\\-de\\-baja\\Z"
+ },
+ {
   "name": "dispositivos_detalle",
   "namespace": "",
   "regex": "^dispositivos/(?P<pk>[0-9]+)/\\Z"
+ },
+ {
+  "name": "dispositivos_documentacion",
+  "namespace": "",
+  "regex": "^dispositivos/(?P<pk>[0-9]+)/documentacion/(?P<campo>[^/]+)/\\Z"
  },
  {
   "name": "dispositivos_editar",
@@ -2898,6 +3018,11 @@
   "name": "dispositivos_previsualizar_ubicacion",
   "namespace": "",
   "regex": "^dispositivos/ubicacion/previsualizar/\\Z"
+ },
+ {
+  "name": "dispositivos_reactivar",
+  "namespace": "",
+  "regex": "^dispositivos/(?P<pk>[0-9]+)/reactivar\\Z"
  },
  {
   "name": "dispositivos_ubicacion",
@@ -3265,6 +3390,11 @@
   "regex": "^celiaquia/expedientes/(?P<pk>[0-9]+)/excel\\-masivo/descargar/\\Z"
  },
  {
+  "name": "expediente_finalizar",
+  "namespace": "",
+  "regex": "^celiaquia/expedientes/(?P<pk>[0-9]+)/finalizar/\\Z"
+ },
+ {
   "name": "expediente_import",
   "namespace": "",
   "regex": "^celiaquia/expedientes/(?P<pk>[0-9]+)/importar/\\Z"
@@ -3303,6 +3433,11 @@
   "name": "expediente_procesar",
   "namespace": "",
   "regex": "^celiaquia/expedientes/(?P<pk>[0-9]+)/procesar/\\Z"
+ },
+ {
+  "name": "expediente_reabrir",
+  "namespace": "",
+  "regex": "^celiaquia/expedientes/(?P<pk>[0-9]+)/reabrir/\\Z"
  },
  {
   "name": "expediente_recepcionar",
@@ -4903,6 +5038,11 @@
   "name": "pas_web_titulares_importar",
   "namespace": "",
   "regex": "^api/web/pas/titulares/importar/\\Z"
+ },
+ {
+  "name": "pas_web_titulares_plantilla",
+  "namespace": "",
+  "regex": "^api/web/pas/titulares/importar/plantilla/\\Z"
  },
  {
   "name": "password_change",
@@ -7115,6 +7255,11 @@
   "regex": "^api/web/dispositivos/crear/\\Z"
  },
  {
+  "name": "web_dispositivos_dar_de_baja",
+  "namespace": "",
+  "regex": "^api/web/dispositivos/(?P<pk>[0-9]+)/dar\\-de\\-baja/\\Z"
+ },
+ {
   "name": "web_dispositivos_detail",
   "namespace": "",
   "regex": "^api/web/dispositivos/(?P<pk>[0-9]+)/\\Z"
@@ -7143,6 +7288,11 @@
   "name": "web_dispositivos_options",
   "namespace": "",
   "regex": "^api/web/dispositivos/options/\\Z"
+ },
+ {
+  "name": "web_dispositivos_reactivar",
+  "namespace": "",
+  "regex": "^api/web/dispositivos/(?P<pk>[0-9]+)/reactivar/\\Z"
  },
  {
   "name": "web_dispositivos_ubicacion",

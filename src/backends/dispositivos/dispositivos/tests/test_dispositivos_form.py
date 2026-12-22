@@ -227,3 +227,43 @@ def test_modelo_rechaza_localidad_de_otro_municipio():
     with pytest.raises(ValidationError) as error:
         Dispositivo(**data).full_clean()
     assert "localidad" in error.value.message_dict
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    ("cuit", "digits"), [("123456789", 9), ("1234567890", 10), ("abc", 0)]
+)
+def test_form_cuit_invalido_informa_cuantos_digitos_se_escribieron(cuit, digits):
+    provincia = Provincia.objects.create(nombre="Buenos Aires")
+    municipio = Municipio.objects.create(nombre="La Plata", provincia=provincia)
+    form = DispositivoForm(data=_base_data(provincia, municipio, cuit_institucion=cuit))
+
+    assert not form.is_valid()
+    assert form.errors["cuit_institucion"] == [
+        f"Tiene que tener 11 dígitos. Escribiste {digits}"
+    ]
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    ("coordinates", "field", "message"),
+    [
+        (
+            {"latitud": "-34.9"},
+            "longitud",
+            "Cargá también la longitud, o borrá la latitud",
+        ),
+        (
+            {"longitud": "-57.9"},
+            "latitud",
+            "Cargá también la latitud, o borrá la longitud",
+        ),
+    ],
+)
+def test_form_coordenada_suelta_pide_la_otra_en_su_campo(coordinates, field, message):
+    provincia = Provincia.objects.create(nombre="Buenos Aires")
+    municipio = Municipio.objects.create(nombre="La Plata", provincia=provincia)
+    form = DispositivoForm(data=_base_data(provincia, municipio, **coordinates))
+
+    assert not form.is_valid()
+    assert form.errors[field] == [message]

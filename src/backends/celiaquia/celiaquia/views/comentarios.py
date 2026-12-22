@@ -8,6 +8,7 @@ from django.utils.decorators import method_decorator
 from django.views.decorators.csrf import csrf_protect
 from django.core.exceptions import ObjectDoesNotExist, ValidationError
 
+from celiaquia.scope import tecnico_asignado
 from celiaquia.permissions import (
     exigir_acceso_nacion_a_comentarios,
     exigir_rol_nacion_a_comentarios,
@@ -293,9 +294,7 @@ class LegajoComentarioListView(View):
 
         # Técnico: debe estar asignado
         if is_tec and not (is_admin or is_coord):
-            if not legajo.expediente.asignaciones_tecnicos.filter(
-                tecnico=user
-            ).exists():
+            if not tecnico_asignado(legajo.expediente, user):
                 return JsonResponse(
                     {
                         "success": False,

@@ -50,6 +50,10 @@ from celiaquia.services.importacion_service import (
     _resolver_nacionalidad_payload_importacion,
     validar_y_normalizar_payloads_importacion,
 )
+from celiaquia.services.importacion_service.impl import (
+    IMPORTACION_RESPONSABLE_REQUIRED_FIELDS,
+    _tiene_datos_responsable_importacion,
+)
 
 logger = logging.getLogger("django")
 
@@ -160,15 +164,24 @@ def _campos_invalidos_desde_mensaje_error(message):
 
     patrones = [
         (
+            r"responsable.*(\b18\b|mayor de edad|mas joven|más joven)",
+            "fecha_nacimiento_responsable",
+        ),
+        (
             r"\bfecha_nacimiento_responsable\b|fecha de nacimiento responsable",
             "fecha_nacimiento_responsable",
         ),
-        (r"\bdocumento_responsable\b|documento responsable", "documento_responsable"),
+        (
+            r"\bdocumento_responsable\b|documento responsable|cuil del responsable",
+            "documento_responsable",
+        ),
         (r"\bapellido_responsable\b|apellido responsable", "apellido_responsable"),
         (r"\bnombre_responsable\b|nombre responsable", "nombre_responsable"),
         (r"\bsexo_responsable\b|sexo responsable", "sexo_responsable"),
         (r"\bdomicilio_responsable\b|domicilio responsable", "domicilio_responsable"),
         (r"\blocalidad_responsable\b|localidad responsable", "localidad_responsable"),
+        (r"\bnacionalidad_responsable\b", "nacionalidad_responsable"),
+        (r"\bmunicipio_responsable\b", "municipio_responsable"),
         (
             r"\btelefono_responsable\b|telefono responsable",
             "telefono_responsable",
@@ -192,17 +205,7 @@ def _campos_invalidos_desde_mensaje_error(message):
             campos.append(campo)
 
     if "debe tener un responsable" in msg_lower:
-        campos.extend(
-            [
-                "apellido_responsable",
-                "nombre_responsable",
-                "documento_responsable",
-                "fecha_nacimiento_responsable",
-                "sexo_responsable",
-                "domicilio_responsable",
-                "localidad_responsable",
-            ]
-        )
+        campos.extend(IMPORTACION_RESPONSABLE_REQUIRED_FIELDS)
 
     return list(dict.fromkeys(campos))
 
@@ -307,6 +310,8 @@ def _validar_datos_registro_erroneo(
 
 
 def _registro_erroneo_responsable_requerido(payload):
+    if _tiene_datos_responsable_importacion(payload):
+        return True
     fecha_nacimiento = payload.get("fecha_nacimiento")
     if fecha_nacimiento in (None, ""):
         return False
@@ -524,8 +529,11 @@ def eliminar(registro, usuario) -> None:
 
 
 @transaction.atomic
-def reprocesar(expediente, usuario) -> dict:
+def reprocesar(expediente, usuario, registros_ids=None) -> dict:
     """Reintenta crear los legajos de los registros que quedaron con error.
+
+    Sin `registros_ids` toma todos los pendientes; con ellos, solo esos (es lo
+    que usa la correccion de una fila sola).
 
     Movido tal cual desde `ReprocesarRegistrosErroneosView`: misma validacion,
     mismo manejo de conflictos, mismas relaciones de grupo familiar y la misma
@@ -533,6 +541,8 @@ def reprocesar(expediente, usuario) -> dict:
     """
 
     registros = expediente.registros_erroneos.filter(procesado=False)
+    if registros_ids is not None:
+        registros = registros.filter(pk__in=registros_ids)
     if not registros.exists():
         raise ValidationError("No hay registros erróneos para reprocesar.")
 

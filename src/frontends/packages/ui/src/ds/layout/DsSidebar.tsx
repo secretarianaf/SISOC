@@ -17,10 +17,22 @@ import SettingsIcon from "@mui/icons-material/Settings";
 import DashboardIcon from "@mui/icons-material/Dashboard";
 import SubdirectoryArrowRight from "@mui/icons-material/SubdirectoryArrowRight";
 import LogoutIcon from "@mui/icons-material/Logout";
+import { LogoutForm } from "../../layout/LogoutForm";
 import { DS_HEADER_HEIGHT } from "./DsHeader";
 import type { DsNavItem } from "./types";
 
 export const DS_SIDEBAR_WIDTH = 230;
+
+function LogoutContent() {
+  return (
+    <>
+      <ListItemIcon>
+        <LogoutIcon fontSize="small" />
+      </ListItemIcon>
+      <ListItemText primary="Cerrar sesión" slotProps={{ primary: { variant: "subtitle1Medium" } }} />
+    </>
+  );
+}
 
 /** Iconos de las secciones de nivel 1 conocidas (Figma); un item puede pasar su propio `icon`. */
 const SECTION_ICONS: Record<string, ReactElement> = {
@@ -39,7 +51,8 @@ const Dot = () => (
 );
 
 const matches = (item: DsNavItem, pathname: string) =>
-  Boolean(item.to && matchPath({ path: item.to, end: item.end ?? false }, pathname));
+  Boolean(item.to && matchPath({ path: item.to, end: item.end ?? false }, pathname)) ||
+  Boolean(item.alsoActiveFor?.some((path) => matchPath({ path, end: false }, pathname)));
 
 /** Un item esta activo si coincide su ruta o la de algun descendiente: toda la cadena queda seleccionada. */
 const isActive = (item: DsNavItem, pathname: string): boolean =>
@@ -55,9 +68,10 @@ type NavNodeProps = {
   overrides: Record<string, boolean>;
   onToggle: (key: string, open: boolean) => void;
   onNavigate?: () => void;
+  reloadDocument?: boolean;
 };
 
-function NavNode({ item, level, pathname, nodeKey, overrides, onToggle, onNavigate }: NavNodeProps) {
+function NavNode({ item, level, pathname, nodeKey, overrides, onToggle, onNavigate, reloadDocument }: NavNodeProps) {
   const children = item.children ?? [];
   const expandable = children.length > 0;
   const active = isActive(item, pathname);
@@ -70,6 +84,7 @@ function NavNode({ item, level, pathname, nodeKey, overrides, onToggle, onNaviga
     : {
         component: RouterLink,
         to: item.to ?? "#",
+        reloadDocument,
         onClick: onNavigate,
         "aria-current": leaf ? ("page" as const) : undefined,
       };
@@ -121,6 +136,7 @@ function NavNode({ item, level, pathname, nodeKey, overrides, onToggle, onNaviga
                 overrides={overrides}
                 onToggle={onToggle}
                 onNavigate={onNavigate}
+                reloadDocument={reloadDocument}
               />
             ))}
           </List>
@@ -137,9 +153,12 @@ export type DsSidebarProps = {
   open?: boolean;
   onClose?: () => void;
   onLogout?: () => void;
-  logoutHref?: string;
+  /** URL del `LogoutView` de Django. Django 5 solo cierra sesión por POST con CSRF. */
+  logoutAction?: string;
   /** Enlace superior "← Tus módulos". `null` lo oculta. */
   modulesLink?: { label?: string; href: string } | null;
+  /** Navegación de documento en los links, para hosts sin routing de cliente. */
+  reloadDocument?: boolean;
 };
 
 export function DsSidebar({
@@ -148,14 +167,13 @@ export function DsSidebar({
   open = true,
   onClose,
   onLogout,
-  logoutHref = "/logout/",
+  logoutAction = "/logout",
   modulesLink = { href: "/inicio/" },
+  reloadDocument,
 }: DsSidebarProps) {
   const { pathname } = useLocation();
   const [overrides, setOverrides] = useState<Record<string, boolean>>({});
   const onToggle = (key: string, value: boolean) => setOverrides((s) => ({ ...s, [key]: value }));
-
-  const logoutProps = onLogout ? { onClick: onLogout } : { component: "a" as const, href: logoutHref };
 
   return (
     <Drawer
@@ -165,6 +183,9 @@ export function DsSidebar({
       sx={{
         width: variant === "permanent" ? DS_SIDEBAR_WIDTH : undefined,
         flexShrink: 0,
+        // The permanent paper is fixed to the viewport; the column behind it keeps the brand surface
+        // so a page taller than the viewport never shows the page background beside the footer.
+        bgcolor: variant === "permanent" ? "nav.surface" : undefined,
         "& .MuiDrawer-paper": {
           width: DS_SIDEBAR_WIDTH,
           boxSizing: "border-box",
@@ -206,6 +227,7 @@ export function DsSidebar({
               overrides={overrides}
               onToggle={onToggle}
               onNavigate={onClose}
+              reloadDocument={reloadDocument}
             />
           </List>
         ))}
@@ -213,12 +235,17 @@ export function DsSidebar({
 
       <Divider sx={{ borderColor: "nav.divider" }} />
       <Box sx={{ p: 1, flexShrink: 0 }} data-testid="ds-nav-foot">
-        <ListItemButton {...logoutProps} sx={{ pl: 2 }}>
-          <ListItemIcon>
-            <LogoutIcon fontSize="small" />
-          </ListItemIcon>
-          <ListItemText primary="Cerrar sesión" slotProps={{ primary: { variant: "subtitle1Medium" } }} />
-        </ListItemButton>
+        {onLogout ? (
+          <ListItemButton onClick={onLogout} sx={{ pl: 2 }}>
+            <LogoutContent />
+          </ListItemButton>
+        ) : (
+          <LogoutForm action={logoutAction}>
+            <ListItemButton component="button" type="submit" sx={{ pl: 2, width: "100%" }}>
+              <LogoutContent />
+            </ListItemButton>
+          </LogoutForm>
+        )}
       </Box>
     </Drawer>
   );

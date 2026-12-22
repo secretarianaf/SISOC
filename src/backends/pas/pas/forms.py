@@ -26,15 +26,15 @@ def separar_domicilio(domicilio):
 
 class PasTitularesImportForm(forms.Form):
     archivo = forms.FileField(
-        label="Archivo CSV",
-        validators=[FileExtensionValidator(allowed_extensions=["csv"])],
-        widget=forms.FileInput(attrs={"accept": ".csv", "class": "form-control"}),
+        label="Archivo CSV o Excel",
+        validators=[FileExtensionValidator(allowed_extensions=["csv", "xlsx"])],
+        widget=forms.FileInput(attrs={"accept": ".csv,.xlsx", "class": "form-control"}),
     )
 
     def clean_archivo(self):
         archivo = self.cleaned_data["archivo"]
         if archivo.size > 10 * 1024 * 1024:
-            raise ValidationError("El archivo CSV no puede superar los 10 MB.")
+            raise ValidationError("El archivo no puede superar los 10 MB.")
         return archivo
 
 

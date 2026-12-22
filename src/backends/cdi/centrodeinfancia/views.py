@@ -39,19 +39,17 @@ from ciudadanos.api import (
     resolver_nacionalidad_desde_renaper,
 )
 from ciudadanos.models import Ciudadano
-from ciudadanos.services_renaper_validacion import (
-    build_validacion_renaper_payload,
-    identidad_coincide,
-)
 from core.decorators import permissions_any_required
 from core.models import Nacionalidad, Provincia, Sexo
 from core.security import safe_redirect
+from core.services.advanced_filters.payload import load_payload
 from core.services.column_preferences import build_columns_context_from_fields
 from core.soft_delete.view_helpers import SoftDeleteDeleteViewMixin
 from iam.services import user_has_permission_code
 from users.rate_limits import hit_rate_limit
 
 from centrodeinfancia.access import (
+    aplicar_visibilidad_dias_apertura_cdi,
     acciones_gestion_trabajadores_cdi,
     aplicar_scope_centros_cdi as _aplicar_scope_centros_cdi,
     es_auditor_simepi,
@@ -60,6 +58,9 @@ from centrodeinfancia.access import (
     get_object_scoped_cdi_or_404,
     puede_administrar_usuarios_cdi,
     ids_centros_trabajadores_visibles,
+    puede_cambiar_dias_apertura_cdi,
+    puede_corregir_dias_apertura_cdi,
+    puede_ver_dias_apertura_cdi,
     puede_cambiar_estado_cdi,
     puede_generar_usuario_cdi,
     puede_ver_trabajadores_cdi,
@@ -79,6 +80,7 @@ from centrodeinfancia.forms import (
 from centrodeinfancia.formulario_cdi_schema import CAMPOS_OPCIONES_MULTIPLES
 from centrodeinfancia.views_formulario_calidad import contexto_legajo_calidad
 from centrodeinfancia.filter_config import (
+    CAMPOS_DIAS_APERTURA,
     CENTRODEINFANCIA_ADVANCED_FILTER,
     get_filters_ui_config,
 )
@@ -102,6 +104,16 @@ from centrodeinfancia.services import (
     pasar_nomina_a_pendiente_por_edad,
     puede_reactivar_nomina_cdi_bajo_bloqueo,
     tiene_nomina_cdi_vigente_en_otro_centro,
+)
+from centrodeinfancia.services_dias_apertura import (
+    anotar_dias_apertura,
+    meses_ventana,
+    resumen_dias_apertura,
+)
+from centrodeinfancia.services_renaper_intentos import (
+    evaluar_intento_renaper,
+    intentos_para_ficha,
+    registrar_intento_renaper,
 )
 from centrodeinfancia.services_renaper_bloques import (
     BLOQUE_NINO,
@@ -410,6 +422,47 @@ class _AutomaticReferenteProvisioningMixin:
         return response
 
 
+def aplicar_filtros_listado_cdi(queryset, request):
+    """Aplica filtros al alcance ya resuelto de la lista y su exportación."""
+    payload = load_payload(request.GET.get("filters")) or {}
+    items = payload.get("items")
+    if not isinstance(items, list):
+        return queryset
+
+    dias, otros = [], []
+    for item in items:
+        if isinstance(item, dict):
+            grupo = dias if item.get("field") in CAMPOS_DIAS_APERTURA else otros
+            grupo.append(item)
+
+    logica = payload.get("logic")
+    filtro_dias = CENTRODEINFANCIA_ADVANCED_FILTER.build_q(
+        {"filters": {"logic": logica, "items": dias}}
+    )
+    filtro_otros = CENTRODEINFANCIA_ADVANCED_FILTER.build_q(
+        {"filters": {"logic": logica, "items": otros}}
+    )
+    if filtro_dias is None:
+        return queryset.filter(filtro_otros) if filtro_otros is not None else queryset
+
+    visibles = aplicar_visibilidad_dias_apertura_cdi(queryset, request.user)
+    campos = {item["field"] for item in dias}
+    for campo, periodo in zip(CAMPOS_DIAS_APERTURA, meses_ventana()):
+        if campo in campos:
+            visibles = anotar_dias_apertura(visibles, campo, periodo)
+    visibles = visibles.filter(filtro_dias)
+
+    if filtro_otros is None:
+        return visibles
+    if str(logica or "AND").upper() == "OR":
+        # Solo la rama de apertura requiere acceso al dato. Las condiciones
+        # sobre otros campos siguen buscando en el alcance de la lista.
+        return queryset.filter(
+            filtro_otros | Q(pk__in=visibles.order_by().values("pk"))
+        )
+    return visibles.filter(filtro_otros)
+
+
 class CentroDeInfanciaListView(LoginRequiredMixin, ListView):
     model = CentroDeInfancia
     template_name = "centrodeinfancia/centrodeinfancia_list.html"
@@ -428,9 +481,7 @@ class CentroDeInfanciaListView(LoginRequiredMixin, ListView):
         # Sin `distinct()`: todos los campos de `filter_config` son locales o FK
         # hacia adelante, asi que ninguna fila se duplica. En MySQL forzaria un
         # SELECT DISTINCT sobre todas las columnas y un COUNT por subconsulta.
-        queryset = CENTRODEINFANCIA_ADVANCED_FILTER.filter_queryset(
-            queryset, self.request
-        )
+        queryset = aplicar_filtros_listado_cdi(queryset, self.request)
         query = self.request.GET.get("busqueda", "").strip()
         if query:
             queryset = queryset.filter(
@@ -886,6 +937,20 @@ class CentroDeInfanciaDetailView(LoginRequiredMixin, DetailView):
             self.request.user
         )
         context["estados_cdi"] = CentroDeInfancia.Estado.choices
+        context["puede_cambiar_dias_apertura_cdi"] = puede_cambiar_dias_apertura_cdi(
+            self.request.user, self.object
+        )
+        context["puede_ver_dias_apertura_cdi"] = puede_ver_dias_apertura_cdi(
+            self.request.user, self.object
+        )
+        context["puede_corregir_dias_apertura_cdi"] = context[
+            "puede_ver_dias_apertura_cdi"
+        ] and puede_corregir_dias_apertura_cdi(self.request.user)
+        context["dias_apertura"] = (
+            resumen_dias_apertura(self.object)
+            if context["puede_ver_dias_apertura_cdi"]
+            else None
+        )
         context["puede_gestionar_referentes_cdi"] = puede_gestionar_referentes_cdi(
             self.request.user, self.object
         )
@@ -1785,25 +1850,15 @@ class NominaCentroInfanciaCreateView(
         return payload, token
 
     def _payload_validacion_renaper(self, cleaned_data):
-        values = self._valores_renaper_nino(None)
-        if (
-            not cleaned_data.get("dni")
-            or str(cleaned_data["dni"]) != str(values.get("dni"))
-            or not identidad_coincide(cleaned_data, values)
-        ):
+        """Payload del ciudadano a crear; deja el intento en ``_intento_renaper``."""
+        self._intento_renaper = evaluar_intento_renaper(
+            cleaned_data,
+            self._valores_renaper_nino(None),
+            obtener_datos_ciudadano_desde_renaper,
+        )
+        if self._intento_renaper is None:
             return {"origen_dato": "manual"}
-        try:
-            result = obtener_datos_ciudadano_desde_renaper(str(values["dni"]))
-            data = result.get("data") or {}
-            if (
-                result.get("success")
-                and str(data.get("documento") or data.get("dni")) == str(values["dni"])
-                and identidad_coincide(values, data)
-            ):
-                return build_validacion_renaper_payload(result)
-        except Exception:  # pylint: disable=broad-exception-caught
-            logger.warning("No se pudo revalidar la precarga RENAPER de nómina CDI.")
-        return {"origen_dato": "manual"}
+        return self._intento_renaper.payload
 
     def _get_centro(self):
         if not hasattr(self, "_centro_cache"):
@@ -2082,6 +2137,7 @@ class NominaCentroInfanciaCreateView(
                 context = self.get_context_data(form=form)
                 return self.render_to_response(context)
         validacion_payload = {"origen_dato": "manual"}
+        self._intento_renaper = None
         if (
             ciudadano is None
             and not Ciudadano.objects.filter(
@@ -2135,6 +2191,10 @@ class NominaCentroInfanciaCreateView(
                     ciudadano=ciudadano,
                     form=form,
                 )
+                if creado:
+                    registrar_intento_renaper(
+                        form.instance, self._intento_renaper, request.user
+                    )
         except Exception:  # noqa: BLE001
             logger.exception(
                 "Error al guardar ficha en nómina de CDI",
@@ -2203,6 +2263,7 @@ class NominaCentroInfanciaDestinatariosDetailView(LoginRequiredMixin, DetailView
         context["puede_editar"] = self.request.user.has_perm(
             "centrodeinfancia.change_nominacentroinfancia"
         )
+        context["intentos_renaper"] = intentos_para_ficha(self.object)
         return context
 
 

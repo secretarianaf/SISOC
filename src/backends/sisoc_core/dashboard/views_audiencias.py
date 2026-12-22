@@ -48,9 +48,9 @@ from dashboard.views_asignaciones import (
 
 MENSAJES_AUDIENCIA = {
     "renombrar": "Se cambió el nombre de la audiencia.",
-    "agregar_miembro": "Se sumó la persona a la audiencia.",
-    "agregar_miembros": "Se sumaron las personas a la audiencia.",
-    "quitar_miembro": "Se sacó a la persona de la audiencia.",
+    "agregar_miembro": "Se sumó el usuario a la audiencia.",
+    "agregar_miembros": "Se sumaron los usuarios a la audiencia.",
+    "quitar_miembro": "Se sacó al usuario de la audiencia.",
     "agregar_concesion": "Se sumó el tablero a la audiencia.",
     "revocar_concesion": "Se quitó el acceso de la audiencia.",
 }
@@ -98,9 +98,9 @@ def sumar_miembros(audiencia, usuarios):
             "ya era de la audiencia." if estaban == 1 else "ya eran de la audiencia."
         )
     texto = (
-        "Se sumó 1 persona a la audiencia."
+        "Se sumó 1 usuario a la audiencia."
         if nuevas == 1
-        else f"Se sumaron {nuevas} personas a la audiencia."
+        else f"Se sumaron {nuevas} usuarios a la audiencia."
     )
     if estaban:
         texto += " 1 ya estaba." if estaban == 1 else f" {estaban} ya estaban."
@@ -162,8 +162,8 @@ class AudienciaDetalleView(EquipoDatosMixin, TemplateView):
                 self.request,
                 miembros,
                 param="personas",
-                singular="persona",
-                plural="personas",
+                singular="usuario",
+                plural="usuarios",
             ),
             provincias=Provincia.objects.order_by("nombre", "pk"),
             catalogo_acepta=catalogo_acepta(),
@@ -253,7 +253,7 @@ class AudienciaDetalleView(EquipoDatosMixin, TemplateView):
         return redirect("dashboard_audiencia_detalle", audiencia_id=audiencia.pk)
 
     def cambiar_tablero(self, request, audiencia, accion):
-        """Editar o quitar lo que la audiencia da en un tablero (afecta a todas sus personas)."""
+        """Editar o quitar lo que la audiencia da en un tablero (afecta a todos sus usuarios)."""
         tablero = get_object_or_404(
             Tablero, pk=entero_de_get(request.POST.get("tablero", "")) or 0
         )

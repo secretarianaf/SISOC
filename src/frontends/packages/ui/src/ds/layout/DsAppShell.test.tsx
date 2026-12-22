@@ -115,6 +115,21 @@ describe("DsAppShell en desktop", () => {
     expect(buttons[1]!.getAttribute("aria-label")).toBe("Cambiar a modo oscuro");
   });
 
+  it("marca activo un item por sus rutas adicionales (alsoActiveFor)", () => {
+    mockViewport(true);
+    render(
+      <DsThemeProvider>
+        <MemoryRouter initialEntries={["/datacalle/casos/7/"]}>
+          <DsAppShell navigation={[{ label: "Relevamientos", to: "/datacalle/relevamientos/", alsoActiveFor: ["/datacalle/casos"] }, { label: "Dispositivos", to: "/dispositivos/" }]}>
+            <p>contenido</p>
+          </DsAppShell>
+        </MemoryRouter>
+      </DsThemeProvider>,
+    );
+    expect(screen.getByRole("link", { name: "Relevamientos" }).getAttribute("aria-current")).toBe("page");
+    expect(screen.getByRole("link", { name: "Dispositivos" }).getAttribute("aria-current")).toBeNull();
+  });
+
   it("el footer muestra el logo del Ministerio", () => {
     mockViewport(true);
     renderShell();
@@ -125,11 +140,24 @@ describe("DsAppShell en desktop", () => {
     mockViewport(true);
     renderShell();
     const scroll = screen.getByTestId("ds-nav-scroll");
-    const logout = screen.getByRole("link", { name: "Cerrar sesión" });
+    const logout = screen.getByRole("button", { name: "Cerrar sesión" });
     expect(scroll.contains(logout)).toBe(false);
-    expect(logout.getAttribute("href")).toBe("/logout/");
     expect(getComputedStyle(scroll).overflowY).toBe("auto");
     expect(screen.getByTestId("ds-nav-foot").contains(logout)).toBe(true);
+  });
+
+  it("Cerrar sesión envía un POST a /logout con el token CSRF", () => {
+    mockViewport(true);
+    document.cookie = "csrftoken=tok123";
+    renderShell();
+    const logout = screen.getByRole("button", { name: "Cerrar sesión" });
+    expect(logout.getAttribute("type")).toBe("submit");
+    const form = logout.closest("form");
+    expect(form?.getAttribute("method")).toBe("post");
+    expect(form?.getAttribute("action")).toBe("/logout");
+    const token = form?.querySelector<HTMLInputElement>('input[name="csrfmiddlewaretoken"]');
+    expect(token?.value).toBe("tok123");
+    document.cookie = "csrftoken=; expires=Thu, 01 Jan 1970 00:00:00 GMT";
   });
 
   it("usa onLogout como boton cuando se pasa", () => {
@@ -182,10 +210,61 @@ describe("DsAppShell en pantallas chicas", () => {
   it("abre el drawer con el botón de menú y lo cierra al navegar", () => {
     mockViewport(false);
     renderShell();
-    expect(screen.queryByRole("link", { name: "Cerrar sesión" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Cerrar sesión" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Abrir menú" }));
-    expect(screen.getByRole("link", { name: "Cerrar sesión" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Cerrar sesión" })).toBeTruthy();
     fireEvent.click(screen.getByRole("link", { name: "Cupos" }));
     expect(screen.getByRole("link", { name: "Cupos" }).getAttribute("aria-current")).toBe("page");
+  });
+});
+
+describe("DsAppShell: props para hosts sin routing de cliente", () => {
+  it("con reloadDocument los links del menú no se resuelven en el router (navegación de documento)", () => {
+    mockViewport(true);
+    // jsdom does not implement document navigation; it only reports it.
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    renderShell("/celiaquia/expedientes", { reloadDocument: true });
+    const cupos = screen.getByRole("link", { name: "Cupos" });
+    // The click is not default-prevented (the browser follows the href) and the router location stays.
+    expect(fireEvent.click(cupos)).toBe(true);
+    expect(cupos.getAttribute("href")).toBe("/celiaquia/cupos");
+    expect(screen.getByRole("link", { name: "Expedientes" }).getAttribute("aria-current")).toBe("page");
+  });
+
+  it("sin reloadDocument el link navega dentro del router", () => {
+    mockViewport(true);
+    renderShell();
+    expect(fireEvent.click(screen.getByRole("link", { name: "Cupos" }))).toBe(false);
+    expect(screen.getByRole("link", { name: "Cupos" }).getAttribute("aria-current")).toBe("page");
+  });
+
+  it("muestra headerActions en el banner, antes del avatar", () => {
+    mockViewport(true);
+    renderShell("/celiaquia/expedientes", { headerActions: <a href="/ayuda/">Consultas</a> });
+    const banner = screen.getByRole("banner");
+    const action = within(banner).getByRole("link", { name: "Consultas" });
+    const avatar = within(banner).getByRole("button", { name: "Menú de usuario" });
+    expect(action.compareDocumentPosition(avatar) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("brandHref apunta el logo del header", () => {
+    mockViewport(true);
+    renderShell("/celiaquia/expedientes", { brandHref: "/inicio/" });
+    const logo = within(screen.getByRole("banner")).getByRole("link", { name: /SISOC/ });
+    expect(logo.getAttribute("href")).toBe("/inicio/");
+  });
+
+  it("accountHref agrega Mi cuenta al menú de usuario", () => {
+    mockViewport(true);
+    renderShell("/celiaquia/expedientes", { accountHref: "/mi-cuenta/" });
+    fireEvent.click(screen.getByRole("button", { name: "Menú de usuario" }));
+    expect(screen.getByRole("menuitem", { name: "Mi cuenta" }).getAttribute("href")).toBe("/mi-cuenta/");
+  });
+
+  it("sin accountHref el menú de usuario no ofrece Mi cuenta", () => {
+    mockViewport(true);
+    renderShell();
+    fireEvent.click(screen.getByRole("button", { name: "Menú de usuario" }));
+    expect(screen.queryByRole("menuitem", { name: "Mi cuenta" })).toBeNull();
   });
 });

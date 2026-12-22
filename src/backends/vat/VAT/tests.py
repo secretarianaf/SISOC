@@ -5518,6 +5518,127 @@ def test_api_vat_cursos_buscar_devuelve_solo_cursos_activos_con_comisiones_activ
 
 
 @pytest.mark.django_db
+def test_api_vat_cursos_buscar_filtra_disponibilidad_para_inscripcion(
+    vat_api_client, vat_curso_base
+):
+    centro, ubicacion, modalidad = vat_curso_base
+    hoy = timezone.localdate()
+    sexo = Sexo.objects.create(sexo="No Binario")
+    ciudadano = Ciudadano.objects.create(
+        apellido="Prueba",
+        nombre="Cupo",
+        fecha_nacimiento=date(2000, 1, 1),
+        tipo_documento=Ciudadano.DOCUMENTO_DNI,
+        documento=40111224,
+        sexo=sexo,
+    )
+    aspirante = Ciudadano.objects.create(
+        apellido="Prueba",
+        nombre="Espera",
+        fecha_nacimiento=date(2000, 1, 1),
+        tipo_documento=Ciudadano.DOCUMENTO_DNI,
+        documento=40111225,
+        sexo=sexo,
+    )
+    curso = Curso.objects.create(
+        centro=centro,
+        nombre="Soldadura disponible",
+        modalidad=modalidad,
+        estado="activo",
+    )
+    curso_completo = Curso.objects.create(
+        centro=centro, nombre="Soldadura completa", modalidad=modalidad, estado="activo"
+    )
+    curso_finalizado = Curso.objects.create(
+        centro=centro,
+        nombre="Soldadura finalizada",
+        modalidad=modalidad,
+        estado="finalizado",
+    )
+
+    def crear_comision(codigo, **kwargs):
+        datos = {
+            "curso": curso,
+            "ubicacion": ubicacion,
+            "codigo_comision": codigo,
+            "nombre": codigo,
+            "cupo_total": 1,
+            "fecha_inicio": hoy - timedelta(days=10),
+            "fecha_fin": hoy,
+            "estado": "activa",
+        }
+        datos.update(kwargs)
+        return ComisionCurso.objects.create(**datos)
+
+    vacante = crear_comision("VACANTE")
+    espera = crear_comision("ESPERA", acepta_lista_espera=True, cupo_lista_espera=2)
+    espera_llena = crear_comision(
+        "ESPERA-LLENA",
+        curso=curso_completo,
+        acepta_lista_espera=True,
+        cupo_lista_espera=1,
+    )
+    sin_espera = crear_comision("SIN-ESPERA")
+    vencida = crear_comision("VENCIDA", fecha_fin=hoy - timedelta(days=1))
+    crear_comision("SUSPENDIDA", estado="suspendida")
+    crear_comision("CERRADA", estado="cerrada")
+    crear_comision("FINALIZADA", curso=curso_finalizado)
+    for comision in (espera, espera_llena, sin_espera):
+        Inscripcion.objects.create(
+            ciudadano=ciudadano, comision_curso=comision, estado="pre_inscripta"
+        )
+    for comision in (espera, espera_llena):
+        Inscripcion.objects.create(
+            ciudadano=aspirante, comision_curso=comision, estado="en_espera"
+        )
+    Inscripcion.objects.create(
+        ciudadano=ciudadano,
+        comision_curso=vacante,
+        estado="inscripta",
+        deleted_at=timezone.now(),
+    )
+
+    response = vat_api_client.get(
+        "/api/vat/cursos/buscar/",
+        {"q": "soldadura", "disponible_para_inscripcion": "true", "page_size": 1},
+    )
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["count"] == 1
+    assert payload["next"] is None
+    assert [item["id"] for item in payload["results"]] == [curso.id]
+    comisiones = {item["id"]: item for item in payload["results"][0]["comisiones"]}
+    assert set(comisiones) == {vacante.id, espera.id}
+    assert comisiones[vacante.id]["cupos_disponibles"] == 1
+    assert comisiones[espera.id]["cupos_disponibles"] == 0
+
+    response = vat_api_client.get(
+        "/api/vat/cursos/buscar/?disponible_para_inscripcion=false"
+    )
+    assert response.status_code == 200
+    assert response.json()["count"] == 2
+    resultados = {item["id"]: item for item in response.json()["results"]}
+    assert {item["id"] for item in resultados[curso.id]["comisiones"]} == {
+        vacante.id,
+        espera.id,
+        sin_espera.id,
+        vencida.id,
+    }
+    assert vat_api_client.get("/api/vat/cursos/buscar/").json() == response.json()
+
+
+@pytest.mark.django_db
+def test_api_vat_cursos_buscar_rechaza_disponibilidad_invalida(vat_api_client):
+    response = vat_api_client.get(
+        "/api/vat/cursos/buscar/?disponible_para_inscripcion=si"
+    )
+    assert response.status_code == 400
+    assert response.json() == {
+        "disponible_para_inscripcion": ["Debe ser true o false."]
+    }
+
+
+@pytest.mark.django_db
 def test_api_vat_cursos_buscar_requiere_minimo_tres_caracteres(vat_api_client):
     response = vat_api_client.get("/api/vat/cursos/buscar/?q=he")
 
@@ -7140,8 +7261,9 @@ def test_api_vat_web_inscripcion_libre_prioriza_documento_principal_sobre_cuil(
         codigo_comision="COMCUR-31329-20260416191414474174",
         nombre="Comision Operario en Arbolado Urbano",
         cupo_total=35,
-        fecha_inicio=date(2026, 3, 20),
-        fecha_fin=date(2026, 12, 18),
+        # Relativas a hoy: una comision con fecha_fin pasada rechaza inscripciones.
+        fecha_inicio=timezone.localdate() - timedelta(days=30),
+        fecha_fin=timezone.localdate() + timedelta(days=30),
         estado="activa",
     )
 

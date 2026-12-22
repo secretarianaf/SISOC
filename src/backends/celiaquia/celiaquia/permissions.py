@@ -328,12 +328,17 @@ def exigir_rol_nacion_a_comentarios(user):
     if not getattr(user, "is_authenticated", False):
         raise PermissionDenied("Autenticación requerida.")
 
+    # Same precedence as the session role (`scope.rol_celiaquia`): a superuser
+    # is Coordinación even with a territorial profile. Otherwise the front
+    # offers technical comments and this guard rejects them (#3004).
+    if user.is_superuser:
+        return
+
     if is_territorial_user(user):
         raise PermissionDenied("Permiso denegado.")
 
     if not (
-        user.is_superuser
-        or _has_permission(user, ROLE_COORDINADOR_PERMISSION)
+        _has_permission(user, ROLE_COORDINADOR_PERMISSION)
         or _has_permission(user, ROLE_TECNICO_PERMISSION)
     ):
         raise PermissionDenied("Permiso denegado.")
@@ -350,7 +355,8 @@ def exigir_acceso_nacion_a_comentarios(user, legajo):
     Reglas, en orden:
 
     1. El perfil territorial define a un usuario de Provincia aunque acumule
-       permisos de Nacion: no ve comentarios internos.
+       permisos de Nacion: no ve comentarios internos. El superusuario es la
+       excepcion, como en la sesion (`scope.rol_celiaquia`): es Coordinacion.
     2. Solo admin, coordinador o tecnico.
     3. El tecnico, ademas, tiene que estar asignado al expediente.
     """

@@ -1888,6 +1888,10 @@ export interface components {
             readonly documento: string;
             readonly estado: string;
             rol?: components["schemas"]["RolEnum"];
+            /** @description Legajo del responsable de este beneficiario dentro del expediente. */
+            readonly responsable_legajo_id: number | null;
+            /** @description Cantidad de beneficiarios del expediente a cargo de este legajo. */
+            readonly hijos_a_cargo: number;
             archivos_ok?: boolean;
             readonly archivos: components["schemas"]["ArchivoLegajo"][];
             cruce_ok?: boolean | null;
@@ -1918,6 +1922,10 @@ export interface components {
             readonly documento: string;
             readonly estado: string;
             rol?: components["schemas"]["RolEnum"];
+            /** @description Legajo del responsable de este beneficiario dentro del expediente. */
+            readonly responsable_legajo_id: number | null;
+            /** @description Cantidad de beneficiarios del expediente a cargo de este legajo. */
+            readonly hijos_a_cargo: number;
             archivos_ok?: boolean;
             readonly archivos: components["schemas"]["ArchivoLegajo"][];
             cruce_ok?: boolean | null;
@@ -1945,6 +1953,7 @@ export interface components {
             readonly puede_responder_subsanacion_renaper: boolean;
             readonly tiene_subsanacion_tecnica_activa: boolean;
             readonly subsanacion_tecnica_motivo: string | null;
+            readonly subsanacion_tecnica_observaciones: components["schemas"]["SubsanacionObservacion"][];
             readonly puede_editar_datos: boolean;
         };
         /** @description Localidad con su municipio y provincia, para los selectores del alta. */
@@ -2560,6 +2569,7 @@ export interface components {
             estado?: components["schemas"]["SubsanacionEstadoEnum"];
             /** @description Motivo general/observación libre */
             motivo_general?: string | null;
+            readonly observaciones: components["schemas"]["SubsanacionObservacion"][];
             readonly solicitada_por: components["schemas"]["UsuarioResumen"];
             /** Format: date-time */
             readonly solicitada_en: string;
@@ -2573,6 +2583,13 @@ export interface components {
          * @enum {string}
          */
         SubsanacionEstadoEnum: "PENDIENTE" | "RESPONDIDA";
+        /** @description Una observación individual de una subsanación (organismo + detalle). */
+        SubsanacionObservacion: {
+            readonly id: number;
+            readonly tipo: string;
+            readonly tipo_display: string;
+            readonly detalle: string | null;
+        };
         /** @description Un tipo de documento con las respuestas precargadas que admite. */
         TipoComentarioCatalogo: {
             tipo: string;

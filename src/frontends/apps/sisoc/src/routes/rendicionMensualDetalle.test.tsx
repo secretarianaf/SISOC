@@ -204,6 +204,40 @@ describe("Rendición mensual detail route", () => {
     expect(detalleValid({ ...detalle(), estados_revision: undefined })).toBe(false);
   });
 
+  it("puts the stage actions on the left and the review-state change on the right margin (#2728)", async () => {
+    const estados = [{ valor: "revision_documentacion:pendiente", etiqueta: "Revisión Territorial pendiente" }];
+    serve(detalle({ capabilities: capabilities({ mostrar_acciones_proceso: true, puede_revision_territorial: true }), estados_revision: estados }));
+    setup();
+    const accion = await screen.findByRole("button", { name: "Finalizar revisión territorial" });
+    const estado = screen.getByLabelText("Modificar estado de la rendición").closest("form")!;
+    const fila = estado.parentElement!;
+    // One row that spreads to both margins: the actions block first, the state form pushed right.
+    expect(fila.className).toContain("justify-content-between");
+    expect(estado.className).toContain("ms-auto");
+    expect(fila.firstElementChild!.contains(accion)).toBe(true);
+    expect(estado.contains(accion)).toBe(false);
+    expect(fila.lastElementChild).toBe(estado);
+  });
+
+  it("splits the page into collapsible sections like the space-activity form", async () => {
+    serve(detalle({ capabilities: capabilities({ mostrar_acciones_proceso: true, puede_revision_territorial: true }) }));
+    setup();
+    await screen.findByText("Acciones del proceso");
+    const titulos = Array.from(document.querySelectorAll(".section-card .section-title")).map((t) => t.textContent);
+    expect(titulos).toEqual(["Datos de la rendición", "Acciones del proceso", "Documentación asociada"]);
+    expect(document.querySelector('[data-section="documentacion"]')!.classList.contains("comedor-table-card")).toBe(true);
+    const header = document.querySelector<HTMLElement>('[data-toggle-section="acciones"]')!;
+    const body = document.getElementById("section-acciones")!;
+    expect(header.getAttribute("aria-expanded")).toBe("true");
+    expect(body.classList.contains("show")).toBe(true);
+    fireEvent.click(header);
+    expect(header.getAttribute("aria-expanded")).toBe("false");
+    expect(header.classList.contains("collapsed")).toBe(true);
+    expect(body.classList.contains("show")).toBe(false);
+    fireEvent.keyDown(header, { key: "Enter" });
+    expect(body.classList.contains("show")).toBe(true);
+  });
+
   it("shows the audit card with the acta links and the included rendiciones", async () => {
     serve(detalle({
       capabilities: capabilities({ mostrar_documentacion_auditoria: true }),
@@ -211,7 +245,7 @@ describe("Rendición mensual detail route", () => {
     }, { etapa_proceso: "auditoria", subestado_proceso: "finalizada_con_observaciones", validada: "Sí", genera_acta: true, genera_acta_text: "Sí",
       resultado_auditoria: "Auditoría finalizada con observaciones", acta_auditoria_url: "/media/acta.pdf", documento_regularizacion_url: "/media/compl.pdf" }));
     setup();
-    await screen.findByRole("heading", { level: 5, name: "Auditoría" });
+    await screen.findByRole("heading", { level: 3, name: "Auditoría" });
     expect(screen.getByText("Auditoría finalizada con observaciones").tagName).toBe("STRONG");
     expect(screen.getByRole("link", { name: "Acta de Auditoría" }).getAttribute("target")).toBe("_blank");
     expect(screen.getByRole("link", { name: "Acta Complementaria" }).getAttribute("href")).toBe("/media/compl.pdf");
@@ -253,9 +287,12 @@ describe("Rendición mensual detail route", () => {
     expect(document.getElementById("solicitud-faltante-badge-formulario_ii")?.className).toBe("badge bg-danger d-none");
   });
 
-  it("toggles the review controls like actualizarFilaRevision and saves through the native POST", async () => {
+  it("toggles the review controls like actualizarFilaRevision and saves through the native POST without reloading", async () => {
     const reload = vi.spyOn(rendicionDetalleNavigation, "reload").mockImplementation(() => undefined);
-    const fetchMock = vi.fn(() => json({ success: true, message: "Selección guardada. Se confirmará al finalizar la revisión." }));
+    const fetchMock = vi.fn(() => json({
+      success: true, message: "Selección guardada. Se confirmará al finalizar la revisión.",
+      documento: { id: 11, estado_visual: "subsanar", estado_visual_display: "A Subsanar", observaciones: "Falta la firma" },
+    }));
     vi.stubGlobal("fetch", fetchMock);
     serve(detalle({ capabilities: capabilities({ puede_revisar_documentos: true }) }));
     setup();
@@ -280,7 +317,15 @@ describe("Rendición mensual detail route", () => {
     fireEvent.change(select, { target: { value: "subsanar" } });
     fireEvent.change(textarea, { target: { value: "  Falta la firma  " } });
     fireEvent.submit(document.getElementById("revision-documento-11")!);
-    await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(document.getElementById("revision-feedback")?.textContent).toBe("Selección guardada. Se confirmará al finalizar la revisión."));
+    expect(reload).not.toHaveBeenCalled();
+    expect(document.getElementById("revision-feedback")?.className).toBe("alert mb-3 alert-success");
+    expect(document.querySelector("#estado-cell-11 span")?.className).toBe("badge-validacion no-validado");
+    expect(document.querySelector("#estado-cell-11 span")?.textContent).toBe("A Subsanar");
+    expect(document.getElementById("observaciones-display-11")?.textContent).toBe("Observaciones: Falta la firma");
+    // The saved choice stays editable as a draft and is recorded as saved.
+    expect([select.value, select.disabled, select.dataset.estadoGuardado]).toEqual(["subsanar", false, "subsanar"]);
+    expect([textarea.value, textarea.dataset.observacionesGuardadas]).toEqual(["Falta la firma", "Falta la firma"]);
     const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe(window.location.href);
     const body = init.body as FormData;
@@ -357,6 +402,26 @@ describe("Rendición mensual detail route", () => {
     setup();
     await screen.findByText("doc-11");
     fireEvent.click(screen.getAllByRole("link", { name: "Ver" })[0]);
+    window.dispatchEvent(new Event("blur"));
+    window.dispatchEvent(new Event("focus"));
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it("still reloads on returning from the viewer when the documents already have a saved review", async () => {
+    const reload = vi.spyOn(rendicionDetalleNavigation, "reload").mockImplementation(() => undefined);
+    const data = detalle({ capabilities: capabilities({ puede_revisar_documentos: true }) });
+    data.documentacion[0].archivos = [archivo(11, { estado: "subsanar", badge: "no-validado", estado_text: "A Subsanar", observaciones: "Falta firma" })];
+    serve(data);
+    setup();
+    await screen.findByText("doc-11");
+    const ver = screen.getAllByRole("link", { name: "Ver" })[0];
+    fireEvent.click(ver);
+    window.dispatchEvent(new Event("blur"));
+    window.dispatchEvent(new Event("focus"));
+    expect(reload).toHaveBeenCalledTimes(1);
+    // A change not yet saved postpones it so the edit is not lost.
+    fireEvent.change(document.querySelector('select[data-documento-id="11"]')!, { target: { value: "validado" } });
+    fireEvent.click(ver);
     window.dispatchEvent(new Event("blur"));
     window.dispatchEvent(new Event("focus"));
     expect(reload).toHaveBeenCalledTimes(1);

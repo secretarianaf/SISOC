@@ -21,6 +21,7 @@ import { Marco } from "./Marco";
 import { Pregunta } from "./Pregunta";
 import { TEXTOS } from "./textos";
 
+const COMENTARIOS_MAX = 1000;
 const SELECTORES = ["provincia", "departamento", "centro", "sala"] as const;
 
 type Pantalla =
@@ -38,6 +39,7 @@ const AVISOS: Partial<Record<CodigoError, string>> = {
   limite: TEXTOS.limite,
   centro_no_disponible: TEXTOS.centroNoDisponible,
   centro_no_coincide: TEXTOS.centroNoCoincide,
+  no_disponible: TEXTOS.noDisponible,
   sin_conexion: TEXTOS.sinConexion,
 };
 
@@ -125,10 +127,13 @@ export default function App() {
   const [centros, setCentros] = useState<Centro[]>([]);
   const [salas, setSalas] = useState<Opcion[]>([]);
   const [respuestas, setRespuestas] = useState<Record<string, number>>({});
+  const [comentarios, setComentarios] = useState("");
   const [captcha, setCaptcha] = useState("");
   const [faltantes, setFaltantes] = useState<Set<string>>(new Set());
   const [aviso, setAviso] = useState<Aviso>(null);
   const [enviando, setEnviando] = useState(false);
+  const [reintentarCarga, setReintentarCarga] = useState<(() => void) | null>(null);
+  const cargaActual = useRef(0);
   const captchaRef = useRef<CaptchaHandle>(null);
   const avisoRef = useRef<HTMLDivElement>(null);
 
@@ -155,6 +160,19 @@ export default function App() {
       return nuevos;
     });
 
+  /** Carga una lista. Si falla, ofrece reintentar; una elección nueva descarta la anterior. */
+  const cargar = <T,>(pedido: () => Promise<T>, guardar: (datos: T) => void) => {
+    const carga = ++cargaActual.current;
+    setReintentarCarga(null);
+    pedido()
+      .then((datos) => {
+        if (carga === cargaActual.current) guardar(datos);
+      })
+      .catch(() => {
+        if (carga === cargaActual.current) setReintentarCarga(() => () => cargar(pedido, guardar));
+      });
+  };
+
   const elegirProvincia = (valor: number) => {
     setProvincia(valor);
     setDepartamento("");
@@ -164,7 +182,7 @@ export default function App() {
     setSalas([]);
     setDepartamentos([]);
     quitarFaltante("provincia");
-    api.departamentos(valor).then(setDepartamentos).catch(() => setDepartamentos([]));
+    cargar(() => api.departamentos(valor), setDepartamentos);
   };
 
   const elegirDepartamento = (valor: number) => {
@@ -174,19 +192,20 @@ export default function App() {
     setSalas([]);
     setCentros([]);
     quitarFaltante("departamento");
-    api.centros(valor).then(setCentros).catch(() => setCentros([]));
+    cargar(() => api.centros(valor), setCentros);
   };
 
   const elegirCentro = (valor: Centro | null) => {
     setCentro(valor);
     setSala("");
     setSalas([]);
-    if (!valor) return;
+    if (!valor) {
+      cargaActual.current += 1;
+      setReintentarCarga(null);
+      return;
+    }
     quitarFaltante("centro");
-    api
-      .salas(valor.id)
-      .then((r) => setSalas(r.salas))
-      .catch(() => setSalas([]));
+    cargar(() => api.salas(valor.id), (r) => setSalas(r.salas));
   };
 
   const preguntas = useMemo(() => inicio?.preguntas ?? [], [inicio]);
@@ -224,14 +243,10 @@ export default function App() {
       setPantalla({ tipo: "final", texto: TEXTOS.yaEnviada });
       return;
     }
-    if (codigo === "no_disponible") {
-      setPantalla({ tipo: "final", texto: TEXTOS.noDisponible, recargar: true });
-      return;
-    }
     if (codigo === "faltan_respuestas") setFaltantes(new Set(campos));
     if (codigo === "centro_no_disponible" && departamento !== "") {
       elegirCentro(null);
-      api.centros(departamento).then(setCentros).catch(() => setCentros([]));
+      cargar(() => api.centros(departamento), setCentros);
     }
     if (codigo === "centro_no_coincide") {
       setProvincia("");
@@ -267,6 +282,7 @@ export default function App() {
         centro: centro!.id,
         sala: Number(sala),
         respuestas,
+        comentarios,
       });
       setPantalla({ tipo: "enviada", comprobante });
     } catch (error) {
@@ -420,6 +436,19 @@ export default function App() {
                     </MenuItem>
                   ))}
                 </TextField>
+                {reintentarCarga && (
+                  <Alert
+                    severity="error"
+                    role="alert"
+                    action={
+                      <Button color="inherit" onClick={reintentarCarga} sx={{ minHeight: 44 }}>
+                        {TEXTOS.reintentar}
+                      </Button>
+                    }
+                  >
+                    {TEXTOS.listaNoCargada}
+                  </Alert>
+                )}
               </Stack>
             </CardContent>
           </Card>
@@ -442,6 +471,7 @@ export default function App() {
                       pregunta={p}
                       valor={respuestas[p.campo]}
                       error={error(p.campo)}
+                      disabled={sala === ""}
                       onChange={(valor) => {
                         setRespuestas((previas) => ({ ...previas, [p.campo]: valor }));
                         quitarFaltante(p.campo);
@@ -452,6 +482,26 @@ export default function App() {
               </CardContent>
             </Card>
           ))}
+
+          <Card>
+            <CardContent>
+              <Stack spacing={1.5}>
+                <Typography component="label" htmlFor="comentarios" variant="body1">
+                  {TEXTOS.comentarios}
+                </Typography>
+                <TextField
+                  id="comentarios"
+                  multiline
+                  minRows={3}
+                  value={comentarios}
+                  onChange={(e) => setComentarios(e.target.value.slice(0, COMENTARIOS_MAX))}
+                  error={error("comentarios")}
+                  helperText={TEXTOS.quedan(COMENTARIOS_MAX - comentarios.length)}
+                  slotProps={{ htmlInput: { maxLength: COMENTARIOS_MAX } }}
+                />
+              </Stack>
+            </CardContent>
+          </Card>
 
           {inicio && <Captcha ref={captchaRef} siteKey={inicio.captcha_site_key} onToken={setCaptcha} />}
 

@@ -106,7 +106,9 @@ def _header(context, request, comedor):
         ),
         "comenzar_admision": not sin_ingreso,
     }
-    ruta = request.get_full_path()
+    # The browser must navigate to the ficha, not to this JSON endpoint.
+    ficha = reverse("comedor_detalle", args=[pk])
+    ruta = f"{ficha}?{request.GET.urlencode()}"
     return {
         "validar": bool(context["puede_validar_comedor"]),
         "convenio_pnud": (

@@ -85,13 +85,18 @@ def test_convenios_selector_marks_the_selected_one_and_keeps_the_query(lector, c
     primera = Admision.objects.create(comedor=comedor, activa=False)
     segunda = Admision.objects.create(comedor=comedor, activa=True)
 
-    datos = lector.get(f"{ROOT}{comedor.pk}/", {"admision_id": primera.pk}).json()
+    datos = lector.get(
+        f"{ROOT}{comedor.pk}/",
+        {"admision_id": primera.pk, "intervenciones_page": 2},
+    ).json()
 
     convenios = {c["id"]: c for c in datos["header"]["convenios"]}
     assert set(convenios) == {primera.pk, segunda.pk}
     assert convenios[primera.pk]["seleccionada"] is True
     assert convenios[segunda.pk]["seleccionada"] is False
-    assert convenios[segunda.pk]["url"].endswith(f"admision_id={segunda.pk}")
+    assert convenios[segunda.pk]["url"] == (
+        f"/comedores/{comedor.pk}?admision_id={segunda.pk}&intervenciones_page=2"
+    )
     assert datos["titulo"]["inicio_ejecucion"] == primera.creado.strftime("%d/%m/%Y")
 
 

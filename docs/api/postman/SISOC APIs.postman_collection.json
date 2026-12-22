@@ -8377,6 +8377,12 @@
                           "disabled": true
                         },
                         {
+                          "key": "disponible_para_inscripcion",
+                          "value": "true",
+                          "description": "Solo cursos con comisiones vigentes y vacantes o lugares en lista de espera.",
+                          "disabled": true
+                        },
+                        {
                           "key": "centro_id",
                           "value": "{{centro_id}}",
                           "description": "Filtra por centro.",

@@ -1,3 +1,11 @@
+<!-- AUTO-GENERATED RELEASE START: 2026-12-23 -->
+# Versión SISOC 23.12.2026
+
+## Actualizaciones
+
+- [sin-area] fix(comedores): corregir el selector de admisiones (#3116). (PR #3120)
+<!-- AUTO-GENERATED RELEASE END: 2026-12-23 -->
+
 <!-- AUTO-GENERATED RELEASE START: 2026-12-02 -->
 # Versión SISOC 02.12.2026
 

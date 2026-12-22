@@ -5,6 +5,7 @@ indexadas los pocos datos que necesitan tableros y filtros, y se resuelven las
 reglas de negocio del upsert (D2.5 y D2.7).
 """
 
+from auditlog.context import set_actor
 from django.db import transaction
 from django.db.models import Q, Sum
 from django.utils import timezone
@@ -118,12 +119,11 @@ def upsert_encuesta(*, encuesta_id, relevamiento, datos, user, origen=None):
         encuesta = Encuesta(id=encuesta_id, relevamiento=relevamiento)
         encuesta.origen = origen or Encuesta.Origen.APP
         encuesta.relevador = user
-    elif encuesta.deleted_at is not None:
-        # Reenviar un caso borrado lo revive: la app es la fuente de verdad.
-        encuesta.deleted_at = None
-        encuesta.deleted_by = None
-
     encuesta.relevamiento = relevamiento
+    if encuesta.deleted_at is not None:
+        # Reenviar un caso borrado lo revive: la app es la fuente de verdad.
+        encuesta.restore(user=user)
+
     for campo in ("variante", "estado", "fecha_inicio", "fecha_hora_fin"):
         if campo in datos:
             setattr(encuesta, campo, datos[campo])
@@ -131,11 +131,12 @@ def upsert_encuesta(*, encuesta_id, relevamiento, datos, user, origen=None):
         encuesta.respuestas = datos["respuestas"] or {}
 
     aplicar_columnas_indexadas(encuesta)
-    encuesta.save()
-
-    if relevamiento.estado == Relevamiento.Estado.PLANIFICADO:
-        relevamiento.estado = Relevamiento.Estado.EN_CURSO
-        relevamiento.save(update_fields=["estado", "updated_at"])
+    # La autenticación por token de la app ocurre después del middleware.
+    with set_actor(user):
+        encuesta.save()
+        if relevamiento.estado == Relevamiento.Estado.PLANIFICADO:
+            relevamiento.estado = Relevamiento.Estado.EN_CURSO
+            relevamiento.save(update_fields=["estado", "updated_at"])
 
     return encuesta, creada
 
@@ -163,7 +164,8 @@ def cerrar_relevamiento(*, relevamiento, user, datos=None):
         relevamiento.observacion_asentamiento = datos["observacion_asentamiento"]
     if datos.get("otra_observacion") is not None:
         relevamiento.otra_observacion = datos["otra_observacion"] or ""
-    relevamiento.save()
+    with set_actor(user):
+        relevamiento.save()
     return relevamiento, True
 
 

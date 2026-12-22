@@ -134,7 +134,7 @@ def test_clave_desconocida_o_build_ausente_no_monta_nada(tmp_path):
 
 
 def _ruta_ejemplo(ruta):
-    ruta = re.sub(r"<uuid:[^>]+>", str(uuid.uuid4()), ruta)
+    ruta = re.sub(r"<(?:uuid|trash_id):[^>]+>", str(uuid.uuid4()), ruta)
     ruta = re.sub(r"<int:[^>]+>", "1", ruta)
     ruta = re.sub(r"<path:[^>]+>", "assets/app-1.js", ruta)
     ruta = re.sub(r"<[a-z]+:[^>]+>", "x", ruta)

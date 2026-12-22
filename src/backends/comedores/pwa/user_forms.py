@@ -27,7 +27,10 @@ from users.identity_fields import IdentityFieldsForm
 from users.form_catalogs import obtener_queryset_formulario
 from users.models import Profile, TerritorialComedorProvincia
 from users.profile_utils import get_profile_or_none
-from users.services_datacalle import validar_alcance_coordinador
+from users.services_datacalle import (
+    auditar_acceso_datacalle,
+    validar_alcance_coordinador,
+)
 from users.territorial_scope import sync_profile_territorial_scopes
 from pwa.models import (
     AccesoComedorPWA,
@@ -777,7 +780,10 @@ class UserCreationForm(
         return cleaned
 
     def save(self, commit=True):
-        with transaction.atomic():
+        with (
+            transaction.atomic(),
+            auditar_acceso_datacalle(self.instance, self.actor, commit=commit),
+        ):
             return self._save_atomic(commit=commit)
 
     def _configure_created_user(self, user):
@@ -991,7 +997,10 @@ class CustomUserChangeForm(
         return self._validate_simepi_egp_scope(cleaned)
 
     def save(self, commit=True):
-        with transaction.atomic():
+        with (
+            transaction.atomic(),
+            auditar_acceso_datacalle(self.instance, self.actor, commit=commit),
+        ):
             return self._save_atomic(commit=commit)
 
     def _save_atomic(  # pylint: disable=too-many-branches,too-many-statements

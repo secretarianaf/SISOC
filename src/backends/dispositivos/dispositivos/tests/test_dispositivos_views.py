@@ -1305,3 +1305,40 @@ def test_busqueda_domicilio_servicio_no_disponible(
     )
     assert response.status_code == 503
     assert response.json() == {"status": "unavailable"}
+
+
+@pytest.mark.django_db
+def test_admin_respeta_proteccion_y_registra_actor(
+    user_con_permisos, provincia_municipio
+):
+    from types import SimpleNamespace
+
+    from django.contrib import admin
+    from django.db.models.deletion import ProtectedError
+
+    from dispositivos.admin import DispositivoAdmin
+
+    provincia, municipio = provincia_municipio
+    protegido = _crear_dispositivo(provincia, municipio)
+    libre = _crear_dispositivo(provincia, municipio, indice=1)
+    Relevamiento.objects.create(
+        denominacion="Operativo",
+        provincia=provincia,
+        fase=Relevamiento.Fase.ESPACIO_PUBLICO,
+        area_operativa="Plaza",
+        fecha_inicio=datetime.date(2026, 10, 13),
+        fecha_fin=datetime.date(2026, 10, 17),
+        dispositivo=protegido,
+    )
+    administrador = DispositivoAdmin(Dispositivo, admin.site)
+    request = SimpleNamespace(user=user_con_permisos)
+    with pytest.raises(ProtectedError):
+        administrador.delete_model(request, protegido)
+    with pytest.raises(ProtectedError):
+        administrador.delete_queryset(
+            request, Dispositivo.objects.filter(pk__in=[protegido.pk, libre.pk])
+        )
+    assert Dispositivo.objects.filter(pk=libre.pk).exists()
+    administrador.delete_queryset(request, Dispositivo.objects.filter(pk=libre.pk))
+    assert Dispositivo.all_objects.get(pk=libre.pk).deleted_by == user_con_permisos
+    assert Dispositivo.objects.filter(pk=protegido.pk).exists()

@@ -84,7 +84,7 @@ class PapeleraInternaRegistroView(_PapeleraInternaView):
 urlpatterns = [
     path("", PapeleraInternaListadoView.as_view()),
     path(
-        "<str:app_label>/<str:model_name>/<int:pk>/",
+        "<str:app_label>/<str:model_name>/<trash_id:pk>/",
         PapeleraInternaRegistroView.as_view(),
     ),
 ]

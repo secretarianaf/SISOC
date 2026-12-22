@@ -6,7 +6,9 @@ from urllib.parse import quote
 
 from django.conf import settings
 from django.core.cache import cache
+from django.db import router
 from django.db.models import Q
+from django.db.models.deletion import Collector
 
 from users.territorial_scope import (
     get_effective_scopes,
@@ -75,8 +77,16 @@ def save_dispositivo_from_form(form, *, instance=None):
     return dispositivo
 
 
-def delete_dispositivo(instance):
-    instance.delete()
+def validar_proteccion_dispositivos(instancias, using):
+    """Conserva las restricciones PROTECT sin ejecutar el borrado físico."""
+    Collector(using=using).collect(instancias)
+
+
+def delete_dispositivo(instance, *, user=None):
+    validar_proteccion_dispositivos(
+        [instance], router.db_for_write(type(instance), instance=instance)
+    )
+    instance.delete(user=user)
 
 
 logger = logging.getLogger(__name__)

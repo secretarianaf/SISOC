@@ -3,11 +3,12 @@ from django.core.validators import MaxValueValidator, MinValueValidator, RegexVa
 from django.db import models
 
 from core.models import Localidad, Municipio, Provincia
+from core.soft_delete.base import SoftDeleteModelMixin
 
 from .validators import DOCUMENTACION_FILE_VALIDATORS
 
 
-class Dispositivo(models.Model):
+class Dispositivo(SoftDeleteModelMixin, models.Model):
     class TipoGestion(models.TextChoices):
         ESTATAL = "estatal", "Estatal"
         ONG = "ong", "Organización de la sociedad civil (ONG)"

@@ -598,7 +598,7 @@ class DispositivoDeleteView(LoginRequiredMixin, DeleteView):
     def form_valid(self, form):
         self.object = self.get_object()
         try:
-            delete_dispositivo(self.object)
+            delete_dispositivo(self.object, user=self.request.user)
         except ProtectedError as exc:
             asociados = sorted(
                 {str(obj._meta.verbose_name_plural) for obj in exc.protected_objects}

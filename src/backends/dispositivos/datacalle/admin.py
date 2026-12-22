@@ -27,6 +27,7 @@ def cerrar(relevamiento, usuario, _datos):
 
 @admin.register(Relevamiento)
 class RelevamientoAdmin(OperacionesAdminMixin, SisocModelAdmin):
+    exclude = ("deleted_at", "deleted_by")
     list_display = (
         "denominacion",
         "provincia",
@@ -77,6 +78,12 @@ class RelevamientoAdmin(OperacionesAdminMixin, SisocModelAdmin):
             icono="lock",
         ),
     )
+
+    def delete_model(self, request, obj):
+        obj.delete(user=request.user)
+
+    def delete_queryset(self, request, queryset):
+        queryset.delete(user=request.user)
 
 
 @admin.register(Encuesta)

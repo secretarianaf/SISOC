@@ -160,6 +160,22 @@ def test_confirmed_post_still_deletes_through_the_native_view(
     assert respuesta.status_code == 302
     assert respuesta["Location"] == "/dispositivos/"
     assert not Dispositivo.objects.filter(pk=dispositivo.pk).exists()
+    eliminado = Dispositivo.all_objects.get(pk=dispositivo.pk)
+    assert eliminado.deleted_at is not None
+    assert eliminado.deleted_by == respuesta.wsgi_request.user
+    from auditlog.models import LogEntry
+
+    eliminado.restore(user=respuesta.wsgi_request.user)
+    eventos = (
+        LogEntry.objects.get_for_object(eliminado)
+        .filter(changes__has_key="Papelera")
+        .order_by("pk")
+    )
+    assert list(eventos.values_list("action", "actor_id")) == [
+        (LogEntry.Action.DELETE, respuesta.wsgi_request.user.pk),
+        (LogEntry.Action.UPDATE, respuesta.wsgi_request.user.pk),
+    ]
+    assert Dispositivo.objects.filter(pk=dispositivo.pk).exists()
     assert [str(m) for m in get_messages(respuesta.wsgi_request)] == [
         "Dispositivo eliminado correctamente."
     ]

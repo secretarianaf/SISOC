@@ -18,6 +18,6 @@ Reglas para agentes de IA en SISOC (Codex, Claude Code). Solo contiene lo que un
 
 ## Alta o cambio de tableros
 
-- Registrar cada tablero nuevo en `src/backends/sisoc_core/dashboard/catalogo/tableros.json`, con PK y slug únicos y estables. Usar `ruta_interna` para una ruta de SISOC o `url` para el proveedor externo, siguiendo una ficha existente.
+- Registrar cada tablero interno nuevo en `src/backends/sisoc_core/dashboard/catalogo/tableros.json`, con PK y slug únicos y estables y su `ruta_interna`, siguiendo una ficha existente. No agregar ahí tableros externos (Power BI, Looker Studio): su `url` la administra Datos en la base y la sincronización la pisaría en cada despliegue.
 - La administración lee la base de datos: agregar una ficha al JSON no la publica por sí solo. Verificar el resultado con el flujo de carga de fixtures y su sincronización `dashboard.catalogo` en una base aislada. No editar por separado el fixture anterior.
 - Mantener en código la identidad y el destino técnico. La sincronización conserva los cambios operativos de Datos en fichas existentes. Verificar visibilidad y autorización en la ruta y en los datos: una entrada del catálogo no concede permisos ni filtra un proveedor externo.

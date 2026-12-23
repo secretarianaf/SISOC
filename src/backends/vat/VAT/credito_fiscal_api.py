@@ -9,7 +9,8 @@ from core.credito_fiscal import HasCreditoFiscalKey
 from VAT.services.credito_fiscal import consultar_institucion
 
 
-class ConsultaInstitucionSerializer(serializers.Serializer):
+# Solo valida la consulta, sin persistir modelos mediante save().
+class ConsultaInstitucionSerializer(serializers.Serializer):  # pylint: disable=abstract-method
     cue = serializers.RegexField(r"^[0-9]{1,20}$", max_length=20)
     usuario_id = serializers.IntegerField(
         required=False, min_value=1, max_value=2147483647

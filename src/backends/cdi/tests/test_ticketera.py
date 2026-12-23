@@ -9,6 +9,8 @@ Reutiliza las fixtures `api_key` / `api_client` del ``conftest.py`` raíz (clien
 DRF con header ``Authorization: Api-Key <key>``).
 """
 
+from secrets import token_urlsafe
+
 import pytest
 from django.contrib.auth.models import User
 from django.core.cache import cache
@@ -1043,8 +1045,9 @@ def test_clave_credito_fiscal_solo_autenticacion(settings, monkeypatch):
         "ticketera.api_views.centros_cdi_de_usuario",
         lambda user: pytest.fail("No consultar CDI para Crédito Fiscal"),
     )
-    user = User.objects.create_user(username="escuela", password="temporal-123")
-    datos = {"username": user.username, "password": "temporal-123"}
+    clave = token_urlsafe(24)
+    user = User.objects.create_user(username="escuela", password=clave)
+    datos = {"username": user.username, "password": clave}
     assert client.post(VERIFICAR_URL, datos).json()["centros_cdi"] == []
     assert client.post(CAMBIAR_PASSWORD_URL, {}).status_code == 400
     for url in (USUARIOS_URL, SOLICITAR_RESET_URL):

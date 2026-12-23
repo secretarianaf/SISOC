@@ -14,7 +14,8 @@ services:
       FRONT_VPSL_ORIGIN: http://front_vpsl:5173
       FRONT_INET_ORIGIN: http://front_inet:5173
       FRONT_SISOC_ORIGIN: http://front_sisoc:5173
-      FRONTEND_V2_HMR_ORIGINS: http://localhost:5173,ws://localhost:5173,http://localhost:5175,ws://localhost:5175,http://localhost:5176,ws://localhost:5176
+      FRONT_CURSOS_ORIGIN: http://front_cursos:5173
+      FRONTEND_V2_HMR_ORIGINS: http://localhost:5173,ws://localhost:5173,http://localhost:5175,ws://localhost:5175,http://localhost:5176,ws://localhost:5176,http://localhost:5178,ws://localhost:5178
   front_vpsl:
     build:
       target: dev
@@ -48,7 +49,18 @@ services:
     ports:
       - "127.0.0.1:5176:5173"
 
+  front_cursos:
+    build:
+      target: dev
+    command: ["sh", "-c", "npm ci && npm run dev -w @sisoc/cursos -- --host 0.0.0.0"]
+    volumes:
+      - ./src/frontends:/app/src/frontends
+      - front_cursos_node_modules:/app/src/frontends/node_modules
+    ports:
+      - "127.0.0.1:5178:5173"
+
 volumes:
   front_vpsl_node_modules:
   front_inet_node_modules:
   front_sisoc_node_modules:
+  front_cursos_node_modules:

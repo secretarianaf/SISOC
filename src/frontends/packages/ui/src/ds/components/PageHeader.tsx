@@ -122,7 +122,7 @@ export function PageHeader({
               {title}
             </Typography>
             {subtitle ? (
-              <Typography variant="body1" color="text.secondary">
+              <Typography variant="body1" component="div" color="text.secondary">
                 {subtitle}
               </Typography>
             ) : null}

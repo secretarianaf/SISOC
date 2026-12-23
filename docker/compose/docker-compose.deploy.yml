@@ -407,6 +407,22 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
+  front_cursos:
+    image: sisoc/front-cursos:${SISOC_RELEASE_SHA:-local}
+    build:
+      context: .
+      dockerfile: docker/frontends/Dockerfile
+      target: prod
+      args:
+        APP: cursos
+        VITE_SENTRY_DSN: ${SENTRY_DSN:-}
+        VITE_SENTRY_ENVIRONMENT: ${ENVIRONMENT:-production}
+        VITE_RELEASE_SHA: ${VITE_RELEASE_SHA:-local}
+    depends_on:
+      django:
+        condition: service_healthy
+    restart: unless-stopped
+
   # Front v2 SISOC: sirve /v2/sisoc/ y /v2/sisoc/assets/ (el core lo proxea). Mismo esquema que
   # front_celiaquia.
   front_sisoc:

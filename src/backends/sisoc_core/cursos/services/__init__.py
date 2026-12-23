@@ -4,8 +4,8 @@ from uuid import uuid4
 from django.db import transaction
 from django.utils import timezone
 
-from .forms import CursoForm, CursoPASForm, MaterialesFormSet, PreguntasFormSet, lineas
-from .models import Curso, CursoCambio, CursoPDF
+from ..forms import CursoForm, CursoPASForm, MaterialesFormSet, PreguntasFormSet, lineas
+from ..models import Curso, CursoCambio, CursoPDF
 
 
 def formularios_curso(curso, datos=None, archivos=None):
@@ -129,8 +129,8 @@ def registrar_cambio(curso, usuario, accion, campos=()):
     )
 
 
-def publicar_curso(curso, usuario):
-    if curso.publicado and not curso.cambios_pendientes:
+def publicar_curso(curso, usuario, *, contenido_adicional=None):
+    if contenido_adicional is None and curso.publicado and not curso.cambios_pendientes:
         return
     curso.publicacion = {
         "programa": curso.programa,
@@ -161,12 +161,16 @@ def publicar_curso(curso, usuario):
                     "enunciado": fila["enunciado"],
                     "opciones": fila["opciones"],
                     "correctas": fila["correctas"],
-                    "tipo": "multiple" if len(fila["correctas"]) > 1 else "simple",
+                    "tipo": fila.get(
+                        "tipo", "multiple" if len(fila["correctas"]) > 1 else "simple"
+                    ),
                 }
                 for fila in curso.preguntas
             ],
         },
     }
+    if contenido_adicional:
+        curso.publicacion.update(contenido_adicional)
     curso.publicado = timezone.now()
     curso.save(update_fields=["publicacion", "publicado"])
 

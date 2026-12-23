@@ -3,6 +3,7 @@ from io import BytesIO
 from django.contrib import messages
 from django.contrib.auth.mixins import PermissionRequiredMixin
 from django.db import transaction
+from django.db.models import Q
 from django.http import FileResponse, Http404, HttpResponseBadRequest
 from django.shortcuts import get_object_or_404, redirect
 from django.views.generic import DetailView, FormView, TemplateView, View
@@ -37,7 +38,9 @@ class CursosView(PermissionRequiredMixin, TemplateView):
         except ValueError as exc:
             raise Http404 from exc
         contexto["programa"] = programa
-        contexto["cursos"] = Curso.objects.filter(programa=programa)
+        contexto["cursos"] = Curso.objects.filter(programa=programa).filter(
+            Q(flujo__isnull=True) | Q(publicado__isnull=False)
+        )
         return contexto
 
 
@@ -61,11 +64,17 @@ class CursoEditorView(PermissionRequiredMixin, TemplateView):
 
     def get(self, request, *args, **kwargs):
         curso = self.obtener_curso()
+        if getattr(curso, "flujo", None):
+            return redirect(f"/v2/cursos/curso/{curso.pk}/editar/")
         return self.render_to_response({"curso": curso, **formularios_curso(curso)})
 
     @transaction.atomic
     def post(self, request, *args, **kwargs):
         curso = self.obtener_curso(editar=True)
+        if getattr(curso, "flujo", None):
+            return HttpResponseBadRequest(
+                "Editá este curso desde el Constructor de cursos."
+            )
         formularios = formularios_curso(curso, request.POST, request.FILES)
         guardado = guardar_borrador(formularios, request.user)
         if guardado:
@@ -106,6 +115,10 @@ class CursoPublicarView(PermissionRequiredMixin, View):
     @transaction.atomic
     def post(self, request, pk):
         curso = get_object_or_404(Curso.objects.select_for_update(), pk=pk)
+        if getattr(curso, "flujo", None):
+            return HttpResponseBadRequest(
+                "Publicá este curso desde Cursos para aprobar."
+            )
         publicar_curso(curso, request.user)
         messages.success(request, "Se publicó la versión guardada del curso.")
         return redirect("cursos_previsualizar", pk=curso.pk)
@@ -119,6 +132,10 @@ class CursoEstadoView(PermissionRequiredMixin, View):
         curso = get_object_or_404(
             Curso.objects.select_for_update(), pk=pk, publicado__isnull=False
         )
+        if getattr(curso, "flujo", None):
+            return HttpResponseBadRequest(
+                "Gestioná la publicación desde el Constructor de Cursos."
+            )
         accion = request.POST.get("accion")
         if accion not in ("activar", "desactivar"):
             return HttpResponseBadRequest("Acción inválida.")

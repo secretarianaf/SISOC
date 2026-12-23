@@ -99,13 +99,7 @@ def _administration(user, vat_sidebar_only):
     # Preserve Django template's `and`-before-`or` precedence here. The audit
     # permission and superuser branches bypass the VAT-only branch.
     if not (
-        (
-            not vat_sidebar_only
-            and (
-                has_any_perm(user, _ADMINISTRATION_PERMISSIONS)
-                or _direct_permission(user, "cursos.view_curso")
-            )
-        )
+        (not vat_sidebar_only and has_any_perm(user, _ADMINISTRATION_PERMISSIONS))
         or _direct_permission(user, "auditlog.view_logentry")
         or user.is_superuser
     ):
@@ -119,8 +113,6 @@ def _administration(user, vat_sidebar_only):
         children.append(_link("audittrail:log_list", "Auditoría"))
     if has_any_perm(user, ("encuestas.view_encuesta", "encuestas.ver_resultados")):
         children.append(_link("encuestas_listar", "Encuestas"))
-    if not vat_sidebar_only and _direct_permission(user, "cursos.view_curso"):
-        children.append(_link("cursos_programas", "Cursos"))
     if user.is_superuser:
         children.append(_link("papelera_list", "Papelera"))
     children.append(_link("vat_voucher_parametria_list", "Parametrías de Voucher"))
@@ -311,8 +303,23 @@ def _celiaquia(user):
     return _group("celiaquia", "Celiaquía", children)
 
 
+def _fch(user, vat_sidebar_only):
+    if vat_sidebar_only or not _direct_permission(user, "cursos.view_curso"):
+        return []
+    children = [_item("constructor-cursos", "Constructor de Cursos", "/v2/cursos/")]
+    if _direct_permission(user, "cursos.aprobar_curso"):
+        children.append(
+            _item(
+                "cursos-para-aprobar",
+                "Cursos para aprobar",
+                "/v2/cursos/para-aprobar/",
+            )
+        )
+    return [_group("fch", "FCH", children)]
+
+
 def _legajos(user, vat_sidebar_only):
-    children = []
+    children = _fch(user, vat_sidebar_only)
     if not vat_sidebar_only:
         if has_any_perm(
             user, ("ciudadanos.view_ciudadano", "ciudadanos.add_ciudadano")

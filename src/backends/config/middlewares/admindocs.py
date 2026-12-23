@@ -5,6 +5,7 @@ import re
 from django.contrib.admindocs.middleware import XViewMiddleware
 
 _OWNED_PATTERNS = (
+    r"/api/cursos/constructor/(?:acceso/|[0-9]+/(?:acciones/|historial/|adjuntos/(?:[0-9a-f-]+/)?)?)?",
     r"/celiaquia/tablero/",
     r"/datacalle/tablero/",
     r"/api/web/vat/catalogos/(?:sectores|subsectores|modalidades-cursado|titulos-referencia)/"

@@ -10,7 +10,7 @@ from django.urls import reverse
 
 from cursos.forms import CursoForm
 from cursos.models import Curso
-from usuarios.web_navigation import _administration
+from usuarios.web_navigation import _administration, _legajos
 
 pytestmark = pytest.mark.django_db
 
@@ -55,10 +55,13 @@ def borrador():
 
 
 def test_programa_navegacion_y_formulario_pas(client, editor):
-    menu = _administration(editor, vat_sidebar_only=False)
-    enlace = next(item for item in menu["children"] if item["label"] == "Cursos")
+    menu = _legajos(editor, vat_sidebar_only=False)
+    fch = next(item for item in menu["children"] if item["id"] == "fch")
+    assert [(item["label"], item["href"]) for item in fch["children"]] == [
+        ("Constructor de Cursos", "/v2/cursos/"),
+        ("Cursos para aprobar", "/v2/cursos/para-aprobar/"),
+    ]
     url = reverse("cursos_programas")
-    assert enlace["href"] == url
     assert client.get(url).status_code == 200
     assert client.post(url, {"programa": "otro"}).context["form"].errors["programa"]
     listado = reverse("cursos_listar", args=["pas"])
@@ -336,7 +339,7 @@ def test_menu_marca_cursos_solo_en_sus_rutas(rf, editor, ruta, activo):
         {"request": request, "perms": PermWrapper(editor)},
     )
     enlace = re.search(
-        r'<a href="' + re.escape(reverse("cursos_programas")) + r'"\s+class="([^"]*)"',
+        r'<a href="/v2/cursos/"\s+class="([^"]*)"',
         html,
     )
     assert enlace

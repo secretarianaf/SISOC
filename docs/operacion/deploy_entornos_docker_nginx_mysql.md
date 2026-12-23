@@ -737,6 +737,22 @@ RUN_MAKEMIGRATIONS_ON_START=false
 DOMINIO=<PUBLIC_ORIGIN>/
 ```
 
+<a id="credito-fiscal-por-ambiente"></a>
+**Crédito Fiscal por ambiente**
+
+Ejemplo para PRD en `$APP_ROOT/.env` de SISOC. En QA se usan los mismos nombres con una clave independiente. Actualizar las entradas existentes sin duplicarlas.
+
+```dotenv
+TICKETERA_ENABLED=true
+CREDITO_FISCAL_API_KEY=
+```
+
+1. Generar un secreto aleatorio por ambiente con `openssl rand -hex 32` en una terminal privada. Guardarlo por canal seguro en `CREDITO_FISCAL_API_KEY` de SISOC y en `SISOC_API_KEY` de Crédito Fiscal del mismo ambiente. Una clave vacía deshabilita la credencial exclusiva. El interruptor `TICKETERA_ENABLED` es compartido con la Ticketera.
+2. Recrear los servicios CDI y VAT de SISOC con el entorno actualizado. Verificar el acceso HTTPS desde el servidor de Crédito Fiscal antes de habilitar la integración.
+3. En Crédito Fiscal configurar `SISOC_BASE_URL` con el origen HTTPS del ambiente y `SISOC_AUTH_ENABLED=true`. Activar `SISOC_VAT_ENABLED=true` tras verificar los CUE y las representaciones locales. Mantener ambas opciones desactivadas en el sandbox ficticio.
+
+Ver el [contrato de la integración](../registro/cambios/2026-T4/2026-12-22-credito-fiscal-api.md).
+
 Si un entorno production-like (`homologacion` o `prd`) se publica temporalmente solo por HTTP interno, agregar estos overrides explicitos al `.env` del servidor. No usarlos para un dominio con TLS real:
 
 ```dotenv

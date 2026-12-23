@@ -1,3 +1,5 @@
+from uuid import uuid4
+
 from django.db import models
 
 
@@ -28,6 +30,7 @@ class Curso(models.Model):
     class Meta:
         ordering = ["titulo", "pk"]
         default_permissions = ("view", "add", "change")
+        permissions = (("aprobar_curso", "Puede revisar y aprobar cursos"),)
         constraints = [
             models.CheckConstraint(
                 condition=(
@@ -78,6 +81,8 @@ class CursoCambio(models.Model):
         CREACION = "creacion", "Creó el borrador"
         EDICION = "edicion", "Editó el curso"
         PUBLICACION = "publicacion", "Publicó el curso"
+        ENVIO = "envio", "Envió a aprobación"
+        DEVOLUCION = "devolucion", "Pidió cambios"
         DESACTIVACION = "desactivacion", "Desactivó el curso"
         REACTIVACION = "reactivacion", "Reactivó el curso"
 
@@ -90,3 +95,38 @@ class CursoCambio(models.Model):
     class Meta:
         default_permissions = ()
         ordering = ["-fecha", "-pk"]
+
+
+class CursoFlujo(models.Model):
+    class Estado(models.TextChoices):
+        BORRADOR = "borrador", "Borrador"
+        PENDIENTE = "pendiente", "Pendiente de aprobación"
+        CON_CAMBIOS = "con_cambios", "Con cambios"
+        APROBADO = "aprobado", "Aprobado"
+
+    curso = models.OneToOneField(Curso, on_delete=models.CASCADE, related_name="flujo")
+    estado = models.CharField(
+        max_length=16, choices=Estado.choices, default=Estado.BORRADOR
+    )
+    borrador = models.JSONField(default=dict)
+    revision = models.PositiveIntegerField(default=1)
+    actualizado = models.DateTimeField(auto_now=True)
+    enviado = models.DateTimeField(null=True)
+    revisiones = models.JSONField(default=dict)
+    devolucion = models.TextField(blank=True)
+
+    class Meta:
+        default_permissions = ()
+
+
+class CursoAdjunto(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
+    curso = models.ForeignKey(
+        Curso, on_delete=models.CASCADE, related_name="adjuntos_v2"
+    )
+    nombre = models.CharField(max_length=255)
+    tipo = models.CharField(max_length=32)
+    contenido = models.BinaryField(editable=False)
+
+    class Meta:
+        default_permissions = ()

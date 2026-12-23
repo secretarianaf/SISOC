@@ -141,7 +141,7 @@ class PreguntaForm(forms.Form):
     correctas = forms.CharField(
         label="Respuestas correctas",
         help_text="Una respuesta correcta (por ejemplo, 2) genera selección simple. Varias (por ejemplo, 1, 3) generan selección múltiple.",
-        max_length=50,
+        max_length=200,
     )
     id = forms.UUIDField(widget=forms.HiddenInput, required=False)
 

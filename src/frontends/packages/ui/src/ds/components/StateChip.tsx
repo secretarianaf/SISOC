@@ -28,7 +28,7 @@ export function StateChip({ color = "neutral", dot = true, size = "small", sx, .
             sx={{
               width: 6,
               height: 6,
-              ml: 1,
+              flexShrink: 0,
               borderRadius: (t) => `${t.radius.full}px`,
               bgcolor: "currentColor",
             }}
@@ -36,8 +36,13 @@ export function StateChip({ color = "neutral", dot = true, size = "small", sx, .
         ) : undefined
       }
       {...rest}
-      // A state label is short and must never be cut: the chip keeps its natural width.
-      sx={[{ maxWidth: "none", "& .MuiChip-label": { overflow: "visible" } }, ...(Array.isArray(sx) ? sx : [sx])]}
+      sx={[{
+        maxWidth: "none",
+        px: 1.5,
+        gap: 0.75,
+        "& .MuiChip-label": { overflow: "visible", px: 0 },
+        "& .MuiChip-icon": { m: 0, color: "inherit" },
+      }, ...(Array.isArray(sx) ? sx : [sx])]}
     />
   );
 }

@@ -72,3 +72,8 @@ jobs:
           docker compose run --no-deps --rm -T -e USE_SQLITE_FOR_TESTS=1 django \
             python manage.py spectacular --urlconf config.urls_inet_v2 --file src/frontends/packages/api/openapi.inet.yaml --validate --fail-on-warn
           git diff --exit-code -- src/frontends/packages/api/openapi.inet.yaml
+      - name: Verificar contrato Django de Cursos
+        run: |
+          docker compose run --no-deps --rm -T -e USE_SQLITE_FOR_TESTS=1 django \
+            python manage.py spectacular --urlconf config.urls_cursos_v2 --file src/frontends/packages/api/openapi.cursos.yaml --validate --fail-on-warn
+          git diff --exit-code -- src/frontends/packages/api/openapi.cursos.yaml

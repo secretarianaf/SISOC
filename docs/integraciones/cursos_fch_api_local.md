@@ -15,7 +15,7 @@ GET http://localhost:8001/api/cursos/
 GET http://localhost:8001/api/cursos/?programa=pas
 ```
 
-Lista los cursos publicados. El filtro `programa` es opcional. Con `activo: false`, FCH puede dejar de ofrecer ese curso.
+Lista los cursos que tienen una versión publicada. El filtro `programa` es opcional. Con `activo: false`, FCH debe ocultar el curso del catálogo e impedir nuevas inscripciones. Las personas ya inscriptas pueden continuar usando el detalle y los archivos publicados. Al mostrarlo otra vez, SISOC devuelve `activo: true`.
 
 ```json
 {
@@ -107,7 +107,7 @@ Estos campos aparecen en cada elemento de `cursos` y en la raíz del detalle.
 | `titulo` | Texto | Nombre publicado del curso. |
 | `descripcion` | Texto | Descripción breve publicada. |
 | `puntos` | Entero | `0` o mayor para PAS. Valor del curso en Formación PAS. |
-| `activo` | Booleano | `true` si está activo. `false` si fue desactivado. |
+| `activo` | Booleano | `true` si se muestra en el catálogo y admite nuevas inscripciones. `false` si está oculto. |
 | `publicado_en` | Texto de fecha y hora | Fecha de la última publicación en formato ISO 8601, por ejemplo `"2026-11-27T17:00:00Z"`. |
 
 ### Campos adicionales del detalle

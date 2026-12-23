@@ -9,6 +9,7 @@ import TextField from "@mui/material/TextField";
 
 export interface FileFieldProps {
   value: File | null;
+  savedName?: string;
   onChange: (file: File | null) => void;
   label?: string;
   /** Regla de formato y tamaño, antes de que haya un error. */
@@ -53,6 +54,7 @@ const matchesAccept = (file: File, accept?: string) => {
  */
 export function FileField({
   value,
+  savedName,
   onChange,
   label,
   helperText,
@@ -67,6 +69,7 @@ export function FileField({
   const inputRef = useRef<HTMLInputElement>(null);
   const [localError, setLocalError] = useState<string | null>(null);
   const shownError = error ?? localError;
+  const fileName = value?.name ?? savedName;
 
   const handleChange = (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -103,7 +106,7 @@ export function FileField({
       label={label}
       // Shows the "*" of a required field, as Figma does; forms are noValidate.
       required={required}
-      value={value?.name ?? ""}
+      value={fileName ?? ""}
       placeholder="Ningún archivo seleccionado"
       error={Boolean(shownError)}
       helperText={shownError ?? helperText}
@@ -111,7 +114,7 @@ export function FileField({
       fullWidth
       slotProps={{
         inputLabel: { shrink: label ? true : undefined },
-        htmlInput: { readOnly: true, "aria-label": label ? undefined : "Archivo", title: value?.name },
+        htmlInput: { readOnly: true, "aria-label": label ? undefined : "Archivo", title: fileName },
         input: {
           startAdornment: (
             <InputAdornment position="start">
@@ -120,7 +123,7 @@ export function FileField({
           ),
           endAdornment: (
             <InputAdornment position="end" sx={{ gap: 0.5, ml: 1 }}>
-              {value && !required ? (
+              {fileName && !required ? (
                 <IconButton size="small" aria-label="Quitar archivo" onClick={remove} disabled={disabled}>
                   <CloseIcon />
                 </IconButton>
@@ -133,7 +136,7 @@ export function FileField({
                 onKeyDown={openWithKeyboard}
                 sx={{ flexShrink: 0 }}
               >
-                {value ? "Cambiar" : "Seleccionar"}
+                {fileName ? "Cambiar" : "Seleccionar"}
                 <input
                   ref={inputRef}
                   hidden

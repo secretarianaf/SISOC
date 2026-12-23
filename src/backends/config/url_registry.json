@@ -2710,6 +2710,11 @@
   "regex": "^celiaquia/cupos/provincia/(?P<provincia_id>[0-9]+)/\\Z"
  },
  {
+  "name": "cursos_api_adjunto_publicado",
+  "namespace": "",
+  "regex": "^api/cursos/(?P<pk>[0-9]+)/adjuntos/(?P<archivo_id>[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/\\Z"
+ },
+ {
   "name": "cursos_api_catalogo",
   "namespace": "",
   "regex": "^api/cursos/\\Z"
@@ -2758,6 +2763,41 @@
   "name": "cursos_app_mobile_web_listado",
   "namespace": "",
   "regex": "^api/web/comedores/cursos\\-app\\-mobile/\\Z"
+ },
+ {
+  "name": "cursos_constructor_acceso",
+  "namespace": "",
+  "regex": "^api/cursos/constructor/acceso/\\Z"
+ },
+ {
+  "name": "cursos_constructor_accion",
+  "namespace": "",
+  "regex": "^api/cursos/constructor/(?P<pk>[0-9]+)/acciones/\\Z"
+ },
+ {
+  "name": "cursos_constructor_adjunto",
+  "namespace": "",
+  "regex": "^api/cursos/constructor/(?P<pk>[0-9]+)/adjuntos/(?P<archivo_id>[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/\\Z"
+ },
+ {
+  "name": "cursos_constructor_detalle",
+  "namespace": "",
+  "regex": "^api/cursos/constructor/(?P<pk>[0-9]+)/\\Z"
+ },
+ {
+  "name": "cursos_constructor_historial",
+  "namespace": "",
+  "regex": "^api/cursos/constructor/(?P<pk>[0-9]+)/historial/\\Z"
+ },
+ {
+  "name": "cursos_constructor_lista",
+  "namespace": "",
+  "regex": "^api/cursos/constructor/\\Z"
+ },
+ {
+  "name": "cursos_constructor_subir",
+  "namespace": "",
+  "regex": "^api/cursos/constructor/(?P<pk>[0-9]+)/adjuntos/\\Z"
  },
  {
   "name": "cursos_crear",

@@ -31,6 +31,7 @@ export interface DataTablePagination {
   onPageChange: (page: number) => void;
   onRowsPerPageChange?: (rowsPerPage: number) => void;
   rowsPerPageOptions?: number[];
+  showPageCount?: boolean;
 }
 
 export interface DataTableProps<T> {
@@ -124,7 +125,11 @@ export function DataTable<T>({
               </TableRow>
             ) : (
               rows.map((row) => (
-                <TableRow key={getRowId(row)} hover>
+                <TableRow key={getRowId(row)} hover sx={{
+                  "&:hover > [data-sticky-actions='true']": {
+                    backgroundImage: (theme) => `linear-gradient(${theme.palette.action.hover}, ${theme.palette.action.hover})`,
+                  },
+                }}>
                   {columns.map((col, index) => {
                     const secondary = col.secondary?.(row);
                     const nested = index === 0 && isNested?.(row) === true;
@@ -175,7 +180,12 @@ export function DataTable<T>({
               : undefined
           }
           labelRowsPerPage="Filas por página"
-          labelDisplayedRows={({ from, to, count }) => `${from}–${to} de ${count !== -1 ? count : `más de ${to}`}`}
+          labelDisplayedRows={({ from, to, count, page }) => {
+            const rango = `${from}–${to} de ${count !== -1 ? count : `más de ${to}`}`;
+            if (!pagination.showPageCount || count === -1) return rango;
+            const total = Math.ceil(count / pagination.rowsPerPage);
+            return `${rango} · Página ${total ? page + 1 : 0} de ${total}`;
+          }}
           getItemAriaLabel={(type) =>
             ({ first: "Primera página", last: "Última página", next: "Página siguiente", previous: "Página anterior" })[type]
           }

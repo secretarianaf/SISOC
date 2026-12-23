@@ -37,6 +37,16 @@ it("con punto muestra el indicador antes de la etiqueta", () => {
   expect(container.querySelector(".MuiChip-icon")).not.toBeNull();
 });
 
+it("conserva el espacio horizontal del chip y separa el punto de la etiqueta", () => {
+  const { container } = renderWithTheme(<StateChip label="Publicado" color="success" />);
+  const chip = container.querySelector(".MuiChip-root")!;
+  const estilo = getComputedStyle(chip);
+  expect(estilo.paddingLeft).toBe("12px");
+  expect(estilo.paddingRight).toBe("12px");
+  expect(estilo.gap).toBe("6px");
+  expect(getComputedStyle(container.querySelector(".MuiChip-icon")!).marginLeft).toBe("0px");
+});
+
 it("es solo display: no es clickeable", () => {
   renderWithTheme(<StateChip label="Activo" color="success" />);
   expect(screen.queryByRole("button")).toBeNull();

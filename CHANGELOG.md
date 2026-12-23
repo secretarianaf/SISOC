@@ -1,12 +1,17 @@
 <!-- AUTO-GENERATED RELEASE START: 2026-12-23 -->
 # Versión SISOC 23.12.2026
 
-## Actualizaciones
-
-- [sin-area] fix(comedores): corregir el selector de admisiones (#3116). (PR #3120)
 ## Nuevas Funcionalidades
 
 - [INET/VAT.] Filtro de disponibilidad de inscripción en el buscador de cursos. (PR #3119)
+
+## Actualizaciones
+
+- [sin-area] fix(comedores): corregir el selector de admisiones (#3116). (PR #3120)
+
+## Corrección de Errores
+
+- [Dashboard.] Los despliegues dejan de pisar los links de tableros externos. (PR #3126)
 <!-- AUTO-GENERATED RELEASE END: 2026-12-23 -->
 
 <!-- AUTO-GENERATED RELEASE START: 2026-12-02 -->

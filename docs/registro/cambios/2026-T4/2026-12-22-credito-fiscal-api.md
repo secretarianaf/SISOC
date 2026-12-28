@@ -14,6 +14,8 @@ clave general de Django REST Framework.
   Se registra el origen remoto `credito_fiscal` y se omiten los datos de CDI.
   El alta, la edición y el pedido de restablecimiento de Ticketera continúan
   reservados a sus clientes. La recuperación usa la página `/password_reset/`.
+  Esta clave no opera sobre cuentas staff ni superusuario: responde como ante
+  credenciales inválidas.
 - POST a `/api/vat/credito-fiscal/institucion/` exige la clave exclusiva en la
   cabecera `Authorization` con esquema `Api-Key`. Recibe `cue` como cadena.
   Devuelve CUE, nombre y provincia de un único centro activo. Usa el CUE actual

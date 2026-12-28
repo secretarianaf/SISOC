@@ -57,6 +57,17 @@ def _is_ticketera_source(source: str) -> bool:
     return source == "ticketera" or source.startswith("ticketera-")
 
 
+def _puede_operar_sobre(user, es_cf: bool) -> bool:
+    """Indica si la clave del request puede operar sobre la cuenta autenticada.
+
+    La clave de Crédito Fiscal es para cuentas externas: no alcanza a staff ni a
+    superusuarios. La vista responde igual que ante credenciales inválidas.
+    """
+    if user is None or not user.is_active:
+        return False
+    return not (es_cf and (user.is_staff or user.is_superuser))
+
+
 def _ticketera_disabled_response() -> Response:
     """Respuesta uniforme cuando la API de la Ticketera está deshabilitada por flag."""
     return Response(
@@ -270,7 +281,7 @@ class TicketeraAuthVerificarView(APIView):
             )
 
         user = authenticate(username=username, password=password)
-        if user is None or not user.is_active:
+        if not _puede_operar_sobre(user, es_cf):
             return Response(
                 {"valid": False, "error": "invalid_credentials"},
                 status=status.HTTP_401_UNAUTHORIZED,
@@ -399,7 +410,7 @@ class TicketeraAuthCambiarPasswordView(APIView):
             )
 
         user = authenticate(username=username, password=current_password)
-        if user is None or not user.is_active:
+        if not _puede_operar_sobre(user, es_cf):
             return Response(
                 {"error": "invalid_credentials"},
                 status=status.HTTP_401_UNAUTHORIZED,

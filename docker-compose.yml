@@ -76,6 +76,22 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
+  front_cursos:
+    image: sisoc/front-cursos:local
+    build:
+      context: .
+      dockerfile: docker/frontends/Dockerfile
+      target: prod
+      args:
+        APP: cursos
+        VITE_SENTRY_DSN: ${SENTRY_DSN:-}
+        VITE_SENTRY_ENVIRONMENT: ${ENVIRONMENT:-dev}
+        VITE_RELEASE_SHA: ${VITE_RELEASE_SHA:-local}
+    depends_on:
+      django:
+        condition: service_healthy
+    restart: unless-stopped
+
   front_inet:
     image: ${INET_IMAGE_TAG:-sisoc/front-inet:local}
     build:

@@ -22,6 +22,7 @@ export default defineConfig({
       "apps/vpsl",
       "apps/inet",
       "apps/celiaquia",
+      "apps/cursos",
       "apps/sisoc",
       "apps/pas",
       "apps/pas-backoffice",

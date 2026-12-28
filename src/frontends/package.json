@@ -19,7 +19,8 @@
     "api:check": "node ../scripts/frontends/verificar-contrato.mjs",
     "api:schema": "echo \"Correr desde la raiz del repo: docker compose exec django python manage.py spectacular --urlconf config.urls_frontend_v2 --file src/frontends/packages/api/openapi.celiaquia.yaml\"",
     "test:e2e": "playwright test",
-    "inet:types": "openapi-typescript packages/api/openapi.inet.yaml -o packages/api/src/inet.generated.ts"
+    "inet:types": "openapi-typescript packages/api/openapi.inet.yaml -o packages/api/src/inet.generated.ts",
+    "cursos:types": "openapi-typescript packages/api/openapi.cursos.yaml -o packages/api/src/cursos.generated.ts"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

@@ -26,6 +26,10 @@ _spec.loader.exec_module(deploy_targets)
             ("selectivo", ["backend_dispositivos", "user_import_worker"], True),
         ),
         (["src/frontends/apps/vpsl/src/App.tsx"], ("selectivo", ["front_vpsl"], False)),
+        (
+            ["src/frontends/apps/cursos/src/App.tsx"],
+            ("selectivo", ["front_cursos"], False),
+        ),
         (["src/frontends/apps/pas/src/App.tsx"], ("selectivo", ["backend_pas"], False)),
         (
             ["src/frontends/apps/pas/package.json"],
@@ -156,6 +160,7 @@ _spec.loader.exec_module(deploy_targets)
                 "selectivo",
                 [
                     "front_celiaquia",
+                    "front_cursos",
                     "front_inet",
                     "front_pas",
                     "front_sisoc",

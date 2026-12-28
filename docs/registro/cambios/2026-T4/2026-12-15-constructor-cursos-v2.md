@@ -50,3 +50,9 @@ Se validó la generación del esquema OpenAPI y sus tipos, la compilación de la
 Las pruebas Django cubren permisos, CSRF, adjuntos, revisiones en conflicto, devolución y reenvío, conservación de la versión publicada, desactivación, reactivación e historial. Las pruebas React cubren selección múltiple, el bloqueo de Revisión, el avance entre momentos, el filtro Publicados, la confirmación al desactivar y la apertura del historial.
 
 La función `crear_casos_locales()` de `cursos.tests.casos_locales` genera seis cursos ficticios con el prefijo `[PRUEBA CURSOS V2]` para verificar el flujo en un entorno de desarrollo. Los casos de prueba cubren borrador incompleto, pendiente, con correcciones, publicación vigente, publicación con cambios en revisión y curso oculto. En el caso de publicación con cambios en revisión, la versión publicada otorga 30 puntos y el borrador enviado otorga 55. La función conserva los casos existentes al volver a ejecutarse.
+
+## Correcciones de la revisión del PR
+
+- La búsqueda y el orden por título de la bandeja no distinguen mayúsculas. El título sale de un JSON y en MySQL llega con collation binaria, por eso se compara en minúsculas. Verificado con SQLite; no se ejecutó contra MySQL.
+- El editor y la revisión esperan el detalle vigente del servidor antes de mostrarse, en lugar de partir de la copia en caché.
+- La publicación recorta las opciones de la encuesta, descarta vacías y duplicadas, y las vacía en preguntas que no son de selección.

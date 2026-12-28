@@ -15,6 +15,7 @@ import { CursosLista } from "./CursosLista";
 import { CamposDePaso } from "./PasosCurso";
 import { MomentoContenido } from "./CursoContenido";
 import { HistorialCurso } from "./HistorialCurso";
+import { App } from "./App";
 
 const acceso = { nombre: "Operador ficticio", crear: true, editar: true, aprobar: true };
 const borrador: BorradorCurso = {
@@ -294,5 +295,22 @@ describe("Constructor de cursos", () => {
     fireEvent.click(screen.getByRole("button", { name: "Historial de cambios" }));
     expect(await screen.findByText("Desactivó el curso")).toBeVisible();
     expect(historial).toHaveBeenCalledWith(42, 1);
+  });
+
+  it.each(["/curso/42/editar/", "/para-aprobar/42/"])("muestra el estado vigente y no la copia en caché al reabrir %s", async (ruta) => {
+    vi.spyOn(cursosApi, "acceso").mockResolvedValue(acceso);
+    vi.spyOn(cursosApi, "detalle").mockResolvedValue({
+      ...curso, revision: 2, titulo: "Título vigente", borrador: { ...borrador, titulo: "Título vigente" },
+    });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    client.setQueryData(["curso", 42], { ...curso, titulo: "Título en caché", borrador: { ...borrador, titulo: "Título en caché" } });
+    const router = createMemoryRouter([{ path: "*", element: <App /> }], { initialEntries: [ruta] });
+    render(
+      <QueryClientProvider client={client}>
+        <DsThemeProvider><SnackbarProvider><RouterProvider router={router} /></SnackbarProvider></DsThemeProvider>
+      </QueryClientProvider>,
+    );
+    expect((await screen.findAllByText(/Título vigente/))[0]).toBeVisible();
+    expect(screen.queryByText(/Título en caché/)).not.toBeInTheDocument();
   });
 });

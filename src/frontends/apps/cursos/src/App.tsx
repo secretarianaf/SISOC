@@ -15,10 +15,12 @@ function CursoRoute({ acceso, revision }: { acceso: AccesoCursos; revision?: boo
     queryKey: ["curso", id],
     queryFn: () => cursosApi.detalle(id),
     enabled: Number.isSafeInteger(id) && id > 0 && (!revision || acceso.aprobar),
+    refetchOnMount: "always",
   });
   if (revision && !acceso.aprobar) return <Alert severity="error">No tenés permiso para aprobar cursos.</Alert>;
   if (!Number.isSafeInteger(id) || id < 1) return <Alert severity="error">No encontramos ese curso.</Alert>;
-  if (curso.isPending) return <LinearProgress aria-label="Cargando el curso" />;
+  // El editor y la revisión copian el detalle al montar: no pueden partir de la caché.
+  if (!curso.isFetchedAfterMount) return <LinearProgress aria-label="Cargando el curso" />;
   if (curso.error) return <Alert severity="error">{mensajeDeError(curso.error)}</Alert>;
   if (!curso.data) return null;
   return revision
@@ -44,11 +46,11 @@ export function App() {
     >
       <Routes>
         <Route index element={<CursosLista key="armado" acceso={acceso} />} />
-        <Route path="curso/:id/editar/" element={<CursoRoute acceso={acceso} />} />
+        <Route path="curso/:id/editar/" element={<CursoRoute key="editor" acceso={acceso} />} />
         <Route path="para-aprobar/" element={acceso.aprobar
           ? <CursosLista key="aprobacion" acceso={acceso} bandeja />
           : <Alert severity="error">No tenés permiso para aprobar cursos.</Alert>} />
-        <Route path="para-aprobar/:id/" element={<CursoRoute acceso={acceso} revision />} />
+        <Route path="para-aprobar/:id/" element={<CursoRoute key="revision" acceso={acceso} revision />} />
         <Route path="*" element={<Alert severity="error">No encontramos esta página.</Alert>} />
       </Routes>
     </DsAppShell>

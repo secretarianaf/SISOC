@@ -3,7 +3,7 @@ from io import BytesIO
 from django.db import transaction
 from django.db.models import Count, F, Q, TextField, Value
 from django.db.models.fields.json import KeyTextTransform
-from django.db.models.functions import Coalesce, NullIf
+from django.db.models.functions import Coalesce, Lower, NullIf
 from django.http import FileResponse
 from django.shortcuts import get_object_or_404
 from django.utils.decorators import method_decorator
@@ -175,18 +175,22 @@ class ListaConstructorAPI(ConstructorAPI):
                 | Q(publicado__isnull=False)
             )
         nombre = request.query_params.get("q", "").strip()[:200]
+        # En MySQL el texto extraído del JSON tiene collation binaria.
         cursos = cursos.annotate(
-            titulo_constructor=Coalesce(
-                NullIf(KeyTextTransform("titulo", "flujo__borrador"), Value("")),
-                NullIf(
-                    KeyTextTransform("nombre_interno", "flujo__borrador"), Value("")
-                ),
-                "titulo",
-                output_field=TextField(),
+            titulo_constructor=Lower(
+                Coalesce(
+                    NullIf(KeyTextTransform("titulo", "flujo__borrador"), Value("")),
+                    NullIf(
+                        KeyTextTransform("nombre_interno", "flujo__borrador"),
+                        Value(""),
+                    ),
+                    "titulo",
+                    output_field=TextField(),
+                )
             )
         )
         if nombre:
-            cursos = cursos.filter(titulo_constructor__icontains=nombre)
+            cursos = cursos.filter(titulo_constructor__contains=nombre.lower())
         conteos = cursos.aggregate(
             **{
                 estado: Count("pk", filter=Q(estado_constructor=estado))

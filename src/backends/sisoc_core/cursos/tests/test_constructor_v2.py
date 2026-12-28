@@ -272,3 +272,23 @@ def test_evaluacion_invalida_bloquea_envio(actores, tipo, correctas):
     guardado = guardar(editor, curso, borrador)
     assert not next(p for p in guardado["pasos"] if p["id"] == "evaluacion")["completo"]
     assert "detail" in accion(editor, guardado, "enviar", 400)
+
+
+def test_busqueda_y_orden_por_titulo_ignoran_mayusculas(actores):
+    editor = actores[0]
+    lista = reverse("cursos_constructor_lista")
+    for titulo in ("Zoonosis", "alimentos sanos", "Seguridad alimentaria"):
+        curso = respuesta_json(editor.post(lista), 201)
+        guardar(editor, curso, {**curso["borrador"], "titulo": titulo})
+
+    def titulos(**params):
+        pagina = respuesta_json(editor.get(lista, params))
+        return [fila["titulo"] for fila in pagina["results"]]
+
+    assert titulos(q="SEGURIDAD") == ["Seguridad alimentaria"]
+    assert titulos(q="seguridad") == ["Seguridad alimentaria"]
+    assert titulos(orden="titulo") == [
+        "alimentos sanos",
+        "Seguridad alimentaria",
+        "Zoonosis",
+    ]

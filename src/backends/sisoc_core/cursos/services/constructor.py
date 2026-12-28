@@ -433,6 +433,12 @@ def _pregunta_completa(pregunta):
     )
 
 
+def _opciones_encuesta(pregunta):
+    if pregunta["tipo"] not in ("seleccion", "seleccion_multiple"):
+        return []
+    return list(dict.fromkeys(filter(None, map(str.strip, pregunta["opciones"]))))
+
+
 def pasos_curso(curso, borrador):
     base = _formulario_base(curso, borrador)
     base.is_valid()
@@ -511,7 +517,7 @@ def pasos_curso(curso, borrador):
                     p["enunciado"]
                     and (
                         p["tipo"] not in ("seleccion", "seleccion_multiple")
-                        or len(set(filter(None, p["opciones"]))) >= 2
+                        or len(_opciones_encuesta(p)) >= 2
                     )
                     for p in encuesta["preguntas"]
                 )
@@ -689,8 +695,15 @@ def _publicar_constructor(curso, borrador, usuario):
         "encuesta_cierre",
         "constancia",
     )
+    encuesta = borrador["encuesta_cierre"]
     adicional = {
         **{campo: borrador[campo] for campo in campos_publicados},
+        "encuesta_cierre": {
+            **encuesta,
+            "preguntas": [
+                {**p, "opciones": _opciones_encuesta(p)} for p in encuesta["preguntas"]
+            ],
+        },
         "imagen_portada": _publicar_ref(curso, borrador["imagen_portada"]),
         "mapa_recorrido_pdf": _publicar_ref(curso, borrador["mapa_recorrido_pdf"]),
         "modulos": modulos,

@@ -292,3 +292,28 @@ def test_busqueda_y_orden_por_titulo_ignoran_mayusculas(actores):
         "Seguridad alimentaria",
         "Zoonosis",
     ]
+
+
+def test_publicacion_limpia_opciones_de_la_encuesta(actores):
+    editor, revisor, _, fch = actores
+    curso = preparar_curso(editor)
+    borrador = deepcopy(curso["borrador"])
+    seleccion = borrador["encuesta_cierre"]["preguntas"][0]
+    seleccion["opciones"] = ["Mapa", "", " Evaluación ", "Mapa", "   ", ""]
+    borrador["encuesta_cierre"]["preguntas"].append(
+        {
+            "id": "5f0d7f0e-9d0a-4a47-9a55-6d0c1d9e1b11",
+            "tipo": "abierta",
+            "enunciado": "¿Algún comentario?",
+            "opciones": ["Sobrante", ""],
+        }
+    )
+    guardado = guardar(editor, curso, borrador)
+    pendiente = accion(editor, guardado, "enviar")
+    accion(revisor, revisar_todo(revisor, pendiente), "aprobar")
+
+    version = respuesta_json(fch.get(reverse("cursos_api_detalle", args=[curso["id"]])))
+    assert [p["opciones"] for p in version["encuesta_cierre"]["preguntas"]] == [
+        ["Mapa", "Evaluación"],
+        [],
+    ]

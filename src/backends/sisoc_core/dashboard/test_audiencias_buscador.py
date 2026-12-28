@@ -1,5 +1,7 @@
 """Buscadores de la pantalla de audiencias y del detalle de una audiencia."""
 
+import re
+
 import pytest
 from django.contrib.auth.models import Group, User
 from django.core.management import call_command
@@ -89,3 +91,23 @@ def test_pantallas_responden_con_busqueda(datos):
     assert "Ningún usuario de la audiencia coincide" in contenido
     # el total del encabezado no cambia con el filtro
     assert "da acceso a 2 tableros" in contenido
+
+
+def test_buscadores_conservan_filas_por_pagina(datos):
+    call_command("create_groups", verbosity=0)
+    actor = User.objects.create_user(username="datos")
+    actor.groups.add(Group.objects.get(name="Equipo de Datos"))
+    client = Client()
+    client.force_login(actor)
+
+    url = reverse("dashboard_audiencia_detalle", args=[datos["sur"].pk])
+    contenido = client.get(
+        url, {"tableros_filas": "100", "personas_filas": "50"}
+    ).content.decode()
+
+    buscadores = re.findall(r'<form[^>]*role="search"[^>]*>.*?</form>', contenido, re.S)
+    assert len(buscadores) == 2
+    # cada buscador reenvía las filas elegidas de ambas tablas
+    for buscador in buscadores:
+        assert re.search(r'name="tableros_filas"\s+value="100"', buscador)
+        assert re.search(r'name="personas_filas"\s+value="50"', buscador)

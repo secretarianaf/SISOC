@@ -50,6 +50,12 @@
                 {% if n_tableros %}
                     <form method="get" class="adm-buscador" role="search">
                         {% if busqueda_personas %}<input type="hidden" name="qp" value="{{ busqueda_personas }}" />{% endif %}
+                        <input type="hidden"
+                               name="tableros_filas"
+                               value="{{ tableros_que_da.barra.filas }}" />
+                        <input type="hidden"
+                               name="personas_filas"
+                               value="{{ miembros.barra.filas }}" />
                         <div class="adm-buscador-campo">
                             <label for="f-qt">Buscar tablero</label>
                             <input class="form-control"
@@ -171,6 +177,12 @@
                 {% if n_personas %}
                     <form method="get" class="adm-buscador" role="search">
                         {% if busqueda_tableros %}<input type="hidden" name="qt" value="{{ busqueda_tableros }}" />{% endif %}
+                        <input type="hidden"
+                               name="tableros_filas"
+                               value="{{ tableros_que_da.barra.filas }}" />
+                        <input type="hidden"
+                               name="personas_filas"
+                               value="{{ miembros.barra.filas }}" />
                         <div class="adm-buscador-campo">
                             <label for="f-qp">Buscar usuario</label>
                             <input class="form-control"

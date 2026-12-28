@@ -40,3 +40,19 @@ instalación compartida y no actualiza las dependencias ajenas a Axios.
 Con Node 22.14.0, `npm ci` pasó y la auditoría de dependencias de producción
 pasó de un hallazgo de severidad alta a cero hallazgos. No se cambió el workflow
 de CI ni se omitió la auditoría.
+
+## Corrección de la verificación «Tests automatizados»
+
+El primer intento del job `pytest` se detuvo al descargar el archivo de idioma
+de Tesseract, antes de ejecutar pruebas. La misma descarga funcionó en un
+contenedor aislado y se solicitó un reintento puntual, sin modificar el
+Dockerfile.
+
+En la rama del hotfix se reprodujo además un fallo de
+`test_api_vat_web_inscripcion_libre_prioriza_documento_principal_sobre_cuil`:
+la comisión de prueba tenía una fecha de fin fija y ya vencida, por lo que el
+POST devolvía HTTP 400 en vez de 201. Se trasladó el ajuste `155c8ad18` de
+`development`, que construye una comisión vigente con fechas relativas al día
+de ejecución. Se conservan las aserciones y la regla de vencimiento de la API.
+En Docker con SQLite, la prueba focalizada pasó y el archivo de pruebas de VAT
+dio 346 aprobadas y 3 omitidas.

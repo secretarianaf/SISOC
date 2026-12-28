@@ -26,6 +26,7 @@ from dashboard.forms_audiencias import (
 from dashboard.models import AudienciaTableros, Tablero
 from dashboard.paginado import paginar
 from dashboard.services.administracion import (
+    MAX_BUSQUEDA,
     buscar_personas,
     catalogo_acepta,
     detalle_audiencia,
@@ -62,11 +63,14 @@ class AudienciasDatosView(EquipoDatosMixin, TemplateView):
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
+        busqueda = self.request.GET.get("q", "").strip()[:MAX_BUSQUEDA]
         context.update(
             formulario=kwargs.get("formulario") or AudienciaForm(),
+            busqueda=busqueda,
+            hay_audiencias=AudienciaTableros.objects.exists(),
             audiencias=paginar(
                 self.request,
-                resumen_audiencias(),
+                resumen_audiencias(busqueda),
                 param="page",
                 singular="audiencia",
                 plural="audiencias",
@@ -140,17 +144,25 @@ class AudienciaDetalleView(EquipoDatosMixin, TemplateView):
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         audiencia = self.audiencia()
-        tableros, miembros = detalle_audiencia(audiencia)
+        busqueda_tableros = self.request.GET.get("qt", "").strip()[:MAX_BUSQUEDA]
+        busqueda_personas = self.request.GET.get("qp", "").strip()[:MAX_BUSQUEDA]
+        tableros, miembros, n_tableros, n_personas = detalle_audiencia(
+            audiencia, busqueda_tableros, busqueda_personas
+        )
         formulario = kwargs.get("formulario_concesion") or AsignacionLoteForm()
-        formulario.ya_tiene = {item.tablero.pk: item.alcance for item in tableros}
+        formulario.ya_tiene = {
+            item.tablero.pk: item.alcance for item in audiencia.tableros_que_da
+        }
         context.update(
             audiencia=audiencia,
             formulario_nombre=kwargs.get("formulario_nombre")
             or AudienciaForm(instance=audiencia),
             formulario_miembro=kwargs.get("formulario_miembro") or MiembrosLoteForm(),
             formulario_concesion=formulario,
-            n_personas=len(miembros),
-            n_tableros=len(tableros),
+            n_personas=n_personas,
+            n_tableros=n_tableros,
+            busqueda_tableros=busqueda_tableros,
+            busqueda_personas=busqueda_personas,
             tableros_que_da=paginar(
                 self.request,
                 tableros,

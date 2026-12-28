@@ -115,8 +115,18 @@ function actualizarVisibilidadTecnico() {
     }
 }
 
+// El error va dentro del modal: los avisos de la página quedan tapados por él y
+// parecía que Guardar no hacía nada (issue #2814).
+function mostrarErrorComentario(mensaje) {
+    const contenedor = document.getElementById('comentario-error');
+    if (!contenedor) return;
+    contenedor.textContent = mensaje || '';
+    contenedor.classList.toggle('d-none', !mensaje);
+}
+
 function resetFormularioTecnico(form) {
     form.reset();
+    mostrarErrorComentario('');
     poblarObservaciones('');
     actualizarVisibilidadTecnico();
 }
@@ -210,6 +220,7 @@ function enviarComentario(form) {
         botonGuardar.innerHTML = '<span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span> Guardando…';
     }
 
+    mostrarErrorComentario('');
     const formData = new FormData(form);
     const legajoId = form.dataset.legajoId;
     const expedienteId = document.querySelector('meta[name="expediente-id"]')?.content;
@@ -241,12 +252,12 @@ function enviarComentario(form) {
             // Mostrar mensaje
             mostrarAlerta('success', data.message);
         } else {
-            mostrarAlerta('danger', data.message);
+            mostrarErrorComentario(data.message || 'No se pudo guardar el comentario.');
         }
     })
     .catch(error => {
         console.error('Error:', error);
-        mostrarAlerta('danger', 'Error al agregar comentario');
+        mostrarErrorComentario('No se pudo guardar el comentario. Volvé a intentar.');
     })
     .finally(() => {
         form.dataset.enviando = 'false';

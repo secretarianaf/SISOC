@@ -414,3 +414,39 @@ def test_nacion_revisa_legajos_recien_desde_asignado(client, state, revisable):
     data = client.get(_url(expediente), **ACCEPT).json()
 
     assert bool(data["legajos"][0]["actions"]["revisar"]) is revisable
+
+
+@pytest.mark.parametrize(
+    "state,ofrece",
+    [
+        ("EN_ESPERA", False),
+        ("CONFIRMACION_DE_ENVIO", False),
+        ("RECEPCIONADO", False),
+        ("ASIGNADO", True),
+        ("PROCESO_DE_CRUCE", True),
+        ("CRUCE_FINALIZADO", True),
+        ("FINALIZADO", False),
+    ],
+)
+def test_agregar_comentario_se_ofrece_solo_si_el_servidor_lo_acepta(
+    client, state, ofrece
+):
+    """#2814: el botón aparecía en estados en los que el alta se rechaza."""
+    user = _coord(f"coment_{state}")
+    expediente = Expediente.objects.create(
+        usuario_provincia=user, estado=_estado(state)
+    )
+    legajo = _legajo(expediente)
+    url = reverse("legajo_comentario_create", args=[expediente.pk, legajo.pk])
+    client.force_login(user)
+
+    native = client.get(_url(expediente), HTTP_ACCEPT="text/html")
+    projected = client.get(_url(expediente), **ACCEPT)
+    alta = client.post(url, {"tipo_documento": "RENAPER", "tiene_observaciones": "no"})
+
+    accion = projected.json()["legajos"][0]["actions"]["agregar_comentario"]
+    assert accion == (url if ofrece else None)
+    boton = 'data-bs-target="#modalAgregarComentario"'
+    assert (boton in native.content.decode()) is ofrece
+    assert alta.status_code == (200 if ofrece else 400)
+    assert legajo.historial_comentarios.count() == (1 if ofrece else 0)

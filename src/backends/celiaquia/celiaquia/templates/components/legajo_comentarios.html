@@ -4,7 +4,7 @@
         <h6 class="mb-0">
             <i class="fas fa-comments"></i> Comentarios Técnicos
         </h6>
-        {% if is_coord or is_tec and not solo_lectura %}
+        {% if puede_comentar %}
             <button type="button"
                     class="btn btn-sm btn-outline-primary"
                     data-bs-toggle="modal"

@@ -44,9 +44,15 @@ function SubsanacionItem({ sub }: { sub: Subsanacion }) {
 function Comentarios({ legajo, onAdd, disabled }: { legajo: Legajo; onAdd?: () => void; disabled: boolean }) {
   const [items, setItems] = useState<Comentario[] | null>(null);
   const [error, setError] = useState("");
+  // `legajo` is a new object after each projection reload, so a saved comment
+  // refreshes the list even though its URL does not change (#2814).
   useEffect(() => {
-    getNative(legajo.actions.comentarios).then((data) => setItems((data.comentarios as Comentario[]) ?? [])).catch(() => setError("No se pudieron cargar los comentarios."));
-  }, [legajo.actions.comentarios]);
+    let vigente = true;
+    getNative(legajo.actions.comentarios)
+      .then((data) => { if (vigente) { setItems((data.comentarios as Comentario[]) ?? []); setError(""); } })
+      .catch(() => { if (vigente) setError("No se pudieron cargar los comentarios."); });
+    return () => { vigente = false; };
+  }, [legajo]);
   return <section aria-label={`Comentarios técnicos de ${legajo.nombre} ${legajo.apellido}`}>
     <Stack direction="row" useFlexGap sx={{ flexWrap: "wrap", gap: 1, alignItems: "center", justifyContent: "space-between" }}>
       <Typography variant="subtitle1" component="h4">Comentarios Técnicos</Typography>

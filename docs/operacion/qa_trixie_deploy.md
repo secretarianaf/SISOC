@@ -260,6 +260,17 @@ RUN_MAKEMIGRATIONS_ON_START=false
 DOMINIO=http://10.1.131.121/
 ```
 
+**Crédito Fiscal en QA**
+
+Para probar con SISOC, agregar o actualizar estas variables en el `.env` de la aplicación. Mantener la clave vacía mientras Crédito Fiscal use el sandbox de usuarios ficticios.
+
+```dotenv
+TICKETERA_ENABLED=true
+CREDITO_FISCAL_API_KEY=
+```
+
+Usar una clave exclusiva de QA y el origen HTTPS de SISOC QA. Seguir los [pasos de activación por ambiente](deploy_entornos_docker_nginx_mysql.md#credito-fiscal-por-ambiente).
+
 Permisos:
 
 ```bash

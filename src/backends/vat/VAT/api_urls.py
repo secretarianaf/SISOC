@@ -1,5 +1,6 @@
 from django.urls import path, include
 from rest_framework.routers import DefaultRouter
+from VAT.credito_fiscal_api import InstitucionCreditoFiscalView
 from VAT.api_views import (
     CentroViewSet,
     ProvinciaViewSet,
@@ -152,5 +153,10 @@ router.register(
 router.register(r"web/pav", VatWebPavViewSet, basename="vat-web-pav")
 
 urlpatterns = [
+    path(
+        "credito-fiscal/institucion/",
+        InstitucionCreditoFiscalView.as_view(),
+        name="vat-credito-fiscal-institucion",
+    ),
     path("", include(router.urls)),
 ]

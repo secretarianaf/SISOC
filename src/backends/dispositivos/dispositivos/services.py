@@ -7,8 +7,9 @@ from urllib.parse import quote
 
 from django.conf import settings
 from django.core.cache import cache
-from django.db import transaction
+from django.db import router, transaction
 from django.db.models import Count, Q
+from django.db.models.deletion import Collector
 from django.http import Http404
 from django.urls import reverse
 from django.utils import timezone
@@ -81,8 +82,16 @@ def save_dispositivo_from_form(form, *, instance=None):
     return dispositivo
 
 
-def delete_dispositivo(instance):
-    instance.delete()
+def validar_proteccion_dispositivos(instancias, using):
+    """Conserva las restricciones PROTECT sin ejecutar el borrado físico."""
+    Collector(using=using).collect(instancias)
+
+
+def delete_dispositivo(instance, *, user=None):
+    validar_proteccion_dispositivos(
+        [instance], router.db_for_write(type(instance), instance=instance)
+    )
+    instance.delete(user=user)
 
 
 # --- Baja lógica (RN-18, HU-D08) y bloqueo por operativos (RN-06) -------------

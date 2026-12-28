@@ -92,16 +92,8 @@ def test_carga_de_fixtures_no_sobrescribe_campos_de_datos(
     carpeta = tmp_path / "dashboard" / "catalogo"
     carpeta.mkdir(parents=True)
     archivo = carpeta / "tableros.json"
-    slugs_portada = {"informe-centro-de-familia", "informe-comedores"}
-    fichas_portada = [
-        item
-        for item in catalogo.leer_catalogo()
-        if item["fields"]["slug"] in slugs_portada
-    ]
-    for item in fichas_portada:
-        item["fields"]["url"] = f'https://example.com/{item["fields"]["slug"]}'
     archivo.write_text(
-        json.dumps([entrada(1, "uno", nombre="Codigo"), *fichas_portada]),
+        json.dumps([entrada(1, "uno", nombre="Codigo")]),
         encoding="utf-8",
     )
     fixtures = tmp_path / "otro" / "fixtures"
@@ -133,10 +125,6 @@ def test_carga_de_fixtures_no_sobrescribe_campos_de_datos(
         False,
         ["auth.role_conservado"],
     )
-    assert {
-        ficha.slug: (ficha.activo, ficha.permisos)
-        for ficha in Tablero.objects.filter(slug__in=slugs_portada)
-    } == {slug: (True, ["dashboard.view_dashboard"]) for slug in slugs_portada}
 
 
 def test_catalogo_no_es_fixture_descubierto_por_el_loader():
@@ -144,6 +132,37 @@ def test_catalogo_no_es_fixture_descubierto_por_el_loader():
 
     assert CATALOGO.exists()
     assert CATALOGO.parent.name != "fixtures"
+
+
+def test_catalogo_del_repositorio_no_fija_links_externos():
+    """Los links externos los administra Datos en la base: acá se pisarían."""
+    from dashboard.services.catalogo import leer_catalogo
+
+    entradas = leer_catalogo()
+    assert entradas
+    assert [e["fields"]["slug"] for e in entradas if e["fields"].get("url")] == []
+    assert all(e["fields"].get("ruta_interna") for e in entradas)
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    "pk, slug",
+    [
+        (1, "datacalle-general"),
+        (9, "datacalle-general-mendoza"),
+        (291202, "informe-comedores"),
+    ],
+)
+def test_sincronizar_conserva_el_link_externo_cargado_por_datos(pk, slug):
+    from dashboard.services.catalogo import sincronizar_catalogo_post_fixture
+
+    link = "https://example.org/cargado-por-datos"
+    Tablero.objects.create(pk=pk, slug=slug, nombre=slug, url=link)
+
+    assert "sincronizado:" in sincronizar_catalogo_post_fixture()
+
+    ficha = Tablero.objects.get(pk=pk)
+    assert (ficha.url, ficha.activo) == (link, True)
 
 
 @pytest.mark.django_db

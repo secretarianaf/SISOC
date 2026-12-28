@@ -1,4 +1,5 @@
 /* eslint-disable react-refresh/only-export-components -- route module: the validators and the navigation seam are exported for the tests. */
+import { papeleraId, papeleraPathId } from "./papeleraId";
 import { useRef, useState, type FormEvent } from "react";
 import { leerCookie } from "@sisoc/api";
 import { NativeToasts } from "./nativeParity";
@@ -13,13 +14,13 @@ import type { RouteDefinition } from "./types";
  * Superusers only; a failed restore leaves the page with the refusal and nothing restored.
  */
 export type RestaurarData = {
-  id: number; label: string; model_identifier: string; total_afectados: number;
+  id: number | string; label: string; model_identifier: string; total_afectados: number;
   details: { label: string; value: string }[]; breakdown: { modelo: string; cantidad: number; ejemplos: string[] }[];
   restore_url: string; back_url: string; next_url: string | null; urls: { home: string; list: string }; messages: CoreMessage[];
 };
 
 export const restaurarValid = (v: unknown): v is RestaurarData =>
-  record(v) && count(v.id) && text(v.label) && text(v.model_identifier) && count(v.total_afectados) && internal(v.restore_url) && internal(v.back_url) &&
+  record(v) && papeleraId(v.id) && text(v.label) && text(v.model_identifier) && count(v.total_afectados) && internal(v.restore_url) && internal(v.back_url) &&
   (v.next_url === null || internal(v.next_url)) && messagesValid(v.messages) && urlsValid(v.urls, ["home", "list"]) &&
   Array.isArray(v.details) && v.details.every((d) => record(d) && text(d.label) && text(d.value)) &&
   Array.isArray(v.breakdown) && v.breakdown.every((b) => record(b) && text(b.modelo) && count(b.cantidad) && strings(b.ejemplos));
@@ -117,7 +118,7 @@ function RestaurarPage({ target }: { target: Target }) {
   return renderMain(state, "Cargando vista previa…", (data) => ({
     title: "Confirmar Restauración",
     // The native menu rules read `request.resolver_match.route`, not the URL (the URL has "ciudadanos/" in it).
-    activePath: "papelera/preview-restore/<str:app_label>/<str:model_name>/<int:pk>/",
+    activePath: "papelera/preview-restore/<str:app_label>/<str:model_name>/<trash_id:pk>/",
     heading: "Confirmar restauración",
     breadcrumb: (
       <>
@@ -133,8 +134,8 @@ function RestaurarPage({ target }: { target: Target }) {
 export const corePapeleraRestaurarRoute: RouteDefinition<Target> = {
   name: "core-papelera-restaurar",
   match(pathname) {
-    const found = /^\/papelera\/preview-restore\/([^/]+)\/([^/]+)\/([0-9]+)\/$/.exec(pathname);
-    return found ? { app: found[1], model: found[2], pk: found[3] } : null;
+    const found = /^\/papelera\/preview-restore\/([^/]+)\/([^/]+)\/([^/]+)\/$/.exec(pathname);
+    return found && papeleraPathId(found[3]) ? { app: found[1], model: found[2], pk: found[3] } : null;
   },
   render: (target) => <RestaurarPage target={target} />,
 };

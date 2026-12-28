@@ -328,6 +328,22 @@ def test_baja_de_caso_es_logica(provincia):
     assert Encuesta.objects.filter(pk=caso_id).exists() is False
     assert Encuesta.all_objects.filter(pk=caso_id).exists() is True
 
+    from auditlog.models import LogEntry
+
+    reenvio = client.put(
+        f"/api/datacalle/encuestas/{caso_id}/", _cuerpo(relevamiento), format="json"
+    )
+    assert reenvio.status_code == 200
+    caso = Encuesta.objects.get(pk=caso_id)
+    eventos = LogEntry.objects.get_for_object(caso).order_by("pk")
+    assert eventos.first().actor_id == entrevistador.pk
+    assert list(
+        eventos.filter(changes__has_key="Papelera").values_list("action", "actor_id")
+    ) == [
+        (LogEntry.Action.DELETE, entrevistador.pk),
+        (LogEntry.Action.UPDATE, entrevistador.pk),
+    ]
+
 
 @pytest.mark.django_db
 def test_catalogos_sirven_el_instrumento_vigente(provincia):

@@ -20,6 +20,7 @@ from admisiones.models.admisiones import (
 from admisiones.web_preview_seguimiento import seguimiento_preview_patterns
 from comedores.models import Comedor
 from config.urls_all import urlpatterns as monolith_patterns
+from expedientespagos.models import ExpedientePago
 
 API = "/api/web/comedores/admisiones/"
 
@@ -144,6 +145,44 @@ def test_close_button_is_for_superusers_and_the_coordinator_group_while_active(
     assert datos["puede_forzar_cierre"] is False
     assert datos["admision"]["motivo_cierre"] == "Cierre de prueba"
     assert datos["admision"]["fecha_cierre"] != "-"
+
+
+@pytest.mark.parametrize(
+    ("total", "monto"),
+    [(Decimal("1250.50"), "1250.50"), (Decimal("0.00"), "0.00"), (None, "-")],
+)
+def test_detail_projects_payment_amount_from_total(admision, total, monto):
+    expediente = ExpedientePago.objects.create(
+        comedor=admision.comedor,
+        expediente_convenio="CONVENIO-SINTETICO",
+        expediente_pago="PAGO-SINTETICO",
+        total=total,
+        prestaciones_mensuales_desayuno=0,
+        prestaciones_mensuales_almuerzo=0,
+        prestaciones_mensuales_merienda=0,
+        prestaciones_mensuales_cena=0,
+        monto_mensual_desayuno=0,
+        monto_mensual_almuerzo=0,
+        monto_mensual_merienda=0,
+        monto_mensual_cena=0,
+    )
+    web = _cliente(_usuario("lector_pagos_det", "comedores.view_comedor"))
+
+    respuesta = web.get(_url(admision))
+
+    assert respuesta.status_code == 200
+    assert respuesta.json()["expedientes_pagos"] == [
+        {
+            "expediente": "PAGO-SINTETICO",
+            "convenio": "CONVENIO-SINTETICO",
+            "if_prestaciones": "-",
+            "monto": monto,
+            "orden_pago": "-",
+            "fecha_banco": "-",
+            "fecha_acreditacion": "-",
+            "url": f"/expedientespagos/expedientespagos/{expediente.pk}/detalle/",
+        }
+    ]
 
 
 def test_state_history_is_paginated_by_ten_with_its_own_parameter(admision):

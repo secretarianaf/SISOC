@@ -1,3 +1,11 @@
+<!-- AUTO-GENERATED RELEASE START: 2026-12-30 -->
+# Versión SISOC 30.12.2026
+
+## Corrección de Errores
+
+- [Comedores / Admisiones.] Corrige la carga del detalle de admisión cuando hay expedientes de pago. (PR #3131)
+<!-- AUTO-GENERATED RELEASE END: 2026-12-30 -->
+
 <!-- AUTO-GENERATED RELEASE START: 2026-12-23 -->
 # Versión SISOC 23.12.2026
 

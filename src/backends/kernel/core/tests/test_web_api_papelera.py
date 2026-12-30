@@ -83,6 +83,9 @@ def test_listado_proyecta_filas_y_filtros_nativos(eliminado):
     fila = next(f for f in datos["rows"] if f["id"] == eliminado.pk)
     assert fila["label"] == str(eliminado)
     assert fila["deleted_by"] == "Quien Borra"
+    assert fila["restore_url"].endswith(
+        "?next=/papelera/%3Fmodel%3Dciudadanos.Ciudadano"
+    )
     assert fila["restore_url"].startswith(
         f"/papelera/preview-restore/ciudadanos/ciudadano/{eliminado.pk}/?next="
     )

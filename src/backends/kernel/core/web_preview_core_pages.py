@@ -20,7 +20,7 @@ from pathlib import Path
 from types import MappingProxyType
 
 from django.contrib.auth.decorators import login_required
-from django.http import Http404, HttpResponse
+from django.http import HttpResponse
 from django.urls import path
 from django.utils.cache import patch_cache_control, patch_vary_headers
 from django.utils.decorators import method_decorator
@@ -30,7 +30,9 @@ from django.views.decorators.csrf import ensure_csrf_cookie
 from core.trash_views import (
     TrashListView,
     TrashRestorePreviewView,
-    _resolve_model_or_404,
+    buscar_preview,
+    _volver_al_listado_sin_respuesta,
+    PapeleraNoDisponible,
 )
 from core.views import (
     ProgramaCreateView,
@@ -171,9 +173,10 @@ class TrashRestoreEntry(TrashRestorePreviewView):
     index_bytes = b""
 
     def get(self, request, app_label, model_name, pk):
-        model = _resolve_model_or_404(app_label, model_name)
-        if not model.all_objects.filter(pk=pk, deleted_at__isnull=False).exists():
-            raise Http404("El registro no está en papelera.")
+        try:
+            buscar_preview(request, app_label, model_name, pk)
+        except PapeleraNoDisponible:
+            return _volver_al_listado_sin_respuesta(request)
         return _index(request, self.index_bytes)
 
 
@@ -206,7 +209,7 @@ def core_preview_patterns(build_directory):
         ),
         path("papelera/", TrashEntry.as_view(index_bytes=index_bytes)),
         path(
-            "papelera/preview-restore/<str:app_label>/<str:model_name>/<int:pk>/",
+            "papelera/preview-restore/<str:app_label>/<str:model_name>/<trash_id:pk>/",
             TrashRestoreEntry.as_view(index_bytes=index_bytes),
         ),
         path(

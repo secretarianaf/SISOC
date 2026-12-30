@@ -1,4 +1,5 @@
 from django.apps import AppConfig
+from django.urls import register_converter
 
 
 class CoreConfig(AppConfig):
@@ -7,6 +8,11 @@ class CoreConfig(AppConfig):
 
     def ready(self):
         """Importa las señales de cache cuando la app está lista."""
+        from core.soft_delete.identifiers import (
+            TrashIdConverter,
+        )  # pylint: disable=import-outside-toplevel
+
+        register_converter(TrashIdConverter, "trash_id")
         import core.cache_utils  # noqa: F401, pylint: disable=import-outside-toplevel,unused-import
         from core.services.sidebar_access import (  # pylint: disable=import-outside-toplevel
             registrar_predicado_sidebar,

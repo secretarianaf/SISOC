@@ -9,6 +9,9 @@ DataCalle" y lo tienen los tres roles. Quien necesite saber *que puede hacer*
 un usuario, pregunta por el rol.
 """
 
+from contextlib import contextmanager
+
+from auditlog.models import LogEntry
 from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError
 
@@ -200,4 +203,40 @@ def validar_alcance_coordinador(profile):
         raise ValidationError(
             "Un Coordinador Provincial de DataCalle debe tener exactamente una "
             "provincia completa como alcance territorial."
+        )
+
+
+def _acceso_datacalle(user):
+    # No usar la caché del formulario: el alcance depende del rol persistido.
+    actual = (
+        User.objects.select_related("profile").filter(pk=user.pk).first()
+        if user.pk
+        else None
+    )
+    rol = get_datacalle_rol(actual)
+    return {
+        "datacalle_rol": rol,
+        "provincias_datacalle": (
+            sorted(get_datacalle_provincia_ids(actual) or []) if rol else []
+        ),
+    }
+
+
+@contextmanager
+def auditar_acceso_datacalle(user, actor, *, commit=True):
+    """Registra sólo cambios efectivos de rol y alcance, dentro del guardado."""
+    if not commit:
+        yield
+        return
+    antes = _acceso_datacalle(user)
+    yield
+    despues = _acceso_datacalle(user)
+    cambios = {
+        campo: [valor, despues[campo]]
+        for campo, valor in antes.items()
+        if valor != despues[campo]
+    }
+    if cambios:
+        LogEntry.objects.log_create(
+            user, action=LogEntry.Action.UPDATE, actor=actor, changes=cambios
         )

@@ -1,0 +1,19 @@
+# Situación de Calle: Auditoría y Papelera
+hotfix/calle-auditoria-papelera · origin/main cde2e40bd · ask-on-risk (~550 líneas) · pytest Docker SQLite
+## Specs
+S1 «debemos meter un hotfix en produccion (asi que basa la rama en main). utiliza $issue-solver aunque no es un issue.» Preparación local.
+S2 «tu objetivo es integrar todo el modulo de situacion de calle y datacalle (del lado de sisoc) en auditoria y papelera.» Verificar altas, cambios, bajas y restauraciones en Dispositivos, Relevamientos y Casos sin exponer datos del instrumento.
+S3 «De paso arreglar la papelera que no esta funcionando en produccion (si no encontras la razon, ignoralo, me al menos podria verlo desde la base de datos).» Reproducir localmente.
+## Tasks
+T1 S1 S2 delegado paralelo: Dispositivo recuperable (riesgo 1 migración), verificado 9bb887580.
+T2 S2 delegado paralelo: auditoría del ciclo de vida y relaciones DataCalle, verificado 9bb887580; integración de accesos inline e3ea49bd4.
+T3 S2 S3 inline: comprobar integración entre servicios, diagnóstico y registro, verificado eed38e7fc.
+## Log
+L1 debemos meter un hotfix en produccion (asi que basa la rama en main). utiliza $issue-solver aunque no es un issue. la idea es integrar todo lo relacionado a dataclle y situacion de calle al modulo de auditoria y papelera. De paso arreglar la papelera que no esta funcionando en produccion (si no encontras la razon, ignoralo, me al menos podria verlo desde la base de datos). tu objetivo es integrar todo el modulo de situacion de calle y datacalle (del lado de sisoc) en auditoria y papelera. planifica y orquesta el desarrollo y no frenes hasta bloquearte o finalizar
+L2 Superficies independientes: modelos y baja de dispositivo vs señales de auditoría. Los tres modelos ya figuran en audittrail/constants.py; las bajas usan update. Sin publicación.
+L3 RED: en la simulación distribuida _combinar lanzó ValueError al convertir UUID; React rechazó la fila. Bajas sin señal por comparar int con UUID; Dispositivo no tenía all_objects. Reproducción local del síntoma #3113, sin afirmar causa de producción.
+L4 GREEN: 557 pruebas focalizadas, 2498 frontend, lint y tipos, esquema del CI, migración en SQLite y comprobación de modelos. Se incluyeron rol/provincia en formularios, actor de token y reenvío; sin cambios de autorización. Se probó en Orca con respuestas sintéticas y build local. Suite global iniciada antes de los últimos ajustes; se conserva el contenedor --rm tras interrumpirse la terminal.
+L5 Risk: item 1 (migración y restauración), item 3 (IDs compartidos). Verificación independiente pendiente. RDD disabled/unmanaged.
+L6 Verificador independiente: 34 pruebas aprobadas, sin bloqueos detectados. La suite de backend terminó con 13490 aprobadas, 52 omitidas, 6 fallas; ver registro. Se actualizó por avance rápido desde 2ea3271c5 hasta cde2e40bd antes de los commits, sin superposición. Se adaptó el generador de rutas de prueba para trash_id; cinco fallas pasaron y la de VAT se reprodujo en main limpio. Sin MySQL ni CI.
+L7 Checklist vertical 3: JSON interno y controles de sesión/CSRF existentes en el dueño; transporte por core.internal_services sin nuevos imports entre servicios. No aplica fragmento Ciudadano. Probadas degradación y denegación en test_papelera_backends; procesos separados con HTTP local y SQLite compartida verificaron listado, preview, POST y Auditoría, incluso luego de actualizar main. Django check independiente para core, Dispositivos y Comedores.
+L8 Sobre cde2e40bd: 571 pruebas de backend afectado y activación React pasaron, black (32 archivos), pylint, esquema acotado de CI y registro de rutas sin diferencias. El esquema sin el filtro del CI no aplica a este contrato y falló; con FRONTEND_V2_SCHEMA_ONLY=1 coincidió. Sin publicación. 425 + 71 + 270 líneas en los tres commits funcionales (incluye migración y registro generado). Riesgo 1: migración; riesgo 3: identificadores compartidos. RDD global desactivado.

@@ -166,3 +166,20 @@ def test_detalles_cargan(auth_client, provincia, superuser):
     for nombre, obj in (("relevamiento", relevamiento), ("encuesta", encuesta)):
         url = reverse(f"admin:datacalle_{nombre}_change", args=[obj.pk])
         assert auth_client.get(url).status_code == 200
+
+
+@pytest.mark.parametrize("lote", [True, False])
+def test_admin_baja_con_actor_y_sin_edicion_directa(provincia, superuser, rf, lote):
+    operativo = _relevamiento(provincia)
+    request = rf.post("/")
+    request.user = superuser
+    panel = admin.site.get_model_admin(Relevamiento)
+    assert not {"deleted_by", "deleted_at"}.intersection(
+        panel.get_form(request).base_fields
+    )
+    if lote:
+        panel.delete_queryset(request, Relevamiento.objects.filter(pk=operativo.pk))
+    else:
+        panel.delete_model(request, operativo)
+    operativo.refresh_from_db()
+    assert operativo.deleted_by == superuser

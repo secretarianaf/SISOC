@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections import defaultdict
 from dataclasses import dataclass, field
 from functools import lru_cache
+from uuid import UUID
 
 from django.db import models, transaction
 from django.utils import timezone
@@ -15,6 +16,8 @@ from .state_sync import (
     build_soft_restore_operational_updates,
     sync_soft_delete_instance_state,
 )
+
+ObjectId = int | UUID
 
 MODE_SOFT = "soft"
 MODE_HARD = "hard"
@@ -45,7 +48,7 @@ class CascadePlan:
 
     operation: str
     root: models.Model
-    nodes: dict[tuple[type[models.Model], int], CascadeNode] = field(
+    nodes: dict[tuple[type[models.Model], ObjectId], CascadeNode] = field(
         default_factory=dict
     )
 
@@ -60,8 +63,13 @@ class CascadePlan:
         return (node for node in self.nodes.values() if node.mode == mode)
 
 
-def _node_key(instance: models.Model) -> tuple[type[models.Model], int]:
-    return (instance.__class__, int(instance.pk))
+def _object_id(instance: models.Model) -> ObjectId:
+    # Antes de recargar, un UUID recibido de la API todavía puede ser texto.
+    return instance._meta.pk.to_python(instance.pk)
+
+
+def _node_key(instance: models.Model) -> tuple[type[models.Model], ObjectId]:
+    return (instance.__class__, _object_id(instance))
 
 
 def _is_soft_delete_model(model: type[models.Model]) -> bool:
@@ -122,6 +130,9 @@ def _related_queryset(
         if operation == OP_DELETE and child_mode == MODE_SOFT:
             return queryset.filter(deleted_at__isnull=True)
         if operation == OP_RESTORE:
+            # Una baja en cascada comparte una única marca temporal.
+            if getattr(model, "SOFT_RESTORE_SAME_BATCH", False):
+                return queryset.filter(deleted_at=instance.deleted_at)
             return queryset.filter(deleted_at__isnull=False)
         return queryset
 
@@ -130,14 +141,14 @@ def _related_queryset(
 
 def _protected_related_ids_from_parent(
     parent: models.Model, child_model: type[models.Model]
-) -> set[int]:
+) -> set[ObjectId]:
     """
     IDs del modelo hijo que el padre referencia por FK/O2O con PROTECT/RESTRICT.
 
     Si el padre queda en soft-delete, esos hijos no se pueden hard-delete porque
     la referencia protegida sigue vigente.
     """
-    protected_ids: set[int] = set()
+    protected_ids: set[ObjectId] = set()
     restricted_delete = getattr(models, "RESTRICT", None)
     protected_behaviors = {models.PROTECT}
     if restricted_delete is not None:
@@ -161,7 +172,7 @@ def _protected_related_ids_from_parent(
 
         rel_id = getattr(parent, relation_field.attname, None)
         if rel_id is not None:
-            protected_ids.add(int(rel_id))
+            protected_ids.add(child_model._meta.pk.to_python(rel_id))
 
     return protected_ids
 
@@ -325,16 +336,16 @@ def _hard_delete_instance(instance: models.Model):
 
 
 def _group_soft_nodes(plan: CascadePlan):
-    by_model: dict[type[models.Model], list[int]] = defaultdict(list)
+    by_model: dict[type[models.Model], list[ObjectId]] = defaultdict(list)
     for node in plan.iter_nodes_by_mode(MODE_SOFT):
-        by_model[node.instance.__class__].append(int(node.instance.pk))
+        by_model[node.instance.__class__].append(_object_id(node.instance))
     return by_model
 
 
 def _perform_hard_deletes(hard_nodes: list[CascadeNode]) -> None:
     for node in hard_nodes:
         model = node.instance.__class__
-        pk = int(node.instance.pk)
+        pk = _object_id(node.instance)
         if _is_soft_delete_model(model):
             instance = model.all_objects.filter(pk=pk).first()
         else:
@@ -346,9 +357,9 @@ def _perform_hard_deletes(hard_nodes: list[CascadeNode]) -> None:
 
 def _bulk_soft_delete_nodes(
     *,
-    soft_nodes_by_model: dict[type[models.Model], list[int]],
+    soft_nodes_by_model: dict[type[models.Model], list[ObjectId]],
     operational_updates_by_model: dict[type[models.Model], dict[str, object]],
-    updated_by_model: dict[type[models.Model], set[int]],
+    updated_by_model: dict[type[models.Model], set[ObjectId]],
     deleted_at,
     user=None,
 ) -> None:
@@ -372,7 +383,7 @@ def _bulk_soft_delete_nodes(
 
 def _build_delete_summary(
     *,
-    updated_by_model: dict[type[models.Model], set[int]],
+    updated_by_model: dict[type[models.Model], set[ObjectId]],
     hard_nodes: list[CascadeNode],
 ) -> dict[str, int]:
     by_model = defaultdict(int)
@@ -388,7 +399,7 @@ def _build_delete_summary(
 
 def _emit_soft_delete_signals(
     plan: CascadePlan,
-    updated_by_model: dict[type[models.Model], set[int]],
+    updated_by_model: dict[type[models.Model], set[ObjectId]],
     operational_updates_by_model: dict[type[models.Model], dict[str, object]],
     *,
     deleted_at,
@@ -398,7 +409,7 @@ def _emit_soft_delete_signals(
 
     for node in plan.iter_nodes_by_mode(MODE_SOFT):
         model = node.instance.__class__
-        if int(node.instance.pk) not in updated_by_model.get(model, set()):
+        if _object_id(node.instance) not in updated_by_model.get(model, set()):
             continue
         sync_soft_delete_instance_state(
             node.instance,
@@ -417,7 +428,7 @@ def _emit_soft_delete_signals(
 
 def _emit_restore_signals(
     plan: CascadePlan,
-    updated_by_model: dict[type[models.Model], set[int]],
+    updated_by_model: dict[type[models.Model], set[ObjectId]],
     restore_updates_by_model: dict[type[models.Model], dict[str, object]],
     *,
     user=None,
@@ -426,7 +437,7 @@ def _emit_restore_signals(
 
     for node in plan.iter_nodes_by_mode(MODE_SOFT):
         model = node.instance.__class__
-        if int(node.instance.pk) not in updated_by_model.get(model, set()):
+        if _object_id(node.instance) not in updated_by_model.get(model, set()):
             continue
         sync_soft_delete_instance_state(
             node.instance,
@@ -449,7 +460,7 @@ def execute_delete_plan(plan: CascadePlan, *, user=None) -> tuple[int, dict]:
         raise ValueError("execute_delete_plan requiere un plan de delete")
 
     now = timezone.now()
-    updated_by_model: dict[type[models.Model], set[int]] = defaultdict(set)
+    updated_by_model: dict[type[models.Model], set[ObjectId]] = defaultdict(set)
 
     hard_nodes = sorted(
         list(plan.iter_nodes_by_mode(MODE_HARD)),
@@ -494,7 +505,7 @@ def execute_restore_plan(plan: CascadePlan, *, user=None) -> tuple[int, dict]:
     if plan.operation != OP_RESTORE:
         raise ValueError("execute_restore_plan requiere un plan de restore")
 
-    updated_by_model: dict[type[models.Model], set[int]] = defaultdict(set)
+    updated_by_model: dict[type[models.Model], set[ObjectId]] = defaultdict(set)
 
     with transaction.atomic():
         soft_nodes_by_model = _group_soft_nodes(plan)

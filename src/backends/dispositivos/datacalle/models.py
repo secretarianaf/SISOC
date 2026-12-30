@@ -19,6 +19,16 @@ class Relevamiento(SoftDeleteModelMixin, models.Model):
     los UUID que el dispositivo genera para los casos.
     """
 
+    TRASH_FIELDS = {
+        "id",
+        "denominacion",
+        "estado",
+        "fecha_inicio",
+        "fecha_fin",
+        "deleted_at",
+        "deleted_by",
+    }
+
     class Fase(models.TextChoices):
         ESPACIO_PUBLICO = "espacio_publico", "Espacio público"
         DISPOSITIVO_ALOJAMIENTO = (
@@ -194,6 +204,22 @@ class Encuesta(SoftDeleteModelMixin, models.Model):
     cuestionario; algunas se copian a columnas indexadas para tableros y
     filtros, sin que eso condicione el contrato.
     """
+
+    SOFT_RESTORE_SAME_BATCH = True
+    TRASH_DEFER = ("respuestas",)
+    TRASH_FIELDS = {
+        "id",
+        "relevamiento",
+        "estado",
+        "origen",
+        "deleted_at",
+        "deleted_by",
+    }
+
+    def restore(self, *, user=None, cascade=True):
+        if not Relevamiento.objects.filter(pk=self.relevamiento_id).exists():
+            raise ValidationError("Restaure primero el relevamiento del caso.")
+        return super().restore(user=user, cascade=cascade)
 
     class Estado(models.TextChoices):
         COMPLETA = "completa", "Completa"

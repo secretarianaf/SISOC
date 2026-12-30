@@ -1046,6 +1046,13 @@ def test_bajar_de_coordinador_a_relevador_saca_el_grupo_de_coordinador(provincia
     coord.refresh_from_db()
     assert coord.groups.filter(name="Coordinador DataCalle").exists() is False
     assert coord.profile.datacalle_rol == "entrevistador"
+    from auditlog.models import LogEntry
+
+    evento = LogEntry.objects.get_for_object(coord).get(
+        changes__has_key="datacalle_rol"
+    )
+    assert evento.changes["datacalle_rol"] == ["coordinador", "entrevistador"]
+    assert evento.actor.username == "super_degrada"
 
 
 @pytest.mark.django_db

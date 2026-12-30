@@ -70,6 +70,7 @@ from celiaquia.comentarios_tecnicos import (
 from celiaquia.permissions import (
     can_delete_legajo,
     error_edicion_datos_legajo,
+    expediente_en_revision,
     puede_finalizar_expediente,
     puede_reabrir_expediente,
 )
@@ -835,6 +836,9 @@ class ExpedienteDetailView(DetailView):
         puede_reabrir = puede_reabrir_expediente(user)
         ctx["expediente_finalizado"] = finalizado
         ctx["expediente_bloqueado"] = finalizado and not puede_reabrir
+        ctx["puede_comentar_legajos"] = (
+            is_admin or is_coord or is_tecnico
+        ) and expediente_en_revision(expediente)
         ctx["puede_finalizar"] = puede_finalizar_expediente(user, expediente)
         ctx["puede_reabrir"] = finalizado and puede_reabrir
         ctx["puede_editar_datos_legajos"] = not error_edicion_datos_legajo(

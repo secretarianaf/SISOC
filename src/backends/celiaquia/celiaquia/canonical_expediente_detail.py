@@ -254,7 +254,7 @@ def _legajo(  # pylint: disable=too-many-locals
             "comentarios": reverse("legajo_comentarios_list", args=[pk, legajo_pk]),
             "agregar_comentario": (
                 reverse("legajo_comentario_create", args=[pk, legajo_pk])
-                if is_tec or is_coord
+                if (is_tec or is_coord) and estado in ESTADOS_REVISION_NACION
                 else None
             ),
             "confirmar_subsanacion": (

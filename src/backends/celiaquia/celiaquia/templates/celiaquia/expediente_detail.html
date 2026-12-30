@@ -609,7 +609,7 @@
 
                                                         <!-- Comentarios Técnicos -->
                                                         {% if is_tec or is_coord or is_prov and leg.comentarios_visibles_provincia %}
-                                                            {% include 'components/legajo_comentarios.html' with legajo=leg is_tec=is_tec is_coord=is_coord solo_lectura=expediente_bloqueado %}
+                                                            {% include 'components/legajo_comentarios.html' with legajo=leg puede_comentar=puede_comentar_legajos %}
                                                         {% endif %}
 
                                                         {% include "celiaquia/partials/subsanacion_renaper.html" with legajo=leg %}
@@ -2056,6 +2056,9 @@
                                     El comentario queda <strong>interno</strong>. La provincia sólo recibe los que
                                     tienen observaciones, y recién al solicitar una subsanación o rechazar el legajo.
                                 </small>
+                                <div id="comentario-error"
+                                     class="alert alert-danger mt-3 mb-0 d-none"
+                                     role="alert"></div>
                             </div>
                             <div class="modal-footer">
                                 <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
@@ -2166,6 +2169,6 @@
     <script src="{% static 'custom/js/expediente_detail.js' %}?v=20261022-renaper-comparacion"></script>
     <script src="{% static 'custom/js/global_pagination.js' %}"></script>
     <script src="{% static 'custom/js/pagination_fix.js' %}"></script>
-    <script src="{% static 'custom/js/legajo_comentarios.js' %}?v=20261112-spinner"></script>
+    <script src="{% static 'custom/js/legajo_comentarios.js' %}?v=20261228-error-en-modal"></script>
     <script src="{% static 'custom/js/celiaquia_un_solo_envio.js' %}?v=20261112"></script>
 {% endblock %}

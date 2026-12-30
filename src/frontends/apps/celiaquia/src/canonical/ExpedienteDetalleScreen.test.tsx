@@ -395,3 +395,31 @@ it("keeps the technical and RENAPER requests in separate cards", async () => {
   expect(renaper.getByText("Corregir identificación")).toBeTruthy();
   expect(renaper.queryByRole("button", { name: "Confirmar subsanación" })).toBeNull();
 });
+
+it("shows a technical comment right after saving it, without reloading the page", async () => {
+  window.history.replaceState({}, "", "/celiaquia/expedientes/7/");
+  const crear = "/celiaquia/expedientes/7/legajos/70/comentarios/crear/";
+  const guardados: Record<string, unknown>[] = [];
+  const fetcher = vi.fn((url: string) => {
+    if (url === crear) {
+      guardados.push({ usuario: "Técnica", fecha: "28/12/2026 12:00", texto: "Observación nueva", es_comentario_tecnico: true, tiene_observaciones: true, tipo_documento_display: "RENAPER", es_interno: true });
+      return Promise.resolve(json({ success: true, message: "Comentario técnico guardado correctamente." }));
+    }
+    if (url === noLegajoActions.comentarios) return Promise.resolve(json({ success: true, comentarios: [...guardados] }));
+    return Promise.resolve(json(detalle({
+      legajos: [{ ...legajo, comentarios_visibles: true, actions: { ...noLegajoActions, agregar_comentario: crear } }],
+      comentarios: { catalogo: {}, tipos_documento: [{ value: "RENAPER", label: "RENAPER" }] },
+    })));
+  });
+  vi.stubGlobal("fetch", fetcher);
+  render(<ExpedienteDetalleScreen />);
+  fireEvent.click(await screen.findByRole("button", { name: "Ver detalle de Ana Sintética" }));
+  expect(await screen.findByText("Sin comentarios técnicos")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Agregar" }));
+  fireEvent.change(screen.getByLabelText("Tipo de documento *"), { target: { value: "RENAPER" } });
+  fireEvent.change(screen.getByLabelText("¿Tiene observaciones? *"), { target: { value: "no" } });
+  fireEvent.click(screen.getByRole("button", { name: "Guardar comentario" }));
+  expect(await screen.findByText("Observación nueva")).toBeTruthy();
+  expect(screen.queryByText("Sin comentarios técnicos")).toBeNull();
+  expect(fetcher.mock.calls.filter(([url]) => url === crear)).toHaveLength(1);
+});

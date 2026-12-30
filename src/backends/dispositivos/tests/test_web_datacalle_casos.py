@@ -171,12 +171,8 @@ def test_case_observed_by_age_band(lector, geo):
     body = lector.get(f"{API}{caso.pk}/").json()
 
     assert body["sin_entrevista_por_franja"] is True
-    assert body["persona_entrevistada_etiqueta"] == caso.persona_entrevistada_etiqueta
-    assert body["persona_entrevistada_etiqueta"]
-    assert (
-        body["persona_entrevistada_etiqueta"]
-        in lector.get(f"{NATIVE}{caso.pk}/").content.decode()
-    )
+    # RN-15: the group member label stays out of the web payload.
+    assert "persona_entrevistada_etiqueta" not in body
 
 
 def test_case_needs_view_encuesta_and_scope(geo):

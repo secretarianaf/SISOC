@@ -1,25 +1,37 @@
 /* eslint-disable react-refresh/only-export-components -- the unit surface is this route module; its screen, helpers and validators live here with the route. */
-import { useCallback, useEffect, useRef, useState, type FormEvent, type MouseEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import AddIcon from "@mui/icons-material/Add";
+import LocationOnIcon from "@mui/icons-material/LocationOn";
+import Alert from "@mui/material/Alert";
+import Box from "@mui/material/Box";
+import Button from "@mui/material/Button";
+import Card from "@mui/material/Card";
+import Stack from "@mui/material/Stack";
+import Tab from "@mui/material/Tab";
+import Tabs from "@mui/material/Tabs";
+import Typography from "@mui/material/Typography";
+import { PageHeader, SnackbarProvider, useNotify } from "@sisoc/ui/ds";
 import InsumosAccessError from "../InsumosAccessError";
 import { prerequisiteFromForbidden, type WebPrerequisite } from "../webAccess";
 import { client, internal, messagesValid, navigation, record, renderCdf, text, useCdfPage, type CdfMessage } from "./cdfFrame";
 import {
-  archivoValid, campoValid, DocSlot, ESTADO_ICONO, esValidado, Field, grupoValid, leerCondicion, limpiarOtro, Multi, readProgress, SECCIONES, SOLO_NUMEROS,
-  validarCampo, type Archivo, type Campo, type Choice, type Condicion, type Estado, type Grupo, type SeccionId,
+  archivoValid, campoValid, DocSlot, Field, grupoValid, leerCondicion, limpiarOtro, Multi, SOLO_NUMEROS, type Archivo, type Campo, type Choice, type Condicion, type Grupo,
 } from "./dispositivoFormCampos";
-import DispositivoMapa from "./dispositivoFormMapa";
 import { TEXTOS, TOOLTIP_RAZON_SOCIAL } from "./dispositivoFormTextos";
 import { Breadcrumb, breadcrumbValid, type Breadcrumbs } from "./MainFrame";
-import { NativeToasts, resetAfterRejectedPost } from "./nativeParity";
+import { resetAfterRejectedPost } from "./nativeParity";
+import {
+  ARCHIVOS, ETIQUETAS, evaluarSecciones, primeraConErrores, requeridosDe, resumenProgreso, SECCIONES, type Estados, type Lectura, type SeccionId,
+} from "./situacionCalle/dispositivos/form/progreso";
 import type { RouteDefinition } from "./types";
 
 /**
- * DS03 (contract DS01-DS02, #2785): `dispositivos_form.html` (create and edit) on its native URLs. The data
- * is the projection of `DispositivoForm` (`web_api_dispositivo_form`): labels, widgets, choices, errors and the
- * saved documents come from the server; the nine section cards, the progress, the "otro" fields, the document
- * slots, the geography lists and the map preview (`dispositivoFormModerno.js`, `dispositivoUbicacion.js`) are
- * drawn here. Saving goes to `/api/web/dispositivos/`, which runs the native view; a saved device returns to
- * its legajo, where the queued message shows. A POST is sent once and never retried.
+ * DS03 (contract DS01-DS02, #2785) on the Nuevo DS (#3060): `dispositivos_form.html` (create and edit) on its native URLs.
+ * The data is the projection of `DispositivoForm` (`web_api_dispositivo_form`): labels, widgets, choices, errors and the
+ * saved documents come from the server; the nine tabs, the "Progreso" card, the "otro" fields, the document slots, the
+ * geography lists and the Google Maps preview are drawn here. Saving goes to `/api/web/dispositivos/`, which runs the
+ * native view; a saved device returns to its legajo (or to Planificar relevamiento when it was created from there).
+ * A POST is sent once and never retried.
  */
 export type DispositivoFormData = {
   is_edit: boolean; has_errors: boolean; fields: Campo[]; multiples: Record<string, Grupo>; files: Archivo[]; breadcrumb: Breadcrumbs;
@@ -28,7 +40,6 @@ export type DispositivoFormData = {
 };
 
 const URLS = ["listar", "municipios", "localidades", "address_preview"] as const;
-const ARCHIVOS = ["documentacion_dispositivo", "documentacion_dispositivo_adicional_1", "documentacion_dispositivo_adicional_2", "documentacion_dispositivo_adicional_3", "documentacion_dispositivo_adicional_4"];
 
 export function formValid(v: unknown): v is DispositivoFormData {
   if (!record(v) || !record(v.urls) || !record(v.multiples)) return false;
@@ -40,7 +51,10 @@ export function formValid(v: unknown): v is DispositivoFormData {
 
 const EMPTY: Choice = { value: "", label: "---------" };
 const MAPS = "https://www.google.com/maps?q=";
-const ESTADO_INICIAL = "Se priorizan latitud y longitud. Si ambas están vacías, se busca por domicilio. La previsualización no guarda cambios.";
+const MAPA_INICIAL = "Ubicá el dispositivo para ver el punto en la vista previa de Google Maps. Para corregirlo, cambiá la dirección o la latitud y la longitud.";
+const PLANIFICAR = "/datacalle/relevamientos/crear/";
+const AVISO_ORIGEN = "Estás dando de alta un dispositivo desde Planificar relevamiento. Lo que cargaste en la planificación no se guardó: al guardar, volvés a Planificar relevamiento para cargarla de nuevo y elegir el dispositivo.";
+const UNCERTAIN = "No se pudo confirmar el resultado. Verificá el estado antes de reintentar.";
 
 type PostResult = { kind: "redirect"; to: string } | { kind: "invalid"; data: unknown } | { kind: "forbidden"; data: unknown } | { kind: "rejected"; detail: string | null } | { kind: "uncertain" };
 
@@ -58,7 +72,6 @@ async function postOnce(endpoint: string, body: FormData): Promise<PostResult> {
   }
 }
 
-const UNCERTAIN = "No se pudo confirmar el resultado. Verificá el estado antes de reintentar.";
 export const geography = {
   load: async (url: string): Promise<{ id: number | string; nombre: string }[]> => {
     const response = await fetch(url);
@@ -67,67 +80,99 @@ export const geography = {
   },
 };
 
-function Seccion({ id, estado, abierta, alternar, children }: { id: SeccionId; estado: Estado; abierta: boolean; alternar: () => void; children: ReactNode }) {
-  const t = TEXTOS[id];
-  const { icon, label } = ESTADO_ICONO[estado];
-  return (
-    <div className="section-card" data-section={id}>
-      <div className={`section-header${abierta ? "" : " collapsed"}`} data-toggle-section={id} tabIndex={0} role="button" aria-expanded={abierta}
-        onClick={alternar} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); alternar(); } }}>
-        <div className="section-header-left">
-          <div className="section-icon"><i className={t.icon} /></div>
-          <div className="section-title-group">
-            <h3 className="section-title">{t.title}</h3>
-            <p className="section-subtitle">{t.subtitle}</p>
-          </div>
-        </div>
-        <div className="section-status">
-          <span className={`status-badge ${estado}`} id={`status-${id}`}><i className={`fas ${icon}`} /> {label}</span>
-          <div className="collapse-indicator"><i className="fas fa-chevron-down" /></div>
-        </div>
-      </div>
-      <div className={`section-body collapse${abierta ? " show" : ""}`} id={`section-${id}`}>{children}</div>
-    </div>
-  );
+/** Messages of the server answer by field name (simple fields and check-box groups). */
+function erroresDe(data: DispositivoFormData): Record<string, string[]> {
+  const por: Record<string, string[]> = {};
+  for (const f of data.fields) if (f.errors.length > 0) por[f.name] = f.errors.map((e) => e.message);
+  for (const g of Object.values(data.multiples)) if (g.errors.length > 0) por[g.name] = g.errors;
+  return por;
 }
 
-function FormBody({ data, pending, onSubmit }: { data: DispositivoFormData; pending: boolean; onSubmit: (form: HTMLFormElement) => void }) {
+/** What the payload says the form holds before the person touches it. */
+function lecturaInicial(data: DispositivoFormData): Lectura {
+  const valores = new Map(data.fields.map((f) => [f.name, f.value.trim()]));
+  return {
+    valor: (n) => valores.get(n) ?? "",
+    marcados: (n) => data.multiples[n]?.options.filter((o) => o.checked).length ?? 0,
+    archivo: (n) => data.files.some((a) => a.name === n && a.saved !== null),
+  };
+}
+
+const Fila = ({ children }: { children: ReactNode }) => (
+  <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", md: "repeat(12, 1fr)" }, gap: 2, alignItems: "start" }}>{children}</Box>
+);
+const Col = ({ span = 4, children, ...rest }: { span?: number; children: ReactNode; id?: string; hidden?: boolean }) => (
+  <Box sx={{ gridColumn: { xs: "1 / -1", md: `span ${span}` } }} {...rest}>{children}</Box>
+);
+const Grupo = ({ titulo, children }: { titulo: string; children: ReactNode }) => (
+  <Stack spacing={2}><Typography variant="overline" component="h3" color="text.secondary">{titulo}</Typography>{children}</Stack>
+);
+
+function FormBody({ data, rechazos, pending, origen, cancelarA, onSubmit }: {
+  data: DispositivoFormData; rechazos: number; pending: boolean; origen: boolean; cancelarA: string; onSubmit: (body: FormData) => void;
+}) {
   const form = useRef<HTMLFormElement>(null);
   const byName = new Map(data.fields.map((f) => [f.name, f]));
   const f = (name: string) => byName.get(name) as Campo;
   const g = (name: string) => data.multiples[name];
-  const [abiertas, setAbiertas] = useState<Record<string, boolean>>({});
-  const [estados, setEstados] = useState<Record<SeccionId, Estado>>(() => Object.fromEntries(SECCIONES.map((s) => [s, "empty"])) as Record<SeccionId, Estado>);
+  const requeridos = requeridosDe(data.fields, Object.values(data.multiples));
+  const [tab, setTab] = useState<SeccionId>("identificacion");
+  const [estados, setEstados] = useState<Estados>(() => evaluarSecciones(requeridos, lecturaInicial(data), new Set(Object.keys(erroresDe(data)))));
   const [condicion, setCondicion] = useState<Condicion>(() => ({
     selects: Object.fromEntries(["tipo_gestion", "tipo_dispositivo", "tiempo_permanencia_promedio", "modo_registro", "ofrece_actividades_formativas", "registra_informacion_personas"].map((n) => [n, f(n).value])),
     otro: Object.fromEntries(Object.entries(data.multiples).map(([n, grupo]) => [n, grupo.options.some((o) => o.value === "otro" && o.checked)])),
   }));
   const [visibles, setVisibles] = useState(() => data.files.map((a, i) => i === 0 || a.saved !== null));
+  const [archivos, setArchivos] = useState<(File | null)[]>(() => data.files.map(() => null));
+  const [quitados, setQuitados] = useState<boolean[]>(() => data.files.map(() => false));
   const [provincia, setProvincia] = useState(f("provincia").value);
   const [municipio, setMunicipio] = useState(f("municipio").value);
   const [localidad, setLocalidad] = useState(f("localidad").value);
   const [municipios, setMunicipios] = useState<Choice[]>(f("municipio").choices ?? [EMPTY]);
   const [localidades, setLocalidades] = useState<Choice[]>(f("localidad").choices ?? [EMPTY]);
-  const [estadoMapa, setEstadoMapa] = useState(ESTADO_INICIAL);
-  const [marco, setMarco] = useState(`${MAPS}Argentina&output=embed`);
+  const [estadoMapa, setEstadoMapa] = useState(MAPA_INICIAL);
+  const [marco, setMarco] = useState<string | null>(null);
   const generacion = useRef(0);
   const { municipios: urlMunicipios, localidades: urlLocalidades } = data.urls;
 
-  const recalcular = useCallback(() => {
-    setEstados(readProgress());
-    if (form.current) setCondicion(leerCondicion(form.current));
-  }, []);
+  // A server answer replaces the errors; editing a field retires its own error until the next answer.
+  const [respuesta, setRespuesta] = useState(data);
+  const [editados, setEditados] = useState<ReadonlySet<string>>(new Set());
+  if (respuesta !== data) { setRespuesta(data); setEditados(new Set()); }
+  const erroresServidor = erroresDe(data);
+  const errores = new Set(Object.keys(erroresServidor).filter((n) => !editados.has(n)));
+  const mensajesDe = (name: string) => (errores.has(name) ? erroresServidor[name] : []);
 
-  // `initializeProgressTracking` and `initializeConditionalFields` run when the page loads.
-  // The reads need the drawn DOM, so they run right after the first paint, not inside the effect body.
-  useEffect(() => { void Promise.resolve().then(recalcular); }, [recalcular]);
+  /** Reads what the form holds now: the progress is recomputed from it only when asked (I-4). */
+  const lectura = (): Lectura => {
+    const el = form.current;
+    return {
+      valor: (n) => ((el?.elements.namedItem(n) as HTMLInputElement | null)?.value ?? "").trim(),
+      marcados: (n) => el?.querySelectorAll(`input[name="${n}"]:checked`).length ?? 0,
+      archivo: (n) => { const i = ARCHIVOS.indexOf(n); return archivos[i] !== null || (data.files[i]?.saved != null && !quitados[i]); },
+    };
+  };
+  const recalcular = (erroresActuales: ReadonlySet<string> = errores) => setEstados(evaluarSecciones(requeridos, lectura(), erroresActuales));
+
+  // After a rejected save: open the first tab with errors and refresh the progress with the new answer.
+  useEffect(() => {
+    if (rechazos === 0) return;
+    void Promise.resolve().then(() => {
+      const nuevos = new Set(Object.keys(erroresDe(data)));
+      const primera = primeraConErrores(nuevos);
+      if (primera) setTab(primera);
+      recalcular(nuevos);
+    });
+    // Once per answer: `rechazos` is the counter of rejected saves.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rechazos]);
 
   const value = (name: string) => ((document.getElementById(`id_${name}`) as HTMLInputElement | null)?.value ?? "").trim();
   const nombreElegido = (name: string) => {
     const select = document.getElementById(`id_${name}`) as HTMLSelectElement | null;
     return select && select.value ? (select.selectedOptions[0]?.textContent ?? "").trim() : "";
   };
-  function previsualizar(clic: boolean) {
+  function previsualizar() {
     const lat = value("latitud");
     const lon = value("longitud");
     let consulta: string;
@@ -148,13 +193,11 @@ function FormBody({ data, pending, onSubmit }: { data: DispositivoFormData; pend
     }
     setMarco(`${MAPS}${encodeURIComponent(consulta)}&output=embed`);
     setEstadoMapa("Ubicación previsualizada. Guardá el dispositivo para confirmar los datos.");
-    if (clic) document.querySelector("[data-pin-editor]")?.dispatchEvent(new Event("pin:preview"));
   }
-  // `if (...) preview();` at the end of the native script.
+  // The edit form opens with its location already drawn (the values the page loaded with, once).
   useEffect(() => {
     const lat = value("latitud"), lon = value("longitud");
-    if ((lat && lon) || (value("calle") && value("municipio") && value("provincia"))) void Promise.resolve().then(() => previsualizar(false));
-    // Once, with the values the page loaded with.
+    if ((lat && lon) || (value("calle") && value("municipio") && value("provincia"))) void Promise.resolve().then(previsualizar);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -187,272 +230,297 @@ function FormBody({ data, pending, onSubmit }: { data: DispositivoFormData; pend
     }
   }
 
-  const alternar = (id: SeccionId) => setAbiertas((prev) => ({ ...prev, [id]: !(prev[id] ?? true) }));
-  const sec = (id: SeccionId, children: ReactNode) => (
-    <Seccion id={id} estado={estados[id]} abierta={abiertas[id] ?? true} alternar={() => alternar(id)}>{children}</Seccion>
-  );
-  const oculto = (visible: boolean) => (visible ? "" : " d-none");
   const otroMulti = (lista: string) => condicion.otro[lista];
-  const back = (event: MouseEvent) => { event.preventDefault(); window.history.back(); };
-
-  const completadas = SECCIONES.filter((s) => estados[s] === "complete").length;
+  const campo = (name: string, tooltip?: string) => <Field f={f(name)} errors={mensajesDe(name)} tooltip={tooltip} />;
+  const multi = (name: string) => <Multi g={g(name)} errors={mensajesDe(name)} />;
+  const cambiarTab = (id: SeccionId) => { setTab(id); recalcular(); };
+  const nErrores = errores.size;
   const adicionales = data.files.slice(1);
   const hayOculto = visibles.slice(1).some((v) => !v);
 
+  const panel = (id: SeccionId, children: ReactNode) => (
+    <Box key={id} role="tabpanel" id={`panel-${id}`} aria-labelledby={`tab-${id}`} hidden={tab !== id}>
+      <Card variant="outlined">
+        <Stack spacing={3} sx={{ p: 3 }}>
+          <Box>
+            <Typography variant="h6" component="h2">{SECCIONES.indexOf(id) + 1}. {ETIQUETAS[id]}</Typography>
+            <Typography variant="body2" color="text.secondary">{TEXTOS[id].subtitle}</Typography>
+          </Box>
+          {children}
+        </Stack>
+      </Card>
+    </Box>
+  );
+
   return (
-    <div className="row comedor-form">
-      <div className="col-12">
-        <form ref={form} method="post" id="dispositivoForm" className="w-100" encType="multipart/form-data" noValidate
-          onSubmit={(e: FormEvent<HTMLFormElement>) => { e.preventDefault(); onSubmit(e.currentTarget); }}
-          onChange={(e) => {
-            const target = e.target as HTMLInputElement;
-            if (target.type === "file") return;
-            const siguiente = form.current ? leerCondicion(form.current) : condicion;
-            limpiarOtro(target, siguiente);
-            if (target.tagName === "SELECT" || target.type === "checkbox") validarCampo(target);
-            recalcular();
-          }}
-          onInput={(e) => {
-            const target = e.target as HTMLInputElement;
-            if (SOLO_NUMEROS.includes(target.id)) {
-              const limpio = target.value.replace(/\D/g, "");
-              if (limpio !== target.value) target.value = limpio;
-            }
-            // A select fires `input` before `change`: re-rendering here would put back the controlled value
-            // (provincia, municipio, localidad) before their `onChange` runs (#3066). `onChange` recalculates.
-            if (target.tagName === "SELECT") return;
-            if (target.hasAttribute("required") && target.type !== "checkbox" && esValidado(target)) validarCampo(target);
-            recalcular();
-          }}
-          onBlur={(e) => {
-            const target = e.target as unknown as HTMLInputElement;
-            if (target.hasAttribute?.("required") && target.tagName !== "SELECT" && target.type !== "checkbox") validarCampo(target);
-          }}>
-          {data.has_errors && <div className="alert alert-danger">No se pudo guardar el formulario. Revisá los campos marcados.</div>}
+    <form ref={form} method="post" id="dispositivoForm" encType="multipart/form-data" noValidate
+      onSubmit={(e: FormEvent<HTMLFormElement>) => {
+        e.preventDefault();
+        recalcular();
+        const body = new FormData(e.currentTarget);
+        archivos.forEach((archivo, i) => { if (archivo) body.set(ARCHIVOS[i], archivo); });
+        onSubmit(body);
+      }}
+      onChange={(e) => {
+        const target = e.target as HTMLInputElement;
+        if (target.type === "file") return;
+        const siguiente = form.current ? leerCondicion(form.current) : condicion;
+        limpiarOtro(target, siguiente);
+        setCondicion(siguiente);
+        if (target.name && erroresServidor[target.name]) setEditados((prev) => new Set(prev).add(target.name));
+      }}
+      onInput={(e) => {
+        const target = e.target as HTMLInputElement;
+        if (SOLO_NUMEROS.includes(target.id)) {
+          const limpio = target.value.replace(/\D/g, "");
+          if (limpio !== target.value) target.value = limpio;
+        }
+      }}>
+      <Stack spacing={3}>
+        {origen && <Alert severity="info">{AVISO_ORIGEN}</Alert>}
+        {nErrores > 0 && <Alert severity="error">{nErrores === 1 ? "Revisá 1 campo" : `Revisá ${nErrores} campos`}</Alert>}
 
-          <div className="progress-indicator">
-            <div className="progress-header">
-              <h4 className="progress-title"><i className="fas fa-clipboard-check mr-2" /> Progreso del Formulario</h4>
-              <span className="progress-stats"><span id="completedSections">{completadas}</span>/9 secciones completadas</span>
-            </div>
-            <div className="progress-bar-container">
-              <div className="progress-bar-fill" id="progressBarFill" style={{ width: `${(completadas / 9) * 100}%` }} />
-            </div>
-          </div>
+        <Card variant="outlined">
+          <Stack spacing={1} sx={{ p: 3 }}>
+            <Typography variant="h6" component="h2" id="progreso-titulo">Progreso</Typography>
+            <Box role="status" aria-labelledby="progreso-titulo">
+              {resumenProgreso(estados).split("\n").map((linea) => <Typography key={linea} variant="body2">{linea}</Typography>)}
+            </Box>
+          </Stack>
+        </Card>
 
-          {sec("identificacion", <>
-            <div className="form-group row">
-              <div className="col-md-4"><Field f={f("nombre_institucion")} /></div>
-              <div className="col-md-4"><Field f={f("tipo_gestion")} /></div>
-            </div>
-            <div className="form-group row">
-              <div id="wrapper-tipo_gestion_otra" className={`col-md-4${oculto(condicion.selects.tipo_gestion === "otra")}`}><Field f={f("tipo_gestion_otra")} /></div>
-              <div className="col-md-4">
-                <Field f={f("razon_social")} tooltip={<span className="field-tooltip tooltip-in-label"><i className="fas fa-info-circle" /><span className="tooltip-text">{TOOLTIP_RAZON_SOCIAL}</span></span>} />
-              </div>
-            </div>
-            <div className="form-group row"><div className="col-md-4"><Field f={f("cuit_institucion")} /></div></div>
-            <fieldset>
-              <legend className="h5">Ubicación</legend>
-              <div className="form-group row">
-                <div className="col-md-8"><Field f={f("calle")} /></div>
-                <div className="col-md-4"><Field f={f("altura")} /></div>
-              </div>
-              <div className="form-group row">
-                <div className="col-md-4"><Field f={f("provincia")} value={provincia} onChange={(v) => void onProvincia(v)} /></div>
-                <div className="col-md-4"><Field f={f("municipio")} value={municipio} options={municipios} onChange={(v) => void onMunicipio(v)} /></div>
-                <div className="col-md-4"><Field f={f("localidad")} value={localidad} options={localidades} onChange={setLocalidad} /></div>
-              </div>
-              <div className="form-group row">
-                <div className="col-md-6"><Field f={f("latitud")} /></div>
-                <div className="col-md-6"><Field f={f("longitud")} /></div>
-              </div>
-              <section className="card mb-3" aria-label="Ubicación en el mapa">
-                <div className="card-body">
-                  <h3 className="h5">Ubicación en el mapa</h3>
-                  <button type="button" id="dispositivo-mapa-buscar" className="btn btn-secondary mb-2" onClick={() => previsualizar(true)}>Previsualizar ubicación</button>
-                  <p id="dispositivo-mapa-estado" className="text-muted" role="status">{estadoMapa}</p>
-                  <DispositivoMapa searchUrl={data.urls.address_preview} locationUrl={data.urls.saved_location} />
-                  <iframe id="dispositivo-mapa" title="Ubicación del dispositivo" width="100%" height="320" loading="lazy" allowFullScreen src={marco} />
-                </div>
-              </section>
-            </fieldset>
-            <fieldset>
-              <legend className="h5">Contacto y responsable</legend>
-              <div className="form-group row">
-                <div className="col-md-2"><Field f={f("telefono_prefijo")} /></div>
-                <div className="col-md-4"><Field f={f("telefono_numero")} /></div>
-                <div className="col-md-6"><Field f={f("correo_electronico")} /></div>
-              </div>
-              <div className="form-group row">
-                <div className="col-md-8"><Field f={f("responsable_nombre_completo")} /></div>
-                <div className="col-md-4"><Field f={f("responsable_dni")} /></div>
-              </div>
-            </fieldset>
-          </>)}
+        <Tabs value={tab} onChange={(_, id: SeccionId) => cambiarTab(id)} aria-label="Secciones del formulario"
+          variant="scrollable" scrollButtons="auto" allowScrollButtonsMobile>
+          {/* Compact padding so the nine labels fit at 1440 px; when they do not fit (narrower), arrows appear. */}
+          {SECCIONES.map((id) => <Tab key={id} value={id} label={ETIQUETAS[id]} id={`tab-${id}`} aria-controls={`panel-${id}`} sx={{ minWidth: 0, px: 1 }} />)}
+        </Tabs>
 
-          {sec("caracteristicas", <>
-            <div className="form-group row">
-              <div className="col-md-4"><Field f={f("tipo_dispositivo")} /></div>
-              <div id="wrapper-tipo_dispositivo_otro" className={`col-md-4${oculto(condicion.selects.tipo_dispositivo === "otro")}`}><Field f={f("tipo_dispositivo_otro")} /></div>
-            </div>
-            <div className="form-group row">
-              <div className="col-md-4"><Field f={f("modalidad_funcionamiento")} /></div>
-              <div className="col-md-4"><Field f={f("capacidad_total_plazas")} /></div>
-            </div>
-            <div className="form-group row">
-              <div className="col-md-4"><Multi g={g("dias_atencion")} /></div>
-              <div className="col-md-4"><Multi g={g("horarios_funcionamiento")} /></div>
-            </div>
-          </>)}
+        {panel("identificacion", <>
+          <Grupo titulo="Institución">
+            <Fila>
+              <Col>{campo("nombre_institucion")}</Col>
+              <Col>{campo("tipo_gestion")}</Col>
+              <Col id="wrapper-tipo_gestion_otra" hidden={condicion.selects.tipo_gestion !== "otra"}>{campo("tipo_gestion_otra")}</Col>
+            </Fila>
+            <Fila>
+              <Col>{campo("razon_social", TOOLTIP_RAZON_SOCIAL)}</Col>
+              <Col>{campo("cuit_institucion")}</Col>
+            </Fila>
+          </Grupo>
+          <Grupo titulo="Ubicación">
+            <Fila>
+              <Col span={8}>{campo("calle")}</Col>
+              <Col>{campo("altura")}</Col>
+            </Fila>
+            <Fila>
+              <Col><Field f={f("provincia")} errors={mensajesDe("provincia")} value={provincia} onChange={(v) => void onProvincia(v)} /></Col>
+              <Col><Field f={f("municipio")} errors={mensajesDe("municipio")} value={municipio} options={municipios} onChange={(v) => void onMunicipio(v)} /></Col>
+              <Col><Field f={f("localidad")} errors={mensajesDe("localidad")} value={localidad} options={localidades} onChange={setLocalidad} /></Col>
+            </Fila>
+            <Fila>
+              <Col span={6}>{campo("latitud")}</Col>
+              <Col span={6}>{campo("longitud")}</Col>
+            </Fila>
+            <Stack spacing={1.5} sx={{ alignItems: "flex-start" }}>
+              <Button type="button" id="dispositivo-mapa-buscar" variant="outlined" startIcon={<LocationOnIcon />} onClick={previsualizar}>Ubicar en el mapa</Button>
+              <Typography id="dispositivo-mapa-estado" variant="body2" color="text.secondary" role="status">{estadoMapa}</Typography>
+              {marco && <Box component="iframe" id="dispositivo-mapa" title="Ubicación del dispositivo" loading="lazy" allowFullScreen src={marco}
+                sx={{ width: "100%", height: 320, border: 1, borderColor: "divider", borderRadius: 1 }} />}
+            </Stack>
+          </Grupo>
+          <Grupo titulo="Contacto y responsable">
+            <Fila>
+              <Col span={2}>{campo("telefono_prefijo")}</Col>
+              <Col>{campo("telefono_numero")}</Col>
+              <Col span={6}>{campo("correo_electronico")}</Col>
+            </Fila>
+            <Fila>
+              <Col span={8}>{campo("responsable_nombre_completo")}</Col>
+              <Col>{campo("responsable_dni")}</Col>
+            </Fila>
+          </Grupo>
+        </>)}
 
-          {sec("poblacion", (
-            <div className="form-group row">
-              <div className="col-md-4">
-                <Multi g={g("poblacion_destinataria")} />
-                <div className="row">
-                  <div id="wrapper-poblacion_destinataria_otro" className={`col-md-8${oculto(otroMulti("poblacion_destinataria"))}`}><Field f={f("poblacion_destinataria_otro")} /></div>
-                </div>
-              </div>
-              <div className="col-md-4">
-                <Multi g={g("franja_etaria_destinataria")} />
-                <div className="row">
-                  <div className="col-md-6"><Field f={f("tiempo_permanencia_promedio")} /></div>
-                  <div id="wrapper-tiempo_permanencia_otro" className={`col-md-6${oculto(condicion.selects.tiempo_permanencia_promedio === "otro")}`}><Field f={f("tiempo_permanencia_otro")} /></div>
-                </div>
-              </div>
-            </div>
-          ))}
+        {panel("caracteristicas", <>
+          <Fila>
+            <Col>{campo("tipo_dispositivo")}</Col>
+            <Col id="wrapper-tipo_dispositivo_otro" hidden={condicion.selects.tipo_dispositivo !== "otro"}>{campo("tipo_dispositivo_otro")}</Col>
+          </Fila>
+          <Fila>
+            <Col>{campo("modalidad_funcionamiento")}</Col>
+            <Col>{campo("capacidad_total_plazas")}</Col>
+          </Fila>
+          <Fila>
+            <Col>{multi("dias_atencion")}</Col>
+            <Col>{multi("horarios_funcionamiento")}</Col>
+          </Fila>
+        </>)}
 
-          {sec("ingreso", <>
-            <div className="form-group row">
-              <div className="col-md-4">
-                <Multi g={g("modalidad_ingreso")} />
-                <div id="wrapper-modalidad_ingreso_otro" className={oculto(otroMulti("modalidad_ingreso")).trim()}><Field f={f("modalidad_ingreso_otro")} /></div>
-              </div>
-              <div className="col-md-4">
-                <Multi g={g("documentacion_ingreso")} />
-                <div id="wrapper-documentacion_ingreso_otro" className={oculto(otroMulti("documentacion_ingreso")).trim()}><Field f={f("documentacion_ingreso_otro")} /></div>
-              </div>
-            </div>
-            <div className="form-group row">
-              <div className="col-md-4">
-                <Multi g={g("requisitos_ingreso")} />
-                <div id="wrapper-requisitos_ingreso_otro" className={oculto(otroMulti("requisitos_ingreso")).trim()}><Field f={f("requisitos_ingreso_otro")} /></div>
-              </div>
-            </div>
-          </>)}
+        {panel("poblacion", (
+          <Fila>
+            <Col>
+              <Stack spacing={2}>
+                {multi("poblacion_destinataria")}
+                <Box id="wrapper-poblacion_destinataria_otro" hidden={!otroMulti("poblacion_destinataria")}>{campo("poblacion_destinataria_otro")}</Box>
+              </Stack>
+            </Col>
+            <Col>
+              <Stack spacing={2}>
+                {multi("franja_etaria_destinataria")}
+                {campo("tiempo_permanencia_promedio")}
+                <Box id="wrapper-tiempo_permanencia_otro" hidden={condicion.selects.tiempo_permanencia_promedio !== "otro"}>{campo("tiempo_permanencia_otro")}</Box>
+              </Stack>
+            </Col>
+          </Fila>
+        ))}
 
-          {sec("servicios", (
-            <div className="form-group row">
-              <div className="col-md-4">
-                <Multi g={g("servicios_brindados")} />
-                <div id="wrapper-servicios_brindados_otro" className={oculto(otroMulti("servicios_brindados")).trim()}><Field f={f("servicios_brindados_otro")} /></div>
-              </div>
-              <div className="col-md-4">
-                <Field f={f("ofrece_actividades_formativas")} />
-                <div id="actividades-detalle" className={oculto(condicion.selects.ofrece_actividades_formativas === "si").trim()}>
-                  <Multi g={g("tipos_actividades_formativas")} />
-                  <div id="wrapper-tipos_actividades_formativas_otro" className={oculto(otroMulti("tipos_actividades_formativas")).trim()}><Field f={f("tipos_actividades_formativas_otro")} /></div>
-                  <Field f={f("actividades_certificacion_oficial")} />
-                </div>
-              </div>
-            </div>
-          ))}
+        {panel("ingreso", (
+          <Fila>
+            {(["modalidad_ingreso", "documentacion_ingreso", "requisitos_ingreso"] as const).map((lista) => (
+              <Col key={lista}>
+                <Stack spacing={2}>
+                  {multi(lista)}
+                  <Box id={`wrapper-${lista}_otro`} hidden={!otroMulti(lista)}>{campo(`${lista}_otro`)}</Box>
+                </Stack>
+              </Col>
+            ))}
+          </Fila>
+        ))}
 
-          {sec("registro", <>
-            <div className="form-group row"><div className="col-md-4"><Field f={f("registra_informacion_personas")} /></div></div>
-            <div id="registro-detalle" className={oculto(condicion.selects.registra_informacion_personas === "si").trim()}>
-              <div className="form-group row">
-                <div className="col-md-4">
-                  <Field f={f("modo_registro")} />
-                  <div id="wrapper-modo_registro_otro" className={oculto(condicion.selects.modo_registro === "otro").trim()}><Field f={f("modo_registro_otro")} /></div>
-                </div>
-                <div className="col-md-4">
-                  <Multi g={g("tipo_informacion_registrada")} />
-                  <div id="wrapper-tipo_informacion_registrada_otro" className={oculto(otroMulti("tipo_informacion_registrada")).trim()}><Field f={f("tipo_informacion_registrada_otro")} /></div>
-                </div>
-              </div>
-            </div>
-          </>)}
+        {panel("servicios", (
+          <Fila>
+            <Col>
+              <Stack spacing={2}>
+                {multi("servicios_brindados")}
+                <Box id="wrapper-servicios_brindados_otro" hidden={!otroMulti("servicios_brindados")}>{campo("servicios_brindados_otro")}</Box>
+              </Stack>
+            </Col>
+            <Col>
+              <Stack spacing={2}>
+                {campo("ofrece_actividades_formativas")}
+                <Stack id="actividades-detalle" spacing={2} hidden={condicion.selects.ofrece_actividades_formativas !== "si"}>
+                  {multi("tipos_actividades_formativas")}
+                  <Box id="wrapper-tipos_actividades_formativas_otro" hidden={!otroMulti("tipos_actividades_formativas")}>{campo("tipos_actividades_formativas_otro")}</Box>
+                  {campo("actividades_certificacion_oficial")}
+                </Stack>
+              </Stack>
+            </Col>
+          </Fila>
+        ))}
 
-          {sec("infraestructura", <>
-            <div className="form-group row">
-              <div className="col-md-4">
-                <Multi g={g("infraestructura_disponible")} />
-                <div id="wrapper-infraestructura_disponible_otro" className={oculto(otroMulti("infraestructura_disponible")).trim()}><Field f={f("infraestructura_disponible_otro")} /></div>
-              </div>
-              <div className="col-md-4">
-                <Multi g={g("infraestructura_accesibilidad")} />
-                <div id="wrapper-infraestructura_accesibilidad_otro" className={oculto(otroMulti("infraestructura_accesibilidad")).trim()}><Field f={f("infraestructura_accesibilidad_otro")} /></div>
-              </div>
-            </div>
-            <div className="form-group row"><div className="col-md-12"><Field f={f("principales_limitaciones")} /></div></div>
-            <div className="form-group row"><div className="col-md-12"><Field f={f("necesidades_prioritarias")} /></div></div>
-          </>)}
+        {panel("registro", <>
+          <Fila><Col>{campo("registra_informacion_personas")}</Col></Fila>
+          <Fila>
+            <Col id="registro-detalle" span={12} hidden={condicion.selects.registra_informacion_personas !== "si"}>
+              <Fila>
+                <Col span={6}>
+                  <Stack spacing={2}>
+                    {campo("modo_registro")}
+                    <Box id="wrapper-modo_registro_otro" hidden={condicion.selects.modo_registro !== "otro"}>{campo("modo_registro_otro")}</Box>
+                  </Stack>
+                </Col>
+                <Col span={6}>
+                  <Stack spacing={2}>
+                    {multi("tipo_informacion_registrada")}
+                    <Box id="wrapper-tipo_informacion_registrada_otro" hidden={!otroMulti("tipo_informacion_registrada")}>{campo("tipo_informacion_registrada_otro")}</Box>
+                  </Stack>
+                </Col>
+              </Fila>
+            </Col>
+          </Fila>
+        </>)}
 
-          {sec("articulaciones", (
-            <div className="form-group row">
-              <div className="col-md-4">
-                <Multi g={g("articulaciones_institucionales")} />
-                <div id="wrapper-articulaciones_institucionales_otro" className={oculto(otroMulti("articulaciones_institucionales")).trim()}><Field f={f("articulaciones_institucionales_otro")} /></div>
-              </div>
-            </div>
-          ))}
+        {panel("infraestructura", <>
+          <Fila>
+            {(["infraestructura_disponible", "infraestructura_accesibilidad"] as const).map((lista) => (
+              <Col key={lista} span={6}>
+                <Stack spacing={2}>
+                  {multi(lista)}
+                  <Box id={`wrapper-${lista}_otro`} hidden={!otroMulti(lista)}>{campo(`${lista}_otro`)}</Box>
+                </Stack>
+              </Col>
+            ))}
+          </Fila>
+          <Fila><Col span={12}>{campo("principales_limitaciones")}</Col></Fila>
+          <Fila><Col span={12}>{campo("necesidades_prioritarias")}</Col></Fila>
+        </>)}
 
-          {sec("final", <>
-            <div className="form-group row"><div className="col-md-12"><Field f={f("observaciones_adicionales")} /></div></div>
-            <p className="doc-section-title mt-3"><i className="fas fa-paperclip mr-1" /> Archivos adjuntos</p>
-            <div className="doc-grid">
-              <DocSlot file={data.files[0]} title="Documentación del dispositivo" icon="fas fa-file-contract" hidden={false} onChanged={recalcular} />
-              {adicionales.map((archivo, i) => (
-                <DocSlot key={archivo.name} file={archivo} title={`Documentación adicional ${i + 1}`} icon="fas fa-file" hidden={!visibles[i + 1]} onChanged={recalcular} />
-              ))}
-            </div>
-            <button type="button" id="btn-add-doc" className={`btn btn-outline-primary mt-3${hayOculto ? "" : " d-none"}`}
-              onClick={() => setVisibles((prev) => { const siguiente = prev.findIndex((v, i) => i > 0 && !v); return siguiente < 0 ? prev : prev.map((v, i) => v || i === siguiente); })}>
-              <i className="fas fa-plus mr-1" /> Añadir archivo
-            </button>
-          </>)}
+        {panel("articulaciones", (
+          <Fila>
+            <Col span={6}>
+              <Stack spacing={2}>
+                {multi("articulaciones_institucionales")}
+                <Box id="wrapper-articulaciones_institucionales_otro" hidden={!otroMulti("articulaciones_institucionales")}>{campo("articulaciones_institucionales_otro")}</Box>
+              </Stack>
+            </Col>
+          </Fila>
+        ))}
 
-          <div className="sticky-actions">
-            <div><a href={data.urls.listar} className="btn btn-secondary"><i className="fas fa-arrow-left mr-1" /> Volver</a></div>
-            <div>
-              <button type="button" data-history-back="true" className="btn btn-secondary mr-2" onClick={back}><i className="fas fa-times mr-1" /> Cancelar</button>{" "}
-              <button className="btn btn-success" type="submit" disabled={pending || undefined}><i className="fas fa-save mr-1" /> Guardar dispositivo</button>
-            </div>
-          </div>
-        </form>
-      </div>
-    </div>
+        {panel("final", <>
+          <Fila><Col span={12}>{campo("observaciones_adicionales")}</Col></Fila>
+          <Stack spacing={2}>
+            <Typography variant="overline" component="h3" color="text.secondary">Archivos adjuntos</Typography>
+            <DocSlot file={data.files[0]} title="Documentación del dispositivo" hidden={false} value={archivos[0]} cleared={quitados[0]}
+              onChange={(a) => { setArchivos((p) => p.map((x, j) => (j === 0 ? a : x))); }} onClear={(c) => setQuitados((p) => p.map((x, j) => (j === 0 ? c : x)))} />
+            {adicionales.map((archivo, k) => {
+              const i = k + 1;
+              return (
+                <DocSlot key={archivo.name} file={archivo} title={`Documentación adicional ${i}`} hidden={!visibles[i]} value={archivos[i]} cleared={quitados[i]}
+                  onChange={(a) => setArchivos((p) => p.map((x, j) => (j === i ? a : x)))} onClear={(c) => setQuitados((p) => p.map((x, j) => (j === i ? c : x)))} />
+              );
+            })}
+            {hayOculto && (
+              <Box>
+                <Button type="button" id="btn-add-doc" variant="outlined" startIcon={<AddIcon />}
+                  onClick={() => setVisibles((prev) => { const siguiente = prev.findIndex((v, i) => i > 0 && !v); return siguiente < 0 ? prev : prev.map((v, i) => v || i === siguiente); })}>
+                  Añadir archivo
+                </Button>
+              </Box>
+            )}
+          </Stack>
+        </>)}
+
+        <Stack direction="row" spacing={1} sx={{ justifyContent: "flex-end" }}>
+          <Button href={cancelarA}>Cancelar</Button>
+          <Button type="submit" variant="contained" loading={pending}>Guardar dispositivo</Button>
+        </Stack>
+      </Stack>
+    </form>
   );
 }
 
-export function DispositivoFormContent({ data: initial, endpoint }: { data: DispositivoFormData; endpoint: string }) {
+const nivel = (level: CdfMessage["level"]) => (level === "success" || level === "error" ? level : "info");
+
+function FormScreen({ data: initial, endpoint }: { data: DispositivoFormData; endpoint: string }) {
+  const notify = useNotify();
   const [data, setData] = useState(initial);
-  const [version, setVersion] = useState(0);
-  const [toasts, setToasts] = useState<CdfMessage[]>([]);
+  const [rechazos, setRechazos] = useState(0);
   const [pending, setPending] = useState(false);
   const [uncertain, setUncertain] = useState(false);
   const [forbidden, setForbidden] = useState<{ prerequisite: WebPrerequisite | null } | null>(null);
   const sending = useRef(false);
+  // The create screen opened from Planificar relevamiento ("Salir y dar de alta"): the save goes back there.
+  const origen = !data.is_edit && new URLSearchParams(window.location.search).get("origen") === "datacalle";
+  const destino = origen ? `${endpoint}?origen=datacalle` : endpoint;
+  const legajo = data.breadcrumb[1]?.url;
+  const cancelarA = origen ? PLANIFICAR : data.is_edit && legajo ? legajo : data.urls.listar;
 
   if (forbidden) return <InsumosAccessError prerequisite={forbidden.prerequisite} />;
 
-  async function submit(target: HTMLFormElement) {
+  async function submit(body: FormData) {
     if (sending.current) return;
     sending.current = true;
     setPending(true);
-    const result = await postOnce(endpoint, new FormData(target));
+    const result = await postOnce(destino, body);
     if (result.kind === "redirect") { navigation.assign(result.to); return; }
     if (result.kind === "invalid" && formValid(result.data)) {
       setData(result.data);
-      setToasts(result.data.messages);
-      setVersion((v) => v + 1);
+      result.data.messages.forEach((m) => notify(m.message, { severity: nivel(m.level) }));
+      setRechazos((n) => n + 1);
       setUncertain(false);
       resetAfterRejectedPost();
     } else if (result.kind === "forbidden") setForbidden({ prerequisite: prerequisiteFromForbidden(result.data) });
-    else if (result.kind === "rejected") window.alert(result.detail ?? "No se pudo completar la acción.");
+    else if (result.kind === "rejected") notify(result.detail ?? "No se pudo completar la acción.", { severity: "error" });
     else setUncertain(true);
     sending.current = false;
     setPending(false);
@@ -460,16 +528,15 @@ export function DispositivoFormContent({ data: initial, endpoint }: { data: Disp
 
   return (
     <>
-      <link rel="stylesheet" href="/static/custom/css/comedorFormModerno.css" />
-      <link rel="stylesheet" href="/static/custom/css/dispositivoFormModerno.css" />
-      {toasts.length > 0 && <NativeToasts messages={toasts} />}
-      {uncertain && <div className="alert alert-warning" role="alert">{UNCERTAIN}</div>}
-      <div className="d-flex justify-content-between mb-3">
-        <div><a href="#" data-history-back="true" className="btn btn-secondary" onClick={(e) => { e.preventDefault(); window.history.back(); }}>Cancelar</a></div>
-      </div>
-      <FormBody key={version} data={data} pending={pending} onSubmit={(form) => void submit(form)} />
+      <PageHeader title={data.is_edit ? "Editar dispositivo" : "Agregar dispositivo"} subtitle="Situación de calle · los campos con * son obligatorios" />
+      {uncertain && <Alert severity="warning" role="alert" sx={{ mb: 2 }}>{UNCERTAIN}</Alert>}
+      <FormBody data={data} rechazos={rechazos} pending={pending} origen={origen} cancelarA={cancelarA} onSubmit={(body) => void submit(body)} />
     </>
   );
+}
+
+export function DispositivoFormContent(props: { data: DispositivoFormData; endpoint: string }) {
+  return <SnackbarProvider><FormScreen {...props} /></SnackbarProvider>;
 }
 
 function DispositivoFormPage({ id }: { id?: string }) {
@@ -477,8 +544,9 @@ function DispositivoFormPage({ id }: { id?: string }) {
   const state = useCdfPage(endpoint, formValid);
   return renderCdf(state, (data) => ({
     title: id ? "Editar dispositivo" : "Nuevo dispositivo",
-    heading: "Dispositivos",
     breadcrumb: <Breadcrumb items={data.breadcrumb} />,
+    backHref: data.urls.listar,
+    hideBack: true,
     content: <DispositivoFormContent data={data} endpoint={endpoint} />,
   }));
 }

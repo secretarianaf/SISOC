@@ -5,9 +5,12 @@ from django.core.exceptions import ValidationError
 from django.shortcuts import get_object_or_404
 from django.utils.decorators import method_decorator
 from django.views.decorators.csrf import csrf_protect
-from django.db.models import Q
+from django.db import transaction
+from django.db.models import Case, Q, Value, When
 from django.utils import timezone
 
+from celiaquia import novedades
+from celiaquia.models import TipoNovedad
 from celiaquia.models import Expediente, ExpedienteCiudadano, RevisionTecnico
 from celiaquia.permissions import can_confirm_subsanacion
 from celiaquia.services.subsanacion_service import SubsanacionService
@@ -53,13 +56,9 @@ class ExpedienteConfirmSubsanacionView(View):
             return error_response("; ".join(exc.messages), status=400)
         return success_response("Subsanación confirmada correctamente.")
 
+    @transaction.atomic
     def _confirmar_masiva(self, request, exp):
-        # Confirmación masiva de subsanaciones técnicas. Las subsanaciones RENAPER
-        # (estado_validacion_renaper=3) se confirman por su propio flujo, por lo
-        # que se excluyen de la masiva.
-        base_qs = ExpedienteCiudadano.objects.filter(
-            expediente=exp, revision_tecnico=RevisionTecnico.SUBSANAR
-        ).exclude(estado_validacion_renaper=3)
+        base_qs = SubsanacionService.legajos_para_confirmar(exp)
 
         query_archivos_faltantes = (
             Q(archivo2__isnull=True)
@@ -89,13 +88,30 @@ class ExpedienteConfirmSubsanacionView(View):
                 extra_data={"ejemplo_dnis": dnis},
             )
 
-        # Cambiar SUBSANAR → SUBSANADO (excluyendo subsanaciones RENAPER)
+        renaper_pendiente = (
+            Q(estado_validacion_renaper=3)
+            & (
+                Q(subsanacion_renaper_comentario__isnull=True)
+                | Q(subsanacion_renaper_comentario="")
+            )
+            & (
+                Q(subsanacion_renaper_archivo__isnull=True)
+                | Q(subsanacion_renaper_archivo="")
+            )
+        )
+        # Completar solo el pedido técnico. RENAPER conserva su propio circuito.
         actualizados = base_qs.update(
-            revision_tecnico=RevisionTecnico.SUBSANADO,
+            revision_tecnico=Case(
+                When(renaper_pendiente, then=Value(RevisionTecnico.SUBSANAR)),
+                default=Value(RevisionTecnico.SUBSANADO),
+            ),
             modificado_en=timezone.now(),
             subsanacion_enviada_en=timezone.now(),
             subsanacion_usuario=request.user,
         )
+
+        if actualizados:
+            novedades.registrar(exp.pk, TipoNovedad.SUBSANACION_RESPONDIDA)
 
         logger.info(
             "Subsanación masiva confirmada - Expediente: %s, Usuario: %s, Legajos actualizados: %s",

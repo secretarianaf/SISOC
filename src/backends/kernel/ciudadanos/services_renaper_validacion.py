@@ -31,17 +31,33 @@ def _fecha_identidad(value):
     return None
 
 
+def _texto_identidad(value):
+    return normalize_text(repair_utf8_mojibake(str(value or "")))
+
+
+def campos_identidad_discrepantes(datos_locales, datos_renaper):
+    """Devuelve qué campos de identidad no coinciden con RENAPER, sin sus valores.
+
+    Cada ítem es ``{"campo", "motivo"}``; ``motivo`` es ``faltante`` si RENAPER
+    no informó el campo (o la fecha no se puede interpretar) y ``no_coincide``
+    si ambos valores existen y difieren, o si el local está vacío.
+    """
+    discrepancias = []
+    for campo in ("nombre", "apellido"):
+        remoto = _texto_identidad(datos_renaper.get(campo))
+        if not remoto:
+            discrepancias.append({"campo": campo, "motivo": "faltante"})
+        elif _texto_identidad(datos_locales.get(campo)) != remoto:
+            discrepancias.append({"campo": campo, "motivo": "no_coincide"})
+    fecha_remota = _fecha_identidad(datos_renaper.get("fecha_nacimiento"))
+    fecha_local = _fecha_identidad(datos_locales.get("fecha_nacimiento"))
+    if fecha_remota is None:
+        discrepancias.append({"campo": "fecha_nacimiento", "motivo": "faltante"})
+    elif fecha_local != fecha_remota:
+        discrepancias.append({"campo": "fecha_nacimiento", "motivo": "no_coincide"})
+    return discrepancias
+
+
 def identidad_coincide(datos_locales, datos_renaper):
     """Compara identidad completa reparando mojibake y normalizando diacríticos."""
-    for campo in ("apellido", "nombre"):
-        local = normalize_text(
-            repair_utf8_mojibake(str(datos_locales.get(campo) or ""))
-        )
-        remoto = normalize_text(
-            repair_utf8_mojibake(str(datos_renaper.get(campo) or ""))
-        )
-        if not local or local != remoto:
-            return False
-    fecha_local = _fecha_identidad(datos_locales.get("fecha_nacimiento"))
-    fecha_remota = _fecha_identidad(datos_renaper.get("fecha_nacimiento"))
-    return fecha_local is not None and fecha_local == fecha_remota
+    return not campos_identidad_discrepantes(datos_locales, datos_renaper)

@@ -113,7 +113,7 @@
       });
       avisos.replaceChildren();
       if (tablero && marcados.length) {
-        if (!tablero.acepta.length) aviso("Este tablero todavía usa el permiso anterior: el cambio se guarda pero no cambia lo que la persona ve.");
+        if (!tablero.acepta.length) aviso("Este tablero todavía usa el permiso anterior: el cambio se guarda pero no cambia lo que el usuario ve.");
         else marcados.filter(function (t) { return !tablero.acepta.includes(t); }).forEach(function (t) {
           aviso("Este tablero no aplica " + ETIQUETA_ALCANCE[t] + " (solo " + tablero.acepta.map(function (a) { return ETIQUETA_ALCANCE[a]; }).join(" o ") + "): eso no le da acceso.");
         });
@@ -307,7 +307,7 @@
         const ya = casilla && casilla.type === "checkbox" ? casilla.dataset.ya : "";
         if (ya) parrafo("“" + t.nombre + "” ya está (" + ya + "): esto se suma a lo que hay. Para cambiarlo, usá el lápiz de la tabla.");
         if (t.acepta.includes(tipo)) return;
-        if (!t.acepta.length) parrafo("“" + t.nombre + "” todavía usa el permiso anterior: la asignación se guarda pero no cambia lo que la persona ve.");
+        if (!t.acepta.length) parrafo("“" + t.nombre + "” todavía usa el permiso anterior: la asignación se guarda pero no cambia lo que el usuario ve.");
         else parrafo("“" + t.nombre + "” no aplica el alcance " + ETIQUETA_ALCANCE[tipo] + " (solo " + t.acepta.map(function (a) { return ETIQUETA_ALCANCE[a]; }).join(" o ") + "). Con esta opción no va a entrar.");
       });
       let completo = true;
@@ -329,7 +329,7 @@
       }
       const partes = [tableros.length + (tableros.length === 1 ? " tablero" : " tableros")];
       if (tipo !== "nacional") partes.push(territorios + (tipo === "cdi" ? " CDI" : territorios === 1 ? " provincia" : " provincias"));
-      if (selPersonas) partes.push(personas + (personas === 1 ? " persona" : " personas"));
+      if (selPersonas) partes.push(personas + (personas === 1 ? " usuario" : " usuarios"));
       else if (hayAudiencia) partes.push("1 audiencia");
       const fuerte = document.createElement("strong");
       fuerte.textContent = total + (total === 1 ? " asignación" : " asignaciones");
@@ -536,7 +536,7 @@
   }
   const PEGADO = {
     usuarios: {
-      maximo: MAX_PEGADO, conEspacios: false, una: " persona encontrada", varias: " personas encontradas",
+      maximo: MAX_PEGADO, conEspacios: false, una: " usuario encontrado", varias: " usuarios encontrados",
       texto: function (u) { return u.nombre && u.nombre !== u.username ? u.nombre + " (" + u.username + ")" : u.username; },
       ambiguo: "! Email de más de un usuario: buscalos uno por uno arriba:"
     },
@@ -635,7 +635,7 @@
       const select = form.querySelector('select[name="usuarios"]');
       if (!select || !window.refreshSelect2Element) return;
       window.refreshSelect2Element(select, {
-        placeholder: "Buscar personas",
+        placeholder: "Buscar usuarios",
         minimumInputLength: 1,
         ajax: { url: form.dataset.urlBusqueda, delay: 250, data: function (p) { return { q: p.term || "" }; } }
       });

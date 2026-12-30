@@ -28,7 +28,13 @@ FIELD_MAP: Dict[str, str] = {
     "telefono": "telefono",
     "codigo_postal": "codigo_postal",
     "fecha_inicio": "fecha_inicio",
+    # Días de apertura (#3013): anotaciones que agrega el listado solo cuando se
+    # filtra por ellas (``services_dias_apertura.anotar_dias_apertura``).
+    "dias_apertura_mes_anterior": "dias_apertura_mes_anterior",
+    "dias_apertura_mes_actual": "dias_apertura_mes_actual",
 }
+
+CAMPOS_DIAS_APERTURA = ("dias_apertura_mes_anterior", "dias_apertura_mes_actual")
 
 FIELD_TYPES: Dict[str, str] = {
     **{
@@ -49,7 +55,15 @@ FIELD_TYPES: Dict[str, str] = {
             "telefono",
         ]
     },
-    **{k: "choice" for k in ["ambito", "tipo_jornada", "modalidad_gestion"]},
+    **{
+        k: "choice"
+        for k in [
+            "ambito",
+            "tipo_jornada",
+            "modalidad_gestion",
+            *CAMPOS_DIAS_APERTURA,
+        ]
+    },
     "codigo_postal": "number",
     "fecha_inicio": "date",
 }
@@ -82,6 +96,16 @@ FILTER_FIELDS = [
     {"name": "telefono", "label": "Teléfono", "type": "text"},
     {"name": "codigo_postal", "label": "Código postal", "type": "number"},
     {"name": "fecha_inicio", "label": "Fecha de inicio", "type": "date"},
+    {
+        "name": "dias_apertura_mes_anterior",
+        "label": "Días de apertura (mes anterior)",
+        "type": "choice",
+    },
+    {
+        "name": "dias_apertura_mes_actual",
+        "label": "Días de apertura (mes en curso)",
+        "type": "choice",
+    },
 ]
 
 DEFAULT_FIELD = "nombre"
@@ -100,12 +124,14 @@ CENTRODEINFANCIA_ADVANCED_FILTER = AdvancedFilterEngine(
 
 def get_filters_ui_config() -> Dict[str, Any]:
     from centrodeinfancia.models import CentroDeInfancia
+    from centrodeinfancia.services_dias_apertura import ESTADOS_MES
 
     fields = [dict(field) for field in FILTER_FIELDS]
     choices_por_campo = {
         campo: CentroDeInfancia._meta.get_field(campo).choices
         for campo in ("ambito", "tipo_jornada", "modalidad_gestion")
     }
+    choices_por_campo.update({campo: ESTADOS_MES for campo in CAMPOS_DIAS_APERTURA})
     for field in fields:
         choices = choices_por_campo.get(field["name"])
         if choices:
@@ -128,6 +154,7 @@ def get_filters_ui_config() -> Dict[str, Any]:
 
 
 __all__ = [
+    "CAMPOS_DIAS_APERTURA",
     "CENTRODEINFANCIA_ADVANCED_FILTER",
     "FIELD_MAP",
     "FIELD_TYPES",

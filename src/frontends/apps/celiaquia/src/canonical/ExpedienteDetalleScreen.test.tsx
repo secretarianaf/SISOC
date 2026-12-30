@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { ExpedienteDetalleScreen } from "./ExpedienteDetalleScreen";
 import type { Detalle, Legajo } from "./expedienteDetalle/types";
 
@@ -25,7 +25,7 @@ const legajo: Legajo = {
 function detalle(overrides: Partial<Detalle> = {}): Detalle {
   return {
     version: 1,
-    expediente: { id: 7, numero: "EX-SYNTHETIC", estado: "ASIGNADO", estado_display: "Asignado", fecha_creacion: "2026-11-24T12:00:00Z", provincia: "Chaco", tecnicos: ["Técnica Uno"], documento_url: null, excel: null },
+    expediente: { id: 7, numero: "EX-SYNTHETIC", estado: "ASIGNADO", estado_display: "Asignado", fecha_creacion: "2026-11-24T12:00:00Z", provincia: "Chaco", tecnicos: ["Técnica Uno"], equipo_tecnico: [{ id: 5, name: "Técnica Uno" }], documento_url: null, excel: null },
     roles: { tecnico: false, coordinador: false, provincial: false, admin: false },
     flags: {},
     actions: { editar: null, nomina_sintys: null, historial: false, familias: false, subir_cruce: null, reprocesar_cruce: null, padron_final: null, confirmar_envio: null, asignar_tecnico: null, reprocesar_errores: null },
@@ -294,4 +294,104 @@ it("filters the técnico list with an accessible search box before assigning", a
   fireEvent.click(screen.getByRole("button", { name: "Asignar" }));
   await waitFor(() => expect(posts(fetcher)).toHaveLength(1));
   expect((posts(fetcher)[0][1].body as FormData).get("tecnico_id")).toBe("3");
+});
+
+it("removes only the chosen technician and offers no removal for the last one", async () => {
+  window.history.replaceState({}, "", "/celiaquia/expedientes/7/");
+  const actions = { ...detalle().actions, asignar_tecnico: "/celiaquia/expedientes/7/asignar-tecnico/" };
+  const equipo = [{ id: 1, name: "Ana Álvarez" }, { id: 2, name: "Bruno Díaz" }];
+  const initial = detalle({
+    actions,
+    expediente: { ...detalle().expediente, tecnicos: equipo.map((item) => item.name), equipo_tecnico: equipo },
+  });
+  const after = detalle({
+    actions,
+    expediente: { ...detalle().expediente, tecnicos: ["Bruno Díaz"], equipo_tecnico: [equipo[1]] },
+  });
+  const fetcher = vi.fn().mockResolvedValueOnce(json(initial))
+    .mockResolvedValueOnce(json({ success: true })).mockResolvedValueOnce(json(after));
+  vi.stubGlobal("fetch", fetcher);
+
+  render(<ExpedienteDetalleScreen />);
+  fireEvent.click(await screen.findByRole("button", { name: "Quitar a Ana Álvarez" }));
+  await waitFor(() => expect(fetcher).toHaveBeenCalledWith(
+    "/celiaquia/expedientes/7/asignar-tecnico/?tecnico_id=1",
+    expect.objectContaining({ method: "DELETE" }),
+  ));
+  await waitFor(() => expect(screen.queryByRole("button", { name: /Quitar a/ })).toBeNull());
+  expect(screen.getByText("Bruno Díaz")).toBeInTheDocument();
+});
+
+it("shows the legajo state only with the chip, without a colored row border (D4)", async () => {
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(json(detalle({ legajos: [{ ...legajo, estado: "Aprobado", revision_tecnico: "APROBADO" }] }))));
+  render(<ExpedienteDetalleScreen />);
+  const fila = (await screen.findByText(/Sintética/)).closest("tr");
+  expect(fila?.className ?? "").not.toMatch(/ed-legajo-/);
+  expect(document.head.innerHTML + document.body.innerHTML).not.toMatch(/border-left:4px/);
+});
+
+it("reopens a finalized expediente with a reason and refreshes the available actions", async () => {
+  window.history.replaceState({}, "", "/celiaquia/expedientes/7/");
+  const reopened = detalle({
+    expediente: { ...detalle().expediente, estado: "CRUCE_FINALIZADO", estado_display: "Cruce finalizado" },
+    actions: { ...detalle().actions, finalizar: "/celiaquia/expedientes/7/finalizar/", reprocesar_cruce: "/celiaquia/expedientes/7/cruce/" },
+  });
+  const closed = detalle({
+    expediente: { ...reopened.expediente, estado: "FINALIZADO", estado_display: "Finalizado" },
+    actions: { ...detalle().actions, reabrir: "/celiaquia/expedientes/7/reabrir/", padron_final: "/celiaquia/expedientes/7/padron-final/" },
+  });
+  const fetcher = vi.fn()
+    .mockResolvedValueOnce(json(closed))
+    .mockResolvedValueOnce(json({ success: true, message: "Expediente reabierto." }))
+    .mockResolvedValueOnce(json(reopened));
+  vi.stubGlobal("fetch", fetcher);
+
+  render(<ExpedienteDetalleScreen />);
+  fireEvent.click(await screen.findByRole("button", { name: "Reabrir expediente" }));
+  expect(screen.getByRole("link", { name: "Descargar nómina aprobados" })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Reprocesar cruce" })).toBeNull();
+  const field = screen.getByRole("textbox", { name: "Motivo de reapertura" });
+  const submit = screen.getByRole("button", { name: "Confirmar reapertura" }) as HTMLButtonElement;
+  expect(submit.disabled).toBe(true);
+  fireEvent.change(field, { target: { value: "   " } });
+  expect(submit.disabled).toBe(true);
+  fireEvent.change(field, { target: { value: "  Revisar acta  " } });
+  fireEvent.click(submit);
+
+  expect(await screen.findByRole("button", { name: "Reprocesar cruce" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Finalizar expediente" })).toBeTruthy();
+  expect(fetcher.mock.calls[1][0]).toBe("/celiaquia/expedientes/7/reabrir/");
+  expect((fetcher.mock.calls[1][1].body as FormData).get("motivo")).toBe("Revisar acta");
+});
+
+it("keeps the technical and RENAPER requests in separate cards", async () => {
+  window.history.replaceState({}, "", "/celiaquia/expedientes/7/");
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(json(detalle({
+    legajos: [{
+      ...legajo,
+      actions: {
+        ...noLegajoActions,
+        responder_subsanacion: "/celiaquia/expedientes/7/legajos/70/subsanacion/responder/",
+        confirmar_subsanacion: "/celiaquia/expedientes/7/confirmar-subsanacion/",
+        responder_renaper: "/celiaquia/expedientes/7/ciudadanos/70/respuesta-subsanacion-renaper/",
+      },
+      subsanacion_activa: {
+        id: 17, estado: "PENDIENTE", estado_display: "Pendiente de respuesta",
+        solicitada_por: null, solicitada_en: null, respondida_por: null, respondida_en: null,
+        observaciones: [{ id: 5, tipo: "Documentación", detalle: "Adjuntar constancia" }],
+        archivos: [], archivos_de_nacion: [], archivos_de_provincia: [], observaciones_opciones: [],
+      },
+      renaper: { ...legajo.renaper, pendiente: true, motivo: "Corregir identificación" },
+    }],
+  }))));
+  render(<ExpedienteDetalleScreen />);
+  fireEvent.click(await screen.findByRole("button", { name: "Ver detalle de Ana Sintética" }));
+  const tecnica = within(screen.getByRole("region", { name: "Subsanación técnica #17" }));
+  const renaper = within(screen.getByRole("region", { name: "Subsanación RENAPER" }));
+  expect(tecnica.getByText(/Adjuntar constancia/)).toBeTruthy();
+  expect(tecnica.getByRole("button", { name: "Confirmar subsanación" })).toBeTruthy();
+  expect(tecnica.queryByRole("button", { name: "Responder RENAPER" })).toBeNull();
+  expect(renaper.getByRole("button", { name: "Responder RENAPER" })).toBeTruthy();
+  expect(renaper.getByText("Corregir identificación")).toBeTruthy();
+  expect(renaper.queryByRole("button", { name: "Confirmar subsanación" })).toBeNull();
 });

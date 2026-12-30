@@ -4,11 +4,14 @@ from dispositivos.views import (
     DispositivoCreateView,
     DispositivoUpdateView,
     DispositivoDeleteView,
+    DispositivoDarDeBajaView,
+    DispositivoReactivarView,
     DispositivoListView,
     DispositivoMapView,
     DispositivoLocationView,
     DispositivoLocationPreviewView,
     DispositivoDetailView,
+    DispositivoDocumentacionView,
 )
 
 MAPA_PERMISSIONS = [
@@ -49,6 +52,14 @@ urlpatterns = [
         ),
         name="dispositivos_detalle",
     ),
+    # Documentos guardados: alcance territorial y permiso, nunca /media/ (#3068).
+    path(
+        "dispositivos/<int:pk>/documentacion/<str:campo>/",
+        permissions_any_required(
+            ["dispositivos.view_dispositivo", "dispositivos.change_dispositivo"]
+        )(DispositivoDocumentacionView.as_view()),
+        name="dispositivos_documentacion",
+    ),
     path(
         "dispositivos/<int:pk>/editar",
         permissions_any_required(["dispositivos.change_dispositivo"])(
@@ -62,6 +73,21 @@ urlpatterns = [
             DispositivoDeleteView.as_view()
         ),
         name="dispositivos_eliminar",
+    ),
+    # Baja lógica y reactivación (RN-18): la misma regla que la eliminación.
+    path(
+        "dispositivos/<int:pk>/dar-de-baja",
+        permissions_any_required(["dispositivos.delete_dispositivo"])(
+            DispositivoDarDeBajaView.as_view()
+        ),
+        name="dispositivos_dar_de_baja",
+    ),
+    path(
+        "dispositivos/<int:pk>/reactivar",
+        permissions_any_required(["dispositivos.delete_dispositivo"])(
+            DispositivoReactivarView.as_view()
+        ),
+        name="dispositivos_reactivar",
     ),
     path(
         "dispositivos/",

@@ -333,6 +333,38 @@ def test_reader_without_stage_permission_has_no_actions(web):
     )
 
 
+def test_review_state_selector_matches_the_native_page():
+    """Issue #2728: the React page needs the native selector's options."""
+    rendicion = _rendicion(etapa_proceso=R.ETAPA_REVISION_AUDITORIA)
+    revisor = _usuario(
+        "revisor_estados_det_rm",
+        CODES[0],
+        "rendicioncuentasmensual.change_review_stage_state",
+    )
+    cliente = _client(revisor)
+
+    datos = cliente.get(_api(rendicion.pk)).json()
+    contexto = cliente.get(NATIVO.format(rendicion.pk)).context
+
+    assert datos["estados_revision"] == [
+        {"valor": valor, "etiqueta": str(etiqueta)}
+        for valor, etiqueta in contexto["estados_revision_disponibles"]
+    ]
+    valores = [estado["valor"] for estado in datos["estados_revision"]]
+    assert "revision_documentacion:pendiente" in valores
+    assert "revision_auditoria:en_curso" not in valores
+    assert not any("pendiente_correcciones" in valor for valor in valores)
+    assert datos["capabilities"]["mostrar_acciones_proceso"] is True
+
+
+def test_review_state_selector_is_empty_without_the_permission(territorial):
+    rendicion = _rendicion()
+
+    datos = _client(territorial).get(_api(rendicion.pk)).json()
+
+    assert datos["estados_revision"] == []
+
+
 def test_superuser_gets_every_stage_capability():
     rendicion = _rendicion(
         etapa_proceso=R.ETAPA_AUDITORIA,

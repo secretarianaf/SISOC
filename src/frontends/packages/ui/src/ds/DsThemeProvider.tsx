@@ -4,6 +4,10 @@ import { ThemeProvider as MuiThemeProvider } from "@mui/material/styles";
 import CssBaseline from "@mui/material/CssBaseline";
 import type { PaletteMode } from "@mui/material";
 import { getTheme } from "../theme";
+// The DS needs Roboto 400/500/700 (titles are Medium); without it the browser falls back to a system font.
+import "@fontsource/roboto/latin-400.css";
+import "@fontsource/roboto/latin-500.css";
+import "@fontsource/roboto/latin-700.css";
 
 /** Misma clave que el ThemeProvider anterior: la preferencia es comun a todas las apps de /v2/. */
 export const DS_COLOR_MODE_KEY = "app.theme";

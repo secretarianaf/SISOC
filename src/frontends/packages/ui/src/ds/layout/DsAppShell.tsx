@@ -14,13 +14,21 @@ export type DsAppShellProps = {
   moduleName?: string;
   navigation: DsNavItem[];
   user?: DsUser;
-  /** Si se pasa, Cerrar sesión es un boton que lo llama; si no, un link a `logoutHref`. */
+  /** Si se pasa, Cerrar sesión es un boton que lo llama; si no, un formulario POST a `logoutAction`. */
   onLogout?: () => void;
-  logoutHref?: string;
+  logoutAction?: string;
   /** Logo del header (sobre fondo oscuro); por defecto el logo SISOC del DS. */
   brandLogo?: string;
   /** Enlace superior del sidebar; `null` lo oculta. */
   modulesLink?: DsSidebarProps["modulesLink"];
+  /** Navegación de documento en los links del menú, para hosts sin routing de cliente. */
+  reloadDocument?: boolean;
+  /** Contenido del header a la derecha, antes del avatar. */
+  headerActions?: ReactNode;
+  /** Destino del logo del header. */
+  brandHref?: string;
+  /** Si se pasa, el menú de usuario suma "Mi cuenta" con este destino. */
+  accountHref?: string;
   children: ReactNode;
 };
 
@@ -30,9 +38,13 @@ export function DsAppShell({
   navigation,
   user,
   onLogout,
-  logoutHref,
+  logoutAction,
   brandLogo,
   modulesLink,
+  reloadDocument,
+  headerActions,
+  brandHref,
+  accountHref,
   children,
 }: DsAppShellProps) {
   const theme = useTheme();
@@ -69,6 +81,9 @@ export function DsAppShell({
         moduleName={moduleName}
         user={user}
         brandLogo={brandLogo}
+        brandHref={brandHref}
+        accountHref={accountHref}
+        actions={headerActions}
         onMenuClick={desktop ? undefined : () => setDrawerOpen(true)}
       />
       <DsSidebar
@@ -77,8 +92,9 @@ export function DsAppShell({
         open={drawerOpen}
         onClose={() => setDrawerOpen(false)}
         onLogout={onLogout}
-        logoutHref={logoutHref}
+        logoutAction={logoutAction}
         modulesLink={modulesLink}
+        reloadDocument={reloadDocument}
       />
       <Box
         component="main"

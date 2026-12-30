@@ -12,6 +12,8 @@ export type DsNavItem = {
   icon?: ReactElement;
   /** Solo coincide con la ruta exacta (como `end` de NavLink). */
   end?: boolean;
+  /** Rutas adicionales (prefijos) que también marcan el item como activo, por ejemplo páginas hijas con otra raíz. */
+  alsoActiveFor?: string[];
   children?: DsNavItem[];
 };
 

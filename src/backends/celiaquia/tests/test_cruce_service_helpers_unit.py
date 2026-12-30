@@ -175,24 +175,29 @@ def test_leer_tabla_csv_fallback(mocker):
 
 def test_procesar_cruce_validations(mocker):
     """Cruce should reject invalid expediente state and missing provincial cupo config."""
-    exp_bad = SimpleNamespace(estado=SimpleNamespace(nombre="CREADO"))
+    exp_bad = SimpleNamespace(pk=1, estado=SimpleNamespace(nombre="CREADO"))
+    exp = SimpleNamespace(
+        pk=2,
+        estado=SimpleNamespace(nombre="ASIGNADO"),
+        provincia="P",
+        save=mocker.Mock(),
+    )
+    bloquear = mocker.patch(
+        "celiaquia.services.cruce_service.impl.bloquear_expediente",
+        side_effect=[exp_bad, exp],
+    )
     with pytest.raises(ValidationError):
         CruceService.procesar_cruce_por_cuit(
             exp_bad, archivo_excel=object(), usuario="u"
         )
 
-    exp = SimpleNamespace(
-        id=1,
-        estado=SimpleNamespace(nombre="ASIGNADO"),
-        provincia="P",
-        save=mocker.Mock(),
-    )
     mocker.patch(
         "celiaquia.services.cruce_service.impl.CupoService.metrics_por_provincia",
         side_effect=cruce_module.CupoNoConfigurado("sin cupo"),
     )
     with pytest.raises(ValidationError):
         CruceService.procesar_cruce_por_cuit(exp, archivo_excel=object(), usuario="u")
+    assert [call.args for call in bloquear.call_args_list] == [(1,), (2,)]
 
 
 def test_leer_tabla_raises_when_all_formats_fail(mocker):

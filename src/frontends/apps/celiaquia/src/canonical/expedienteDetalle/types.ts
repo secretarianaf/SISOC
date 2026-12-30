@@ -41,7 +41,7 @@ export type Legajo = {
   documentos: { label: string; nombre: string; cargado: boolean }[];
   observacion: { titulo: string | null; texto: string | null; items: string[] };
   subsanacion_motivo: string;
-  renaper: { comentario: string; archivo_url: string | null; respuesta_label: string | null; pendiente: boolean; solicitud_label: string };
+  renaper: { comentario: string; archivo_url: string | null; respuesta_label: string | null; pendiente: boolean; solicitud_label: string; motivo?: string };
   archivos: { campo: string; label: string; url: string | null }[];
   subsanacion_activa: SubsanacionActiva | null;
   subsanaciones_historial: Subsanacion[];
@@ -65,10 +65,12 @@ export type Catalogos = {
 export type ObservacionCatalogo = { codigo: string; texto: string; libre?: boolean };
 
 export type Detalle = {
+  novedades?: { ids: number[]; url: string };
   version: number;
   expediente: {
     id: number; numero: string; estado: string; estado_display: string; fecha_creacion: string | null;
     provincia: string; tecnicos: string[]; documento_url: string | null;
+    equipo_tecnico: { id: number; name: string }[];
     excel: null | {
       nombre: string; url: string; audit: boolean; cargado_por: string | null; cargado_en: string | null;
       procesado_por: string | null; procesado_en: string | null;
@@ -80,6 +82,7 @@ export type Detalle = {
     editar: string | null; nomina_sintys: string | null; historial: boolean; familias: boolean;
     subir_cruce: string | null; reprocesar_cruce: string | null; padron_final: string | null;
     confirmar_envio: string | null; asignar_tecnico: string | null; reprocesar_errores: string | null;
+    finalizar?: string | null; reabrir?: string | null;
   };
   cupo: null | { total_asignado: number; usados: number; disponibles: number; fuera: number };
   alertas: { style: string; text: string }[];

@@ -228,9 +228,68 @@ def test_create_saves_with_uploads_and_queues_the_message(web, geo):
     assert dispositivo.documentacion_dispositivo.name.endswith("protocolo.pdf")
     detalle = web.get(f"{ROOT}{dispositivo.pk}/")
     assert detalle.json()["messages"] == [
-        {"message": "Dispositivo creado correctamente.", "level": "success"}
+        {"message": "Dispositivo Hogar Sintetico guardado", "level": "success"}
     ]
     dispositivo.documentacion_dispositivo.delete(save=False)
+
+
+def test_create_from_planificar_answers_the_planificar_redirect_and_consumes_the_message(
+    web, geo
+):
+    response = _post(web, CREAR + "?origen=datacalle", _datos(geo))
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "ok": True,
+        "redirect": reverse("datacalle_relevamientos_crear")
+        + "?dispositivo_creado=Hogar+Sintetico",
+    }
+    dispositivo = Dispositivo.objects.get(nombre_institucion="Hogar Sintetico")
+    assert web.get(f"{ROOT}{dispositivo.pk}/").json()["messages"] == []
+
+
+def test_create_from_planificar_escapes_the_name_in_the_redirect(web, geo):
+    response = _post(
+        web,
+        CREAR + "?origen=datacalle",
+        _datos(geo, nombre_institucion="Hogar & Co #1"),
+    )
+
+    assert response.json()["redirect"].endswith("?dispositivo_creado=Hogar+%26+Co+%231")
+
+
+def test_create_with_another_origin_keeps_the_native_redirect_and_message(web, geo):
+    response = _post(web, CREAR + "?origen=otro", _datos(geo))
+
+    dispositivo = Dispositivo.objects.get(nombre_institucion="Hogar Sintetico")
+    assert response.json()["redirect"] == reverse(
+        "dispositivos_detalle", kwargs={"pk": dispositivo.pk}
+    )
+    assert web.get(f"{ROOT}{dispositivo.pk}/").json()["messages"] == [
+        {"message": "Dispositivo Hogar Sintetico guardado", "level": "success"}
+    ]
+
+
+def test_invalid_create_from_planificar_is_still_a_400_with_the_form(web, geo):
+    response = _post(
+        web, CREAR + "?origen=datacalle", _datos(geo, cuit_institucion="123456789")
+    )
+
+    assert response.status_code == 400
+    cuit = _campo(response.json(), "cuit_institucion")
+    assert cuit["errors"][0]["message"] == "Tiene que tener 11 dígitos. Escribiste 9"
+
+
+def test_edit_ignores_the_planificar_origin(web, geo):
+    dispositivo = _existente(geo)
+
+    response = _post(
+        web, f"{ROOT}{dispositivo.pk}/editar/?origen=datacalle", _datos(geo)
+    )
+
+    assert response.json()["redirect"] == reverse(
+        "dispositivos_detalle", kwargs={"pk": dispositivo.pk}
+    )
 
 
 def test_create_with_a_url_encoded_body_is_accepted(web, geo):
@@ -340,7 +399,10 @@ def test_edit_projects_the_saved_values_and_files(web, geo):
     guardado = data["files"][0]["saved"]
     assert guardado["pdf"] is True
     assert guardado["label"].endswith("guardado.pdf")
-    assert guardado["url"].endswith("guardado.pdf")
+    assert guardado["url"] == reverse(
+        "dispositivos_documentacion",
+        args=[dispositivo.pk, "documentacion_dispositivo"],
+    )
     assert data["files"][1]["saved"] is None
     assert data["urls"]["saved_location"] == reverse(
         "dispositivos_ubicacion", args=[dispositivo.pk]
@@ -373,7 +435,7 @@ def test_edit_saves_changes_and_clears_a_file(web, geo):
     assert dispositivo.nombre_institucion == "Dispositivo Renombrado"
     assert not dispositivo.documentacion_dispositivo
     assert web.get(f"{ROOT}{dispositivo.pk}/").json()["messages"] == [
-        {"message": "Dispositivo actualizado correctamente.", "level": "success"}
+        {"message": "Dispositivo Dispositivo Renombrado guardado", "level": "success"}
     ]
 
 

@@ -83,8 +83,9 @@ class RelevamientoForm(forms.ModelForm):
 
         # QA-0010 y QA-0013: ambos se acotan a la provincia elegida, no al
         # alcance completo del actor (que para un administrador es el país).
+        # Solo activos; el ya guardado sigue válido al editar aunque esté de baja.
         self.fields["dispositivo"].queryset = get_dispositivos_para_provincia(
-            actor, provincia_id
+            actor, provincia_id, incluir_id=self.instance.dispositivo_id
         )
         self.fields["equipo"].queryset = get_entrevistadores_para_provincia(
             actor, provincia_id

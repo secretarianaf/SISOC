@@ -2,8 +2,13 @@
    el aviso de cambios sin guardar de las ventanas y la ruta de arriba (G7). Se carga solo en estas pantallas. */
 .adm-tab { --adm-oro: #e7ba61; --adm-texto: #e5e7eb; --adm-suave: #9ca3af; --adm-linea: #46505f;
   --adm-ok: #6fcf97; --adm-aviso: #f2c94c; --adm-sin: #eb8a7a; }
-.adm-tab .adm-intro { color: var(--adm-suave); max-width: 72ch; margin: 0 0 1rem; }
-.adm-tab .adm-intro strong { color: var(--adm-texto); }
+/* Fondo de página: siempre el azul secundario de SISOC (#3e5a7e), con cualquier tema
+   (decisión del equipo de Datos para sus tableros). Este CSS se carga solo en las
+   pantallas de Administración de tableros. */
+.app-main { background-color: #3e5a7e !important; }
+.adm-tab .adm-intro { color: var(--adm-texto); max-width: 72ch; margin: 0 0 1rem; }
+.adm-tab .adm-intro strong,
+.adm-tab .adm-intro .adm-inactivo { color: var(--adm-texto); }
 
 /* Resumen (A1) */
 .adm-tab .adm-resumen { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-bottom: 1.25rem; }

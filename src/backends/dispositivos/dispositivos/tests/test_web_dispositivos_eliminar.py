@@ -17,6 +17,7 @@ from django.contrib.auth.models import Permission, User
 from django.contrib.messages import get_messages
 from django.test import Client, override_settings
 from django.urls import clear_url_caches, set_urlconf
+from django.utils import timezone
 
 from config.backends import load_backends_registry
 from config.urls_all import urlpatterns as monolith_patterns
@@ -150,9 +151,14 @@ def test_denials_are_the_native_ones_and_carry_no_data(preview_urls, dispositivo
     assert Dispositivo.objects.filter(pk=dispositivo.pk).exists()
 
 
+@pytest.mark.parametrize("estado", [Dispositivo.Estado.ACTIVO, Dispositivo.Estado.BAJA])
 def test_confirmed_post_still_deletes_through_the_native_view(
-    preview_urls, dispositivo
+    preview_urls, dispositivo, estado
 ):
+    fecha_baja = timezone.now() if estado == Dispositivo.Estado.BAJA else None
+    Dispositivo.objects.filter(pk=dispositivo.pk).update(
+        estado=estado, fecha_baja=fecha_baja
+    )
     client = _client("delete_dispositivo")
     with override_settings(ROOT_URLCONF=preview_urls):
         respuesta = client.post(f"/dispositivos/{dispositivo.pk}/eliminar")
@@ -166,6 +172,9 @@ def test_confirmed_post_still_deletes_through_the_native_view(
     from auditlog.models import LogEntry
 
     eliminado.restore(user=respuesta.wsgi_request.user)
+    restaurado = Dispositivo.objects.get(pk=dispositivo.pk)
+    assert restaurado.estado == estado
+    assert restaurado.fecha_baja == fecha_baja
     eventos = (
         LogEntry.objects.get_for_object(eliminado)
         .filter(changes__has_key="Papelera")

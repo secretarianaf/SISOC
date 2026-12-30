@@ -248,7 +248,7 @@ class DocumentacionAdjunta(SoftDeleteModelMixin, models.Model):
             {
                 "codigo": CATEGORIA_FORMULARIO_V_SIPH,
                 "label": "Formulario V - Certificación de SIPH",
-                "filename": "FORM.V.MS.-.CERTIF.SS.INT.PRO.HUM.1.xlsx",
+                "filename": "FORM_V_MS_-_CERTIF_SS_INT_PRO_HUM.xlsx",
                 "order": 7,
             },
             {
@@ -298,7 +298,7 @@ class DocumentacionAdjunta(SoftDeleteModelMixin, models.Model):
             {
                 "codigo": CATEGORIA_FORMULARIO_V_SIPH,
                 "label": "Formulario V - Certificación de SIPH",
-                "filename": "FORM.V.CERTIF.SIPH.1.xlsx",
+                "filename": "FORM_V_MS_-_CERTIF_SS_INT_PRO_HUM.xlsx",
                 "order": 7,
             },
             {

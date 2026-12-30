@@ -1,6 +1,6 @@
 # Núcleo de componentes — SISOC Design System
 
-Versión 4, del 18/11/2026. Los componentes que usan todos los módulos o más de uno: los de MUI configurados
+Versión 5, del 14/12/2026. Los componentes que usan todos los módulos o más de uno: los de MUI configurados
 con el theme, la navegación y las composiciones compartidas. Cada módulo tiene además su archivo
 (`modulo-pas.md`, `modulo-inet.md`, etc.) con sus componentes propios.
 Cada componente tiene en Figma (archivo **Nuevo DS SISOC**, página 🧩 Componentes) una descripción con
@@ -18,6 +18,10 @@ preset no puede llevar el prefijo `MUI/`.
 un componente de un módulo empieza a usarse en otro, pasa a este archivo.
 
 ## Qué cambió
+
+**Versión 5 (14/12/2026):** dos íconos nuevos de MUI para Situación de Calle, Block y Flag: 55 de MUI
+y 57 en total. El borde de los campos outlined (`input.outlinedBorder`) pasa a 3:1 en los dos modos;
+el valor está en `especificacion-theme.md`. Ningún componente cambia de estructura.
 
 **Versión 4 (18/11/2026):** `Sisoc/Filter chip` pasa al núcleo: lo usan PAS y Celiaquía. El componente no
 cambia.
@@ -198,15 +202,15 @@ Los pendientes de cada módulo están en su archivo.
 
 ## 6. Íconos
 
-55 íconos, todos de 24px, con el color heredado del contenedor.
+57 íconos, todos de 24px, con el color heredado del contenedor.
 
-**De `@mui/icons-material` (53).** Se importan con el mismo nombre más `Icon`
+**De `@mui/icons-material` (55).** Se importan con el mismo nombre más `Icon`
 (`Download` → `DownloadIcon`):
 
-Add, Apps, ArrowBack, ArrowDownward, ArrowDropDown, ArrowForward, ArrowUpward, AttachFile,
+Add, Apps, ArrowBack, ArrowDownward, ArrowDropDown, ArrowForward, ArrowUpward, AttachFile, Block,
 CalendarToday, Cancel, Check, ChevronLeft, ChevronRight, ChildFriendly, Close, DarkModeOutlined,
-Dashboard, Delete, Download, Edit, ErrorOutline, EscalatorWarning, ExpandMore, FileCopy, History,
-Home, InfoOutlined, Inventory2, LocationOn, Lock, LockOpen, Logout, MoveToInbox,
+Dashboard, Delete, Download, Edit, ErrorOutline, EscalatorWarning, ExpandMore, FileCopy, Flag,
+History, Home, InfoOutlined, Inventory2, LocationOn, Lock, LockOpen, Logout, MoveToInbox,
 NotificationsActive, Pause, Person, PersonAdd, PersonRemove, PlayArrow, Refresh, Remove, Restaurant,
 Schedule, School, Search, Send, Settings, Star, SubdirectoryArrowRight, TaskAlt, UploadFile,
 Visibility, WarningAmber.

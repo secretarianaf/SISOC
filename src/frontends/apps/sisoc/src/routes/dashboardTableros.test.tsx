@@ -73,7 +73,10 @@ describe("dashboard de Centro de Familia", () => {
     render(<App />);
     await screen.findByText("Datos de Centro De Familia");
     const card = document.querySelector(".card") as HTMLElement;
+    // The collapse handler is attached by a passive effect: flush it before the click.
+    await act(async () => {});
     fireEvent.click(card.querySelector('[data-card-widget="collapse"]') as HTMLElement);
+    await waitFor(() => expect(card.querySelector("i.fa-plus")).toBeTruthy());
     expect(card.classList.contains("collapsed-card")).toBe(true);
     expect((card.querySelector(".card-body") as HTMLElement).style.display).toBe("none");
     fireEvent.click(card.querySelector('[data-card-widget="collapse"]') as HTMLElement);

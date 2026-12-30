@@ -1,9 +1,23 @@
 /* eslint-disable react-refresh/only-export-components -- the unit surface is this route module; its screen and validator live here with the route. */
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useLegacyScrollHints } from "../useLegacyScrollHints";
-import { Filters, filtersConfigValid, type Favorites, type FiltersConfig } from "./cdfFilters";
-import { integer, internal, messagesValid, record, renderCdf, text, useCdfPage, type CdfMessage } from "./cdfFrame";
-import { favoritesValid, SearchActions } from "./dispositivosShared";
+import LocationOnIcon from "@mui/icons-material/LocationOn";
+import VisibilityIcon from "@mui/icons-material/Visibility";
+import Box from "@mui/material/Box";
+import Button from "@mui/material/Button";
+import IconButton from "@mui/material/IconButton";
+import Paper from "@mui/material/Paper";
+import Stack from "@mui/material/Stack";
+import Tooltip from "@mui/material/Tooltip";
+import Typography from "@mui/material/Typography";
+import { useTheme } from "@mui/material/styles";
+import {
+  DataTable, EMPTY_VALUE, FilterBar, PageHeader, RowAction, RowActions, SnackbarProvider, StateChip, useNotify,
+  type AppliedFilterValue, type DataTableColumn,
+} from "@sisoc/ui/ds";
+import { filtersConfigValid, type Favorites, type FiltersConfig } from "./cdfFilters";
+import { integer, internal, messagesValid, nullableText, record, renderCdf, text, useCdfPage, type CdfMessage } from "./cdfFrame";
+import { favoritesValid } from "./dispositivosShared";
+import { EstadoDispositivoChip } from "./situacionCalle/dispositivos/estado";
 
 /**
  * DS01.01 (contract DS01-DS02, #2785): `dispositivos_map.html` with the
@@ -19,14 +33,22 @@ const LEAFLET_JS = "https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js";
 const LEAFLET_JS_SRI = "sha384-cxOPjt7s7Iz04uaHJceBmS+qpjv2JkIHNVcuOrM+YHwZOmJGBXI00mdUXEq65HTH";
 const PAGE_SIZE = 15;
 const TIMEOUT_MS = 20000;
-const LABELS: Record<string, string> = {
-  located: "Ubicado", ambiguous: "Dirección ambigua", not_found: "Sin coincidencia", unavailable: "Servicio no disponible",
+const SUBTITLE = "Dónde están los dispositivos ubicados. Los que no tienen ubicación no aparecen en el mapa.";
+const SEARCH_FIELDS = [{ id: "busqueda", label: "Institución", placeholder: "Escribí el nombre de la institución" }];
+type ChipColor = "success" | "warning" | "error" | "neutral";
+const LOCATION_CHIPS: Record<string, { label: string; color: ChipColor }> = {
+  located: { label: "Ubicado", color: "success" },
+  ambiguous: { label: "Dirección ambigua", color: "warning" },
+  not_found: { label: "Sin coincidencia", color: "warning" },
+  unavailable: { label: "Servicio no disponible", color: "error" },
 };
+const PENDING_CHIP: { label: string; color: ChipColor } = { label: "Pendiente", color: "neutral" };
 
 type Location = { status: string; lat?: number; lon?: number };
 type Device = {
   id: number; name: string; type: string; province_id: number | null; province: string; representative: string; phone: string;
   address: string; detail_url: string; location_url: string; location: Location | null; municipio: string; street: string;
+  plazas?: string | null; estado?: string; estado_display?: string;
 };
 type StateFilter = { field: string; op: "eq" | "ne"; value: string };
 export type MapaData = {
@@ -37,7 +59,9 @@ export type MapaData = {
 const locationValid = (v: unknown): v is Location | null => v === null || (record(v) && text(v.status));
 const deviceValid = (d: unknown): d is Device => record(d) && integer(d.id) &&
   ["name", "type", "province", "representative", "phone", "address", "municipio", "street"].every((k) => text(d[k])) &&
-  (d.province_id === null || integer(d.province_id)) && internal(d.detail_url) && internal(d.location_url) && locationValid(d.location);
+  (d.province_id === null || integer(d.province_id)) && internal(d.detail_url) && internal(d.location_url) && locationValid(d.location) &&
+  (d.plazas === undefined || nullableText(d.plazas)) && (d.estado === undefined || text(d.estado)) &&
+  (d.estado_display === undefined || text(d.estado_display));
 
 export function mapaValid(v: unknown): v is MapaData {
   return record(v) && text(v.titulo) && Array.isArray(v.devices) && v.devices.every(deviceValid) &&
@@ -86,42 +110,49 @@ async function lookup(url: string): Promise<Location> {
   return { status: "unavailable" };
 }
 
-function pageItems(current: number, count: number) {
-  const items: { label: string; page: number; disabled: boolean; active: boolean }[] = [];
-  items.push({ label: "Volver", page: current - 1, disabled: current === 1, active: false });
-  let previous = 0;
-  for (let page = 1; page <= count; page += 1) {
-    if (page !== 1 && page !== count && Math.abs(page - current) > 2) continue;
-    if (previous && page - previous > 1) items.push({ label: "…", page: current, disabled: true, active: false });
-    items.push({ label: String(page), page, disabled: false, active: page === current });
-    previous = page;
-  }
-  items.push({ label: "Continuar", page: current + 1, disabled: current === count, active: false });
-  return items;
+type MapaContentProps = { data: MapaData; busqueda?: string; onBusqueda?: (value: string) => void };
+
+/** Local icon link: `RowAction` only renders buttons. */
+function LinkAction({ label, href }: { label: string; href: string }) {
+  return (
+    <Tooltip title={label}>
+      <IconButton size="small" color="primary" component="a" href={href} aria-label={label}><VisibilityIcon fontSize="small" /></IconButton>
+    </Tooltip>
+  );
 }
 
-export function MapaContent({ data }: { data: MapaData }) {
+/** The screen: snackbar queue (payload messages) plus the map and the table. */
+export function MapaContent(props: MapaContentProps) {
+  return <SnackbarProvider><MapaScreen {...props} /></SnackbarProvider>;
+}
+
+function MapaScreen({ data, busqueda = "", onBusqueda }: MapaContentProps) {
   const { devices } = data;
+  const notify = useNotify();
+  const [markerColor] = useState(useTheme().palette.primary.main);
   const container = useRef<HTMLDivElement>(null);
-  const { cardRef, tableRef, classes } = useLegacyScrollHints(String(devices.length));
   const [mode, setMode] = useState<"loading" | "failed" | "ready">("loading");
   const [statusText, setStatusText] = useState(`${devices.length} dispositivos para cargar.`);
   const [locations, setLocations] = useState<Record<string, string>>(() => Object.fromEntries(devices.map((d) => [String(d.id), "pending"])));
-  const [labels, setLabels] = useState<Record<string, string>>({});
   const [focusable, setFocusable] = useState<Record<string, boolean>>({});
   const [page, setPage] = useState(1);
+  useEffect(() => {
+    data.messages.forEach((m) => notify(m.message, { severity: m.level === "warning" ? "info" : m.level }));
+  }, [data.messages, notify]);
   const [selected, setSelected] = useState<string | null>(null);
   const leaflet = useRef<{ L: Leaflet; map: LMap; group: LGroup; markers: Map<string, LMarker>; userSelected: boolean } | null>(null);
   const focusRef = useRef<(id: string) => void>(() => undefined);
 
   const filtered = useMemo(() => devices.filter((d) => data.location_filters.every((f) => (f.op === "ne"
     ? locations[String(d.id)] !== f.value : locations[String(d.id)] === f.value))), [devices, data.location_filters, locations]);
-  const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const ready = mode === "ready";
+  // Before Leaflet is ready the whole list is shown, so the addresses stay readable when it fails.
+  const source = ready ? filtered : devices;
+  const pageCount = Math.max(1, Math.ceil(source.length / PAGE_SIZE));
   const current = Math.min(page, pageCount);
   const offset = (current - 1) * PAGE_SIZE;
-  const pageIds = new Set(filtered.slice(offset, offset + PAGE_SIZE).map((d) => String(d.id)));
+  const pageRows = source.slice(offset, offset + PAGE_SIZE);
   const matchedKey = filtered.map((d) => d.id).join(",");
-  const ready = mode === "ready";
   const fitAll = useRef<() => void>(() => undefined);
   // Latest location states, written by the lookup loop before React renders them.
   const statusRef = useRef<Record<string, string>>(locations);
@@ -169,7 +200,10 @@ export function MapaContent({ data }: { data: MapaData }) {
       leaflet.current = state;
       setMode("ready");
       map.on("dragstart", () => { state.userSelected = true; });
-      const icon = L.divIcon({ className: "dispositivo-map-marker", iconSize: [20, 20], iconAnchor: [10, 10] });
+      const icon = L.divIcon({
+        className: "dispositivo-map-marker", iconSize: [20, 20], iconAnchor: [10, 10],
+        html: `<span style="display:block;width:20px;height:20px;box-sizing:border-box;border-radius:50%;background:${markerColor};border:3px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.4)"></span>`,
+      });
       const fit = () => { if (group.getLayers().length) map.fitBounds(group.getBounds(), { padding: [30, 30], maxZoom: 14 }); };
       const autoFit = () => { if (!state.userSelected) fit(); };
       focusRef.current = (id: string) => {
@@ -196,12 +230,12 @@ export function MapaContent({ data }: { data: MapaData }) {
         if (result.status === "located") {
           const popup = document.createElement("div");
           const title = document.createElement("strong"); title.textContent = device.name;
-          const address = document.createElement("p"); address.textContent = device.address;
           const type = document.createElement("p"); type.textContent = device.type;
-          const representative = document.createElement("p"); representative.textContent = `Representante: ${device.representative || "Sin datos"}`;
-          const phone = document.createElement("p"); phone.textContent = `Teléfono: ${device.phone || "Sin datos"}`;
-          const link = document.createElement("a"); link.href = device.detail_url; link.textContent = "Ver detalle"; link.className = "btn btn-ver";
-          popup.append(title, address, type, representative, phone, link);
+          const parts: HTMLElement[] = [title, type];
+          if (device.plazas) { const plazas = document.createElement("p"); plazas.textContent = `Plazas: ${device.plazas}`; parts.push(plazas); }
+          const address = document.createElement("p"); address.textContent = device.address;
+          const link = document.createElement("a"); link.href = device.detail_url; link.textContent = "Ver dispositivo";
+          popup.append(...parts, address, link);
           const marker = L.marker([result.lat as number, result.lon as number], { title: device.name, icon }).bindPopup(popup).addTo(group);
           state.markers.set(id, marker);
           marker.on("popupopen", () => { state.userSelected = true; selectRow(id); });
@@ -211,8 +245,6 @@ export function MapaContent({ data }: { data: MapaData }) {
         if (located === 1 && result.status === "located") autoFit();
         if (id === String(data.initial_device) && result.status === "located") window.setTimeout(() => focusRef.current(id), 0);
         processed += 1;
-        const label = LABELS[result.status] || "Pendiente";
-        setLabels((prev) => ({ ...prev, [id]: label }));
         setStatusText(`${located} ubicados · ${reused} guardados · ${processed - located} sin ubicar · ${processed}/${devices.length} revisados`);
         if (processed % 20 === 0) autoFit();
       }
@@ -225,112 +257,95 @@ export function MapaContent({ data }: { data: MapaData }) {
     return () => { active = false; leaflet.current?.map.remove(); leaflet.current = null; };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- one run per loaded page, like the native script.
   }, []);
-  const count = ready
-    ? (filtered.length ? `Mostrando ${offset + 1}–${Math.min(offset + PAGE_SIZE, filtered.length)} de ${filtered.length} dispositivos` : "No se encontraron dispositivos")
-    : `${devices.length} dispositivos en el listado.`;
+  const emptyMessage = devices.length
+    ? "No hay dispositivos que coincidan con la provincia y el estado seleccionados."
+    : "No hay dispositivos que coincidan con los criterios de búsqueda.";
+  const applied: AppliedFilterValue[] = busqueda ? [{ field: "busqueda", value: busqueda }] : [];
+  const columns: DataTableColumn<Device>[] = [
+    {
+      id: "institucion", header: "Institución", secondary: (d) => d.representative || EMPTY_VALUE,
+      render: (d) => <span data-device-row={d.id} data-selected={activeRow === String(d.id)}>{d.name}</span>,
+    },
+    { id: "tipo", header: "Tipo", width: 200, render: (d) => d.type },
+    {
+      id: "jurisdiccion", header: "Jurisdicción", width: 180, secondary: (d) => d.street.trim() || null,
+      render: (d) => [d.province, d.municipio].filter(Boolean).join(" · ") || EMPTY_VALUE,
+    },
+    { id: "estado", header: "Estado", width: 100, render: (d) => <EstadoDispositivoChip estado={d.estado ?? "activo"} label={d.estado_display ?? "Activo"} /> },
+    {
+      id: "ubicacion", header: "Ubicación", width: 150,
+      render: (d) => { const chip = LOCATION_CHIPS[locations[String(d.id)]] ?? PENDING_CHIP; return <StateChip label={chip.label} color={chip.color} />; },
+    },
+  ];
+  const actions = (d: Device) => (
+    <RowActions>
+      <RowAction label={`Ver en mapa ${d.name}`} icon={<LocationOnIcon fontSize="small" />} disabled={!focusable[String(d.id)]}
+        onClick={() => focusRef.current(String(d.id))} />
+      <LinkAction label={`Ver dispositivo ${d.name}`} href={d.detail_url} />
+    </RowActions>
+  );
   return (
     <>
-      <link rel="stylesheet" href="/static/custom/css/listModerno.css" />
-      <link rel="stylesheet" href="/static/custom/css/poncho_listados.css" />
       <link rel="stylesheet" href={LEAFLET_CSS} integrity={LEAFLET_CSS_SRI} crossOrigin="anonymous" />
-      <link rel="stylesheet" href="/static/custom/css/dispositivosMap.css" />
-      <div className="list-container">
-        <h2 className="text-center mb-4 poncho-titulo">Mapa de dispositivos</h2>
-        <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-          <p id="map-status" className="mb-0" role="status" aria-live="polite">{statusText}</p>
-          <button id="map-fit" type="button" className="poncho-btn poncho-btn--neutro" disabled={!ready || markerCount === 0}
-            onClick={() => fitAll.current()}>
-            <i className="fas fa-expand" aria-hidden="true" />Ver todos
-          </button>
-        </div>
-        <div className="card comedor-table-card">
-          <div className="card-body">
-            <div id="dispositivos-map" ref={container} aria-label="Mapa de ubicación de dispositivos" data-focus-device={String(data.initial_device)} />
-          </div>
-        </div>
-        <details className="mt-4" open>
-          <summary className="mb-4">Dispositivos ({devices.length})</summary>
-          <link rel="stylesheet" href="/static/custom/css/comedoresSearchBar.css" />
-          <link rel="stylesheet" href="/static/custom/css/poncho_listados.css" />
-          <h2 className="text-center mb-4 poncho-titulo">{data.titulo}</h2>
-          <Filters config={data.filters_config} action={data.urls.list} favorites={data.favorites} />
-          <SearchActions mapUrl={null} mapText="" resetUrl={data.urls.reset} addUrl={null} addText="" />
-          <p id="map-filter-count" role="status" aria-live="polite">{count}</p>
-          <div className="card comedor-table-card mt-4">
-            <div ref={cardRef} className={`card-body ${classes.card}`}>
-              <div ref={tableRef} className={`table-responsive-lg ${classes.table}`}>
-                <table id="map-devices-table" className="table table-comedor-moderno">
-                  <thead>
-                    <tr><th>Institución</th><th>Tipo</th><th>Provincia</th><th>Municipio</th><th>Dirección</th><th>Ubicación</th><th>Acciones</th></tr>
-                  </thead>
-                  <tbody>
-                    {devices.length ? devices.map((d) => {
-                      const id = String(d.id);
-                      const canFocus = !!focusable[id];
-                      const label = labels[id];
-                      const title = canFocus ? `Ver ${d.name} en el mapa` : label && label !== "Ubicado" ? label : "Ubicación pendiente";
-                      return (
-                        <tr key={d.id} id={`map-device-${d.id}`} data-device-id={d.id} hidden={ready && !pageIds.has(id)}
-                          className={activeRow === id ? "table-active" : undefined}>
-                          <td>{d.name}</td>
-                          <td>{d.type}</td>
-                          <td>{d.province}</td>
-                          <td>{d.municipio}</td>
-                          <td>{d.street}</td>
-                          <td id={`location-status-${d.id}`}>{label ?? "Pendiente"}</td>
-                          <td>
-                            <div className="comedor-actions">
-                              <button type="button" className="btn btn-ver" data-map-focus={d.id} title={title} disabled={!canFocus}
-                                onClick={() => { if (canFocus) focusRef.current(id); }}>
-                                <i className="fas fa-map-marker-alt" aria-hidden="true" />Ver en mapa
-                              </button>
-                              <a href={d.detail_url} className="btn btn-ver"><i className="fas fa-eye" aria-hidden="true" />Ver detalle</a>
-                            </div>
-                          </td>
-                        </tr>
-                      );
-                    }) : (
-                      <tr>
-                        <td colSpan={7}>
-                          <div className="no-data-message">
-                            <h3>No se encontraron dispositivos</h3>
-                            <p>No hay dispositivos que coincidan con los criterios de búsqueda.</p>
-                          </div>
-                        </td>
-                      </tr>
-                    )}
-                    {devices.length > 0 && (
-                      <tr id="map-filter-empty" hidden={!ready || filtered.length > 0}>
-                        <td colSpan={7}>
-                          <div className="no-data-message">
-                            <h3>No se encontraron dispositivos</h3>
-                            <p>No hay dispositivos que coincidan con la provincia y el estado seleccionados.</p>
-                          </div>
-                        </td>
-                      </tr>
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          </div>
-          <nav id="map-pagination" className="mt-2" aria-label="Páginas de dispositivos" hidden={!ready || pageCount <= 1}>
-            <ul id="map-pagination-pages" className="pagination">
-              {ready && pageItems(current, pageCount).map((item, i) => (
-                <li key={i} className={`page-item${item.disabled ? " disabled" : ""}${item.active ? " active" : ""}`}>
-                  <button type="button" className="page-link" disabled={item.disabled || item.active} aria-current={item.active ? "page" : undefined}
-                    onClick={() => setPage(item.page)}>{item.label}</button>
-                </li>
-              ))}
-            </ul>
-          </nav>
-        </details>
-      </div>
+      <Stack spacing={2}>
+        <PageHeader title="Mapa de dispositivos" subtitle={SUBTITLE} />
+        <FilterBar
+          fields={SEARCH_FIELDS}
+          value={applied}
+          onChange={(v) => onBusqueda?.(v.find((a) => a.field === "busqueda")?.value ?? "")}
+          resultCount={`${ready ? filtered.length : devices.length} ${(ready ? filtered.length : devices.length) === 1 ? "dispositivo" : "dispositivos"}`}
+        />
+        <Paper variant="outlined" sx={{ p: 2 }}>
+          <Stack direction="row" spacing={2} sx={{ alignItems: "center", justifyContent: "space-between", mb: 2 }}>
+            <Typography id="map-status" variant="body2" color="text.secondary" role="status" aria-live="polite">{statusText}</Typography>
+            <Button id="map-fit" variant="outlined" disabled={!ready || markerCount === 0} onClick={() => fitAll.current()}>Ver todos</Button>
+          </Stack>
+          <Box id="dispositivos-map" ref={container} title="Mapa de dispositivos" aria-label="Mapa de dispositivos"
+            data-focus-device={String(data.initial_device)}
+            sx={{ height: 420, borderRadius: 1, overflow: "hidden", position: "relative", zIndex: 0, isolation: "isolate" }} />
+        </Paper>
+        <Box sx={{ "& tbody tr:has([data-selected='true']) td": { bgcolor: "action.selected" } }}>
+          <DataTable
+            aria-label="Dispositivos en el mapa"
+            columns={columns}
+            rows={pageRows}
+            getRowId={(d) => d.id}
+            actions={actions}
+            actionsWidth={124}
+            minWidth={1102}
+            emptyMessage={emptyMessage}
+            pagination={{
+              page: current - 1, rowsPerPage: PAGE_SIZE, count: source.length, rowsPerPageOptions: [PAGE_SIZE],
+              onPageChange: (next) => setPage(next + 1),
+            }}
+          />
+        </Box>
+      </Stack>
     </>
   );
 }
 
+const versions = new WeakMap<object, number>();
+let versionCount = 0;
+const versionOf = (data: object) => { if (!versions.has(data)) versions.set(data, versionCount += 1); return String(versions.get(data)); };
+
 export function Mapa() {
-  const state = useCdfPage(`${API}${window.location.search}`, mapaValid);
-  return renderCdf(state, (data) => ({ title: "Mapa de dispositivos", breadcrumb: null, content: <MapaContent data={data} /> }));
+  const [search, setSearch] = useState(window.location.search);
+  const state = useCdfPage(`${API}${search}`, mapaValid);
+  const busqueda = new URLSearchParams(search).get("busqueda") ?? "";
+  const onBusqueda = (value: string) => {
+    const next = new URLSearchParams(search);
+    if (value) next.set("busqueda", value); else next.delete("busqueda");
+    next.delete("dispositivo");
+    const qs = next.toString();
+    window.history.pushState({}, "", `${window.location.pathname}${qs ? `?${qs}` : ""}`);
+    setSearch(qs ? `?${qs}` : "");
+  };
+  // Payload messages go out as snackbars inside the screen, so the frame gets none (no legacy toast list).
+  const original = state.status === "ready" ? state.data : null;
+  const frameState = state.status === "ready" ? { ...state, data: { ...state.data, messages: [] } } : state;
+  return renderCdf(frameState, () => ({
+    title: "Mapa de dispositivos", breadcrumb: null,
+    content: original && <MapaContent key={versionOf(original)} data={original} busqueda={busqueda} onBusqueda={onBusqueda} />,
+  }));
 }

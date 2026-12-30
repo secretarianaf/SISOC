@@ -25,8 +25,18 @@ export const etiquetaDeCampo = (campo: string) => ETIQUETAS[campo] ?? legible(ca
 export const datosCrudos = (registro: RegistroErroneo): Record<string, unknown> =>
   (registro.datos_raw ?? {}) as Record<string, unknown>;
 
+/** Minúsculas, sin tildes y sin espacios sobrantes: para comparar "Árgentina " con "argentina". */
+export const normalizarTexto = (texto: unknown): string =>
+  String(texto ?? "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .trim()
+    .toLowerCase();
+
 const queCorregir = (pieza: string): string => {
   const p = pieza.toLowerCase();
+  if (/mayor de|menor de|\b18\b|m[aá]s joven/.test(p))
+    return "el responsable debe ser mayor de 18 años";
   if (/ambigu/.test(p)) return "hay más de una coincidencia: elegí una de la lista";
   if (/no encontrad|no existe|inexistente/.test(p))
     return "el valor no está en la lista: elegí uno válido";
@@ -69,7 +79,12 @@ export function erroresDeRegistro(registro: RegistroErroneo): ErrorDeCampo[] {
     const campo =
       claves.find((k) => normal.includes(k.replace(/_/g, " "))) ??
       (registro.campo_error || "");
+    const deResponsable = (registro.invalid_fields ?? []).find((f) =>
+      f.endsWith("_responsable"),
+    );
     if (campo) agregar(campo, queCorregir(pieza));
+    else if (/responsable/.test(normal) && deResponsable)
+      agregar(deResponsable, queCorregir(pieza));
     else if (/responsable/.test(normal))
       agregar("responsable", "completá todos los datos de la persona responsable");
     else agregar("", "revisá los datos de la fila");

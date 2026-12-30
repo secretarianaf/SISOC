@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import AppBar from "@mui/material/AppBar";
 import Toolbar from "@mui/material/Toolbar";
 import Typography from "@mui/material/Typography";
@@ -6,6 +6,7 @@ import Box from "@mui/material/Box";
 import IconButton from "@mui/material/IconButton";
 import Avatar from "@mui/material/Avatar";
 import Menu from "@mui/material/Menu";
+import MenuItem from "@mui/material/MenuItem";
 import Tooltip from "@mui/material/Tooltip";
 import DarkModeIcon from "@mui/icons-material/DarkModeOutlined";
 import LightModeIcon from "@mui/icons-material/LightModeOutlined";
@@ -28,6 +29,10 @@ export type DsHeaderProps = {
   brandHref?: string;
   /** Si se pasa, se muestra el boton de menu (pantallas chicas). */
   onMenuClick?: () => void;
+  /** Contenido a la derecha, antes del avatar. */
+  actions?: ReactNode;
+  /** Si se pasa (y hay usuario), el menú de usuario suma "Mi cuenta". */
+  accountHref?: string;
 };
 
 const initials = (name: string) =>
@@ -38,7 +43,7 @@ const initials = (name: string) =>
     .map((part) => part[0]!.toUpperCase())
     .join("") || "?";
 
-export function DsHeader({ moduleName, user, onMenuClick, brandLogo = sisocLogo, brandHref }: DsHeaderProps) {
+export function DsHeader({ moduleName, user, onMenuClick, brandLogo = sisocLogo, brandHref, actions, accountHref }: DsHeaderProps) {
   const { mode, toggle } = useDsColorMode();
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const toggleLabel = mode === "light" ? "Cambiar a modo oscuro" : "Cambiar a modo claro";
@@ -86,6 +91,7 @@ export function DsHeader({ moduleName, user, onMenuClick, brandLogo = sisocLogo,
         <Box sx={{ flex: 1 }} />
 
         <Box sx={{ position: "relative", display: "flex", alignItems: "center", gap: 1 }}>
+          {actions}
           {user ? (
             <>
               <IconButton
@@ -116,6 +122,11 @@ export function DsHeader({ moduleName, user, onMenuClick, brandLogo = sisocLogo,
                     </Typography>
                   ) : null}
                 </Box>
+                {accountHref ? (
+                  <MenuItem component="a" href={accountHref}>
+                    Mi cuenta
+                  </MenuItem>
+                ) : null}
               </Menu>
             </>
           ) : null}

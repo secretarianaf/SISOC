@@ -1,6 +1,6 @@
 # Núcleo de implementación — SISOC Design System
 
-Versión 3, del 18/11/2026. El orden para llevar el design system a código con MUI 5, en lo que es común a
+Versión 4, del 14/12/2026. El orden para llevar el design system a código con MUI 5, en lo que es común a
 todos los módulos: theme, componentes de MUI, estructura de la aplicación y composiciones
 compartidas. Cada módulo tiene su archivo con sus componentes, pantallas, comportamiento y
 pendientes. Acompaña a `theme.ts`, `especificacion-theme.md` y `nucleo-componentes.md`.
@@ -18,12 +18,16 @@ pendientes. Acompaña a `theme.ts`, `especificacion-theme.md` y `nucleo-componen
 | `modulo-vpsl.md` | Ver para ser libres | ídem |
 | `modulo-hsd.md` | Historia Social Digital (en pausa) | ídem |
 | `modulo-celiaquia.md` | Celiaquía (expedientes) | ídem |
+| `modulo-datacalle.md` | Situación de Calle (DataCalle y Dispositivos) | ídem |
 | `historial-hasta-v5.md` | consulta | los cambios de las versiones 1 a 5, cuando la documentación era un solo juego de archivos |
 
 Cada archivo tiene su propia versión. Quien desarrolla un módulo necesita el theme, su
 especificación, los dos archivos del núcleo y el archivo de su módulo.
 
 ## Qué cambió
+
+**Versión 4 (14/12/2026):** suma `modulo-datacalle.md` a la tabla de archivos. El theme pasa a la
+versión 6, con un solo cambio: el borde de los campos outlined llega a 3:1.
 
 **Versión 3 (18/11/2026):** la etapa 4 suma `Sisoc/Filter chip`, que pasó al núcleo.
 

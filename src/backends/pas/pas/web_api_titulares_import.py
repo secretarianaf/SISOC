@@ -6,7 +6,10 @@ Same access as the native ``pas/titulares/importar`` route: G1 first
 the native form and the same atomic service as ``PasTitularesImportView``.
 """
 
+from io import BytesIO
+
 from django.core.exceptions import ValidationError
+from django.http import FileResponse
 from django.utils.cache import patch_vary_headers
 from rest_framework.authentication import SessionAuthentication
 from rest_framework.parsers import MultiPartParser
@@ -16,7 +19,12 @@ from rest_framework.views import APIView
 
 from core.web_gate import WebGatePermission
 from pas.forms import PasTitularesImportForm
-from pas.services.titulares_import_service import importar_titulares_csv
+from pas.services.titulares_import_service import (
+    COLUMNAS_OPCIONALES,
+    COLUMNAS_REQUERIDAS,
+    generar_plantilla_titulares,
+    importar_titulares,
+)
 from pas.views import _breadcrumb
 from pas.web_api_informes import breadcrumb
 from pas.web_api_views import native_rule
@@ -49,6 +57,8 @@ class PasTitularesImportWebView(APIView):
                         "label": campo.label,
                         "accept": campo.field.widget.attrs["accept"],
                     },
+                    "columnas_obligatorias": list(COLUMNAS_REQUERIDAS.values()),
+                    "columnas_opcionales": list(COLUMNAS_OPCIONALES.values()),
                 }
             )
         )
@@ -57,7 +67,7 @@ class PasTitularesImportWebView(APIView):
         form = PasTitularesImportForm(request.POST, request.FILES)
         if form.is_valid():
             try:
-                resultado = importar_titulares_csv(
+                resultado = importar_titulares(
                     form.cleaned_data["archivo"], usuario=request.user
                 )
             except ValidationError as exc:
@@ -77,3 +87,20 @@ class PasTitularesImportWebView(APIView):
                 )
         errores = {campo: list(items) for campo, items in form.errors.items()}
         return _private(Response({"errors": errores}, status=400))
+
+
+class PasTitularesPlantillaWebView(APIView):
+    authentication_classes = [SessionAuthentication]
+    permission_classes = [WebGatePermission, native_rule([ADD])]
+    renderer_classes = [JSONRenderer]
+    http_method_names = ["get", "head"]
+
+    def get(self, request):
+        return _private(
+            FileResponse(
+                BytesIO(generar_plantilla_titulares()),
+                as_attachment=True,
+                filename="plantilla_titulares_pas.xlsx",
+                content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            )
+        )

@@ -96,7 +96,7 @@ class FilaCatalogo:
 
 
 def resumen_catalogo():
-    """Tableros en el orden del menú con su uso y cuántas personas y audiencias los ven."""
+    """Tableros en el orden del menú con su uso y cuántos usuarios y audiencias los ven."""
     tableros = list(
         Tablero.objects.order_by("grupo_menu", "subgrupo_menu", "orden", "nombre", "pk")
     )
@@ -153,7 +153,7 @@ def catalogo_acepta():
 
 
 def buscar_personas(texto="", tablero_id=None, situacion=""):
-    """Personas cuyo usuario, nombre, apellido o email contiene cada palabra del texto."""
+    """Usuarios cuyo nombre de usuario, nombre, apellido o email contiene cada palabra del texto."""
     usuarios = get_user_model().objects.all()
     palabras = texto.split()[:MAX_PALABRAS]
     for palabra in palabras:
@@ -349,7 +349,7 @@ def resumen_acceso_usuario(usuario):
 
 
 def audiencias_de_usuario(usuario):
-    """Audiencias de la persona con lo que le da cada una."""
+    """Audiencias del usuario con lo que le da cada una."""
     audiencias = list(
         AudienciaTableros.objects.filter(membresias__usuario=usuario).order_by(
             "nombre", "pk"
@@ -403,7 +403,7 @@ def _con_tableros(audiencias):
 
 
 def resumen_audiencias():
-    """Audiencias con cantidad de personas y lo que da cada una."""
+    """Audiencias con cantidad de usuarios y lo que da cada una."""
     audiencias = list(
         AudienciaTableros.objects.annotate(
             n_personas=Count("membresias", distinct=True)

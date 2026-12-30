@@ -4,7 +4,10 @@ import io
 import re
 import unicodedata
 from collections import defaultdict
-from io import BytesIO
+from contextlib import closing, contextmanager
+from datetime import date, datetime
+from io import SEEK_END, BytesIO
+from zipfile import ZipFile
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
@@ -13,7 +16,8 @@ from django.db import transaction
 from django.db.models import Max, OuterRef, Q, Subquery
 from django.urls import reverse
 from django.utils import timezone
-from openpyxl import Workbook
+from openpyxl import Workbook, load_workbook
+from openpyxl.utils import get_column_letter
 
 from core.models import Municipio, Provincia
 from pas.models import (
@@ -34,19 +38,22 @@ COLUMNAS_REQUERIDAS = {
     "municipio": "Municipio",
 }
 
-COLUMNAS_OPCIONALES = (
-    "genero",
-    "calle",
-    "altura",
-    "correo_electronico",
-    "ultimo_estado_pas",
-    "aviso_liquidacion",
-)
+COLUMNAS_OPCIONALES = {
+    "fecha_nacimiento": "Fecha de nacimiento",
+    "genero": "Género",
+    "calle": "Calle",
+    "altura": "Altura",
+    "correo_electronico": "Email",
+    "ultimo_estado_pas": "UltimoEstadoPas",
+    "aviso_liquidacion": "AvisoLiquidacion",
+}
 
 ALIASES_COLUMNAS = {
     "apellido": "apellidos",
     "nombre": "nombres",
     "cuil": "cuit",
+    "fecha de nacimiento": "fecha_nacimiento",
+    "fecha nacimiento": "fecha_nacimiento",
     "email": "correo_electronico",
     "correo electronico": "correo_electronico",
     "ciudadano_genero": "genero",
@@ -56,6 +63,19 @@ ALIASES_COLUMNAS = {
     "avisoliquidacion": "aviso_liquidacion",
     "aviso liquidacion": "aviso_liquidacion",
 }
+
+
+# El padrón contempla lotes de 250.000 titulares más el encabezado.
+MAX_FILAS_XLSX = 250_001
+MAX_COLUMNAS_XLSX = 64
+# Los límites de archivo siguen el orden de magnitud usado por Inspecciones.
+MAX_BYTES_XLSX = 25 * 1024 * 1024
+MAX_BYTES_XLSX_DESCOMPRIMIDO = 300 * 1024 * 1024
+MAX_CARACTERES_XLSX = 64 * 1024 * 1024
+
+
+def _limite_xlsx(detalle):
+    return ValidationError(f"El archivo XLSX supera el límite de {detalle}.")
 
 
 def _normalizar_texto(valor):
@@ -133,45 +153,205 @@ def _decodificar(archivo):
     raise ValidationError("El CSV debe estar codificado en UTF-8 o Windows-1252.")
 
 
-def _leer_filas(archivo):
+def _filas_csv(archivo):
     texto = _decodificar(archivo)
-    muestra = texto[:4096]
     try:
-        dialecto = csv.Sniffer().sniff(muestra, delimiters=",;|")
+        dialecto = csv.Sniffer().sniff(texto[:4096], delimiters=",;|")
     except csv.Error:
         dialecto = csv.excel
-    lector = csv.DictReader(io.StringIO(texto), dialect=dialecto)
-    if not lector.fieldnames:
-        raise ValidationError("El archivo CSV está vacío o no tiene encabezados.")
+    yield from csv.reader(io.StringIO(texto), dialect=dialecto)
 
-    encabezados = {
-        ALIASES_COLUMNAS.get(
-            _normalizar_texto(nombre), _normalizar_texto(nombre)
-        ): nombre
-        for nombre in lector.fieldnames
-    }
-    faltantes = [
-        etiqueta
-        for clave, etiqueta in COLUMNAS_REQUERIDAS.items()
-        if clave not in encabezados
-    ]
-    if faltantes:
-        raise ValidationError(
-            "Faltan columnas obligatorias: " + ", ".join(faltantes) + "."
-        )
-    columnas = (*COLUMNAS_REQUERIDAS, *COLUMNAS_OPCIONALES)
-    return (
-        {
-            clave: (
-                str(fila.get(encabezados[clave]) or "").strip()
-                if clave in encabezados
-                else ""
-            )
-            for clave in columnas
+
+def _validar_tamano_xlsx(archivo):
+    archivo.seek(0, SEEK_END)
+    if archivo.tell() > MAX_BYTES_XLSX:
+        raise _limite_xlsx("25 MiB de archivo")
+    archivo.seek(0)
+    with ZipFile(archivo) as paquete:
+        if (
+            sum(parte.file_size for parte in paquete.infolist())
+            > MAX_BYTES_XLSX_DESCOMPRIMIDO
+        ):
+            raise _limite_xlsx("300 MiB descomprimidos")
+    archivo.seek(0)
+
+
+def _filas_excel(archivo):
+    try:
+        _validar_tamano_xlsx(archivo)
+        with closing(
+            load_workbook(archivo, read_only=True, data_only=True, keep_links=False)
+        ) as workbook:
+            hoja = workbook.active
+            if hoja is None:
+                return
+            if (hoja.max_row or 0) > MAX_FILAS_XLSX:
+                raise _limite_xlsx(f"{MAX_FILAS_XLSX} filas incluyendo el encabezado")
+            if (hoja.max_column or 0) > MAX_COLUMNAS_XLSX:
+                raise _limite_xlsx(f"{MAX_COLUMNAS_XLSX} columnas")
+            # La dimensión declarada puede no coincidir con las filas reales.
+            hoja.reset_dimensions()
+            with closing(hoja.iter_rows(values_only=True)) as filas:
+                for numero_fila, fila in enumerate(filas, start=1):
+                    if numero_fila > MAX_FILAS_XLSX:
+                        raise _limite_xlsx(
+                            f"{MAX_FILAS_XLSX} filas incluyendo el encabezado"
+                        )
+                    if len(fila) > MAX_COLUMNAS_XLSX:
+                        raise _limite_xlsx(f"{MAX_COLUMNAS_XLSX} columnas")
+                    yield fila
+    except ValidationError:
+        raise
+    # openpyxl puede lanzar distintas excepciones ante un XLSX dañado.
+    except Exception as exc:  # pylint: disable=broad-exception-caught
+        raise ValidationError("No se pudo leer el archivo XLSX de titulares.") from exc
+
+
+@contextmanager
+def _leer_filas(archivo, es_excel):
+    with closing(_filas_excel(archivo) if es_excel else _filas_csv(archivo)) as filas:
+        encabezados = {
+            ALIASES_COLUMNAS.get(nombre, nombre): indice
+            for indice, valor in enumerate(next(filas, ()))
+            if (nombre := _normalizar_texto(valor))
         }
-        for fila in lector
-        if any(str(valor or "").strip() for valor in fila.values())
+        if not encabezados:
+            raise ValidationError("El archivo está vacío o no tiene encabezados.")
+        faltantes = [
+            etiqueta
+            for clave, etiqueta in COLUMNAS_REQUERIDAS.items()
+            if clave not in encabezados
+        ]
+        if faltantes:
+            raise ValidationError(
+                "Faltan columnas obligatorias: " + ", ".join(faltantes) + "."
+            )
+        yield _normalizar_filas(filas, encabezados, es_excel)
+
+
+def _normalizar_documento_excel(valor, campo):
+    if valor is None or isinstance(valor, str):
+        return valor
+    # Excel solo garantiza 15 dígitos significativos en celdas numéricas.
+    # El DNI además debe caber en un PositiveIntegerField portable.
+    limite = 2_147_483_647 if campo == "dni" else 999_999_999_999_999
+    if (
+        isinstance(valor, (int, float))
+        and not isinstance(valor, bool)
+        and 0 < valor <= limite
+        and valor == int(valor)
+    ):
+        return str(int(valor))
+    raise ValidationError(
+        f"{campo.upper()} debe ser un entero positivo exacto o cargarse como texto."
     )
+
+
+def _normalizar_filas(filas, encabezados, es_excel):
+    columnas = (*COLUMNAS_REQUERIDAS, *COLUMNAS_OPCIONALES)
+    numero_csv = 1
+    for numero_fisico, fila in enumerate(filas, start=2):
+        if not any(
+            str(valor if es_excel and valor is not None else valor or "").strip()
+            for valor in fila
+        ):
+            continue
+        # El CSV conserva su numeración histórica y su tratamiento de texto.
+        numero_csv += 1
+        numero_fila = numero_fisico if es_excel else numero_csv
+        valores = {
+            clave: fila[indice]
+            for clave, indice in encabezados.items()
+            if indice < len(fila)
+        }
+        if es_excel:
+            try:
+                for campo in ("dni", "cuit"):
+                    valores[campo] = _normalizar_documento_excel(
+                        valores.get(campo), campo
+                    )
+            except ValidationError as error:
+                yield numero_fila, {}, error.messages[0]
+                continue
+        yield (
+            numero_fila,
+            {
+                clave: (
+                    valores.get(clave)
+                    if clave == "fecha_nacimiento"
+                    else str(valores.get(clave) or "").strip()
+                )
+                for clave in columnas
+            },
+            None,
+        )
+
+
+def _validar_fecha_nacimiento(valor):
+    if isinstance(valor, datetime):
+        return valor.date()
+    if isinstance(valor, date):
+        return valor
+    texto = "" if valor is None else str(valor).strip()
+    if not texto:
+        return None
+    if re.fullmatch(r"[0-9]{2}([/-])[0-9]{2}\1[0-9]{4}", texto):
+        try:
+            return datetime.strptime(texto.replace("/", "-"), "%d-%m-%Y").date()
+        except ValueError:
+            pass
+    raise ValidationError(
+        "La fecha de nacimiento debe ser válida y tener formato dd-mm-aaaa o dd/mm/aaaa."
+    )
+
+
+def _limitar_texto_excel(filas):
+    caracteres = 0
+    for numero_fila, fila, error_documento in filas:
+        # También se limita el texto proyectado: una cadena de Excel puede
+        # estar almacenada una vez en el ZIP y referenciada en muchas celdas.
+        caracteres += sum(
+            len(valor) for valor in fila.values() if isinstance(valor, str)
+        )
+        if caracteres > MAX_CARACTERES_XLSX:
+            raise _limite_xlsx("texto acumulado; divida el padrón en varios archivos")
+        yield numero_fila, fila, error_documento
+
+
+def _preparar_filas(filas):
+    for numero_fila, fila, error_documento in filas:
+        error_fecha = None
+        if not error_documento:
+            dni = _normalizar_documento(fila["dni"])
+            cuit = _normalizar_documento(fila["cuit"])
+            if not dni or not cuit:
+                error_documento = "DNI y CUIT deben contener números."
+            else:
+                fila["dni"], fila["cuit"] = int(dni), cuit
+                try:
+                    fila["fecha_nacimiento"] = _validar_fecha_nacimiento(
+                        fila["fecha_nacimiento"]
+                    )
+                except ValidationError as error:
+                    error_fecha = error.messages[0]
+        yield numero_fila, fila, error_documento, error_fecha
+
+
+def generar_plantilla_titulares():
+    workbook = Workbook()
+    hoja = workbook.active
+    hoja.title = "Titulares PAS"
+    columnas = (*COLUMNAS_REQUERIDAS.values(), *COLUMNAS_OPCIONALES.values())
+    hoja.append(columnas)
+    hoja.freeze_panes = "A2"
+    for indice, encabezado in enumerate(columnas, start=1):
+        columna = hoja.column_dimensions[get_column_letter(indice)]
+        columna.width = max(14, len(encabezado) + 3)
+        if encabezado in {"DNI", "CUIT", COLUMNAS_OPCIONALES["fecha_nacimiento"]}:
+            columna.number_format = "@"
+    buffer = BytesIO()
+    workbook.save(buffer)
+    return buffer.getvalue()
 
 
 def _objetos_relacion(modelo, campo, relaciones):
@@ -318,12 +498,20 @@ def _guardar_lote(personas, usuario):
     )
 
 
+def importar_titulares(archivo, usuario=None):
+    es_excel = archivo.name.lower().endswith(".xlsx")
+    with _leer_filas(archivo, es_excel) as filas:
+        if not es_excel:
+            return _importar_filas(_preparar_filas(filas), usuario)
+        preparadas = list(_preparar_filas(_limitar_texto_excel(filas)))
+    return _importar_filas(preparadas, usuario)
+
+
 @transaction.atomic
 # El proceso conserva catálogos y conjuntos de duplicados en memoria para resolver
 # 250.000 filas sin consultas por registro.
 # pylint: disable=too-many-locals
-def importar_titulares_csv(archivo, usuario=None):
-    filas = _leer_filas(archivo)
+def _importar_filas(filas, usuario):
     estados = bloquear_catalogo_pas_para_importacion()
     estado_activo = estados.get("activo")
     if not estado_activo:
@@ -355,32 +543,22 @@ def importar_titulares_csv(archivo, usuario=None):
     resultado = {"creados": 0, "duplicados": 0, "errores": [], "total": 0}
     lote = []
 
-    for numero_fila, fila in enumerate(filas, start=2):
+    for numero_fila, fila, error_documento, error_fecha in filas:
         resultado["total"] += 1
-        dni = _normalizar_documento(fila["dni"])
-        cuit = _normalizar_documento(fila["cuit"])
-        if not dni or not cuit:
-            resultado["errores"].append(
-                f"Fila {numero_fila}: DNI y CUIT deben contener números."
-            )
+        if error_documento:
+            resultado["errores"].append(f"Fila {numero_fila}: {error_documento}")
             continue
-        dni_numero = int(dni)
+        dni_numero, cuit = fila["dni"], fila["cuit"]
         if dni_numero in dnis_existentes or cuit in cuits_existentes:
             resultado["duplicados"] += 1
             continue
 
         try:
+            if error_fecha:
+                raise ValidationError(error_fecha)
             provincia, municipio = _resolver_ubicacion(fila, provincias, municipios)
-        except ValidationError as error:
-            resultado["errores"].append(f"Fila {numero_fila}: {error.messages[0]}")
-            continue
-        if not fila["apellidos"] or not fila["nombres"]:
-            resultado["errores"].append(
-                f"Fila {numero_fila}: Apellidos y Nombres son obligatorios."
-            )
-            continue
-
-        try:
+            if not fila["apellidos"] or not fila["nombres"]:
+                raise ValidationError("Apellidos y Nombres son obligatorios.")
             (
                 estado,
                 aviso,
@@ -405,6 +583,7 @@ def importar_titulares_csv(archivo, usuario=None):
             nombres=fila["nombres"],
             dni=dni_numero,
             cuit=cuit,
+            fecha_nacimiento=fila["fecha_nacimiento"],
             provincia=provincia,
             municipio=municipio,
             genero=genero,

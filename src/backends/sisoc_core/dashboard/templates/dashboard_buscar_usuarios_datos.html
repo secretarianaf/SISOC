@@ -1,15 +1,15 @@
 {% extends "includes/main.html" %}
 {% load static %}
-{% block title %}Personas y accesos a tableros{% endblock %}
+{% block title %}Usuarios y accesos a tableros{% endblock %}
 {% block titulo-pagina %}
-    Personas y accesos
+    Usuarios y accesos
     {% include "dashboard_adm_guia_boton.html" %}
 {% endblock %}
 {% block breadcrumb %}
     <li class="breadcrumb-item">
         <a href="{% url 'dashboard_administracion_datos' %}">Administración de tableros</a>
     </li>
-    <li class="breadcrumb-item active" aria-current="page">Personas</li>
+    <li class="breadcrumb-item active" aria-current="page">Usuarios</li>
 {% endblock %}
 {% block content %}
     <link rel="stylesheet" href="{% static 'custom/css/listModerno.css' %}" />
@@ -19,7 +19,7 @@
         {% if error_operacion %}<div class="alert alert-danger" role="alert">{{ error_operacion }}</div>{% endif %}
         <section class="card mb-4" aria-labelledby="c-dar">
             <div class="card-header adm-con-accion">
-                <h2 class="card-title" id="c-dar">Dar acceso a varias personas</h2>
+                <h2 class="card-title" id="c-dar">Dar acceso a varios usuarios</h2>
                 <button type="button"
                         class="adm-sumar-btn"
                         data-adm-sumar
@@ -30,8 +30,8 @@
             <div class="card-body">
                 <div class="adm-sumar-panel p-4" id="c-dar-panel" hidden>
                     <p class="adm-sub mb-3">
-                        El mismo acceso para todas las personas elegidas. Lo que ya tenían se deja como está.
-                        Hasta 100 personas y 1000 asignaciones por vez.
+                        El mismo acceso para todos los usuarios elegidos. Lo que ya tenían se deja como está.
+                        Hasta 100 usuarios y 1000 asignaciones por vez.
                     </p>
                     {% url 'dashboard_asignar_usuarios_datos' as url_masiva %}
                     {% include "dashboard_formulario_lote.html" with formulario_lote=formulario_masivo accion_url=url_masiva %}
@@ -40,7 +40,7 @@
         </section>
         <section class="card mb-4" aria-labelledby="c-buscar">
             <div class="card-header">
-                <h2 class="card-title" id="c-buscar">Buscar persona</h2>
+                <h2 class="card-title" id="c-buscar">Buscar usuario</h2>
             </div>
             <div class="card-body p-4">
                 <form method="get" class="row align-items-end g-3">
@@ -81,7 +81,7 @@
         <section class="card" aria-labelledby="c-res">
             <div class="card-header">
                 <h2 class="card-title h5" id="c-res">
-                    {{ pagina.paginator.count }} {{ pagina.paginator.count|pluralize:"persona encontrada,personas encontradas" }}
+                    {{ pagina.paginator.count }} {{ pagina.paginator.count|pluralize:"usuario encontrado,usuarios encontrados" }}
                 </h2>
             </div>
             <div class="card-body">
@@ -92,7 +92,7 @@
                     <table class="table table-striped align-middle mb-0">
                         <thead>
                             <tr>
-                                <th scope="col">Persona</th>
+                                <th scope="col">Usuario</th>
                                 <th scope="col">Tableros que ve</th>
                                 <th scope="col">Audiencias</th>
                                 <th scope="col">
@@ -164,13 +164,13 @@
                                 {% endwith %}
                             {% empty %}
                                 <tr>
-                                    <td colspan="4">No se encontraron personas.</td>
+                                    <td colspan="4">No se encontraron usuarios.</td>
                                 </tr>
                             {% endfor %}
                         </tbody>
                     </table>
                 </div>
-                {% include "dashboard_adm_paginado.html" with rotulo="personas" %}
+                {% include "dashboard_adm_paginado.html" with rotulo="usuarios" %}
             </div>
         </section>
         {% include "dashboard_adm_comun.html" %}

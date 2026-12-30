@@ -55,6 +55,8 @@ def test_import_with_postal_code_and_phone():
                 "documento_responsable": 20123456789,
                 "fecha_nacimiento_responsable": date(1980, 1, 1),
                 "sexo_responsable": "F",
+                "nacionalidad_responsable": "Argentina",
+                "municipio_responsable": municipio.pk,
                 "domicilio_responsable": "Calle Resp 123",
                 "localidad_responsable": localidad.nombre,
             }

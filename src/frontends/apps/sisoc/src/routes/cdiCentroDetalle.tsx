@@ -30,11 +30,27 @@ type Observacion = { id: number; fecha: string; observador: string; texto: strin
 const ESTADOS_CDI = { activo: ["cdf-pill--success", "Activo"], pendiente: ["cdf-pill--gold", "Pendiente"], baja: ["cdf-pill--muted", "Baja"] } as const;
 type EstadoCdi = keyof typeof ESTADOS_CDI;
 const estadoCdi = (v: unknown): v is EstadoCdi => typeof v === "string" && Object.hasOwn(ESTADOS_CDI, v);
+/** One declared month of "Días de apertura" (#3013): `periodo` is "AAAA-MM". */
+/** `correccion` is the last correction made by SIMEPI Administrador, or null. */
+type MesDiasApertura = {
+  periodo: string; periodo_display: string; valor: "si" | "no"; valor_display: string; registrado_por: string; fecha_registro: string;
+  correccion: { por: string; fecha: string; motivo: string } | null;
+};
+/**
+ * `ultimo` is null when no month was declared ("Sin dato"). `pendientes` are the months that can be
+ * loaded today (previous and current, only if the CDI works that month and has no answer yet): when
+ * there is any, the hero shows "Pendiente". A loaded month cannot be changed.
+ */
+type DiasApertura = {
+  ultimo: MesDiasApertura | null; historial: MesDiasApertura[]; pendientes: { periodo: string; nombre: string }[];
+  sin_meses_funcionamiento: boolean;
+};
+const DIAS_APERTURA_TITULO = "El CDI abrió el 90% o más de los días de apertura previstos";
 export type CentroDetalleData = {
-  centro: { id: number; nombre: string; codigo_cdi: string; lista_url: string; estado: EstadoCdi; estado_display: string };
+  centro: { id: number; nombre: string; codigo_cdi: string; lista_url: string; estado: EstadoCdi; estado_display: string; dias_apertura: DiasApertura | null };
   /** `trabajadores` is null when the Fuerza de Trabajo rule (#2943) hides the counter. */
   hero: { nomina: number; trabajadores: number | null; formularios: number | null; anio_inicio: string };
-  header: { nomina_url: string; historial_url: string | null; generar_usuario_url: string | null; editar_url: string; eliminar_url: string; estado_url: string | null };
+  header: { nomina_url: string; historial_url: string | null; generar_usuario_url: string | null; editar_url: string; eliminar_url: string; estado_url: string | null; dias_apertura_url: string | null; dias_apertura_corregir_url: string | null };
   general: Item[];
   mapa: string | null;
   referente: { nombre: string; items: Item[] };
@@ -67,14 +83,26 @@ function usuariosValid(u: unknown) {
     (f.acciones === undefined || f.acciones === null || (record(f.acciones) && typeof f.acciones.activo === "boolean" && text(f.acciones.usuario) && text(f.acciones.url))));
 }
 
+const PERIODO = /^\d{4}-\d{2}$/;
+const periodo = (v: unknown) => text(v) && PERIODO.test(v as string);
+const mesDiasAperturaValid = (m: unknown) => record(m) && periodo(m.periodo) && text(m.periodo_display) && (m.valor === "si" || m.valor === "no") &&
+  text(m.valor_display) && text(m.registrado_por) && text(m.fecha_registro) &&
+  (m.correccion === null || (record(m.correccion) && text(m.correccion.por) && text(m.correccion.fecha) && text(m.correccion.motivo)));
+function diasAperturaValid(d: unknown) {
+  if (d === null) return true;
+  return record(d) && (d.ultimo === null || mesDiasAperturaValid(d.ultimo)) && Array.isArray(d.historial) && d.historial.every(mesDiasAperturaValid) &&
+    Array.isArray(d.pendientes) && d.pendientes.every((m) => record(m) && periodo(m.periodo) && text(m.nombre)) &&
+    typeof d.sin_meses_funcionamiento === "boolean";
+}
+
 export function centroDetalleValid(v: unknown): v is CentroDetalleData {
   if (!record(v) || !record(v.centro) || !record(v.hero) || !record(v.header) || !record(v.referente) || !record(v.funcionamiento) ||
     !record(v.nomina) || !(v.trabajadores === null || record(v.trabajadores)) || !record(v.observaciones)) return false;
   const c = v.centro, h = v.header, o = v.observaciones, n = v.nomina;
   const t = v.trabajadores, f = v.formularios, q = v.calidad;
-  return integer(c.id) && text(c.nombre) && text(c.codigo_cdi) && internal(c.lista_url) && estadoCdi(c.estado) && text(c.estado_display) &&
+  return integer(c.id) && text(c.nombre) && text(c.codigo_cdi) && internal(c.lista_url) && estadoCdi(c.estado) && text(c.estado_display) && diasAperturaValid(c.dias_apertura) &&
     integer(v.hero.nomina) && (v.hero.trabajadores === null || integer(v.hero.trabajadores)) && (v.hero.formularios === null || integer(v.hero.formularios)) && text(v.hero.anio_inicio) &&
-    internal(h.nomina_url) && nullablePath(h.historial_url) && nullablePath(h.generar_usuario_url) && internal(h.editar_url) && internal(h.eliminar_url) && nullablePath(h.estado_url) &&
+    internal(h.nomina_url) && nullablePath(h.historial_url) && nullablePath(h.generar_usuario_url) && internal(h.editar_url) && internal(h.eliminar_url) && nullablePath(h.estado_url) && nullablePath(h.dias_apertura_url) && nullablePath(h.dias_apertura_corregir_url) &&
     itemsValid(v.general) && nullableText(v.mapa) && text(v.referente.nombre) && itemsValid(v.referente.items) && itemsValid(v.funcionamiento.items) &&
     rowsValid(v.funcionamiento.horarios, (x) => text(x.dia) && text(x.apertura) && text(x.cierre)) && usuariosValid(v.usuarios) &&
     nullablePath(n.asistencia_url) && internal(n.ver_url) && ["hombres", "mujeres", "x", "menores"].every((k) => integer(n[k])) &&
@@ -105,6 +133,27 @@ export const centroDetalleNavigation = {
 const api = (url: string) => url.replace(/^\/api\//, "");
 const href = (url: string) => safeInternalPath(url) ?? "/";
 
+/** Hero pills of "Días de apertura" (#3013): the latest loaded month (or "Sin dato") and "Pendiente". */
+function DiasAperturaPill({ datos }: { datos: DiasApertura }) {
+  const { ultimo, pendientes } = datos;
+  const tono = !ultimo ? "cdf-pill--muted" : ultimo.valor === "si" ? "cdf-pill--success" : "cdf-pill--danger";
+  return (
+    <>
+      <span className={`cdf-pill ${tono}`} id="cdiDiasAperturaPill" title={`¿${DIAS_APERTURA_TITULO}?`}>
+        {ultimo ? `Días de apertura ${ultimo.periodo_display}: ${ultimo.valor_display}` : "Días de apertura: Sin dato"}
+      </span>
+      {pendientes.length > 0 && (
+        <>
+          {" "}
+          <span className="cdf-pill cdf-pill--gold" id="cdiDiasAperturaPendiente" title={`Meses abiertos sin cargar: ${pendientes.map((m) => m.nombre).join(", ")}`}>
+            Días de apertura: Pendiente
+          </span>
+        </>
+      )}
+    </>
+  );
+}
+
 function InfoItem({ item }: { item: Item }) {
   return (
     <div className="cdf-info-item">
@@ -117,10 +166,11 @@ function InfoItem({ item }: { item: Item }) {
   );
 }
 
-/** `{% block app-header %}`: native links, the "Estado" button and the "Acciones" Bootstrap dropdown. */
+/** `{% block app-header %}`: native links, the "Estado" and "Días de apertura" buttons and the "Acciones" Bootstrap dropdown. */
 function HeaderActions({ header, centro }: { header: CentroDetalleData["header"]; centro: CentroDetalleData["centro"] }) {
   const [open, setOpen] = useState(false);
   const [estadoAbierto, setEstadoAbierto] = useState(false);
+  const [diasAbierto, setDiasAbierto] = useState(false);
   const group = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
@@ -136,6 +186,7 @@ function HeaderActions({ header, centro }: { header: CentroDetalleData["header"]
         <a href={href(header.nomina_url)} className="btn btn-md btn-outline-light"><i className="bi bi-people me-1" />Ver Nómina</a>
         {header.historial_url && <a href={href(header.historial_url)} className="btn btn-md btn-outline-light"><i className="bi bi-journal-text me-1" />Historial</a>}
         {header.estado_url && <button type="button" className="btn btn-md btn-outline-light" onClick={() => setEstadoAbierto(true)}><i className="bi bi-toggles me-1" />Estado</button>}
+        {(header.dias_apertura_url || header.dias_apertura_corregir_url) && <button type="button" className="btn btn-md btn-outline-light" onClick={() => setDiasAbierto(true)}><i className="bi bi-calendar-check me-1" />Días de apertura</button>}
         <div className="btn-group" ref={group}>
           <button className={`btn btn-md dropdown-toggle${open ? " show" : ""}`} type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
             <i className="bi bi-list" />Acciones{" "}
@@ -151,6 +202,9 @@ function HeaderActions({ header, centro }: { header: CentroDetalleData["header"]
       </div>
       {estadoAbierto && header.estado_url && (
         <EstadoCentroModal url={header.estado_url} nombre={centro.nombre} actual={centro.estado} close={() => setEstadoAbierto(false)} />
+      )}
+      {diasAbierto && centro.dias_apertura && (header.dias_apertura_url || header.dias_apertura_corregir_url) && (
+        <DiasAperturaModal url={header.dias_apertura_url} corregirUrl={header.dias_apertura_corregir_url} datos={centro.dias_apertura} close={() => setDiasAbierto(false)} />
       )}
     </div>
   );
@@ -262,6 +316,145 @@ function EstadoCentroModal({ url, nombre, actual, close }: { url: string; nombre
               <button type="submit" className="btn btn-primary" id="centroEstadoConfirmar" disabled={busy}>Confirmar</button>
             </div>
           </form>
+        </div>
+      </NativeModal>
+    </div>
+  );
+}
+
+/** Sí/No radio cards of the "Días de apertura" modal; `prefijo` keeps the ids of both forms apart. */
+function OpcionesDiasApertura({ prefijo, valor, setValor }: { prefijo: string; valor: string; setValor: (v: "si" | "no") => void }) {
+  return (
+    <div className="cdi-estado-opciones cdi-dias-opciones">
+      {(["si", "no"] as const).map((opcion) => (
+        <label className="cdi-estado-opcion" htmlFor={`${prefijo}-${opcion}`} key={opcion}>
+          <input className="form-check-input" type="radio" name="abrio_90" id={`${prefijo}-${opcion}`} value={opcion} required
+            checked={valor === opcion} onChange={() => setValor(opcion)} />
+          <span className="cdi-estado-opcion__nombre">{opcion === "si" ? "Sí" : "No"}</span>
+          <span className={`cdi-estado-dot cdi-estado-dot--${opcion}`} aria-hidden="true" />
+        </label>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * "Días de apertura" modal of the legajo (#3013). With `url` (who loads): one of the pending months +
+ * Sí/No; a loaded month cannot be changed. With `corregirUrl` (SIMEPI Administrador): a loaded month,
+ * the right answer and a mandatory reason. Each form makes one POST to its native view and follows
+ * the native redirect (which carries the success or validation message).
+ */
+function DiasAperturaModal({ url, corregirUrl, datos, close }: { url: string | null; corregirUrl: string | null; datos: DiasApertura; close: () => void }) {
+  const [periodoElegido, setPeriodoElegido] = useState(datos.pendientes[0]?.periodo ?? "");
+  const [valor, setValor] = useState<"si" | "no" | "">("");
+  const [periodoCorregir, setPeriodoCorregir] = useState(datos.historial[0]?.periodo ?? "");
+  const [valorCorregir, setValorCorregir] = useState<"si" | "no" | "">("");
+  const [motivo, setMotivo] = useState("");
+  const { busy, send } = useWrite();
+  const puedeCargar = url !== null && datos.pendientes.length > 0;
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    if (url) void send(url, new URLSearchParams({ periodo: periodoElegido, abrio_90: valor }));
+  }
+  function corregir(e: FormEvent) {
+    e.preventDefault();
+    if (corregirUrl) void send(corregirUrl, new URLSearchParams({ periodo: periodoCorregir, abrio_90: valorCorregir, motivo }));
+  }
+  return (
+    // Rendered from the app header, outside the page body: same wrapper as the Estado modal.
+    <div className="cdf-page cdi-page position-absolute">
+      <NativeModal id="modalDiasApertura" title="Días de apertura" close={close} busy={busy} size=" modal-dialog-centered cdi-estado-modal" controls="button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled])">
+        <div className="modal-content">
+          <div className="modal-header">
+            <h5 className="modal-title" id="modalDiasAperturaLabel">Días de apertura</h5>
+            <button type="button" className="btn-close btn-close-white" aria-label="Cerrar" onClick={close} />
+          </div>
+          <div className="modal-body">
+            {url !== null && datos.sin_meses_funcionamiento && (
+              <p className="cdi-estado-nota" id="diasAperturaSinMeses">
+                <i className="bi bi-exclamation-triangle" aria-hidden="true" />
+                <span>El CDI no tiene cargados sus meses de funcionamiento. Completalos desde Editar.</span>
+              </p>
+            )}
+            {url !== null && (puedeCargar ? (
+              <form method="post" id="diasAperturaForm" onSubmit={submit}>
+                <div className="cdi-dias-campo">
+                  <label className="cdi-estado-legend d-block" htmlFor="diasAperturaPeriodo">Mes</label>
+                  <select className="cdf-input" name="periodo" id="diasAperturaPeriodo" required value={periodoElegido} onChange={(e) => setPeriodoElegido(e.target.value)}>
+                    {datos.pendientes.map((m) => <option key={m.periodo} value={m.periodo}>{m.nombre}</option>)}
+                  </select>
+                </div>
+                <fieldset>
+                  <legend className="cdi-estado-legend">{DIAS_APERTURA_TITULO}</legend>
+                  <OpcionesDiasApertura prefijo="diasApertura" valor={valor} setValor={setValor} />
+                </fieldset>
+                <p className="cdi-estado-nota mb-0" id="diasAperturaAviso">
+                  <i className="bi bi-info-circle" aria-hidden="true" />
+                  <span>Una vez confirmada, la respuesta no se puede modificar.</span>
+                </p>
+              </form>
+            ) : (
+              <p className="cdi-estado-nota mb-0" id="diasAperturaSinPendientes">
+                <i className="bi bi-info-circle" aria-hidden="true" />
+                <span>No hay meses para cargar. Se puede cargar el mes anterior y el mes en curso, solo si el CDI funciona en ese mes y todavía no tiene respuesta.</span>
+              </p>
+            ))}
+            {datos.historial.length > 0 ? (
+              <div className="table-responsive cdi-dias-historial">
+                <table className="table table-sm" id="diasAperturaHistorial">
+                  <caption className="caption-top">Meses cargados</caption>
+                  <thead><tr><th scope="col">Mes</th><th scope="col">Respuesta</th><th scope="col">Cargado</th></tr></thead>
+                  <tbody>
+                    {datos.historial.map((m) => (
+                      <tr key={m.periodo}>
+                        <td>{m.periodo_display}</td>
+                        <td>{m.valor_display}</td>
+                        <td>
+                          {m.fecha_registro} por {m.registrado_por}
+                          {m.correccion && <span className="cdi-dias-correccion-nota">Corregido el {m.correccion.fecha} por {m.correccion.por}: {m.correccion.motivo}</span>}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : url === null && (
+              <p className="cdi-estado-nota mb-0" id="diasAperturaSinCargados">
+                <i className="bi bi-info-circle" aria-hidden="true" />
+                <span>El CDI todavía no cargó ningún mes: no hay nada para corregir.</span>
+              </p>
+            )}
+            {corregirUrl !== null && datos.historial.length > 0 && (
+              <form method="post" id="diasAperturaCorregirForm" className="cdi-dias-correccion" onSubmit={corregir}>
+                <h6 className="cdi-estado-legend">Corregir un mes cargado</h6>
+                <div className="cdi-dias-campo">
+                  <label className="cdi-estado-legend d-block" htmlFor="diasAperturaCorregirPeriodo">Mes</label>
+                  <select className="cdf-input" name="periodo" id="diasAperturaCorregirPeriodo" required value={periodoCorregir} onChange={(e) => setPeriodoCorregir(e.target.value)}>
+                    {datos.historial.map((m) => <option key={m.periodo} value={m.periodo}>{m.periodo_display} ({m.valor_display})</option>)}
+                  </select>
+                </div>
+                <fieldset>
+                  <legend className="cdi-estado-legend">Respuesta correcta</legend>
+                  <OpcionesDiasApertura prefijo="diasAperturaCorregir" valor={valorCorregir} setValor={setValorCorregir} />
+                </fieldset>
+                <div className="cdi-dias-campo">
+                  <label className="cdi-estado-legend d-block" htmlFor="diasAperturaCorregirMotivo">Motivo</label>
+                  <textarea className="cdf-input" name="motivo" id="diasAperturaCorregirMotivo" rows={2} maxLength={500} required value={motivo} onChange={(e) => setMotivo(e.target.value)} />
+                </div>
+                <p className="cdi-estado-nota" id="diasAperturaCorregirAviso">
+                  <i className="bi bi-info-circle" aria-hidden="true" />
+                  <span>La corrección queda registrada con tu usuario, la fecha y el motivo.</span>
+                </p>
+                <div className="text-end">
+                  <button type="submit" className="btn btn-warning" disabled={busy}>Corregir</button>
+                </div>
+              </form>
+            )}
+          </div>
+          <div className="modal-footer">
+            <button type="button" className="btn btn-secondary" onClick={close}>Cancelar</button>
+            {puedeCargar && <button type="submit" className="btn btn-primary" form="diasAperturaForm" disabled={busy}>Confirmar</button>}
+          </div>
         </div>
       </NativeModal>
     </div>
@@ -533,7 +726,8 @@ export function CentroDetalleContent({ data }: { data: CentroDetalleData }) {
           </div>
           <div className="cdf-hero-side">
             {centro.codigo_cdi && <><span className="cdf-pill cdf-pill--gold">N° {centro.codigo_cdi}</span>{" "}</>}
-            <span className={`cdf-pill ${ESTADOS_CDI[centro.estado][0]}`} id="cdiEstadoPill">{centro.estado_display}</span>
+            <span className={`cdf-pill ${ESTADOS_CDI[centro.estado][0]}`} id="cdiEstadoPill">{centro.estado_display}</span>{" "}
+            {centro.dias_apertura && <DiasAperturaPill datos={centro.dias_apertura} />}
           </div>
           <div className="cdi-hero-stats">
             <div className="cdi-hero-stat"><b>{hero.nomina}</b><span>Nómina</span></div>

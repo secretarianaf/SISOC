@@ -269,6 +269,31 @@ def _vacunas(contexto):
     return [{"kind": "vaccines", "rows": filas}]
 
 
+def _seccion_renaper(contexto):
+    """Intentos de validación RENAPER, con el mismo texto que la ficha nativa."""
+    intentos = _valor(contexto, "intentos_renaper") or []
+    if not intentos:
+        bloques = [{"kind": "text", "text": "Sin intentos registrados"}]
+    else:
+        bloques = [
+            {
+                "kind": "fields",
+                "items": [
+                    {"label": i["titulo"], "value": i["detalle"] or VACIO}
+                    for i in intentos
+                ],
+                "spaced": False,
+            }
+        ]
+    return _seccion(
+        "validacion_renaper",
+        "fa-id-card",
+        "Validación RENAPER",
+        "Resultado de cada intento al dar de alta la ficha",
+        bloques,
+    )
+
+
 def _secciones(contexto):
     nomina = contexto["nomina"]
     secciones = [
@@ -352,6 +377,7 @@ def _secciones(contexto):
             "vacunacion", "fa-syringe", "Vacunación NOMIVAC", None, _vacunas(contexto)
         ),
     ]
+    secciones.append(_seccion_renaper(contexto))
     if nomina.observaciones:
         secciones.append(
             _seccion(
@@ -390,7 +416,14 @@ class NominaDestinatarioWebView(APIView):
         except Http404 as exc:
             raise NotFound() from exc
         nomina, centro = context["nomina"], context["centro"]
-        contexto = Context({"nomina": nomina, "centro": centro}, autoescape=False)
+        contexto = Context(
+            {
+                "nomina": nomina,
+                "centro": centro,
+                "intentos_renaper": context["intentos_renaper"],
+            },
+            autoescape=False,
+        )
         etiqueta = _plantilla("{{ nomina.apellido }}, {{ nomina.nombre }}").render(
             contexto
         )

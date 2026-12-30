@@ -3,7 +3,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DsThemeProvider, SnackbarProvider } from "@sisoc/ui/ds";
-import type { Legajo } from "@sisoc/api";
+import type { Legajo, LegajoDetalle } from "@sisoc/api";
 
 /**
  * Página del legajo (`/expedientes/:id/legajos/:legajoId`): encabezado con Volver y las
@@ -17,7 +17,9 @@ const m = vi.hoisted(() => ({
   revisar: vi.fn(),
   comentarios: vi.fn(),
   crearComentarioTecnico: vi.fn(),
+  catalogoComentarios: vi.fn(),
   motivoPreview: vi.fn(),
+  responderRenaper: vi.fn(),
 }));
 
 vi.mock("../api", () => ({
@@ -29,7 +31,9 @@ vi.mock("../api", () => ({
       revisar: m.revisar,
       comentarios: m.comentarios,
       crearComentarioTecnico: m.crearComentarioTecnico,
+      catalogoComentariosTecnicos: m.catalogoComentarios,
       motivoPreview: m.motivoPreview,
+      responderSubsanacionRenaper: m.responderRenaper,
       validarRenaper: vi.fn(),
     },
   },
@@ -96,6 +100,19 @@ beforeEach(() => {
   vi.clearAllMocks();
   m.revisar.mockResolvedValue({});
   m.crearComentarioTecnico.mockResolvedValue({});
+  m.catalogoComentarios.mockResolvedValue([
+    { tipo: "RENAPER", etiqueta: "RENAPER", observaciones: [{ codigo: "OTROS", texto: "Otros", libre: true }] },
+    {
+      tipo: "ANSES",
+      etiqueta: "ANSES",
+      observaciones: [
+        { codigo: "ANSES_REGISTRA_OBRA_SOCIAL", texto: "Según CODEM, registra Obra Social.", libre: false },
+        { codigo: "OTROS", texto: "Otros", libre: true },
+      ],
+    },
+    { tipo: "CONDICION_DIAGNOSTICA", etiqueta: "Condición diagnóstica", observaciones: [{ codigo: "OTROS", texto: "Otros", libre: true }] },
+  ]);
+  m.responderRenaper.mockResolvedValue({ detalle: "Respuesta a la subsanación de RENAPER enviada correctamente." });
   m.comentarios.mockResolvedValue([
     {
       id: 1,
@@ -259,6 +276,80 @@ describe("Agregar comentario", () => {
     );
   });
 
+  it("con observaciones ofrece las respuestas precargadas del tipo y envía el código elegido", async () => {
+    preparar("tecnico", "ASIGNADO");
+    montar();
+    fireEvent.click(await screen.findByRole("button", { name: "Agregar comentario" }));
+
+    const dialogo = await screen.findByRole("dialog");
+    fireEvent.mouseDown(within(dialogo).getByLabelText(/Tipo de documento/));
+    fireEvent.click(await screen.findByRole("option", { name: "ANSES" }));
+    fireEvent.mouseDown(within(dialogo).getByLabelText("¿Tiene observaciones?"));
+    fireEvent.click(await screen.findByRole("option", { name: "Sí" }));
+
+    const confirmar = within(dialogo).getByRole("button", { name: "Agregar comentario" });
+    expect(confirmar).toBeDisabled();
+    fireEvent.mouseDown(await within(dialogo).findByLabelText(/Respuesta precargada/));
+    fireEvent.click(await screen.findByRole("option", { name: "Según CODEM, registra Obra Social." }));
+
+    expect(within(dialogo).queryByLabelText(/Observación/)).toBeNull();
+    expect(confirmar).toBeEnabled();
+    fireEvent.click(confirmar);
+    await waitFor(() =>
+      expect(m.crearComentarioTecnico).toHaveBeenCalledWith(101, {
+        tipo_documento: "ANSES",
+        tiene_observaciones: "SI",
+        observacion_codigo: "ANSES_REGISTRA_OBRA_SOCIAL",
+      }),
+    );
+  });
+
+  it("la lista de respuestas precargadas no es más ancha que el campo", async () => {
+    preparar("tecnico", "ASIGNADO");
+    montar();
+    fireEvent.click(await screen.findByRole("button", { name: "Agregar comentario" }));
+
+    const dialogo = await screen.findByRole("dialog");
+    fireEvent.mouseDown(within(dialogo).getByLabelText(/Tipo de documento/));
+    fireEvent.click(await screen.findByRole("option", { name: "ANSES" }));
+    fireEvent.mouseDown(within(dialogo).getByLabelText("¿Tiene observaciones?"));
+    fireEvent.click(await screen.findByRole("option", { name: "Sí" }));
+    fireEvent.mouseDown(await within(dialogo).findByLabelText(/Respuesta precargada/));
+
+    // El menú de MUI fija min-width = ancho del campo. Con width 0 el papel no
+    // crece con el texto: queda del ancho del campo y las opciones largas bajan de línea.
+    const papel = (await screen.findByRole("listbox")).closest(".MuiPaper-root") as HTMLElement;
+    expect(getComputedStyle(papel).width).toBe("0px");
+  });
+
+  it("elegir «Otros» muestra el texto libre y lo exige", async () => {
+    preparar("tecnico", "ASIGNADO");
+    montar();
+    fireEvent.click(await screen.findByRole("button", { name: "Agregar comentario" }));
+
+    const dialogo = await screen.findByRole("dialog");
+    fireEvent.mouseDown(within(dialogo).getByLabelText(/Tipo de documento/));
+    fireEvent.click(await screen.findByRole("option", { name: "ANSES" }));
+    fireEvent.mouseDown(within(dialogo).getByLabelText("¿Tiene observaciones?"));
+    fireEvent.click(await screen.findByRole("option", { name: "Sí" }));
+    fireEvent.mouseDown(await within(dialogo).findByLabelText(/Respuesta precargada/));
+    fireEvent.click(await screen.findByRole("option", { name: "Otros" }));
+
+    const confirmar = within(dialogo).getByRole("button", { name: "Agregar comentario" });
+    expect(confirmar).toBeDisabled();
+    fireEvent.change(within(dialogo).getByRole("textbox", { name: /Observación/ }), { target: { value: " falta el dorso " } });
+    expect(confirmar).toBeEnabled();
+    fireEvent.click(confirmar);
+    await waitFor(() =>
+      expect(m.crearComentarioTecnico).toHaveBeenCalledWith(101, {
+        tipo_documento: "ANSES",
+        tiene_observaciones: "SI",
+        observacion_codigo: "OTROS",
+        observacion_libre: "falta el dorso",
+      }),
+    );
+  });
+
   it("no se ofrece cuando el estado del expediente no lo permite", async () => {
     preparar("tecnico", "RECEPCIONADO");
     montar();
@@ -327,6 +418,66 @@ describe("Legajo a subsanar, vista de la provincia", () => {
   });
 });
 
+describe("Subsanación RENAPER independiente", () => {
+  it("muestra una tarjeta de identidad separada y responde sin ocultar la técnica pendiente", async () => {
+    preparar("provincia", "ASIGNADO", {
+      revision_tecnico: "SUBSANAR",
+      subsanacion_enviada_en: null,
+      estado_validacion_renaper: 3,
+      subsanacion_tipo: "RENAPER",
+      subsanacion_motivo: "Texto RENAPER heredado que no debe duplicarse como técnico",
+      subsanacion_renaper_motivo: "Motivo RENAPER",
+      subsanacion_renaper_comentario: null,
+      subsanacion_renaper_archivo: null,
+      puede_responder_subsanacion_renaper: true,
+      tiene_subsanacion_tecnica_activa: true,
+      subsanacion_tecnica_motivo: "Motivo técnico independiente",
+    } as Partial<LegajoDetalle>);
+    montar();
+    await screen.findByRole("heading", { level: 1, name: "Mariela Acosta" });
+
+    const identidad = screen.getByRole("region", { name: "Subsanación RENAPER" });
+    expect(within(identidad).getByText("Motivo RENAPER")).toBeInTheDocument();
+    expect(within(identidad).getByText("Respuesta de la provincia")).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Observaciones" })).toHaveTextContent("Motivo técnico independiente");
+    expect(screen.queryByText("Texto RENAPER heredado que no debe duplicarse como técnico")).toBeNull();
+    expect(screen.getByText(/Próximo paso/)).toBeInTheDocument();
+
+    fireEvent.change(within(identidad).getByRole("textbox", { name: "Comentario de respuesta" }), {
+      target: { value: "Respuesta a RENAPER" },
+    });
+    fireEvent.click(within(identidad).getByRole("button", { name: "Enviar respuesta" }));
+    await waitFor(() =>
+      expect(m.responderRenaper).toHaveBeenCalledWith(101, {
+        comentario: "Respuesta a RENAPER",
+        archivo: undefined,
+      }),
+    );
+  });
+
+  it("RENAPER solo no dibuja una solicitud técnica ni un siguiente paso técnico genérico", async () => {
+    preparar("provincia", "ASIGNADO", {
+      revision_tecnico: "SUBSANAR",
+      subsanacion_enviada_en: null,
+      estado_validacion_renaper: 3,
+      subsanacion_tipo: "RENAPER",
+      subsanacion_motivo: "Motivo RENAPER heredado",
+      subsanacion_renaper_motivo: "Motivo RENAPER",
+      subsanacion_renaper_comentario: null,
+      subsanacion_renaper_archivo: null,
+      puede_responder_subsanacion_renaper: true,
+      tiene_subsanacion_tecnica_activa: false,
+      subsanacion_tecnica_motivo: null,
+    } as Partial<LegajoDetalle>);
+    montar();
+
+    const identidad = await screen.findByRole("region", { name: "Subsanación RENAPER" });
+    expect(within(identidad).getByText("Motivo RENAPER")).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Observaciones" })).toBeNull();
+    expect(screen.queryByText(/Próximo paso/)).toBeNull();
+  });
+});
+
 describe("Legajo en espera, vista de la provincia", () => {
   it("datos y documentación editable, con Eliminar legajo en el encabezado", async () => {
     preparar("provincia", "EN_ESPERA", { revision_tecnico: "PENDIENTE", archivos_ok: false, archivos: [
@@ -339,4 +490,45 @@ describe("Legajo en espera, vista de la provincia", () => {
     expect(container.querySelector('input[type="file"]')).not.toBeNull();
     expect(screen.getByText("Próximo paso: cargá la documentación que falta")).toBeInTheDocument();
   });
+});
+
+it("Nación ve el motivo técnico activo aparte del pedido posterior de RENAPER", async () => {
+  preparar("coordinacion", "ASIGNADO", {
+    revision_tecnico: "SUBSANAR",
+    estado_validacion_renaper: 3,
+    subsanacion_tipo: "RENAPER",
+    subsanacion_motivo: "Corregir la identidad",
+    subsanacion_renaper_motivo: "Corregir la identidad",
+    subsanacion_tecnica_motivo: "Completar la documentación técnica",
+    tiene_subsanacion_tecnica_activa: true,
+    puede_responder_subsanacion_renaper: false,
+  } as Partial<LegajoDetalle>);
+  montar();
+
+  const renaper = await screen.findByRole("region", { name: "Subsanación RENAPER" });
+  expect(within(renaper).getByText("Corregir la identidad")).toBeInTheDocument();
+  const tecnico = screen.getByRole("region", { name: "Historial de subsanación" });
+  expect(within(tecnico).getByText("Completar la documentación técnica")).toBeInTheDocument();
+  expect(within(tecnico).queryByText("Corregir la identidad")).not.toBeInTheDocument();
+});
+
+it("un pedido exclusivamente RENAPER no crea un evento técnico", async () => {
+  preparar("tecnico", "ASIGNADO", {
+    revision_tecnico: "SUBSANAR",
+    estado_validacion_renaper: 3,
+    subsanacion_solicitada_en: null,
+    subsanacion_enviada_en: null,
+    subsanacion_tipo: "RENAPER",
+    subsanacion_motivo: "Corregir la identidad",
+    subsanacion_renaper_motivo: "Corregir la identidad",
+    subsanacion_tecnica_motivo: null,
+    tiene_subsanacion_tecnica_activa: false,
+  } as Partial<LegajoDetalle>);
+  montar();
+
+  const renaper = await screen.findByRole("region", { name: "Subsanación RENAPER" });
+  expect(within(renaper).getByText("Corregir la identidad")).toBeInTheDocument();
+  const tecnico = screen.getByRole("region", { name: "Historial de subsanación" });
+  expect(within(tecnico).queryByText("Corregir la identidad")).not.toBeInTheDocument();
+  expect(within(tecnico).getByText("Todavía no se pidió ninguna subsanación.")).toBeInTheDocument();
 });

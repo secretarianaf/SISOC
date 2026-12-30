@@ -285,12 +285,11 @@ def test_asignar_tecnico_with_id_and_user(mocker):
     mocker.patch(
         "celiaquia.services.expediente_service.User.objects.get", return_value=tecnico
     )
-    mocker.patch(
-        "celiaquia.models.AsignacionTecnico.objects.get_or_create",
-        return_value=(SimpleNamespace(), True),
+    asignar = mocker.patch(
+        "celiaquia.services.asignacion_service.AsignacionService.asignar_tecnico",
+        return_value=SimpleNamespace(expediente=exp),
     )
-    set_estado = mocker.patch("celiaquia.services.expediente_service._set_estado")
 
     out = module.ExpedienteService.asignar_tecnico(exp, tecnico=1, usuario="u")
     assert out is exp
-    assert set_estado.called
+    asignar.assert_called_once_with(exp, tecnico, "u")

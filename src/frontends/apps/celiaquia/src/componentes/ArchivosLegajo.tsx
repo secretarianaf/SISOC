@@ -52,8 +52,8 @@ export function ArchivosLegajo({
       api.legajos.subirArchivo(legajoId, archivo, slot),
     onSuccess: () => {
       setErrorSlot(null);
-      // El legajo cambia `archivos_ok`, que es lo que habilita el envío.
-      queryClient.invalidateQueries({ queryKey: ["expediente", expedienteId, "legajos"] });
+      // Refresca la lista (`archivos_ok` habilita el envío) y el detalle del legajo.
+      queryClient.invalidateQueries({ queryKey: ["expediente", expedienteId] });
     },
     onError: (e, { slot }) => setErrorSlot({ slot, mensaje: mensajeDeError(e) }),
   });

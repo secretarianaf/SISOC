@@ -12,6 +12,7 @@ from django.views.generic import ListView
 from django.utils.decorators import method_decorator
 
 from core.models import Provincia
+from celiaquia.mensajes import texto_de_error
 from celiaquia.models import PagoExpediente
 from celiaquia.forms import PagoRespuestaUploadForm
 from celiaquia.services.pago_service import PagoService
@@ -53,7 +54,7 @@ class PagoExpedienteCreateView(View):
                 provincia=provincia, usuario=request.user
             )
         except ValidationError as ve:
-            messages.error(request, str(ve))
+            messages.error(request, texto_de_error(ve))
             return redirect("cupo_provincia_detail", provincia_id=provincia.id)
         except Exception as e:
             logger.error("Error al crear expediente de pago: %s", e, exc_info=True)
@@ -96,7 +97,7 @@ class PagoExpedienteDetailView(View):
                 f"Respuesta procesada. Validados: {stats['validados']} — Excluidos: {stats['excluidos']}.",
             )
         except ValidationError as ve:
-            messages.error(request, str(ve))
+            messages.error(request, texto_de_error(ve))
         except Exception as e:
             logger.error("Error al procesar respuesta de pago: %s", e, exc_info=True)
             messages.error(request, "No se pudo procesar la respuesta.")

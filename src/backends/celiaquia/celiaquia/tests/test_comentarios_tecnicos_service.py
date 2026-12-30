@@ -49,7 +49,7 @@ def fixture_tecnico():
 
 @pytest.fixture(name="legajo")
 def fixture_legajo(tecnico):
-    estado_exp = EstadoExpediente.objects.create(nombre="EST_EXP_CT")
+    estado_exp = EstadoExpediente.objects.get_or_create(nombre="ASIGNADO")[0]
     estado_legajo = EstadoLegajo.objects.create(nombre="EST_LEG_CT")
     expediente = Expediente.objects.create(usuario_provincia=tecnico, estado=estado_exp)
     ciudadano = Ciudadano.objects.create(

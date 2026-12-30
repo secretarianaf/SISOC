@@ -28,11 +28,15 @@
                           enctype="multipart/form-data"
                           data-un-solo-envio="Guardando…">
                         {% csrf_token %}
+                        {% if not view.object %}
+                            <input type="hidden" name="preview_token" value="" />
+                            <p id="preview-help" class="form-text" role="status">Previsualizá el Excel seleccionado antes de guardar.</p>
+                        {% endif %}
                         <div class="mb-3">{{ form.numero_expediente|as_crispy_field }}</div>
                         <div class="mb-3">{{ form.observaciones|as_crispy_field }}</div>
                         <div class="mb-3">{{ form.excel_masivo|as_crispy_field }}</div>
                         <!-- Contenedor de error para la previsualización -->
-                        <div id="preview-error" class="text-danger mt-2"></div>
+                        <div id="preview-error" class="text-danger mt-2" role="status"></div>
                         <div class="d-flex justify-content-between mt-3">
                             <div class="d-flex gap-2">
                                 <button type="button"
@@ -46,7 +50,11 @@
                             <div class="d-flex gap-2">
                                 <a class="btn btn-outline-primary"
                                    href="{% url 'expediente_plantilla_excel' %}">Descargar plantilla</a>
-                                <button type="submit" class="btn btn-success">Guardar</button>
+                                <button type="submit"
+                                        class="btn btn-success"
+                                        {% if not view.object %}disabled aria-describedby="preview-help"{% endif %}>
+                                    Guardar
+                                </button>
                                 <a href="{% url 'expediente_list' %}" class="btn btn-secondary">Cancelar</a>
                             </div>
                         </div>

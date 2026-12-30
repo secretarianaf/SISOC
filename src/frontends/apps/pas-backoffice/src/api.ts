@@ -150,6 +150,11 @@ export async function exportarTokens() {
   descargarBlob(response.data, filename);
 }
 
+export async function descargarPlantillaTitulares() {
+  const response = await client.get<Blob>("web/pas/titulares/importar/plantilla/", { responseType: "blob" });
+  descargarBlob(response.data, "plantilla_titulares_pas.xlsx");
+}
+
 export async function importarSintys(archivo: File) {
   const body = new FormData();
   body.append("archivo", archivo);

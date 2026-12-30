@@ -24,10 +24,10 @@ y boton (texto del botón). Los números de los pasos y la vista previa los pone
             <input type="hidden" name="next" value="{{ request.get_full_path }}" />
             <div class="adm-paso">
                 <div class="adm-paso-titulo" id="{{ p }}-per-t">
-                    <span class="adm-num"></span><span>Personas<span class="adm-sub">Buscalas o pegá una lista.</span></span>
+                    <span class="adm-num"></span><span>Usuarios<span class="adm-sub">Buscalos o pegá una lista.</span></span>
                 </div>
                 <div>
-                    <label class="visually-hidden" for="{{ f.usuarios.id_for_label }}">Personas</label>
+                    <label class="visually-hidden" for="{{ f.usuarios.id_for_label }}">Usuarios</label>
                     {{ f.usuarios }}
                     {% for e in f.usuarios.errors %}<p class="text-danger small mb-0">{{ e }}</p>{% endfor %}
                     {% include "dashboard_pegar_usuarios.html" with id_pegar=p|add:"-pegar-usuarios" %}
@@ -37,7 +37,7 @@ y boton (texto del botón). Los números de los pasos y la vista previa los pone
         {% if f.audiencia %}
             <div class="adm-paso">
                 <div class="adm-paso-titulo" id="{{ p }}-aud-t">
-                    <span class="adm-num"></span><span>Audiencia<span class="adm-sub">Todas sus personas lo reciben.</span></span>
+                    <span class="adm-num"></span><span>Audiencia<span class="adm-sub">Todos sus usuarios lo reciben.</span></span>
                 </div>
                 <div>
                     <div class="adm-lista" role="radiogroup" aria-labelledby="{{ p }}-aud-t">

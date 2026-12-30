@@ -27,7 +27,7 @@
           href="{% static 'custom/css/comedorFormModerno.css' %}" />
     <div class="comedor-list-container adm-tab">
         <p class="adm-intro">
-            {{ n_personas }} {{ n_personas|pluralize:"persona,personas" }} · da acceso a {{ n_tableros }} {{ n_tableros|pluralize:"tablero,tableros" }}. Lo que da se suma a lo que cada persona ya tiene.
+            {{ n_personas }} {{ n_personas|pluralize:"usuario,usuarios" }} · da acceso a {{ n_tableros }} {{ n_tableros|pluralize:"tablero,tableros" }}. Lo que da se suma a lo que cada usuario ya tiene.
         </p>
         {% if error_operacion %}<div class="alert alert-danger" role="alert">{{ error_operacion }}</div>{% endif %}
         <section class="card mb-4" aria-labelledby="f-tab">
@@ -43,7 +43,7 @@
             <div class="card-body">
                 <div class="adm-sumar-panel p-4" id="f-tab-panel" hidden>
                     <p class="adm-sub mb-3">
-                        Para tableros que todavía no da. Los que ya da se cambian con el lápiz. Afecta a todas las personas de la audiencia.
+                        Para tableros que todavía no da. Los que ya da se cambian con el lápiz. Afecta a todos los usuarios de la audiencia.
                     </p>
                     {% include "dashboard_formulario_lote.html" with formulario_lote=formulario_concesion titulo_tableros="Los que ya da se cambian con el lápiz." boton="Sumar tablero" %}
                 </div>
@@ -82,7 +82,7 @@
                                                         data-nacional="{% if e.nacional %}1{% endif %}"
                                                         data-provincias="{{ e.provincias }}"
                                                         data-cdis="{{ e.cdis }}"
-                                                        data-por-audiencia="Afecta a {{ n_personas }} {{ n_personas|pluralize:'persona,personas' }} de la audiencia {{ audiencia.nombre }}."
+                                                        data-por-audiencia="Afecta a {{ n_personas }} {{ n_personas|pluralize:'usuario,usuarios' }} de la audiencia {{ audiencia.nombre }}."
                                                         title="Editar"
                                                         aria-label="Editar acceso a {{ item.tablero.nombre }}">
                                                     <i class="fas fa-pen" aria-hidden="true"></i>
@@ -94,7 +94,7 @@
                                                 <input type="hidden" name="tablero" value="{{ item.tablero.pk }}" />
                                                 <button type="submit"
                                                         class="btn btn-sm adm-ico adm-ico-quitar"
-                                                        data-adm-quitar="{{ item.tablero.nombre }} de la audiencia {{ audiencia.nombre }} ({{ item.alcance }}). Afecta a {{ n_personas }} {{ n_personas|pluralize:'persona,personas' }}"
+                                                        data-adm-quitar="{{ item.tablero.nombre }} de la audiencia {{ audiencia.nombre }} ({{ item.alcance }}). Afecta a {{ n_personas }} {{ n_personas|pluralize:'usuario,usuarios' }}"
                                                         title="Quitar"
                                                         aria-label="Quitar {{ item.tablero.nombre }} de la audiencia">
                                                     <i class="fas fa-trash-alt" aria-hidden="true"></i>
@@ -114,13 +114,13 @@
         </section>
         <section class="card mb-4" aria-labelledby="f-miem">
             <div class="card-header adm-con-accion">
-                <h2 class="card-title" id="f-miem">Personas</h2>
+                <h2 class="card-title" id="f-miem">Usuarios</h2>
                 <button type="button"
                         class="adm-sumar-btn"
                         data-adm-sumar
                         aria-expanded="false"
                         aria-controls="f-miem-panel"
-                        {% if formulario_miembro.errors %}data-adm-reabrir{% endif %}>Sumar personas</button>
+                        {% if formulario_miembro.errors %}data-adm-reabrir{% endif %}>Sumar usuarios</button>
             </div>
             <div class="card-body">
                 <div class="adm-sumar-panel p-4" id="f-miem-panel" hidden>
@@ -148,7 +148,7 @@
                         <table class="table table-striped align-middle mb-0">
                             <thead>
                                 <tr>
-                                    <th scope="col">Persona</th>
+                                    <th scope="col">Usuario</th>
                                     <th scope="col">Email</th>
                                     <th scope="col">
                                         <span class="visually-hidden">Acciones</span>
@@ -173,7 +173,7 @@
                                                     <button type="submit"
                                                             class="btn btn-sm adm-ico adm-ico-quitar"
                                                             data-adm-quitar="{% firstof persona.get_full_name persona.username %} de {{ audiencia.nombre }}"
-                                                            data-adm-quitar-titulo="¿Sacar a esta persona de la audiencia?"
+                                                            data-adm-quitar-titulo="¿Sacar a este usuario de la audiencia?"
                                                             data-adm-quitar-nota="Si tiene el mismo tablero por otro lado, lo sigue viendo."
                                                             title="Quitar de la audiencia"
                                                             aria-label="Quitar de la audiencia a {% firstof persona.get_full_name persona.username %}">
@@ -187,9 +187,9 @@
                             </tbody>
                         </table>
                     </div>
-                    {% include "dashboard_adm_paginado.html" with pagina=miembros rotulo="personas" %}
+                    {% include "dashboard_adm_paginado.html" with pagina=miembros rotulo="usuarios" %}
                 {% else %}
-                    <p class="adm-vacio mb-0">La audiencia no tiene personas. Usá “Sumar personas”.</p>
+                    <p class="adm-vacio mb-0">La audiencia no tiene usuarios. Usá “Sumar usuarios”.</p>
                 {% endif %}
             </div>
         </section>

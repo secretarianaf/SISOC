@@ -75,3 +75,14 @@ def test_eliminar_expediente_inexistente_es_idempotente():
     payload = json.loads(response.content)
     assert payload["success"] is True
     assert payload["already_deleted"] is True
+
+
+def test_ruta_de_eliminacion_conserva_respuesta_idempotente(client, superuser):
+    """La guarda de Finalizado no cambia una baja repetida o inexistente."""
+    client.force_login(superuser)
+    url = "/celiaquia/expedientes/999999/eliminar/"
+
+    response = client.delete(url)
+
+    assert response.status_code == 200
+    assert response.json()["already_deleted"] is True

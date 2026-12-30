@@ -702,8 +702,9 @@ def test_expediente_detail_muestra_motivo_subsanacion_solicitada(client):
 
     assert response.status_code == 200
     content = response.content.decode()
-    assert "Subsanación por documentación solicitada" in content
-    # No debe quedar el texto genérico cuando hay un tipo seleccionado.
+    assert 'aria-label="Subsanación RENAPER"' in content
+    assert "Motivo registrado: Documentación" in content
+    assert "Falta el certificado médico" in content
     assert "Subsanación solicitada" not in content
 
 

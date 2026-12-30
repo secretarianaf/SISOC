@@ -12,6 +12,7 @@
         <td data-periodo="{{ expediente.periodo_pago|default:'' }}">
             {{ expediente.periodo_pago |default_if_none:"Sin informacion" }}
         </td>
+        <td data-tipo-lote="{{ expediente.tipo_lote }}">{{ expediente.get_tipo_lote_display }}</td>
         <td data-cuit="{{ expediente.cuit|default:'' }}">
             {{ expediente.usuario.username |default_if_none:"Sin informacion" }}
         </td>
@@ -46,6 +47,6 @@
     </tr>
 {% empty %}
     <tr>
-        <td colspan="9" class="text-center text-muted py-4">No hay expedientes disponibles.</td>
+        <td colspan="10" class="text-center text-muted py-4">No hay expedientes disponibles.</td>
     </tr>
 {% endfor %}

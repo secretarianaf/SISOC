@@ -51,9 +51,24 @@ Antes de incorporar un entorno, Infra debe comparar el vhost y el snippet PWA ef
 
 La regla existente para `/media/cdi/` en la referencia de produccion no debe activarse sin completar la remediacion y verificacion documentadas en [comandos de administracion](../comandos_administracion.md). No cerrar `/media/documentacion/`; sigue siendo utilizada por Comedores. La proteccion de CDF se refiere a `/media/centrodefamilia/cargas_masivas/` y no debe confundirse con otras rutas de CDF.
 
+Los documentos de Dispositivos (`/media/dispositivos/`) se sirven solo por la ruta autorizada `/dispositivos/<pk>/documentacion/<campo>/`, que aplica permiso y alcance territorial (#3068). La aplicacion ya no enlaza `/media/dispositivos/`, de modo que el bloqueo puede activarse en cualquier orden respecto del deploy; hasta activarlo, quien conozca la URL directa puede seguir leyendo esos archivos.
+
 Para probar sin hosts reales: `python src/backends/kernel/tests/test_nginx_docker_contract.py`. El test genera certificados temporales y usa contenedores sin red con archivos sinteticos; no acredita el estado de ningun servidor.
 
 Los deploys no comparan, instalan ni recargan Nginx. Estas referencias no prueban la configuración activa; cualquier cambio en servidores requiere revisión y autorización separadas.
+
+## Límite para el formulario de DDJJ PAS
+
+Las referencias de producción, homologación y QA reservan una zona por entorno
+para `/pas/ddjj/formulario/`. Esta zona admite 20 solicitudes por segundo por
+IP y una ráfaga de 200 solicitudes excedentes sin demora. Nginx responde
+`429` al rebasar la ráfaga. Aplica al formulario y a las rutas de datos,
+municipios y envío de ambas versiones. Los demás módulos siguen usando sus
+reglas de tráfico. Una respuesta `429` del proxy deja disponible el enlace.
+
+Al comparar con el vhost efectivo, Infra debe comprobar que `$remote_addr`
+identifique al cliente. Si hay un proxy delante, la IP reenviada debe provenir
+de un intermediario de confianza.
 
 ## Límite de solicitudes (limit_req)
 

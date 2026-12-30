@@ -13,8 +13,11 @@ Each endpoint runs the native view itself (``DispositivoListView``,
 ``DispositivoDetailView``, ``DispositivoMapView``: scope, search, advanced
 filters, pagination, object rule), so it cannot drift from the HTML page; this
 module only projects that context to JSON (contract DS01-DS02, #2785).
-Read-only: GET/HEAD only. The location lookup keeps its existing effect (it may
-persist a definitive Georef result and caches it), exactly as the native GET.
+Read-only: GET/HEAD only, except the logical baja and reactivation POSTs
+(``<pk>/dar-de-baja/`` and ``<pk>/reactivar/``, RN-18), which follow the native
+delete rule (ANY ``delete_dispositivo``, scope 404) and the services of
+``services.py``. The location lookup keeps its existing effect (it may persist
+a definitive Georef result and caches it), exactly as the native GET.
 """
 
 from urllib.parse import quote
@@ -35,8 +38,20 @@ from core.decorators import _has_all_permissions, _has_any_permissions
 from core.pagination import build_compact_page_range
 from core.web_gate import WebGatePermission
 
-from .services import apply_dispositivos_scope, get_dispositivos_queryset
-from .services import geolocate_dispositivo
+from .models import Dispositivo
+from .services import (
+    NO_UBICADOS,
+    UBICACION_ETIQUETAS,
+    BajaBloqueadaError,
+    annotate_operativos_datacalle,
+    apply_dispositivos_scope,
+    cambiar_estado_dispositivo,
+    estado_de_baja,
+    estado_de_ubicacion,
+    geolocate_dispositivo,
+    get_dispositivos_queryset,
+    resumen_por_estado,
+)
 from .views import (
     DispositivoDeleteView,
     DispositivoDetailView,
@@ -133,6 +148,8 @@ def _options(context, user):
         "urls": {"list": context["filters_action"], "reset": context["reset_url"]},
         "can_change": user.has_perm("dispositivos.change_dispositivo"),
         "can_delete": user.has_perm("dispositivos.delete_dispositivo"),
+        # Dar de baja y Reactivar usan la misma regla que la eliminación.
+        "can_dar_de_baja": user.has_perm("dispositivos.delete_dispositivo"),
     }
 
 
@@ -145,6 +162,53 @@ def _list_context(request, view_class):
         raise NotFound(INVALID_PAGE) from exc
 
 
+def _plazas(dispositivo):
+    if not dispositivo.capacidad_total_plazas:
+        return None
+    return str(dispositivo.get_capacidad_total_plazas_display())
+
+
+def _tipo_gestion(dispositivo):
+    """Gestión label; "Otra" shows the free text when it was loaded."""
+    otra = (dispositivo.tipo_gestion_otra or "").strip()
+    if dispositivo.tipo_gestion == Dispositivo.TipoGestion.OTRA and otra:
+        return otra
+    return str(dispositivo.get_tipo_gestion_display())
+
+
+def _domicilio(dispositivo):
+    """ "Calle altura" of the row, or ``None`` when neither part was loaded."""
+    domicilio = f"{dispositivo.calle} {dispositivo.altura}".strip()
+    return domicilio or None
+
+
+def _estado(dispositivo):
+    return {
+        "estado": dispositivo.estado,
+        "estado_display": str(dispositivo.get_estado_display()),
+    }
+
+
+def _urls_estado(dispositivo):
+    return {
+        "dar_de_baja": reverse("web_dispositivos_dar_de_baja", args=[dispositivo.pk]),
+        "reactivar": reverse("web_dispositivos_reactivar", args=[dispositivo.pk]),
+    }
+
+
+def _anotar_operativos(dispositivos):
+    """Operativos de DataCalle vigentes de la página en una sola consulta."""
+    dispositivos = list(dispositivos)
+    conteos = dict(
+        annotate_operativos_datacalle(
+            Dispositivo.objects.filter(pk__in=[d.pk for d in dispositivos])
+        ).values_list("pk", "operativos_datacalle")
+    )
+    for dispositivo in dispositivos:
+        dispositivo.operativos_datacalle = conteos.get(dispositivo.pk, 0)
+    return dispositivos
+
+
 def _fila(dispositivo):
     return {
         "id": dispositivo.pk,
@@ -152,10 +216,20 @@ def _fila(dispositivo):
         "tipo_dispositivo_display": str(dispositivo.get_tipo_dispositivo_display()),
         "provincia": rendered(dispositivo.provincia),
         "municipio": rendered(dispositivo.municipio),
+        "tipo_gestion_display": _tipo_gestion(dispositivo),
+        "modalidad_funcionamiento_display": str(
+            dispositivo.get_modalidad_funcionamiento_display()
+        ),
+        "domicilio": _domicilio(dispositivo),
+        "plazas": _plazas(dispositivo),
+        **_estado(dispositivo),
+        **estado_de_baja(dispositivo),
+        "ubicacion": estado_de_ubicacion(dispositivo),
         "urls": {
             "detail": reverse("dispositivos_detalle", args=[dispositivo.pk]),
             "edit": reverse("dispositivos_editar", args=[dispositivo.pk]),
             "delete": reverse("dispositivos_eliminar", args=[dispositivo.pk]),
+            **_urls_estado(dispositivo),
         },
     }
 
@@ -176,8 +250,15 @@ class DispositivoListWebView(DispositivosWebView):
                 "filters": {
                     "busqueda": request.GET.get("busqueda", ""),
                     "filters": request.GET.get("filters", ""),
+                    "estado": request.GET.get("estado", ""),
                 },
-                "results": [_fila(item) for item in context["dispositivos"]],
+                # Chips Todos/Activos/Baja: conteo sobre el alcance del usuario.
+                "resumen": resumen_por_estado(
+                    apply_dispositivos_scope(Dispositivo.objects.all(), user)
+                ),
+                "results": [
+                    _fila(item) for item in _anotar_operativos(context["dispositivos"])
+                ],
                 "is_paginated": bool(context["is_paginated"]),
                 "has_next": page.has_next(),
                 "has_previous": page.has_previous(),
@@ -262,6 +343,27 @@ class DispositivoDetailWebView(DispositivosWebView):
                         if dispositivo.updated_at
                         else None
                     ),
+                    "plazas": _plazas(dispositivo),
+                },
+                "domicilio": _domicilio(dispositivo),
+                **_estado(dispositivo),
+                "fecha_baja": (
+                    date_filter(timezone.localtime(dispositivo.fecha_baja), "d/m/Y")
+                    if dispositivo.fecha_baja
+                    else None
+                ),
+                **estado_de_baja(dispositivo),
+                "can_dar_de_baja": user.has_perm("dispositivos.delete_dispositivo"),
+                "ubicacion": estado_de_ubicacion(dispositivo),
+                "ubicacion_etiquetas": UBICACION_ETIQUETAS,
+                "urls": {
+                    **_urls_estado(dispositivo),
+                    # La consulta en vivo (``unavailable`` = 503) pide el mapa.
+                    "ubicacion": (
+                        reverse("web_dispositivos_ubicacion", args=[dispositivo.pk])
+                        if user.has_perm("dispositivos.ver_mapa_dispositivo")
+                        else None
+                    ),
                 },
                 "can_change": user.has_perm("dispositivos.change_dispositivo"),
                 "edit_url": reverse("dispositivos_editar", args=[dispositivo.pk]),
@@ -304,6 +406,58 @@ class DispositivoEliminarWebView(DispositivosWebView):
         )
 
 
+# --- Baja lógica y reactivación (RN-18, RN-06) -------------------------------
+
+
+class _DispositivoEstadoWebView(DispositivosWebView):
+    """POST de baja o reactivación: misma regla y alcance que la eliminación.
+
+    Idempotente (``cambiado`` false y nivel ``info`` si ya estaba en ese
+    estado). Una baja bloqueada por operativos de DataCalle responde 409 con
+    el motivo que muestra el Tooltip.
+    """
+
+    permission_classes = [WebGatePermission, DeleteDispositivo]
+    http_method_names = ["post"]
+    accion = ""
+
+    def post(self, request, pk):
+        queryset = apply_dispositivos_scope(get_dispositivos_queryset(), request.user)
+        dispositivo = queryset.filter(pk=pk).first()
+        if dispositivo is None:
+            raise NotFound()
+        try:
+            cambiado, mensaje, nivel = cambiar_estado_dispositivo(
+                dispositivo, self.accion
+            )
+        except BajaBloqueadaError as exc:
+            return Response(
+                {"detail": exc.motivo, "motivo_baja_bloqueada": exc.motivo},
+                status=409,
+            )
+        return Response(
+            {
+                "id": dispositivo.pk,
+                **_estado(dispositivo),
+                "cambiado": cambiado,
+                "message": mensaje,
+                "level": nivel,
+            }
+        )
+
+
+class DispositivoDarDeBajaWebView(_DispositivoEstadoWebView):
+    """``POST /api/web/dispositivos/<pk>/dar-de-baja/``."""
+
+    accion = "baja"
+
+
+class DispositivoReactivarWebView(_DispositivoEstadoWebView):
+    """``POST /api/web/dispositivos/<pk>/reactivar/`` (sin diálogo, F-7)."""
+
+    accion = "reactivar"
+
+
 # --- Map (``dispositivos_map.html``) -------------------------------------------
 
 
@@ -316,9 +470,16 @@ class DispositivoMapWebView(DispositivosWebView):
         context = _list_context(request, DispositivoMapView)
         devices = []
         for device, item in zip(context["dispositivos"], context["map_devices"]):
+            # "Un dispositivo no ubicado no aparece en el mapa": se quitan los
+            # que Georef ya resolvió como ambiguos o sin coincidencia. Los
+            # pendientes quedan: el mapa los resuelve con ``location_url``.
+            if item["location"] and item["location"]["status"] in NO_UBICADOS:
+                continue
             devices.append(
                 {
                     **item,
+                    "plazas": _plazas(device),
+                    **_estado(device),
                     "municipio": rendered(device.municipio),
                     "street": f"{rendered(device.calle)} {rendered(device.altura)}",
                     "location_url": reverse(

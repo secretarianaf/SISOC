@@ -59,6 +59,8 @@ def _flag(activas, build, pas_build=None):
 def build_fixture(tmp_path):
     (tmp_path / "assets").mkdir()
     (tmp_path / "index.html").write_text(INDEX, encoding="utf-8")
+    # Segunda página del build de apps/sisoc: la Encuesta de satisfacción de CDI.
+    (tmp_path / "encuesta-cdi.html").write_text(INDEX, encoding="utf-8")
     (tmp_path / "assets" / "app-1.js").write_text("console.log(1);", encoding="utf-8")
     return tmp_path
 

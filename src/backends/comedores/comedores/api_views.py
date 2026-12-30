@@ -4,9 +4,11 @@ import calendar
 import logging
 import re
 import subprocess
+from contextvars import copy_context
 from datetime import date, time
 from pathlib import Path
 
+from auditlog.context import auditlog_value, set_actor
 from django.apps import apps
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.files.base import ContentFile
@@ -29,6 +31,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
 from admisiones.models.admisiones import InformeTecnico
+from audittrail.context import audit_context
 from comedores.api_serializers import (
     APROBADAS_FIELDS,
     ComedorDetailSerializer,
@@ -76,6 +79,7 @@ from relevamientos.models import ClasificacionComedor, Relevamiento
 from rendicioncuentasfinal.models import DocumentoRendicionFinal
 from rendicioncuentasmensual.models import DocumentacionAdjunta, RendicionCuentaMensual
 from rendicioncuentasmensual.services import (
+    PresentacionRendicionNoHabilitada,
     RendicionCuentaMensualService,
     inferir_linea_programatica,
 )
@@ -1944,24 +1948,49 @@ class ComedorDetailViewSet(
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        rendicion = (
-            self._get_rendiciones_detail_queryset(comedor)
-            .filter(id=rendicion_id)
-            .first()
-        )
-        if not rendicion:
-            raise Http404("Rendición no encontrada.")
+        with transaction.atomic():
+            rendiciones_del_comedor = (
+                RendicionCuentaMensualService.obtener_rendiciones_cuentas_mensuales(
+                    comedor
+                )
+            )
+            rendicion = (
+                RendicionCuentaMensual.objects.select_for_update()
+                .filter(id=rendicion_id, id__in=rendiciones_del_comedor.values("id"))
+                .first()
+            )
+            if not rendicion:
+                raise Http404("Rendición no encontrada.")
 
-        try:
-            RendicionCuentaMensualService.presentar_rendicion_mobile(
-                rendicion,
-                actor=request.user,
-            )
-        except ValidationError as exc:
-            return Response(
-                {"detail": self._format_validation_error(exc)},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
+            def presentar_con_actor():
+                # django-auditlog 3.2 no restaura el contexto al salir de set_actor.
+                # La copia conserva el contexto del middleware al terminar la vista.
+                contexto = auditlog_value.get({})
+                with (
+                    set_actor(
+                        request.user,
+                        remote_addr=contexto.get("remote_addr"),
+                        remote_port=contexto.get("remote_port"),
+                    ),
+                    audit_context(actor=request.user),
+                ):
+                    RendicionCuentaMensualService.presentar_rendicion_mobile(
+                        rendicion,
+                        actor=request.user,
+                    )
+
+            try:
+                copy_context().run(presentar_con_actor)
+            except PresentacionRendicionNoHabilitada as exc:
+                return Response(
+                    {"detail": str(exc), "estado": rendicion.estado},
+                    status=status.HTTP_409_CONFLICT,
+                )
+            except ValidationError as exc:
+                return Response(
+                    {"detail": self._format_validation_error(exc)},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
 
         return Response(
             {"detail": "Rendición presentada."},

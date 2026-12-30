@@ -16,11 +16,14 @@ const TITULAR: Field[] = [
   { name: "calle", label: "Calle", required: true }, { name: "altura", label: "Altura", required: true }, { name: "codigo_postal", label: "Código Postal", required: true },
 ];
 const RESPONSABLE: Field[] = [
-  { name: "apellido_responsable", label: "Apellido Responsable" }, { name: "nombre_responsable", label: "Nombre Responsable" },
-  { name: "documento_responsable", label: "CUIL Responsable" }, { name: "fecha_nacimiento_responsable", label: "Fecha Nac. Responsable" },
-  { name: "sexo_responsable", label: "Sexo Responsable", options: "sexos" }, { name: "telefono_responsable", label: "Teléfono Responsable" },
+  { name: "apellido_responsable", label: "Apellido Responsable", required: true }, { name: "nombre_responsable", label: "Nombre Responsable", required: true },
+  { name: "documento_responsable", label: "CUIL Responsable", required: true }, { name: "fecha_nacimiento_responsable", label: "Fecha Nac. Responsable", required: true },
+  { name: "sexo_responsable", label: "Sexo Responsable", required: true, options: "sexos" },
+  { name: "nacionalidad_responsable", label: "Nacionalidad Responsable", required: true, options: "nacionalidades" },
+  { name: "municipio_responsable", label: "Municipio Responsable", required: true, options: "municipios" },
+  { name: "localidad_responsable", label: "Localidad Responsable", required: true, options: "localidades" },
+  { name: "telefono_responsable", label: "Teléfono Responsable" },
   { name: "email_responsable", label: "Email Responsable", type: "email" }, { name: "domicilio_responsable", label: "Domicilio Responsable" },
-  { name: "localidad_responsable", label: "Localidad Responsable", options: "localidades" },
 ];
 /** Native autosave delay (`programarGuardado` in static/custom/js/registros_erroneos.js). */
 const AUTOSAVE_DELAY_MS = 500;
@@ -68,6 +71,8 @@ function RegistroForm({ registro, catalogos, values, invalid, status, disabled, 
   registro: Registro; catalogos: Catalogos | null; values: Values | undefined; invalid: string[]; status: Notice | undefined;
   disabled: boolean; onEdit: (values: Values, field: string) => void; onRetry: () => void;
 }) {
+  const responsableRequerido = registro.responsable_requerido
+    || RESPONSABLE.some((field) => Boolean(values?.[field.name]?.trim()));
   const input = (field: Field, required: boolean) => {
     const options = optionsFor(field, catalogos);
     const isInvalid = invalid.includes(field.name);
@@ -85,7 +90,7 @@ function RegistroForm({ registro, catalogos, values, invalid, status, disabled, 
     <fieldset disabled={disabled} style={{ display: "contents" }}>
       {TITULAR.map((field) => input(field, Boolean(field.required)))}
       <h4>Datos del responsable</h4>
-      {RESPONSABLE.map((field) => input(field, registro.responsable_requerido))}
+      {RESPONSABLE.map((field) => input(field, Boolean(field.required && responsableRequerido)))}
     </fieldset>
     <p><small><strong>Nota:</strong> Los campos se guardan automáticamente al cambiar. Luego usa &quot;Reprocesar Todos&quot; para crear los legajos.</small></p>
     {status && <p className={`ed-alert ed-${status.tone}`} role={status.tone === "danger" ? "alert" : "status"}>{status.text}</p>}
@@ -93,7 +98,7 @@ function RegistroForm({ registro, catalogos, values, invalid, status, disabled, 
   </form>;
 }
 
-export function RegistrosErroneos({ registros, catalogos, reprocesarUrl, run, disabled }: { registros: Registro[]; catalogos: Catalogos | null; reprocesarUrl: string | null; run: Run; disabled: boolean }) {
+export function RegistrosErroneos({ registros, catalogos, reprocesarUrl, run, disabled, readOnly = false }: { registros: Registro[]; catalogos: Catalogos | null; reprocesarUrl: string | null; run: Run; disabled: boolean; readOnly?: boolean }) {
   const [open, setOpen] = useState<number | null>(null);
   // Edits outlive the collapsible form so closing it never drops unsaved values.
   const [edits, setEdits] = useState<Record<number, Values>>({});
@@ -173,8 +178,8 @@ export function RegistrosErroneos({ registros, catalogos, reprocesarUrl, run, di
   };
 
   return <section className="ed-panel" aria-labelledby="ed-registros">
-    <div className="ed-row"><h2 id="ed-registros">Registros con Errores ({registros.length})</h2>{reprocesarUrl && <button type="button" disabled={disabled} onClick={reprocesar}>Reprocesar Todos</button>}</div>
-    <div className="ed-scroll" tabIndex={0} role="region" aria-label="Registros con errores"><table><thead><tr><th scope="col">Fila</th><th scope="col">Datos</th><th scope="col">Error</th><th scope="col">Acciones</th></tr></thead>
+    <div className="ed-row"><h2 id="ed-registros">Registros con Errores ({registros.length})</h2>{!readOnly && reprocesarUrl && <button type="button" disabled={disabled} onClick={reprocesar}>Reprocesar Todos</button>}</div>
+    <div className="ed-scroll" tabIndex={0} role="region" aria-label="Registros con errores"><table><thead><tr><th scope="col">Fila</th><th scope="col">Datos</th><th scope="col">Error</th>{!readOnly && <th scope="col">Acciones</th>}</tr></thead>
       <tbody>{registros.map((registro) => <Fragment key={registro.id}>
         <tr>
           <td>{registro.fila}</td>
@@ -182,10 +187,10 @@ export function RegistrosErroneos({ registros, catalogos, reprocesarUrl, run, di
             {registro.datos_raw.documento && <div><strong>CUIL:</strong> {registro.datos_raw.documento}</div>}{registro.datos_raw.fecha_nacimiento && <div><strong>F.Nac:</strong> {registro.datos_raw.fecha_nacimiento}</div>}
             {(registro.datos_raw.apellido_responsable || registro.datos_raw.nombre_responsable) && <span className="ed-chip">Con Responsable</span>}</small></td>
           <td><small className="ed-error">{registro.mensaje_error}</small></td>
-          <td><button type="button" aria-expanded={open === registro.id} onClick={() => setOpen(open === registro.id ? null : registro.id)}>Editar</button>
-            <button type="button" disabled={disabled} onClick={() => void eliminar(registro)} aria-label={`Eliminar registro de la fila ${registro.fila}`}>Eliminar</button></td>
+          {!readOnly && <td><button type="button" aria-expanded={open === registro.id} onClick={() => setOpen(open === registro.id ? null : registro.id)}>Editar</button>
+            <button type="button" disabled={disabled} onClick={() => void eliminar(registro)} aria-label={`Eliminar registro de la fila ${registro.fila}`}>Eliminar</button></td>}
         </tr>
-        {open === registro.id && <tr key={`${registro.id}-form`}><td colSpan={4}>
+        {!readOnly && open === registro.id && <tr key={`${registro.id}-form`}><td colSpan={4}>
           <RegistroForm registro={registro} catalogos={catalogos} values={edits[registro.id]} invalid={invalid[registro.id] ?? registro.invalid_fields}
             status={status[registro.id]} disabled={disabled} onEdit={(values, field) => edit(registro, values, field)}
             onRetry={() => void save(registro, edits[registro.id] ?? initialValues(registro, catalogos))} />

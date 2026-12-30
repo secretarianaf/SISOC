@@ -244,7 +244,7 @@ class AsignacionMasivaForm(AsignacionLoteForm):
     """H2 · El mismo acceso para varias personas a la vez."""
 
     usuarios = forms.Field(
-        label="Personas",
+        label="Usuarios",
         help_text="Buscalas por nombre, apellido, usuario o email, o pegá una lista.",
         widget=forms.SelectMultiple(attrs={"class": "select2"}),
     )
@@ -257,12 +257,12 @@ class AsignacionMasivaForm(AsignacionLoteForm):
             or []
         )
         if len(valores) > MAX_PERSONAS:
-            raise forms.ValidationError(f"Elegí hasta {MAX_PERSONAS} personas por vez.")
+            raise forms.ValidationError(f"Elegí hasta {MAX_PERSONAS} usuarios por vez.")
         if not valores or any(
             not v.isascii() or not v.isdecimal() or len(v) > 18 or int(v) <= 0
             for v in valores
         ):
-            raise forms.ValidationError("Elegí personas válidas.")
+            raise forms.ValidationError("Elegí usuarios válidos.")
         ids = list(dict.fromkeys(int(v) for v in valores))
         usuarios = get_user_model().objects.in_bulk(ids)
         self.fields["usuarios"].widget.choices = [
@@ -271,7 +271,7 @@ class AsignacionMasivaForm(AsignacionLoteForm):
             if pk in usuarios
         ]
         if len(usuarios) != len(ids):
-            raise forms.ValidationError("Elegí personas válidas.")
+            raise forms.ValidationError("Elegí usuarios válidos.")
         return [usuarios[pk] for pk in ids]
 
     def clean(self):
@@ -286,13 +286,13 @@ class AsignacionMasivaForm(AsignacionLoteForm):
         if total > MAX_ASIGNACIONES:
             raise forms.ValidationError(
                 f"El máximo por vez es {MAX_ASIGNACIONES} asignaciones "
-                f"(esto daría {total}: personas × tableros × provincias o CDI)."
+                f"(esto daría {total}: usuarios × tableros × provincias o CDI)."
             )
         return datos
 
 
 class DarAudienciaForm(AsignacionLoteForm):
-    """B3 · Dar el tablero a una audiencia (todas sus personas lo reciben)."""
+    """B3 · Dar el tablero a una audiencia (todos sus usuarios lo reciben)."""
 
     audiencia = forms.ModelChoiceField(
         queryset=AudienciaTableros.objects.order_by("nombre", "pk"),

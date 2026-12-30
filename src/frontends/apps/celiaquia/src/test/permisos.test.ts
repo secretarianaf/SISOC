@@ -58,10 +58,12 @@ describe("matriz de permisos", () => {
     expect(puedeResponderSubsanacion("tecnico", "ASIGNADO", "SUBSANAR")).toBe(false);
   });
 
-  it("subir el cruce: solo el equipo tecnico en Asignado, como exige el servidor", () => {
+  it("subir el cruce: Coordinación y equipo técnico en los estados habilitados", () => {
     expect(puedeSubirCruce("tecnico", "ASIGNADO")).toBe(true);
     expect(puedeSubirCruce("tecnico", "CRUCE_FINALIZADO")).toBe(false);
-    expect(puedeSubirCruce("coordinacion", "ASIGNADO")).toBe(false);
+    expect(puedeSubirCruce("coordinacion", "ASIGNADO")).toBe(true);
+    expect(puedeSubirCruce("coordinacion", "PROCESO_DE_CRUCE")).toBe(true);
+    expect(puedeSubirCruce("coordinacion", "FINALIZADO")).toBe(false);
     expect(puedeSubirCruce("provincia", "ASIGNADO")).toBe(false);
   });
 

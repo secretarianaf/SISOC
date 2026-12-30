@@ -101,6 +101,10 @@ def periodo_fin_maximo(periodo_inicio, linea_programatica):
     return periodo_inicio.replace(year=anio, month=mes, day=ultimo_dia)
 
 
+class PresentacionRendicionNoHabilitada(Exception):
+    """La rendición ya no está disponible para presentación móvil."""
+
+
 class RendicionCuentaMensualService:  # pylint: disable=too-many-public-methods
     CONVENIOS_VALIDOS = ("P01", "P02", "P03")
     NUMERO_RENDICION_MIN = 1
@@ -1304,8 +1308,30 @@ class RendicionCuentaMensualService:  # pylint: disable=too-many-public-methods
         RendicionCuentaMensualService._sincronizar_flag_documento_adjunto(rendicion)
 
     @staticmethod
+    def presentacion_mobile_habilitada(rendicion):
+        return rendicion.estado in (
+            RendicionCuentaMensual.ESTADO_ELABORACION,
+            RendicionCuentaMensual.ESTADO_SUBSANAR,
+        )
+
+    @staticmethod
     @transaction.atomic
     def presentar_rendicion_mobile(rendicion, actor=None):
+        if not RendicionCuentaMensualService.presentacion_mobile_habilitada(rendicion):
+            mensajes = {
+                RendicionCuentaMensual.ESTADO_REVISION: (
+                    "La rendición ya fue presentada y está en revisión."
+                ),
+                RendicionCuentaMensual.ESTADO_FINALIZADA: (
+                    "La rendición está finalizada y no se puede volver a presentar."
+                ),
+            }
+            raise PresentacionRendicionNoHabilitada(
+                mensajes.get(
+                    rendicion.estado,
+                    "La rendición no se puede presentar en su estado actual.",
+                )
+            )
         if rendicion.estado == RendicionCuentaMensual.ESTADO_ELABORACION:
             RendicionCuentaMensualService.validar_documentacion_obligatoria(rendicion)
         RendicionCuentaMensualService._sincronizar_flag_documento_adjunto(rendicion)

@@ -62,7 +62,10 @@ def test_guard_precedes_json_and_static(client, settings, monkeypatch):
         pytest.fail("unauthorized request reached static upstream")
 
     monkeypatch.setattr("core.v2_frontend.frontend_v2", forbidden)
-    assert client.get(PATH, **ACCEPT).status_code == 403
+    # Sin sesion se redirige al login; con sesion sin permiso es 403 (S11/D10).
+    anonymous = client.get(PATH, **ACCEPT)
+    assert anonymous.status_code == 302
+    assert anonymous["Location"].startswith("/login/")
     client.force_login(_usuario("canonical_denied", "view_reporte_provincias"))
     assert client.get(PATH, **ACCEPT).status_code == 403
     assert client.get(PATH).status_code == 403

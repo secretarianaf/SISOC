@@ -11,6 +11,7 @@ from .views import (
     BorrarDatosImportadosView,
     EliminarArchivoImportadoView,
     descargar_archivo_importado,
+    DescargarPlantillaView,
 )
 
 # Mismos permisos que muestran los botones de gestion del lote en el detalle.
@@ -27,6 +28,13 @@ urlpatterns = [
             ImportarExpedienteListView.as_view()
         ),
         name="importarexpedientes_list",
+    ),
+    path(
+        "importarexpedientes/plantilla/",
+        permission_code_required("importarexpediente.view_archivosimportados")(
+            DescargarPlantillaView.as_view()
+        ),
+        name="descargar_plantilla_expedientes",
     ),
     path(
         "importarexpedientes/ajax/",

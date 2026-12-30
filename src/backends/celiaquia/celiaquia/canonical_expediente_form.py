@@ -106,6 +106,8 @@ def _submit(view_class):
         if not form.is_valid():
             return JsonResponse({"ok": False, "errors": _errors(form)}, status=400)
         response = view.form_valid(form)
+        if form.errors:
+            return JsonResponse({"ok": False, "errors": _errors(form)}, status=400)
         return JsonResponse({"ok": True, "redirect": response["Location"]})
 
     return submit

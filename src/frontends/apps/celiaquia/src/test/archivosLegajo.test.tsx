@@ -34,9 +34,14 @@ const archivos: ArchivoLegajo[] = [
   },
 ];
 
-const montar = (datos: ArchivoLegajo[] = archivos, deshabilitado = false, soloLectura = false) =>
+const montar = (
+  datos: ArchivoLegajo[] = archivos,
+  deshabilitado = false,
+  soloLectura = false,
+  client = new QueryClient(),
+) =>
   render(
-    <QueryClientProvider client={new QueryClient()}>
+    <QueryClientProvider client={client}>
       <DsThemeProvider>
         <SnackbarProvider>
           <ArchivosLegajo
@@ -96,6 +101,21 @@ describe("ArchivosLegajo", () => {
     // El segundo input es el del slot 3: subir ahí no puede caer en el slot 2.
     await waitFor(() =>
       expect(subirArchivo).toHaveBeenCalledWith(9, archivo, 3),
+    );
+  });
+
+  it("al subir, invalida el expediente completo para que el detalle del legajo se refresque", async () => {
+    const client = new QueryClient();
+    const invalidar = vi.spyOn(client, "invalidateQueries");
+    const { container } = montar(archivos, false, false, client);
+    const inputs = container.querySelectorAll('input[type="file"]');
+    Object.defineProperty(inputs[1], "files", {
+      value: [new File(["x"], "anses.pdf", { type: "application/pdf" })],
+    });
+    fireEvent.change(inputs[1]);
+
+    await waitFor(() =>
+      expect(invalidar).toHaveBeenCalledWith({ queryKey: ["expediente", 4] }),
     );
   });
 

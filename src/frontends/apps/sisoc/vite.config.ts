@@ -1,5 +1,6 @@
 import { defineConfig, type Plugin } from "vitest/config";
 import react from "@vitejs/plugin-react";
+import { fileURLToPath } from "node:url";
 
 function externalReactPreamble(): Plugin {
   const path = "/v2/sisoc/react-refresh-preamble.js";
@@ -27,6 +28,16 @@ function externalReactPreamble(): Plugin {
 export default defineConfig({
   base: "/v2/sisoc/",
   plugins: [react(), externalReactPreamble()],
+  build: {
+    rollupOptions: {
+      // La Encuesta de satisfacción de CDI es pública y se abre desde un celular:
+      // tiene su propia página para no cargar la app SISOC entera (RNF-05).
+      input: {
+        main: fileURLToPath(new URL("./index.html", import.meta.url)),
+        "encuesta-cdi": fileURLToPath(new URL("./encuesta-cdi.html", import.meta.url)),
+      },
+    },
+  },
   test: {
     name: "sisoc",
     environment: "jsdom",

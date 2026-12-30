@@ -78,6 +78,7 @@ DUPLICADO = (
     "cargado anteriormente"
 )
 YA_IMPORTADO = "Este archivo ya fue importado."
+NO_SE_PUEDE_CONFIRMAR = "No se puede importar el lote"
 NO_LEGIBLE = "No se pudo leer el archivo"
 IMPORTACION_FALLIDA = "No se pudo completar la importación"
 
@@ -89,6 +90,7 @@ _ROW = {
         "archivo": "{{ e.archivo }}",
         "periodo_pago": '{{ e.periodo_pago|default_if_none:"Sin informacion" }}',
         "periodo_orden": "{{ e.periodo_pago|default:'' }}",
+        "tipo_lote": "{{ e.get_tipo_lote_display }}",
         "usuario": '{{ e.usuario.username|default_if_none:"Sin informacion" }}',
         "fecha_subida": '{{ e.fecha_subida|default_if_none:"Sin informacion" }}',
         "count_exitos": '{{ e.count_exitos|default_if_none:"Sin informacion" }}',
@@ -217,6 +219,7 @@ class LotesListWebView(_WebView):
                 "urls": {
                     "list": context["filters_action"],
                     "upload": reverse("upload"),
+                    "plantilla": reverse("descargar_plantilla_expedientes"),
                 },
                 "results": [
                     {
@@ -249,6 +252,28 @@ def _detalle_vista(request, pk):
     except Http404 as exc:
         raise NotFound() from exc
     return vista
+
+
+def _resumen_lote(batch):
+    """Tipo, período y principal del lote, como en ``importarexpediente_detail.html``."""
+    principal = batch.lote_principal
+    return {
+        "tipo": batch.get_tipo_lote_display(),
+        "periodo": str(batch.periodo) if batch.periodo else "Sin información",
+        "periodo_cerrado": batch.periodo.cerrado if batch.periodo else None,
+        "es_complementario": batch.es_complementario,
+        "principal_label": (
+            (principal.numero_expediente_pago or str(principal.archivo))
+            if principal
+            else None
+        ),
+        "principal_url": (
+            reverse("importarexpediente_detail", args=[principal.pk])
+            if principal
+            else None
+        ),
+        "motivo": batch.motivo_complementario,
+    }
 
 
 class LoteDetailWebView(_WebView):
@@ -291,6 +316,7 @@ class LoteDetailWebView(_WebView):
                     else None
                 ),
                 "undo_unavailable_reason": motivo,
+                "lote": _resumen_lote(batch),
                 "urls": {
                     "list": context["volver_url"],
                     "ajax": reverse("importarexpediente_detail_ajax", args=[pk]),
@@ -330,12 +356,14 @@ def _campo(form, nombre, tipo):
     }
     if tipo == "select":
         datos["choices"] = [
-            {"value": valor, "label": str(etiqueta)}
+            {"value": str(valor), "label": str(etiqueta)}
             for valor, etiqueta in campo.choices
         ]
         datos["value"] = str(bound.value() if bound.value() is not None else "")
     elif tipo == "checkbox":
         datos["value"] = bool(bound.value())
+    elif tipo == "textarea":
+        datos["value"] = str(bound.value() or "")
     return datos
 
 
@@ -343,6 +371,9 @@ def formulario_subida():
     """The fields ``upload.html`` renders through ``form|crispy``."""
     form = CSVUploadForm()
     return [
+        _campo(form, "tipo_lote", "select"),
+        _campo(form, "lote_principal", "select"),
+        _campo(form, "motivo_complementario", "textarea"),
         _campo(form, "file", "file"),
         _campo(form, "delimiter", "select"),
         _campo(form, "has_header", "checkbox"),
@@ -422,7 +453,7 @@ class ImportarWebView(_AccionLoteWebView):
     view_class = ImportDatosView
 
     def estado(self, textos):
-        if any(t.startswith(YA_IMPORTADO) for t in textos):
+        if any(t.startswith((YA_IMPORTADO, NO_SE_PUEDE_CONFIRMAR)) for t in textos):
             return 409
         if any(t.startswith(IMPORTACION_FALLIDA) for t in textos):
             return 500

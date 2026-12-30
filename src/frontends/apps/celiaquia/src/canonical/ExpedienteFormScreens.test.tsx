@@ -70,29 +70,37 @@ it("rejects a non-xlsx or oversized file on the client without sending it", asyn
   expect(fetchMock).toHaveBeenCalledTimes(1);
 });
 
+async function previewFile(file = xlsx()) {
+  pickFile(file);
+  fetchMock.mockResolvedValueOnce(json({ headers: ["apellido"], rows: [{ apellido: "Sol" }], preview_token: "token-previo" }));
+  fireEvent.click(screen.getByRole("button", { name: "Previsualizar Excel" }));
+  await screen.findByRole("table", { name: "Vista previa del Excel" });
+}
+
 it("submits the native form as JSON once and navigates to the returned redirect", async () => {
   const navigate = await showNew();
+  await previewFile();
   let resolve!: (value: Response) => void;
   fetchMock.mockReturnValueOnce(new Promise<Response>((done) => { resolve = done; }));
   fireEvent.change(screen.getByLabelText("Número Expediente"), { target: { value: "EX-1" } });
-  pickFile(xlsx());
   fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
   await waitFor(() => expect(screen.getByRole("button", { name: /Guardando/ })).toBeDisabled());
-  const [url, init] = fetchMock.mock.calls[1];
+  const [url, init] = fetchMock.mock.calls[2];
   expect(url).toBe("/celiaquia/expedientes/nuevo/");
   expect(init.method).toBe("POST");
   expect(init.headers).toMatchObject({ Accept: "application/json", "X-CSRFToken": "token-sintetico" });
   const body = init.body as FormData;
   expect(body.get("numero_expediente")).toBe("EX-1");
   expect((body.get("excel_masivo") as File).name).toBe("carga.xlsx");
+  expect(body.get("preview_token")).toBe("token-previo");
   resolve(json({ ok: true, redirect: "/celiaquia/expedientes/41/" }));
   await waitFor(() => expect(navigate).toHaveBeenCalledWith("/celiaquia/expedientes/41/"));
 });
 
 it("shows server field and form errors linked to their inputs", async () => {
   const navigate = await showNew();
+  await previewFile();
   fetchMock.mockResolvedValueOnce(json({ ok: false, errors: { excel_masivo: ["Extensión no permitida."], __all__: ["Error general."] } }, 400));
-  pickFile(xlsx());
   fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
   const fieldError = await screen.findByText("Extensión no permitida.");
   const input = screen.getByLabelText(/Archivo Excel/);
@@ -105,12 +113,12 @@ it("shows server field and form errors linked to their inputs", async () => {
 
 it("never retries after a transport failure and blocks resubmission", async () => {
   const navigate = await showNew();
+  await previewFile();
   fetchMock.mockRejectedValueOnce(new TypeError("Failed to fetch"));
-  pickFile(xlsx());
   fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
   expect(await screen.findByText(/No se pudo confirmar el resultado/)).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Guardar" })).toBeDisabled();
-  expect(fetchMock).toHaveBeenCalledTimes(2);
+  expect(fetchMock).toHaveBeenCalledTimes(3);
   expect(navigate).not.toHaveBeenCalled();
 });
 
@@ -120,7 +128,7 @@ it("previews the selected Excel with the chosen row limit", async () => {
   expect(await screen.findByText("Primero seleccioná un archivo Excel.")).toBeInTheDocument();
   pickFile(xlsx());
   fireEvent.change(screen.getByLabelText("Filas a previsualizar"), { target: { value: "50" } });
-  fetchMock.mockResolvedValueOnce(json({ headers: ["apellido", "nombre"], rows: [{ apellido: "<b>Sol</b>", nombre: "Ana" }], total_rows: 120, shown_rows: 1 }));
+  fetchMock.mockResolvedValueOnce(json({ headers: ["apellido", "nombre"], rows: [{ apellido: "<b>Sol</b>", nombre: "Ana" }], total_rows: 120, shown_rows: 1, preview_token: "prueba" }));
   fireEvent.click(screen.getByRole("button", { name: "Previsualizar Excel" }));
   const table = await screen.findByRole("table", { name: "Vista previa del Excel" });
   expect(within(table).getByText("<b>Sol</b>")).toBeInTheDocument();
@@ -130,6 +138,31 @@ it("previews the selected Excel with the chosen row limit", async () => {
   expect((init.body as FormData).get("limit")).toBe("50");
   // Preview never posts to the canonical form URL.
   expect(fetchMock.mock.calls.filter(([target, options]) => target === "/celiaquia/expedientes/nuevo/" && options?.method === "POST")).toHaveLength(0);
+});
+
+it("only enables saving after previewing the current file, ignoring a replaced file's response", async () => {
+  await showNew();
+  const guardar = screen.getByRole("button", { name: "Guardar" });
+  const first = xlsx("primero.xlsx");
+  pickFile(first);
+  expect(guardar).toBeDisabled();
+
+  let resolve!: (value: Response) => void;
+  fetchMock.mockReturnValueOnce(new Promise<Response>((done) => { resolve = done; }));
+  fireEvent.click(screen.getByRole("button", { name: "Previsualizar Excel" }));
+  pickFile(xlsx("segundo.xlsx"));
+  resolve(json({ headers: ["apellido"], rows: [{ apellido: "Anterior" }], preview_token: "primer-token" }));
+  await waitFor(() => expect(screen.getByRole("button", { name: "Previsualizar Excel" })).toBeEnabled());
+  expect(screen.queryByText("Anterior")).not.toBeInTheDocument();
+  expect(guardar).toBeDisabled();
+
+  fetchMock.mockResolvedValueOnce(json({ headers: ["apellido"], rows: [{ apellido: "Actual" }], preview_token: "segundo-token" }));
+  fireEvent.click(screen.getByRole("button", { name: "Previsualizar Excel" }));
+  expect(await screen.findByText("Actual")).toBeInTheDocument();
+  expect(guardar).toBeEnabled();
+  pickFile(xlsx("tercero.xlsx"));
+  expect(screen.queryByText("Actual")).not.toBeInTheDocument();
+  expect(guardar).toBeDisabled();
 });
 
 it("reports preview errors with the native message", async () => {

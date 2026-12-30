@@ -1,52 +1,64 @@
 // static/custom/js/celiaquia.js
-(function(){
-  // PREVIEW_URL debe definirse en la plantilla antes de este script:
-  // <script>const PREVIEW_URL = "{% url 'expediente_preview_excel' %}";</script>
-
-  /**
-   * Obtiene el valor de una cookie por nombre.
-   */
+(function () {
   function getCookie(name) {
     const match = document.cookie.match(new RegExp('(^| )' + name + '=([^;]+)'));
     return match ? match[2] : null;
   }
 
   document.addEventListener('DOMContentLoaded', () => {
+    const form = document.getElementById('expediente-form');
     const btnPreview = document.getElementById('btn-preview');
-    const errorEl    = document.getElementById('preview-error');
-    const headerRow  = document.getElementById('preview-headers');
-    const bodyRows   = document.getElementById('preview-rows');
-    const container  = document.getElementById('preview-container');
+    if (!form || !btnPreview) return;
 
-    if (!btnPreview) return;
-    if (errorEl) errorEl.textContent = '';
+    const fileInput = form.elements.namedItem('excel_masivo');
+    const proof = form.elements.namedItem('preview_token');
+    const saveButton = form.querySelector('button[type="submit"]');
+    const help = document.getElementById('preview-help');
+    const errorEl = document.getElementById('preview-error');
+    const headerRow = document.getElementById('preview-headers');
+    const bodyRows = document.getElementById('preview-rows');
+    const container = document.getElementById('preview-container');
+    const instruction = 'Previsualizá el Excel seleccionado antes de guardar.';
+
+    function resetPreview() {
+      errorEl.textContent = '';
+      headerRow.replaceChildren();
+      bodyRows.replaceChildren();
+      container.classList.add('d-none');
+      if (proof) {
+        proof.value = '';
+        saveButton.disabled = true;
+        help.textContent = instruction;
+      }
+    }
+
+    fileInput.addEventListener('change', resetPreview);
+    if (proof) {
+      form.addEventListener('submit', (event) => {
+        if (proof.value) return;
+        event.preventDefault();
+        errorEl.textContent = instruction;
+      });
+    }
 
     btnPreview.addEventListener('click', async () => {
-      // Limpiar estado
-      if (errorEl) errorEl.textContent = '';
-      headerRow.innerHTML = '';
-      bodyRows.innerHTML  = '';
-
-      // Validar URL
+      resetPreview();
+      const archivo = fileInput.files[0];
+      if (!archivo) {
+        errorEl.textContent = 'Primero seleccioná un archivo Excel.';
+        return;
+      }
       if (!window.PREVIEW_URL) {
-        if (errorEl) errorEl.textContent = 'URL de previsualización no configurada.';
+        errorEl.textContent = 'URL de previsualización no configurada.';
         return;
       }
 
-      // Validar selección de archivo
-      const fileInput = document.querySelector('input[name="excel_masivo"]');
-      if (!fileInput || !fileInput.files.length) {
-        if (errorEl) errorEl.textContent = 'Primero seleccioná un archivo Excel.';
-        return;
-      }
-
-      // Deshabilitar botón y mostrar spinner
+      const originalText = btnPreview.textContent;
       btnPreview.disabled = true;
-      const originalText = btnPreview.innerHTML;
-      btnPreview.innerHTML = '<span class="spinner-border spinner-border-sm" role="status"></span> Cargando...';
+      btnPreview.textContent = 'Cargando…';
 
       const formData = new FormData();
-      formData.append('excel_masivo', fileInput.files[0]);
+      formData.append('excel_masivo', archivo);
       formData.append('limit', 'all');
 
       try {
@@ -59,42 +71,37 @@
           },
           body: formData
         });
-
-        if (!response.ok) {
-          let msg = `HTTP ${response.status}`;
-          try {
-            const errJson = await response.json();
-            msg = errJson.error || msg;
-          } catch {}
-          throw new Error(msg);
+        const data = await response.json().catch(() => null);
+        if (!response.ok || !data || data.error) {
+          throw new Error(data?.error || `HTTP ${response.status}`);
         }
+        if (fileInput.files[0] !== archivo) return;
 
-        const contentType = response.headers.get('Content-Type') || '';
-        if (!contentType.includes('application/json')) {
-          const text = await response.text();
-          console.error('Respuesta inesperada:', text);
-          throw new Error('Respuesta inesperada del servidor');
+        for (const name of data.headers) {
+          const header = document.createElement('th');
+          header.scope = 'col';
+          header.textContent = name;
+          headerRow.append(header);
         }
-
-        const data = await response.json();
-        if (data.error) throw new Error(data.error);
-
-        // Renderizar tabla de preview con dicts
-        const headers = data.headers;
-        const rows    = data.rows;
-        headerRow.innerHTML = headers.map(h => `<th>${h}</th>`).join('');
-        bodyRows.innerHTML  = rows.map(row => {
-          const cells = headers.map(h => `<td>${row[h] || ''}</td>`).join('');
-          return `<tr>${cells}</tr>`;
-        }).join('');
+        for (const fila of data.rows) {
+          const row = bodyRows.insertRow();
+          for (const column of data.headers) {
+            row.insertCell().textContent = fila[column] ?? '';
+          }
+        }
         container.classList.remove('d-none');
-
+        if (proof && data.preview_token) {
+          proof.value = data.preview_token;
+          saveButton.disabled = false;
+          help.textContent = 'Vista previa lista. Ya podés guardar.';
+        }
       } catch (err) {
-        console.error(err);
-        if (errorEl) errorEl.textContent = 'Error al previsualizar: ' + err.message;
+        if (fileInput.files[0] === archivo) {
+          errorEl.textContent = 'Error al previsualizar: ' + err.message;
+        }
       } finally {
         btnPreview.disabled = false;
-        btnPreview.innerHTML = originalText;
+        btnPreview.textContent = originalText;
       }
     });
   });

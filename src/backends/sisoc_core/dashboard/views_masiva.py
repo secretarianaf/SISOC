@@ -1,4 +1,4 @@
-"""H2 · Dar acceso a varias personas a la vez (pantalla Personas)."""
+"""H2 · Dar acceso a varios usuarios a la vez (pantalla Personas)."""
 
 from django.contrib import messages
 from django.core.exceptions import ValidationError

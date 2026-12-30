@@ -1,5 +1,18 @@
 /* eslint-disable react-refresh/only-export-components -- the field pieces, their validators and the form rules of the Dispositivos form live together. */
-import { useState, type ReactNode } from "react";
+import InfoOutlinedIcon from "@mui/icons-material/InfoOutlined";
+import Box from "@mui/material/Box";
+import Checkbox from "@mui/material/Checkbox";
+import FormControl from "@mui/material/FormControl";
+import FormControlLabel from "@mui/material/FormControlLabel";
+import FormGroup from "@mui/material/FormGroup";
+import FormHelperText from "@mui/material/FormHelperText";
+import FormLabel from "@mui/material/FormLabel";
+import InputAdornment from "@mui/material/InputAdornment";
+import Link from "@mui/material/Link";
+import Stack from "@mui/material/Stack";
+import TextField from "@mui/material/TextField";
+import Tooltip from "@mui/material/Tooltip";
+import { FileField } from "@sisoc/ui/ds";
 import { internal, record, text } from "./cdfFrame";
 
 /**
@@ -31,187 +44,86 @@ export const archivoValid = (a: unknown): a is Archivo => record(a) && text(a.na
 /** The HTML attributes the server projects are lower case; React names them in camel case. */
 const REACT_ATTR: Record<string, string> = { maxlength: "maxLength", minlength: "minLength", inputmode: "inputMode" };
 const reactAttrs = (attrs: Record<string, string>) => Object.fromEntries(Object.entries(attrs).map(([k, v]) => [REACT_ATTR[k] ?? k, v]));
-const INPUT_CLASS: Record<string, string> = { text: "textinput", email: "emailinput", number: "numberinput" };
 
-function Feedback({ id, errors, help }: { id: string; errors: FieldError[]; help: string }) {
-  return (
-    <>
-      {errors.length > 0 && (
-        <div id={`${id}_error`} className="invalid-feedback">
-          {errors.map((e, i) => <p key={i} id={`error_${i + 1}_${id}`}><strong>{e.message}</strong></p>)}
-        </div>
-      )}
-      {help && <div id={`${id}_helptext`} className="form-text">{help}</div>}
-    </>
-  );
-}
+/** Server errors win over the help text, as the crispy field did. */
+const mensaje = (errors: string[], help: string) => (errors.length > 0 ? errors.join(" ") : help || undefined);
 
-/** One `{{ form.x|as_crispy_field }}`; `options`/`value`/`onChange` make a select controlled (the geography lists). */
-export function Field({ f, tooltip, options, value, onChange }: {
-  f: Campo; tooltip?: ReactNode; options?: Choice[]; value?: string; onChange?: (value: string) => void;
+/**
+ * One outlined field of the server projection. The ids (`id_<name>`) and names are the native form's, so the
+ * form posts exactly what the native page posts. Selects are native: the browser submits them and the "otro"
+ * and geography rules read them like any `<select>`. `options`/`value`/`onChange` make a select controlled
+ * (the geography lists). Forms are `noValidate`: `required` only draws the "*".
+ */
+export function Field({ f, errors, tooltip, options, value, onChange }: {
+  f: Campo; errors: string[]; tooltip?: string; options?: Choice[]; value?: string; onChange?: (value: string) => void;
 }) {
   const id = `id_${f.name}`;
-  const bad = f.errors.length > 0;
   const common = {
-    name: f.name, id, required: f.required || undefined, "aria-invalid": bad ? ("true" as const) : undefined,
-    "aria-describedby": [f.help_text && `${id}_helptext`, bad && `${id}_error`].filter(Boolean).join(" ") || undefined,
+    id, name: f.name, label: f.label, required: f.required, error: errors.length > 0, helperText: mensaje(errors, f.help_text), fullWidth: true,
   };
-  const invalid = bad ? " is-invalid" : "";
-  let control: ReactNode;
   if (f.widget === "select") {
     const choices = options ?? f.choices ?? [];
     const own = onChange ? { value: value ?? "", onChange: (e: { target: { value: string } }) => onChange(e.target.value) } : { defaultValue: f.value };
-    control = <select {...common} {...own} className={`form-select${invalid}`}>{choices.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}</select>;
-  } else if (f.widget === "textarea") {
-    control = <textarea {...common} cols={40} rows={10} className={`form-control textarea${invalid}`} defaultValue={f.value} />;
-  } else {
-    control = <input type={f.widget} {...common} {...reactAttrs(f.attrs)} className={`form-control ${INPUT_CLASS[f.widget] ?? "textinput"}${invalid}`} defaultValue={f.value} />;
+    return (
+      <TextField {...common} {...own} select slotProps={{ select: { native: true }, inputLabel: { shrink: true } }}>
+        {choices.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
+      </TextField>
+    );
   }
+  const adorno = tooltip ? {
+    endAdornment: (
+      <InputAdornment position="end">
+        <Tooltip title={tooltip}><Box component="span" tabIndex={0} aria-label={tooltip} sx={{ display: "inline-flex", color: "text.secondary" }}><InfoOutlinedIcon fontSize="small" /></Box></Tooltip>
+      </InputAdornment>
+    ),
+  } : undefined;
   return (
-    <div id={`div_${id}`} className="mb-3">
-      <label htmlFor={id} className={`form-label${f.required ? " requiredField" : ""}`}>
-        {f.label}{f.required && <span className="asteriskField">*</span>}{tooltip}
-      </label>
-      {control}
-      <Feedback id={id} errors={f.errors} help={f.help_text} />
-    </div>
+    <TextField {...common} defaultValue={f.value} multiline={f.widget === "textarea"} minRows={f.widget === "textarea" ? 4 : undefined}
+      type={f.widget === "textarea" ? undefined : f.widget} slotProps={{ htmlInput: reactAttrs(f.attrs), input: adorno, inputLabel: f.widget === "number" ? { shrink: true } : undefined }} />
   );
 }
 
-/** A `CheckboxSelectMultiple` as crispy draws it: fieldset, legend and one `form-check` per option. */
-export function Multi({ g }: { g: Grupo }) {
+/** A `CheckboxSelectMultiple`: fieldset, legend and one check box per option. */
+export function Multi({ g, errors }: { g: Grupo; errors: string[] }) {
   const id = `id_${g.name}`;
-  const bad = g.errors.length > 0;
+  const bad = errors.length > 0;
   return (
-    <div id={`div_${id}`} className="mb-3">
-      <fieldset aria-describedby={g.help_text ? `${id}_helptext` : undefined}>
-        <legend className={`form-label${g.required ? " requiredField" : ""} fs-6`}>{g.label}{g.required && <span className="asteriskField">*</span>}</legend>
-        <div>
-          {g.options.map((o) => (
-            <div className="form-check" key={o.id}>
-              <input type="checkbox" className={`form-check-input${bad ? " is-invalid" : ""}`} name={g.name} value={o.value} id={o.id} defaultChecked={o.checked} />{" "}
-              <label htmlFor={o.id} className="form-check-label">{o.label}</label>
-            </div>
-          ))}
-        </div>
-        {bad && <div id={`${id}_error`} className="invalid-feedback d-block">{g.errors.map((e, i) => <p key={i}><strong>{e}</strong></p>)}</div>}
-        {g.help_text && <div id={`${id}_helptext`} className="form-text">{g.help_text}</div>}
-      </fieldset>
-    </div>
+    <FormControl component="fieldset" id={`div_${id}`} error={bad} required={g.required} sx={{ alignItems: "flex-start" }}>
+      <FormLabel component="legend" sx={{ color: "text.primary" }}>{g.label}</FormLabel>
+      <FormGroup>
+        {g.options.map((o) => (
+          <FormControlLabel key={o.id} label={o.label} control={<Checkbox id={o.id} name={g.name} value={o.value} defaultChecked={o.checked} />} />
+        ))}
+      </FormGroup>
+      {(bad || g.help_text) && <FormHelperText>{mensaje(errors, g.help_text)}</FormHelperText>}
+    </FormControl>
   );
 }
 
-export const formatFileSize = (bytes: number): string => {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-};
+export const MAX_ARCHIVO = 10 * 1024 * 1024;
 
-/** `doc-slot`: the saved file, the hidden Django widget, the upload label and the pending preview. */
-export function DocSlot({ file, title, icon, hidden, onChanged }: { file: Archivo; title: string; icon: string; hidden: boolean; onChanged: () => void }) {
-  const [cleared, setCleared] = useState(false);
-  const [preview, setPreview] = useState<{ name: string; size: string; icon: string } | null>(null);
-  const id = `id_${file.name}`;
-  const toggle = () => setCleared((c) => !c);
-  function chosen(input: HTMLInputElement) {
-    const picked = input.files?.[0];
-    if (!picked) { setPreview(null); return; }
-    const ext = picked.name.split(".").pop()?.toLowerCase() ?? "";
-    const kind = ext === "pdf" ? "fas fa-file-pdf doc-icon-pdf" : ["jpg", "jpeg", "png"].includes(ext) ? "fas fa-file-image doc-icon-img" : "fas fa-file-alt doc-icon-other";
-    setPreview({ name: picked.name, size: formatFileSize(picked.size), icon: kind });
-  }
+/**
+ * One document slot: the saved file with its "Eliminar" check (`<name>-clear`) and the `FileField` that picks a
+ * new one. The chosen `File` lives in the form state (the field clears its own input), which is also what keeps
+ * it selected when the server rejects the save; the form appends it to the POST.
+ */
+export function DocSlot({ file, title, hidden, value, onChange, cleared, onClear }: {
+  file: Archivo; title: string; hidden: boolean; value: File | null; onChange: (file: File | null) => void; cleared: boolean; onClear: (cleared: boolean) => void;
+}) {
   return (
-    <div className={`doc-slot${hidden ? " d-none" : ""}`} data-field={file.name}>
-      <div className="doc-slot-header"><i className={icon} /> {title}</div>
-      <div className="doc-widget-hidden">
+    <Box hidden={hidden} data-field={file.name}>
+      <Stack spacing={1}>
         {file.saved && (
-          <>
-            Actualmente: <a href={file.saved.url}>{file.saved.full_name}</a>{" "}
-            <input type="checkbox" name={`${file.name}-clear`} id={`${file.name}-clear_id`} checked={cleared} onChange={toggle} />{" "}
-            <label htmlFor={`${file.name}-clear_id`}>Eliminar</label><br />
-            Modificar:{" "}
-          </>
+          <Stack direction="row" spacing={2} useFlexGap sx={{ alignItems: "center", flexWrap: "wrap" }}>
+            <Box>Guardado: <Link href={file.saved.url} target="_blank" rel="noopener noreferrer">{file.saved.label}</Link></Box>
+            <FormControlLabel label="Eliminar" control={<Checkbox id={`${file.name}-clear_id`} name={`${file.name}-clear`} checked={cleared} onChange={(e) => onClear(e.target.checked)} />} />
+          </Stack>
         )}
-        <input type="file" name={file.name} accept={file.accept} className="form-control" aria-describedby={`${id}_helptext`} id={id}
-          onChange={(e) => { chosen(e.target); onChanged(); }} />
-      </div>
-      {file.saved && (
-        <div className="doc-existente">
-          <div className="doc-file-icon"><i className={`fas ${file.saved.pdf ? "fa-file-pdf doc-icon-pdf" : "fa-file-image doc-icon-img"}`} /></div>
-          <div className="doc-file-info">
-            <div className="doc-file-name">{file.saved.label}</div>
-            <div className="doc-file-status"><i className="fas fa-check-circle" /> Guardado</div>
-          </div>
-          <div className="doc-file-actions">
-            <a href={file.saved.url} target="_blank" rel="noopener noreferrer" className="btn btn-sm btn-outline-secondary"><i className="fas fa-eye" /></a>{" "}
-            <button type="button" className="btn btn-sm btn-outline-danger btn-eliminar-doc" data-field={file.name} onClick={toggle}><i className="fas fa-trash-alt" /></button>
-          </div>
-          <div className={`doc-eliminar-overlay${cleared ? "" : " d-none"}`} onClick={toggle}><i className="fas fa-trash-alt" /> Marcado para eliminar</div>
-        </div>
-      )}
-      <div className="doc-upload-area">
-        <label className="btn-subir-doc" htmlFor={id}><i className="fas fa-upload" /> {file.saved ? "Cambiar" : "Subir documento"}</label>
-        <small className="doc-hint">PDF, JPG o PNG — máx. 10 MB</small>
-      </div>
-      <div className={`doc-preview${preview ? "" : " d-none"}`} id={`preview-${file.name}`}>
-        <div className="doc-preview-icon"><i className={preview?.icon ?? "fas fa-file-alt"} /></div>
-        <div className="doc-preview-info">
-          <div className="doc-preview-name">{preview?.name}</div>
-          <div className="doc-preview-size">{preview?.size}</div>
-          <div className="doc-preview-status"><i className="fas fa-clock" /> Pendiente de guardar</div>
-        </div>
-        <button type="button" className="btn-quitar-preview" data-field={file.name}
-          onClick={(e) => {
-            const input = e.currentTarget.closest(".doc-slot")?.querySelector<HTMLInputElement>("input[type='file']");
-            if (input) input.value = "";
-            setPreview(null);
-            onChanged();
-          }}><i className="fas fa-times" /></button>
-      </div>
-    </div>
+        <FileField label={title} accept={file.accept} maxSizeBytes={MAX_ARCHIVO} helperText="PDF, JPG o PNG — máx. 10 MB" value={value} onChange={onChange} />
+      </Stack>
+    </Box>
   );
 }
-
-// --- Progress (`updateProgress` and the `checkSection*` functions) -----------------------------------------
-
-export const SECCIONES = ["identificacion", "caracteristicas", "poblacion", "ingreso", "servicios", "registro", "infraestructura", "articulaciones", "final"] as const;
-export type SeccionId = (typeof SECCIONES)[number];
-export type Estado = "complete" | "incomplete" | "empty";
-
-const checkedCount = (name: string) => document.querySelectorAll(`[name="${name}"]:checked`).length;
-const hasValue = (id: string) => {
-  const el = document.getElementById(id) as HTMLInputElement | null;
-  return !!(el && el.value && el.value.trim() !== "");
-};
-const COMPLETAS: Record<SeccionId, () => boolean> = {
-  identificacion: () => hasValue("id_nombre_institucion") && hasValue("id_tipo_gestion") && hasValue("id_provincia"),
-  caracteristicas: () => hasValue("id_tipo_dispositivo") && hasValue("id_modalidad_funcionamiento"),
-  poblacion: () => checkedCount("poblacion_destinataria") > 0 && checkedCount("franja_etaria_destinataria") > 0,
-  ingreso: () => checkedCount("modalidad_ingreso") > 0,
-  servicios: () => checkedCount("servicios_brindados") > 0,
-  registro: () => hasValue("id_registra_informacion_personas"),
-  infraestructura: () => checkedCount("infraestructura_disponible") > 0,
-  articulaciones: () => checkedCount("articulaciones_institucionales") > 0,
-  final: () => hasValue("id_observaciones_adicionales"),
-};
-
-function hasSectionData(id: SeccionId): boolean {
-  const section = document.getElementById(`section-${id}`);
-  if (!section) return false;
-  if (Array.from(section.querySelectorAll<HTMLInputElement>("input[type='checkbox']")).some((c) => c.checked)) return true;
-  const inputs = section.querySelectorAll<HTMLInputElement>("input:not([type='hidden']):not([type='checkbox']), select, textarea");
-  return Array.from(inputs).some((el) => el.value && el.value.trim() !== "");
-}
-
-export function readProgress(): Record<SeccionId, Estado> {
-  return Object.fromEntries(SECCIONES.map((id) => [id, COMPLETAS[id]() ? "complete" : hasSectionData(id) ? "incomplete" : "empty"])) as Record<SeccionId, Estado>;
-}
-
-export const ESTADO_ICONO: Record<Estado, { icon: string; label: string }> = {
-  complete: { icon: "fa-check-circle", label: "Completada" },
-  incomplete: { icon: "fa-exclamation-circle", label: "Incompleta" },
-  empty: { icon: "fa-circle", label: "Sin completar" },
-};
 
 // --- Conditional fields (`OTRO_MULTI_PAIRS`, `OTRO_SELECT_PAIRS`, `bindConditional`) ---------------------------
 
@@ -251,17 +163,5 @@ export function limpiarOtro(target: HTMLElement, condicion: Condicion) {
     if (input) input.value = "";
   }
 }
-
-// --- Required-field feedback (`initializeRealTimeValidation`) -----------------------------------------------
-
-const ENVOLTURAS = [".col-md-2", ".col-md-3", ".col-md-4", ".col-md-6", ".col-md-8", ".col-md-12", ".col-12", ".form-group"];
-const envoltura = (field: HTMLElement) => ENVOLTURAS.map((s) => field.closest(s)).find(Boolean) as HTMLElement | undefined;
-export function validarCampo(field: HTMLInputElement) {
-  const wrapper = envoltura(field);
-  if (!wrapper || !field.hasAttribute("required") || field.disabled) return;
-  wrapper.classList.remove("field-validated", "valid", "invalid");
-  wrapper.classList.add("field-validated", field.value && field.value.trim() ? "valid" : "invalid");
-}
-export const esValidado = (field: HTMLElement) => !!envoltura(field)?.classList.contains("field-validated");
 
 export const SOLO_NUMEROS = ["id_cuit_institucion", "id_responsable_dni", "id_telefono_prefijo", "id_telefono_numero"];

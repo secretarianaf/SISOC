@@ -8,11 +8,15 @@ Los serializers son de lectura: las escrituras pasan por
 `celiaquia/services/`, donde vive la maquina de estados.
 """
 
+# pylint: disable=too-many-lines
+
 from django.core.validators import FileExtensionValidator
+from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from celiaquia.forms import validate_file_size
+from celiaquia.validators import validar_documento
 from celiaquia.services.cupo_service import (  # pylint: disable=no-name-in-module
     TOTAL_ASIGNADO_MAXIMO,
 )
@@ -91,6 +95,7 @@ class TipoDocumentoSerializer(serializers.ModelSerializer):
 
 
 class ExpedienteSerializer(serializers.ModelSerializer):
+    tiene_novedad = serializers.BooleanField(read_only=True, default=False)
     estado = serializers.CharField(source="estado.nombre", read_only=True)
     provincia = serializers.SerializerMethodField()
     usuario_provincia = UsuarioResumenSerializer(read_only=True)
@@ -112,6 +117,7 @@ class ExpedienteSerializer(serializers.ModelSerializer):
             "legajos_a_subsanar",
             "legajos_subsanados",
             "equipo_tecnico",
+            "tiene_novedad",
             "fecha_creacion",
             "fecha_modificacion",
             "fecha_cierre",
@@ -160,6 +166,15 @@ class ExpedienteSerializer(serializers.ModelSerializer):
         if anotado is not None:
             return anotado
         return obj.expediente_ciudadanos.count()
+
+
+class ExpedienteDetalleSerializer(ExpedienteSerializer):
+    novedades_pendientes = serializers.ListField(
+        child=serializers.IntegerField(), read_only=True
+    )
+
+    class Meta(ExpedienteSerializer.Meta):
+        fields = [*ExpedienteSerializer.Meta.fields, "novedades_pendientes"]
 
 
 class ExpedienteEstadoHistorialSerializer(serializers.ModelSerializer):
@@ -341,6 +356,85 @@ class LegajoSerializer(serializers.ModelSerializer):
                 }
             )
         return salida
+
+
+class LegajoDetalleSerializer(LegajoSerializer):
+    """Campos de respuesta RENAPER/técnica que solo requiere el detalle."""
+
+    subsanacion_renaper_motivo = serializers.SerializerMethodField()
+    subsanacion_renaper_archivo = serializers.SerializerMethodField()
+    puede_responder_subsanacion_renaper = serializers.SerializerMethodField()
+    tiene_subsanacion_tecnica_activa = serializers.SerializerMethodField()
+    subsanacion_tecnica_motivo = serializers.SerializerMethodField()
+    puede_editar_datos = serializers.SerializerMethodField()
+    subsanacion_renaper_comentario = serializers.CharField(
+        allow_blank=True, allow_null=True, read_only=True
+    )
+
+    class Meta(LegajoSerializer.Meta):
+        fields = [
+            *LegajoSerializer.Meta.fields,
+            "subsanacion_renaper_motivo",
+            "subsanacion_renaper_comentario",
+            "subsanacion_renaper_archivo",
+            "puede_responder_subsanacion_renaper",
+            "tiene_subsanacion_tecnica_activa",
+            "subsanacion_tecnica_motivo",
+            "puede_editar_datos",
+        ]
+
+    @extend_schema_field(OpenApiTypes.BOOL)
+    def get_puede_editar_datos(self, obj) -> bool:
+        request = self.context.get("request")
+        if request is None:
+            return False
+        from celiaquia.permissions import error_edicion_datos_legajo
+
+        return error_edicion_datos_legajo(request.user, obj.expediente, obj) is None
+
+    @extend_schema_field(serializers.CharField(allow_null=True))
+    def get_subsanacion_renaper_motivo(self, obj) -> str | None:
+        return obj.subsanacion_renaper_motivo or (
+            obj.subsanacion_motivo if obj.subsanacion_tipo == "RENAPER" else None
+        )
+
+    @extend_schema_field(serializers.URLField(allow_null=True))
+    def get_subsanacion_renaper_archivo(self, obj) -> str | None:
+        archivo = obj.subsanacion_renaper_archivo
+        if not archivo:
+            return None
+        request = self.context.get("request")
+        return request.build_absolute_uri(archivo.url) if request else archivo.url
+
+    @extend_schema_field(OpenApiTypes.BOOL)
+    def get_puede_responder_subsanacion_renaper(self, obj) -> bool:
+        if obj.estado_validacion_renaper != 3 or obj.revision_tecnico != "SUBSANAR":
+            return False
+        from celiaquia.services.subsanacion_service import SubsanacionService
+
+        request = self.context.get("request")
+        return bool(
+            request and SubsanacionService.puede_responder_renaper(request.user, obj)
+        )
+
+    @extend_schema_field(OpenApiTypes.BOOL)
+    def get_tiene_subsanacion_tecnica_activa(self, obj) -> bool:
+        return self._subsanacion_tecnica_activa(obj) is not None
+
+    @extend_schema_field(serializers.CharField(allow_null=True))
+    def get_subsanacion_tecnica_motivo(self, obj) -> str | None:
+        subsanacion = self._subsanacion_tecnica_activa(obj)
+        if subsanacion is not None:
+            return subsanacion.motivo_general or ""
+        return obj.subsanacion_motivo if obj.subsanacion_tipo != "RENAPER" else None
+
+    def _subsanacion_tecnica_activa(self, obj):
+        cache = self.context.setdefault("subsanacion_tecnica_activa", {})
+        if obj.pk not in cache:
+            from celiaquia.services.subsanacion_service import SubsanacionService
+
+            cache[obj.pk] = SubsanacionService.subsanacion_activa(obj)
+        return cache[obj.pk]
 
 
 class DocumentoLegajoSerializer(serializers.ModelSerializer):
@@ -552,6 +646,50 @@ class _EntradaSerializer(serializers.Serializer):
         raise serializers.ValidationError("Serializer de solo entrada.")
 
 
+class LeerNovedadesSerializer(_EntradaSerializer):
+    ids = serializers.ListField(child=serializers.IntegerField(min_value=1))
+
+
+class EditarDatosLegajoSerializer(_EntradaSerializer):
+    """Contrato completo de lectura/escritura para datos editables del legajo."""
+
+    apellido = serializers.CharField(max_length=255)
+    nombre = serializers.CharField(max_length=255)
+    documento = serializers.CharField(max_length=20)
+    fecha_nacimiento = serializers.DateField(format="%Y-%m-%d")
+    sexo = serializers.IntegerField(min_value=1)
+    nacionalidad = serializers.IntegerField(min_value=1)
+    telefono = serializers.CharField(max_length=50, allow_blank=True, allow_null=True)
+    email = serializers.EmailField(allow_blank=True, allow_null=True)
+    calle = serializers.CharField(max_length=255, allow_blank=True, allow_null=True)
+    altura = serializers.CharField(max_length=10, allow_blank=True, allow_null=True)
+    codigo_postal = serializers.CharField(
+        max_length=12, allow_blank=True, allow_null=True
+    )
+    municipio = serializers.IntegerField(min_value=1)
+    localidad = serializers.IntegerField(min_value=1)
+
+
+class DatosEditablesLegajoSerializer(_EntradaSerializer):
+    """Proyección REST tolerante a legajos históricos con campos aún vacíos."""
+
+    apellido = serializers.CharField(allow_blank=True)
+    nombre = serializers.CharField(allow_blank=True)
+    documento = serializers.CharField(allow_blank=True, allow_null=True)
+    fecha_nacimiento = serializers.DateField(
+        format="%Y-%m-%d", allow_null=True, required=False
+    )
+    sexo = serializers.IntegerField(allow_null=True, required=False)
+    nacionalidad = serializers.IntegerField(allow_null=True, required=False)
+    telefono = serializers.CharField(allow_blank=True, allow_null=True)
+    email = serializers.EmailField(allow_blank=True, allow_null=True)
+    calle = serializers.CharField(allow_blank=True, allow_null=True)
+    altura = serializers.CharField(allow_blank=True, allow_null=True)
+    codigo_postal = serializers.CharField(allow_blank=True, allow_null=True)
+    municipio = serializers.IntegerField(allow_null=True, required=False)
+    localidad = serializers.IntegerField(allow_null=True, required=False)
+
+
 #: Los mismos que `ExpedienteForm.excel_masivo`: solo .xlsx y con tope de tamaño.
 #: Sin esto la API guardaba cualquier archivo y pandas lo leia entero.
 VALIDADORES_EXCEL_MASIVO = [FileExtensionValidator(["xlsx"]), validate_file_size]
@@ -567,6 +705,23 @@ class ExpedienteCreateSerializer(_EntradaSerializer):
     excel_masivo = serializers.FileField(
         required=False, validators=VALIDADORES_EXCEL_MASIVO
     )
+
+
+class AltaExcelSerializer(ExpedienteCreateSerializer):
+    """Alta y procesamiento en una operación, después de la vista previa."""
+
+    excel_masivo = serializers.FileField(validators=VALIDADORES_EXCEL_MASIVO)
+    preview_token = serializers.CharField(max_length=512)
+
+
+class ReabrirExpedienteSerializer(serializers.Serializer):
+    motivo = serializers.CharField(allow_blank=False)
+
+    def create(self, validated_data):
+        raise NotImplementedError
+
+    def update(self, instance, validated_data):
+        raise NotImplementedError
 
 
 class ExpedienteUpdateSerializer(_EntradaSerializer):
@@ -600,6 +755,7 @@ class PreviewExcelResultadoSerializer(serializers.Serializer):
     rows = serializers.ListField(child=serializers.DictField())
     total_rows = serializers.IntegerField()
     shown_rows = serializers.IntegerField()
+    preview_token = serializers.CharField()
 
     def create(self, validated_data):
         raise serializers.ValidationError("Serializer de solo lectura.")
@@ -652,7 +808,7 @@ class ProcesamientoResultadoSerializer(serializers.Serializer):
 
 
 class ProcesarExpedienteRespuestaSerializer(serializers.Serializer):
-    """Respuesta de `procesar/`: el expediente actualizado y el resumen."""
+    """Expediente procesado y resumen de la importación."""
 
     detail = serializers.CharField()
     expediente = ExpedienteSerializer()
@@ -794,6 +950,35 @@ class CrearComentarioTecnicoSerializer(_EntradaSerializer):
     observacion_libre = serializers.CharField(required=False, allow_blank=True)
 
 
+class ObservacionCatalogoSerializer(serializers.Serializer):
+    """Una respuesta precargada del catálogo de comentarios técnicos."""
+
+    codigo = serializers.CharField()
+    texto = serializers.CharField()
+    # Marca la opción "Otros": habilita la redacción libre.
+    libre = serializers.BooleanField()
+
+    def create(self, validated_data):
+        raise serializers.ValidationError("Serializer de solo lectura.")
+
+    def update(self, instance, validated_data):
+        raise serializers.ValidationError("Serializer de solo lectura.")
+
+
+class TipoComentarioCatalogoSerializer(serializers.Serializer):
+    """Un tipo de documento con las respuestas precargadas que admite."""
+
+    tipo = serializers.CharField()
+    etiqueta = serializers.CharField()
+    observaciones = ObservacionCatalogoSerializer(many=True)
+
+    def create(self, validated_data):
+        raise serializers.ValidationError("Serializer de solo lectura.")
+
+    def update(self, instance, validated_data):
+        raise serializers.ValidationError("Serializer de solo lectura.")
+
+
 class OpcionMotivoSerializer(serializers.Serializer):
     """Una observacion tecnica que se puede elegir como motivo."""
 
@@ -826,12 +1011,25 @@ class MotivoPreviewSerializer(serializers.Serializer):
         raise serializers.ValidationError("Serializer de solo lectura.")
 
 
+class DocumentoFileField(serializers.FileField):
+    """FileField que exige PDF, JPG o PNG de hasta 10 MB (D5, #3004)."""
+
+    default_validators = [validar_documento]
+
+
 class ResponderSubsanacionSerializer(_EntradaSerializer):
     """Respuesta de la provincia: uno o varios archivos como evidencia nueva."""
 
-    archivos = serializers.ListField(child=serializers.FileField(), allow_empty=False)
+    archivos = serializers.ListField(child=DocumentoFileField(), allow_empty=False)
     descripcion = serializers.CharField(required=False, allow_blank=True)
     observacion_id = serializers.IntegerField(required=False, allow_null=True)
+
+
+class ResponderSubsanacionRenaperSerializer(_EntradaSerializer):
+    """Respuesta provincial al pedido de corrección RENAPER."""
+
+    comentario = serializers.CharField(allow_blank=False, trim_whitespace=True)
+    archivo = DocumentoFileField(required=False)
 
 
 class ActualizarRegistroErroneoSerializer(_EntradaSerializer):
@@ -907,7 +1105,7 @@ class RevisarLegajoSerializer(_EntradaSerializer):
 class SubirArchivoLegajoSerializer(_EntradaSerializer):
     """Documentacion de un legajo. El slot es el campo archivo1/2/3."""
 
-    archivo = serializers.FileField()
+    archivo = DocumentoFileField()
     slot = serializers.IntegerField(required=False, min_value=1, max_value=3)
 
 
@@ -943,11 +1141,26 @@ class CrearLegajosSerializer(_EntradaSerializer):
     rows = serializers.ListField(child=serializers.DictField(), allow_empty=False)
 
 
+class ActualizarRegistroErroneoResultadoSerializer(ReprocesoResultadoSerializer):
+    """Respuesta de corregir una fila: el resumen de procesar esa sola fila."""
+
+    detalle = serializers.CharField()
+
+
 class RegistroErroneoSerializer(serializers.ModelSerializer):
     """Fila del Excel que no pudo importarse.
 
     `datos_raw` sale tal cual entro: es lo que el usuario tiene que corregir.
+    `invalid_fields` son los campos que `mensaje_error` senala, para marcarlos.
     """
+
+    invalid_fields = serializers.SerializerMethodField()
+
+    @extend_schema_field(serializers.ListField(child=serializers.CharField()))
+    def get_invalid_fields(self, obj) -> list:
+        from celiaquia.services import registros_erroneos_service
+
+        return registros_erroneos_service.campos_invalidos(obj.mensaje_error)
 
     class Meta:
         model = RegistroErroneo
@@ -961,4 +1174,5 @@ class RegistroErroneoSerializer(serializers.ModelSerializer):
             "procesado",
             "creado_en",
             "procesado_en",
+            "invalid_fields",
         ]

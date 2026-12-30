@@ -27,6 +27,7 @@ from django.http import Http404, JsonResponse
 from django.urls import reverse
 from django.utils.cache import patch_cache_control, patch_vary_headers
 from django.utils.decorators import method_decorator
+from django.utils.http import urlencode
 from django.views.decorators.csrf import csrf_protect, ensure_csrf_cookie
 from rest_framework.exceptions import APIException
 
@@ -39,6 +40,7 @@ from .web_api import MESSAGE_LEVELS
 
 PERMISO_ALTA = "dispositivos.add_dispositivo"
 PERMISO_EDICION = "dispositivos.change_dispositivo"
+ORIGEN_DATACALLE = "datacalle"
 SIN_PERMISO = "No tiene permisos para esta acción."
 NO_ENCONTRADO = "No encontrado."
 FORMATOS_ADMITIDOS = ("application/x-www-form-urlencoded", "multipart/form-data")
@@ -225,7 +227,7 @@ def _multiple(form, nombre):
 
 def _archivo(form, nombre):
     """One document slot as ``form.instance`` shows it (``saved`` is ``None`` when empty)."""
-    guardado = getattr(form.instance, nombre)
+    guardado = form.documentacion_guardada.get(nombre)
     datos = {
         "name": nombre,
         "accept": _atributos(form.fields[nombre]).get("accept", ""),
@@ -261,10 +263,16 @@ class _TransporteDispositivoFormMixin:
         except Http404:
             return json_privado({"detail": NO_ENCONTRADO}, 404)
         if response.status_code == 302:
-            convertida = JsonResponse({"ok": True, "redirect": response["Location"]})
+            convertida = JsonResponse(
+                {"ok": True, "redirect": self._destino(request, response["Location"])}
+            )
             convertida.cookies = response.cookies
             response = convertida
         return privada(response)
+
+    def _destino(self, request, ubicacion):
+        """Where the page goes after a saved form (the native redirect by default)."""
+        return ubicacion
 
     def _nativa(self, request, *args, **kwargs):
         if request.method.lower() not in self.http_method_names:
@@ -312,6 +320,18 @@ class DispositivoCrearWebView(_TransporteDispositivoFormMixin, DispositivoCreate
     """``/api/web/dispositivos/crear/``: native create."""
 
     permission_codes = (PERMISO_ALTA,)
+
+    def _destino(self, request, ubicacion):
+        """From Planificar (``?origen=datacalle``) the save goes back to it.
+
+        The queued success message is consumed here so it never shows on a
+        later screen; Planificar shows its own snackbar from the parameter.
+        """
+        if request.GET.get("origen") != ORIGEN_DATACALLE:
+            return ubicacion
+        mensajes_pendientes(request)
+        consulta = urlencode({"dispositivo_creado": self.object.nombre_institucion})
+        return f"{reverse('datacalle_relevamientos_crear')}?{consulta}"
 
 
 @method_decorator(ensure_csrf_cookie, name="dispatch")

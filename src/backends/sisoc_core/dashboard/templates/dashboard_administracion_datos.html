@@ -16,13 +16,13 @@
         <nav class="adm-resumen" aria-label="Resumen de accesos">
             <a href="{% url 'dashboard_buscar_usuarios_datos' %}">
                 <span class="adm-cifra">{{ totales.personas }}</span>
-                <span class="adm-rotulo">{{ totales.personas|pluralize:"persona,personas" }} con acceso</span>
+                <span class="adm-rotulo">{{ totales.personas|pluralize:"usuario,usuarios" }} con acceso</span>
                 <span class="adm-detalle d-block">Buscar a alguien y ver o cambiar lo que ve</span>
             </a>
             <a href="{% url 'dashboard_audiencias_datos' %}">
                 <span class="adm-cifra">{{ totales.audiencias }}</span>
                 <span class="adm-rotulo">{{ totales.audiencias|pluralize:"audiencia,audiencias" }}</span>
-                <span class="adm-detalle d-block">Grupos de personas que ven los mismos tableros</span>
+                <span class="adm-detalle d-block">Grupos de usuarios que ven los mismos tableros</span>
             </a>
             <a href="#catalogo-tabla">
                 <span class="adm-cifra">{{ totales.tableros }}</span>
@@ -135,12 +135,14 @@
                                             </td>
                                             <td>
                                                 {% if fila.personas or fila.audiencias %}
-                                                    <a href="{% url 'dashboard_accesos_tablero' tablero.pk %}">{{ fila.personas }} {{ fila.personas|pluralize:"persona,personas" }}</a>
+                                                    <a href="{% url 'dashboard_accesos_tablero' tablero.pk %}">{{ fila.personas }} {{ fila.personas|pluralize:"usuario,usuarios" }}</a>
                                                     {% if fila.audiencias %}
                                                         <span class="adm-sub">{{ fila.audiencias }} {{ fila.audiencias|pluralize:"audiencia,audiencias" }}</span>
                                                     {% endif %}
                                                 {% else %}
-                                                    <span class="adm-apagado">Nadie</span>
+                                                    <a href="{% url 'dashboard_accesos_tablero' tablero.pk %}"
+                                                       title="Dar acceso a {{ tablero.nombre }}"
+                                                       aria-label="Nadie tiene acceso a {{ tablero.nombre }}: gestionar accesos">Nadie</a>
                                                 {% endif %}
                                             </td>
                                             <td>
@@ -194,7 +196,7 @@
                             <span class="adm-estado anterior">Todavía con permiso anterior</span>
                         </dt>
                         <dd>
-                            El tablero sigue usando el grupo de permisos anterior. Las asignaciones quedan guardadas, pero no cambian lo que la persona ve hasta que se conecte.
+                            El tablero sigue usando el grupo de permisos anterior. Las asignaciones quedan guardadas, pero no cambian lo que el usuario ve hasta que se conecte.
                         </dd>
                         <dt>
                             <span class="adm-estado">Sin URL</span>

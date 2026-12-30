@@ -8,8 +8,8 @@ one, with no object scope (kept on purpose, see
 ``docs/registro/decisiones/2026-11-10-2785-brechas-acceso-conservadas.md``):
 superuser or any of the five codes of ``rendicioncuentasmensual/urls.py``.
 
-The page keeps posting to the native URL (stage actions, document review and
-missing-document requests) and keeps the native PDF and document downloads, so
+The page keeps posting to the native URL (stage actions, the manual change of
+the review state, document review and missing-document requests) and keeps the native PDF and document downloads, so
 this module is read-only. Dates, numbers and labels are formatted here with the
 same filters the template uses; React never formats them.
 """
@@ -252,6 +252,12 @@ class RendicionDetalleWebView(APIView):
                 ],
                 "resumenes": [
                     _resumen(r, rendicion) for r in context.get("resumenes", [])
+                ],
+                # «Modificar estado de la rendición» (issue #2728): empty without
+                # ``change_review_stage_state`` or outside both review stages.
+                "estados_revision": [
+                    {"valor": valor, "etiqueta": str(etiqueta)}
+                    for valor, etiqueta in context["estados_revision_disponibles"]
                 ],
                 "urls": {
                     "volver": context["volver_url"],

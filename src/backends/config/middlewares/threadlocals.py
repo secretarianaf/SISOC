@@ -1,5 +1,7 @@
 import threading
 
+from audittrail.context import clear_audit_context
+
 _thread_locals = threading.local()
 
 
@@ -14,8 +16,10 @@ class ThreadLocalMiddleware:
         self.get_response = get_response
 
     def __call__(self, request):
+        clear_audit_context()
         _thread_locals.user = getattr(request, "user", None)
         try:
             return self.get_response(request)
         finally:
             _thread_locals.user = None
+            clear_audit_context()

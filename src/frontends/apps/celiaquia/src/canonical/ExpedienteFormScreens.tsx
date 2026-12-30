@@ -19,7 +19,7 @@ type Projection = {
   preview_max_limit: number; provincias: { id: number; nombre: string }[];
 };
 type Errors = Record<string, string[]>;
-type Preview = { headers: string[]; rows: Record<string, unknown>[]; total_rows?: number; shown_rows?: number };
+type Preview = { headers: string[]; rows: Record<string, unknown>[]; total_rows?: number; shown_rows?: number; preview_token?: string };
 type Localidad = { provincia_id: number | null; provincia_nombre: string | null; municipio_id: number | null; municipio_nombre: string | null; localidad_id: number; localidad_nombre: string };
 type Props = { params: CanonicalParams; navigate?: (url: string) => void };
 
@@ -149,6 +149,7 @@ function ExpedienteForm({ url, navigate }: { url: string; navigate: (url: string
   const [localidades, setLocalidades] = useState(false);
   const localidadesButton = useRef<HTMLButtonElement>(null);
   const summary = useRef<HTMLDivElement>(null);
+  const selectedFile = useRef<File | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -168,7 +169,9 @@ function ExpedienteForm({ url, navigate }: { url: string; navigate: (url: string
   const { numero_expediente: numero, observaciones, excel_masivo: excel } = data.fields;
   const clientFileError = fileProblem(file, excel);
   const excelErrors = clientFileError ? [clientFileError] : errors.excel_masivo;
-  const disabled = pending || uncertain;
+  const requiresPreview = data.mode === "create";
+  const previewToken = preview?.preview_token;
+  const disabled = pending || uncertain || (requiresPreview && !previewToken);
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -179,6 +182,7 @@ function ExpedienteForm({ url, navigate }: { url: string; navigate: (url: string
       // Send only a chosen file: an empty part must not replace the current Excel.
       body.delete("excel_masivo");
       if (file) body.append("excel_masivo", file);
+      if (requiresPreview && previewToken) body.append("preview_token", previewToken);
       const response = await sendNative(url, "POST", body);
       const result = await response.json().catch(() => null) as { ok?: boolean; redirect?: string; errors?: Errors } | null;
       if (response.ok && result?.ok && result.redirect) { navigate(internal(result.redirect)); return; }
@@ -200,6 +204,7 @@ function ExpedienteForm({ url, navigate }: { url: string; navigate: (url: string
   const runPreview = async () => {
     setPreviewError(""); setPreview(null);
     if (!file) { setPreviewError("Primero seleccioná un archivo Excel."); return; }
+    if (clientFileError) return;
     const body = new FormData();
     body.append("excel_masivo", file);
     body.append("limit", limit);
@@ -208,9 +213,12 @@ function ExpedienteForm({ url, navigate }: { url: string; navigate: (url: string
       const response = await sendNative(data.urls.preview, "POST", body);
       const result = await response.json().catch(() => null) as (Preview & { error?: string }) | null;
       if (!response.ok || !result || result.error) throw new Error(result?.error ?? `HTTP ${response.status}`);
-      setPreview(result);
+      if (requiresPreview && !result.preview_token) throw new Error("No se pudo confirmar la vista previa.");
+      if (selectedFile.current === file) setPreview(result);
     } catch (cause) {
-      setPreviewError(`Error al previsualizar: ${cause instanceof Error ? cause.message : "error inesperado"}`);
+      if (selectedFile.current === file) {
+        setPreviewError(`Error al previsualizar: ${cause instanceof Error ? cause.message : "error inesperado"}`);
+      }
     } finally { setPreviewing(false); }
   };
 
@@ -234,9 +242,20 @@ function ExpedienteForm({ url, navigate }: { url: string; navigate: (url: string
       <label htmlFor="id_excel_masivo">{excel.label}{excel.required && !excel.current ? " *" : ""}</label>
       {excel.current && <p className="help">Actualmente: <a href={internal(excel.current.url)}>{excel.current.name}</a></p>}
       <input id="id_excel_masivo" name="excel_masivo" type="file" accept={excel.accept} required={excel.required && !excel.current}
-        onChange={(e) => { setFile(e.target.files?.[0] ?? null); setPreview(null); setPreviewError(""); }}
-        aria-invalid={excelErrors?.length ? true : undefined} aria-describedby={describedBy("excel-help", !!excelErrors?.length && "excel-errors")} />
+        disabled={pending}
+        onChange={(e) => {
+          const next = e.target.files?.[0] ?? null;
+          selectedFile.current = next;
+          setFile(next);
+          setPreview(null);
+          setPreviewError("");
+        }}
+        aria-invalid={excelErrors?.length ? true : undefined}
+        aria-describedby={describedBy("excel-help", requiresPreview && "preview-help", !!excelErrors?.length && "excel-errors")} />
       <p id="excel-help" className="help">Solo archivos .xlsx de hasta {Math.round(excel.max_bytes / (1024 * 1024))} MB.{excel.current ? " Si no seleccionás otro, se conserva el archivo actual." : ""}</p>
+      {requiresPreview && <p id="preview-help" className="help" role="status">
+        {previewToken ? "Vista previa lista. Ya podés guardar." : "Previsualizá el Excel seleccionado antes de guardar."}
+      </p>}
       <FieldErrors id="excel-errors" messages={excelErrors} />
       {previewError && <p className="error" role="status">{previewError}</p>}
 
@@ -248,7 +267,7 @@ function ExpedienteForm({ url, navigate }: { url: string; navigate: (url: string
             <option value={String(data.preview_max_limit)}>{data.preview_max_limit}</option>
             <option value="all">Todas</option>
           </select></label>
-          <button type="button" onClick={() => void runPreview()} disabled={previewing} aria-busy={previewing || undefined}>{previewing ? "Cargando…" : "Previsualizar Excel"}</button>
+          <button type="button" onClick={() => void runPreview()} disabled={previewing || pending || Boolean(clientFileError)} aria-busy={previewing || undefined}>{previewing ? "Cargando…" : "Previsualizar Excel"}</button>
         </div>
         <div>
           <a className="button" href={internal(data.urls.plantilla)}>Descargar plantilla</a>

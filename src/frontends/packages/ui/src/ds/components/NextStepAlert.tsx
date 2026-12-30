@@ -18,6 +18,8 @@ export interface NextStepAlertProps {
   description?: ReactNode;
   /** Lo que bloquea, como lista. */
   blockers?: string[];
+  /** Botón a la derecha dentro del aviso (por ejemplo "Cerrar relevamiento"). */
+  action?: ReactNode;
 }
 
 const mapping = {
@@ -28,10 +30,10 @@ const mapping = {
 } as const;
 
 /** Aviso de próximo paso, primer elemento debajo del encabezado. Sin volanta. */
-export function NextStepAlert({ kind, title, description, blockers }: NextStepAlertProps) {
+export function NextStepAlert({ kind, title, description, blockers, action }: NextStepAlertProps) {
   const { severity, variant } = mapping[kind];
   return (
-    <Alert severity={severity} variant={variant} role="status">
+    <Alert severity={severity} variant={variant} role="status" action={action}>
       <AlertTitle sx={{ mb: description || blockers?.length ? undefined : 0 }}>{title}</AlertTitle>
       {description ? <Typography variant="body2">{description}</Typography> : null}
       {blockers && blockers.length > 0 ? (

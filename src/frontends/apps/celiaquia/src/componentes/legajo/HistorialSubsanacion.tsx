@@ -1,7 +1,7 @@
 import Typography from "@mui/material/Typography";
 import { NoticeItem } from "@sisoc/ui/ds";
 import { formatearFecha } from "@sisoc/ui";
-import type { Legajo } from "@sisoc/api";
+import type { LegajoDetalle } from "@sisoc/api";
 import { SeccionLegajo } from "./SeccionLegajo";
 
 type Evento = { clave: string; fecha: string; titulo: string; descripcion: string };
@@ -9,11 +9,11 @@ type Evento = { clave: string; fecha: string; titulo: string; descripcion: strin
 /**
  * Pedidos del equipo técnico y respuestas de la provincia, del más reciente al más antiguo.
  *
- * El API del legajo solo entrega el último pedido y la última respuesta (`subsanacion_*`):
- * se dibujan esos dos eventos. El historial completo necesita `legajos/{id}/subsanaciones/`,
- * que el cliente de `@sisoc/api` todavía no expone.
+ * Este resumen muestra el último pedido técnico y su respuesta. RENAPER tiene
+ * otra tarjeta: el motivo histórico compartido no identifica el pedido técnico
+ * cuando lo escribió la validación de identidad.
  */
-export function HistorialSubsanacion({ legajo }: { legajo: Legajo }) {
+export function HistorialSubsanacion({ legajo }: { legajo: LegajoDetalle }) {
   const eventos: Evento[] = [];
   if (legajo.subsanacion_enviada_en) {
     eventos.push({
@@ -23,12 +23,15 @@ export function HistorialSubsanacion({ legajo }: { legajo: Legajo }) {
       descripcion: "La provincia respondió a la subsanación pedida y la envió a revisión técnica.",
     });
   }
-  if (legajo.subsanacion_solicitada_en) {
+  if (legajo.tiene_subsanacion_tecnica_activa || legajo.subsanacion_solicitada_en) {
+    const fecha = legajo.subsanacion_solicitada_en;
+    const motivo = legajo.subsanacion_tecnica_motivo
+      ?? (legajo.subsanacion_tipo === "RENAPER" ? null : legajo.subsanacion_motivo);
     eventos.push({
       clave: "pedido",
-      fecha: legajo.subsanacion_solicitada_en,
-      titulo: `Subsanación pedida · ${formatearFecha(legajo.subsanacion_solicitada_en)}`,
-      descripcion: legajo.subsanacion_motivo || "Sin motivo registrado.",
+      fecha: fecha ?? "",
+      titulo: fecha ? `Subsanación pedida · ${formatearFecha(fecha)}` : "Subsanación pedida",
+      descripcion: motivo || "Sin motivo registrado.",
     });
   }
   eventos.sort((a, b) => b.fecha.localeCompare(a.fecha));

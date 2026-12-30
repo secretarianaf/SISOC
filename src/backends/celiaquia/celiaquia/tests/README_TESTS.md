@@ -31,9 +31,9 @@ Este conjunto de tests verifica **TODO** el sistema de celíacos incluyendo el h
 - **Verifica**: Warning generado, permite continuar
 - **Historial**: Warning registrado en sistema
 
-### ✅ ERROR 1: Responsable más joven
-- Responsable con fecha de nacimiento posterior al beneficiario
-- **Verifica**: Rechazo total, no se crea nada
+### ✅ ERROR 1: Responsable menor de 18 años
+- Responsable menor de 18 años (puede ser más joven que el beneficiario si es adulto)
+- **Verifica**: Rechazo de la fila, no se crea nada
 - **Historial**: Error registrado en RegistroErroneo
 
 ### ✅ ERROR 2: Documento inválido

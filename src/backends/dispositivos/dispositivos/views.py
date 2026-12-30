@@ -1,7 +1,7 @@
 import json
 import os
 
-from django.http import JsonResponse
+from django.http import FileResponse, JsonResponse
 from django.shortcuts import get_object_or_404
 from django.views import View
 
@@ -10,6 +10,8 @@ from django.contrib.auth.mixins import LoginRequiredMixin
 from django.db.models import ProtectedError, Q
 from django.http import HttpResponseRedirect
 from django.urls import reverse
+from django.utils.cache import patch_cache_control
+from django.views.generic.detail import SingleObjectMixin
 from django.views.generic import (
     CreateView,
     DeleteView,
@@ -31,13 +33,17 @@ from .dispositivos_filter_config import (
 from .forms import DispositivoForm, DispositivoUbicacionForm
 from .models import Dispositivo
 from .services import (
+    BajaBloqueadaError,
+    abrir_documentacion,
     apply_dispositivos_scope,
+    cambiar_estado_dispositivo,
     delete_dispositivo,
     get_dispositivos_queryset,
     get_dispositivo_map_query,
     get_saved_dispositivo_location,
     geolocate_dispositivo,
     save_dispositivo_from_form,
+    url_documentacion,
 )
 
 
@@ -54,12 +60,13 @@ def _format_display_list(values, choices):
     return [labels.get(v, v) for v in values]
 
 
-def _format_file(file_field):
+def _format_file(dispositivo, campo):
+    file_field = getattr(dispositivo, campo)
     if not file_field:
         return None
     return {
         "name": os.path.basename(file_field.name),
-        "url": file_field.url,
+        "url": url_documentacion(dispositivo, campo),
     }
 
 
@@ -414,34 +421,34 @@ def build_detalle_secciones(dispositivo):
                 },
                 {
                     "label": "Documentación del dispositivo",
-                    "value": _format_file(dispositivo.documentacion_dispositivo),
+                    "value": _format_file(dispositivo, "documentacion_dispositivo"),
                     "kind": "file",
                 },
                 {
                     "label": "Documentación adicional 1",
                     "value": _format_file(
-                        dispositivo.documentacion_dispositivo_adicional_1
+                        dispositivo, "documentacion_dispositivo_adicional_1"
                     ),
                     "kind": "file",
                 },
                 {
                     "label": "Documentación adicional 2",
                     "value": _format_file(
-                        dispositivo.documentacion_dispositivo_adicional_2
+                        dispositivo, "documentacion_dispositivo_adicional_2"
                     ),
                     "kind": "file",
                 },
                 {
                     "label": "Documentación adicional 3",
                     "value": _format_file(
-                        dispositivo.documentacion_dispositivo_adicional_3
+                        dispositivo, "documentacion_dispositivo_adicional_3"
                     ),
                     "kind": "file",
                 },
                 {
                     "label": "Documentación adicional 4",
                     "value": _format_file(
-                        dispositivo.documentacion_dispositivo_adicional_4
+                        dispositivo, "documentacion_dispositivo_adicional_4"
                     ),
                     "kind": "file",
                 },
@@ -471,6 +478,11 @@ class DispositivoListView(LoginRequiredMixin, ListView):
         queryset = get_dispositivos_queryset()
         queryset = apply_dispositivos_scope(queryset, self.request.user)
         queryset = DISPOSITIVOS_ADVANCED_FILTER.filter_queryset(queryset, self.request)
+
+        # Chips Todos/Activos/Baja: un valor desconocido no filtra (Todos).
+        estado = self.request.GET.get("estado")
+        if estado in Dispositivo.Estado.values:
+            queryset = queryset.filter(estado=estado)
 
         query = (self.request.GET.get("busqueda") or "").strip()
         if query:
@@ -546,7 +558,9 @@ class DispositivoCreateView(LoginRequiredMixin, CreateView):
 
     def form_valid(self, form):
         self.object = save_dispositivo_from_form(form)
-        messages.success(self.request, "Dispositivo creado correctamente.")
+        messages.success(
+            self.request, f"Dispositivo {self.object.nombre_institucion} guardado"
+        )
         return HttpResponseRedirect(self.get_success_url())
 
     def get_success_url(self):
@@ -580,7 +594,9 @@ class DispositivoUpdateView(LoginRequiredMixin, UpdateView):
 
     def form_valid(self, form):
         self.object = save_dispositivo_from_form(form, instance=self.get_object())
-        messages.success(self.request, "Dispositivo actualizado correctamente.")
+        messages.success(
+            self.request, f"Dispositivo {self.object.nombre_institucion} guardado"
+        )
         return HttpResponseRedirect(self.get_success_url())
 
     def get_success_url(self):
@@ -616,6 +632,65 @@ class DispositivoDeleteView(LoginRequiredMixin, DeleteView):
 
     def get_success_url(self):
         return reverse("dispositivos_listar")
+
+
+class _DispositivoEstadoView(LoginRequiredMixin, SingleObjectMixin, View):
+    """POST de baja o reactivación con el alcance territorial (404 fuera de él)."""
+
+    model = Dispositivo
+    accion = ""
+    http_method_names = ["post"]
+
+    def get_queryset(self):
+        return apply_dispositivos_scope(get_dispositivos_queryset(), self.request.user)
+
+    def post(self, request, *args, **kwargs):
+        dispositivo = self.get_object()
+        try:
+            cambiado, mensaje, _ = cambiar_estado_dispositivo(dispositivo, self.accion)
+        except BajaBloqueadaError as exc:
+            messages.error(request, exc.motivo)
+        else:
+            (messages.success if cambiado else messages.info)(request, mensaje)
+        return HttpResponseRedirect(
+            reverse("dispositivos_detalle", kwargs={"pk": dispositivo.pk})
+        )
+
+
+class DispositivoDocumentacionView(LoginRequiredMixin, SingleObjectMixin, View):
+    """Serve one saved document with the territorial scope (404 outside it).
+
+    The URL permission is ``view_dispositivo`` or ``change_dispositivo``, the
+    same that open the detail and the edit form. Not served through ``/media/``.
+    """
+
+    model = Dispositivo
+    http_method_names = ["get", "head"]
+
+    def get_queryset(self):
+        return apply_dispositivos_scope(get_dispositivos_queryset(), self.request.user)
+
+    def get(self, request, *args, **kwargs):
+        archivo, nombre, content_type, en_linea = abrir_documentacion(
+            self.get_object(), kwargs["campo"]
+        )
+        response = FileResponse(
+            archivo,
+            as_attachment=not en_linea,
+            filename=nombre,
+            content_type=content_type,
+        )
+        response["X-Content-Type-Options"] = "nosniff"
+        patch_cache_control(response, private=True, no_store=True)
+        return response
+
+
+class DispositivoDarDeBajaView(_DispositivoEstadoView):
+    accion = "baja"
+
+
+class DispositivoReactivarView(_DispositivoEstadoView):
+    accion = "reactivar"
 
 
 class DispositivoMapView(DispositivoListView):

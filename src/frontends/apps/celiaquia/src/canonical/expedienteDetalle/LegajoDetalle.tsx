@@ -75,7 +75,6 @@ export function LegajoDetalle({ legajo, isProvincial, handlers }: { legajo: Lega
       <section>
         {legajo.observacion.texto ? <><p><small>{legajo.observacion.titulo || "Observación técnica"}:</small></p><ul className="ed-box">{legajo.observacion.items.map((item, i) => <li key={i}>{item}</li>)}</ul></>
           : <><p><small>{isProvincial ? "Observación (subsanación):" : "Comentario enviado a provincia:"}</small></p><p>-</p></>}
-        {legajo.renaper.comentario && <><p><small>{isProvincial ? "Respuesta provincia:" : "Respuesta de provincia:"}</small></p><p className="ed-box">{legajo.renaper.comentario}</p></>}
       </section>
       <section>
         <p><span className="ed-chip">{legajo.es_doble_rol ? "Beneficiario y Responsable" : legajo.tipo_legajo}</span> <small>Archivos requeridos</small></p>
@@ -84,8 +83,8 @@ export function LegajoDetalle({ legajo, isProvincial, handlers }: { legajo: Lega
           {archivo.url ? <p className="ed-ok">Archivo cargado <a href={safeHref(archivo.url)} target="_blank" rel="noopener noreferrer">Ver</a></p> : <p className="ed-pending">Pendiente de carga</p>}
           {actions.subir_archivo && <button type="button" disabled={disabled} onClick={() => open("archivo", legajo, archivo.campo)} aria-label={`${archivo.url ? "Editar" : "Subir"} ${archivo.label} de ${legajo.nombre} ${legajo.apellido}`}>{archivo.url ? "Editar" : "Subir"}</button>}
         </div>)}
-        {activa && <div className="ed-box ed-warn">
-          <strong>Subsanación solicitada</strong>
+        {activa && <section className="ed-box ed-warn" aria-label={`Subsanación técnica #${activa.id}`}>
+          <strong>Subsanación técnica #{activa.id}</strong>
           <p><small>{activa.solicitada_por && `Por ${activa.solicitada_por}`}{activa.solicitada_en && ` el ${formatDate(activa.solicitada_en, true)}`}</small></p>
           <ul>{activa.observaciones.map((obs) => <li key={obs.id}><strong>{obs.tipo}</strong>{obs.detalle && `: ${obs.detalle}`}</li>)}</ul>
           {activa.archivos_de_nacion.length > 0 && <><strong>Documentación complementaria</strong><p><small>Adjuntada por Nación junto con la solicitud, como complemento de las observaciones.</small></p><ul>{activa.archivos_de_nacion.map((a) => <FileLink key={a.id} archivo={a} />)}</ul></>}
@@ -93,18 +92,20 @@ export function LegajoDetalle({ legajo, isProvincial, handlers }: { legajo: Lega
           <p><small>Los documentos originales se conservan; los corregidos se agregan sin reemplazarlos.</small></p>
           {activa.archivos_de_provincia.length ? <ul>{activa.archivos_de_provincia.map((a) => <FileLink key={a.id} archivo={a} />)}</ul> : <p><small>Sin archivos de respuesta todavía.</small></p>}
           {actions.responder_subsanacion && <button type="button" disabled={disabled} onClick={() => open("respuesta", legajo)}>Adjuntar archivos de subsanación</button>}
-        </div>}
+          {actions.confirmar_subsanacion && <button type="button" className="ed-primary" disabled={disabled} onClick={() => handlers.confirmarSubsanacion(legajo)}>Confirmar subsanación</button>}
+        </section>}
         {legajo.subsanaciones_historial.length > 0 && <details><summary>Historial de subsanaciones</summary><ul className="ed-list">{legajo.subsanaciones_historial.map((sub) => <SubsanacionItem key={sub.id} sub={sub} />)}</ul></details>}
         {legajo.es_responsable && <div><small>Hijos a cargo en este expediente</small><p>{legajo.hijos_a_cargo.length ? legajo.hijos_a_cargo.map((h) => <span key={h.id} className="ed-chip">{h.apellido}, {h.nombre} ({h.documento})</span>) : <small>No se registraron hijos en este expediente.</small>}</p></div>}
         {legajo.comentarios_visibles && <Comentarios legajo={legajo} disabled={disabled} onAdd={actions.agregar_comentario ? () => open("comentario", legajo) : undefined} />}
-        {actions.confirmar_subsanacion && <button type="button" className="ed-primary" disabled={disabled} onClick={() => handlers.confirmarSubsanacion(legajo)}>Confirmar subsanación</button>}
-        {(hasRenaperResponse || legajo.renaper.pendiente) && <div className="ed-box ed-warn">
-          <p><small>{hasRenaperResponse ? legajo.renaper.respuesta_label : legajo.renaper.solicitud_label}</small></p>
+        {(hasRenaperResponse || legajo.renaper.pendiente) && <section className="ed-box ed-warn" aria-label="Subsanación RENAPER">
+          <strong>Subsanación RENAPER</strong>
+          {legajo.renaper.motivo && <p>{legajo.renaper.motivo}</p>}
+          {hasRenaperResponse && <p><small>{legajo.renaper.respuesta_label}</small></p>}
           {legajo.renaper.pendiente && <p><small>Pendiente de respuesta</small></p>}
           {legajo.renaper.comentario && <p><strong>Comentario:</strong> {legajo.renaper.comentario}</p>}
           {legajo.renaper.archivo_url && <a href={safeHref(legajo.renaper.archivo_url)} target="_blank" rel="noopener noreferrer">Ver archivo</a>}
-          {actions.responder_renaper && <button type="button" disabled={disabled} onClick={() => open("renaper-respuesta", legajo)}>{hasRenaperResponse ? "Editar respuesta" : "Responder"}</button>}
-        </div>}
+          {actions.responder_renaper && <button type="button" disabled={disabled} onClick={() => open("renaper-respuesta", legajo)}>{hasRenaperResponse ? "Editar respuesta RENAPER" : "Responder RENAPER"}</button>}
+        </section>}
       </section>
     </div>
     {(actions.revisar || actions.corregir_evaluacion) && <div className="ed-toolbar" role="toolbar" aria-label={`Acciones del legajo ${legajo.nombre} ${legajo.apellido}`}>

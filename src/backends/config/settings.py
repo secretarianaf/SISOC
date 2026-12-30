@@ -9,6 +9,7 @@ from django.contrib.messages import constants as messages
 from django.utils.module_loading import import_string
 from dotenv import load_dotenv
 from config.backends import load_backends_registry
+from config.encuesta_cdi_settings import claves_turnstile_encuesta_cdi
 from config.runtime import is_running_tests
 
 # Cargar variables de entorno
@@ -605,6 +606,24 @@ else:
     SENTRY_REPLAY_ENABLED = False
     SENTRY_REPLAYS_SESSION_SAMPLE_RATE = 0.0
     SENTRY_REPLAYS_ON_ERROR_SAMPLE_RATE = 0.0
+(
+    ENCUESTA_CDI_TURNSTILE_SITE_KEY,
+    ENCUESTA_CDI_TURNSTILE_SECRET_KEY,
+) = claves_turnstile_encuesta_cdi(
+    os.environ, permitir_claves_de_prueba=DEBUG or RUNNING_TESTS
+)
+# Clave del HMAC de la IP (fuera de la base). Vacía: se usa SECRET_KEY.
+ENCUESTA_CDI_IP_HMAC_KEY = os.getenv("ENCUESTA_CDI_IP_HMAC_KEY", "").strip()
+ENCUESTA_CDI_TOKEN_MINUTOS = max(1, _safe_int_env("ENCUESTA_CDI_TOKEN_MINUTOS", 60))
+ENCUESTA_CDI_LIMITE_IP_24H = max(1, _safe_int_env("ENCUESTA_CDI_LIMITE_IP_24H", 10))
+ENCUESTA_CDI_RETENCION_IP_DIAS = max(
+    1, _safe_int_env("ENCUESTA_CDI_RETENCION_IP_DIAS", 30)
+)
+# Proxies delante del backend que agregan X-Forwarded-For: nginx y el core.
+ENCUESTA_CDI_PROXIES_CONFIABLES = max(
+    1, _safe_int_env("ENCUESTA_CDI_PROXIES_CONFIABLES", 2)
+)
+
 RENAPER_API_USERNAME = os.getenv("RENAPER_API_USERNAME")
 RENAPER_API_PASSWORD = os.getenv("RENAPER_API_PASSWORD")
 RENAPER_API_URL = "https://wsv2.secretarianaf.gob.ar/api"

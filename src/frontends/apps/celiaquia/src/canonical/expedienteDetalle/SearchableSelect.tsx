@@ -1,4 +1,6 @@
 import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { Box, TextField, Typography } from "@mui/material";
+import { Field } from "./ui";
 
 export type SelectOption = { value: string; label: string };
 
@@ -31,13 +33,13 @@ export function SearchableSelect({ label, searchLabel, name, options, value, def
     if (matches[0]) choose(matches[0].value);
     selectRef.current?.focus();
   };
-  return <div className="ed-search-select">
-    <label htmlFor={id}>{label}</label>
-    <input type="search" aria-label={searchLabel ?? `Buscar ${plain}`} aria-controls={id} placeholder="Buscar…" value={term} onChange={(e) => setTerm(e.target.value)} onKeyDown={onKeyDown} />
-    <select id={id} ref={selectRef} name={name} required={required} value={current} onChange={(e) => choose(e.target.value)}>
+  return <Box>
+    <TextField type="search" size="small" fullWidth margin="dense" placeholder="Buscar…" value={term} onChange={(e) => setTerm(e.target.value)} onKeyDown={onKeyDown}
+      slotProps={{ htmlInput: { "aria-label": searchLabel ?? `Buscar ${plain}`, "aria-controls": id } }} />
+    <Field select id={id} label={label} name={name} required={required} value={current} onChange={(e) => choose(e.target.value)} inputRef={selectRef}>
       {placeholder !== undefined && <option value="">{placeholder}</option>}
       {visible.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-    </select>
-    {needle && <small role="status" aria-live="polite">{matches.length === 1 ? "1 coincidencia" : `${matches.length} coincidencias`}</small>}
-  </div>;
+    </Field>
+    {needle && <Typography variant="caption" color="text.secondary" role="status" aria-live="polite">{matches.length === 1 ? "1 coincidencia" : `${matches.length} coincidencias`}</Typography>}
+  </Box>;
 }

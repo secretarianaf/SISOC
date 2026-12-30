@@ -71,23 +71,31 @@ describe("Importar expedientes route", () => {
     expect(webGet).toHaveBeenCalledWith(`${API}?page=1`, expect.anything());
     const rows = screen.getAllByRole("row");
     expect(within(rows[0]).getAllByRole("columnheader").map((c) => c.textContent)).toEqual(
-      ["Nº Expediente de Pago", "Archivo", "Periodo", "Tipo", "Usuario", "Fecha de Subida", "Válidos", "Errores", "Importacion Completada", "Acciones"]);
-    expect(within(rows[1]).getAllByRole("cell").map((c) => c.textContent).slice(0, 9)).toEqual(
-      ["EX-9", "importados/l5.csv", "03/2026", "Principal", "ana", "12 de noviembre de 2026 a las 10:30", "3", "1", "No"]);
-    expect(within(rows[1]).getByRole("link", { name: "Descargar" }).getAttribute("href")).toBe("/importarexpedientes/5/descargar/");
+      ["Expediente", "Archivo", "Período", "Tipo", "Resultado de la validación", "Importación", "Acciones"]);
+    expect(within(rows[1]).getAllByRole("cell").map((c) => c.textContent).slice(0, 6)).toEqual(
+      ["EX-9", "importados/l5.csv" + "Subido el 12 de noviembre de 2026 a las 10:30 por ana", "03/2026", "Principal", "Válidos:3Con errores:1", "Pendiente"]);
+    expect(within(rows[1]).getByText("Principal").className).toBe("cdf-pill cdf-pill--teal");
+    expect(within(rows[1]).getByRole("link", { name: "Descargar archivo adjunto" }).getAttribute("href")).toBe("/importarexpedientes/5/descargar/");
+    expect(screen.getByText("1 lote")).toBeTruthy();
     expect(screen.getByRole("link", { name: /Importar Nuevo Archivo/ }).getAttribute("href")).toBe("/importarexpedientes/upload");
     const plantilla = screen.getByRole("link", { name: /Descargar planilla de ejemplo/ });
     expect(plantilla.getAttribute("href")).toBe("/importarexpedientes/plantilla/");
-    expect(plantilla.className).toBe("btn btn-md btn-secondary");
-    expect(plantilla.style.getPropertyValue("--bs-btn-hover-bg")).toBe("var(--bs-btn-bg)");
+    expect(plantilla.className).toBe("cdf-btn cdf-btn--gold");
     expect(await screen.findByText("2 filas válidas.")).toBeTruthy();
     expect(screen.getByText("Se encontraron 1 resultados")).toBeTruthy();
+  });
+
+  it("marks a complementary, imported batch", async () => {
+    serve(list({ results: [row(5, { tipo_lote: "Complementario", importacion_completada: "Si" })] }));
+    setup(LIST);
+    expect((await screen.findByText("Complementario")).className).toBe("cdf-pill cdf-pill--gold");
+    expect(screen.getByText("Completada").className).toBe("cdf-pill cdf-pill--success");
   });
 
   it("shows the native empty row", async () => {
     serve(list({ results: [], page: page({ count: 0 }) }));
     setup(LIST);
-    expect(await screen.findByText("No hay expedientes disponibles.")).toBeTruthy();
+    expect(await screen.findByText("No hay expedientes disponibles")).toBeTruthy();
   });
 
   it("sorts the visible page like listSort.js", async () => {
@@ -95,16 +103,18 @@ describe("Importar expedientes route", () => {
     setup(LIST);
     await screen.findByText("b.csv");
     fireEvent.click(screen.getByRole("columnheader", { name: "Archivo" }));
-    const cells = () => screen.getAllByRole("row").slice(1).map((r) => within(r).getAllByRole("cell")[1].textContent);
+    const cells = () => screen.getAllByRole("row").slice(1).map((r) => within(within(r).getAllByRole("cell")[1]).getByRole("link").textContent);
     expect(cells()).toEqual(["a.csv", "b.csv"]);
   });
 
   it("renders the detail counters and the error table", async () => {
     serve(detail());
     setup("/importarexpedientes/5/");
-    await screen.findByText("Registros Válidos");
+    await screen.findByText("Registros válidos");
     expect(screen.getByText("Fila 2 mal")).toBeTruthy();
-    expect(screen.getByRole("button", { name: /Completar Importación/ })).toBeTruthy();
+    expect(screen.getByText("Pendiente de importar")).toBeTruthy();
+    expect(screen.getAllByRole("columnheader").map((c) => c.textContent)).toEqual(["Fila", "Error"]);
+    expect(screen.getByRole("button", { name: /Completar Importación/ }).closest(".exp-acciones")).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Eliminar Archivo|Deshacer importación/ })).toBeNull();
     expect(screen.queryByRole("link", { name: /Actualizar fechas/ })).toBeNull();
   });
@@ -135,7 +145,7 @@ describe("Importar expedientes route", () => {
     fireEvent.change(screen.getByRole("searchbox"), { target: { value: "9" } });
     fireEvent.click(screen.getByRole("button", { name: "Buscar" }));
     await waitFor(() => expect(webGet).toHaveBeenCalledWith(`${API}5/?busqueda=9`, expect.anything()));
-    expect(await screen.findByText("No hay errores registrados para este archivo.")).toBeTruthy();
+    expect(await screen.findByText("No hay errores para mostrar")).toBeTruthy();
     expect(screen.getByText("0 resultado(s) encontrado(s)")).toBeTruthy();
   });
 
@@ -191,6 +201,12 @@ describe("Importar expedientes route", () => {
     setup("/importarexpedientes/upload");
     await screen.findByText("Archivo CSV o XLSX");
     expect(screen.getByLabelText(/Delimitador/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Subir y validar" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Cancelar" }).getAttribute("href")).toBe(LIST);
+    const archivo = new File(["a,b"], "lote.csv", { type: "text/csv" });
+    fireEvent.change(document.getElementById("id_file") as HTMLInputElement, { target: { files: [archivo] } });
+    expect(screen.getByText("lote.csv (1 KB)")).toBeTruthy();
+    expect(document.getElementById("exp-drop")?.className).toContain("is-ready");
     expect((screen.getByLabelText("Incluye cabecera") as HTMLInputElement).checked).toBe(true);
     const form = document.getElementById("csv-upload-form") as HTMLFormElement;
     fireEvent.submit(form);
@@ -238,6 +254,7 @@ describe("Importar expedientes route", () => {
     expect(await screen.findByRole("heading", { name: "Actualizar fechas de acreditación" })).toBeTruthy();
     expect(screen.getByRole("button", { name: /Actualizar fechas/ })).toBeTruthy();
     expect(screen.getByText(/formato/).textContent).toContain("DD/MM/AAAA");
+    expect(screen.getByRole("link", { name: "Cancelar" }).getAttribute("href")).toBe("/importarexpedientes/5/");
   });
 
   it("shows the access screen on 403", async () => {

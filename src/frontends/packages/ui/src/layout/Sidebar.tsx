@@ -21,6 +21,8 @@ export const SIDEBAR_WIDTH = 272;
 export type NavNode = {
   label: string;
   href?: string;
+  /** Full page load instead of client routing: for URLs another app serves. */
+  reloadDocument?: boolean;
   children?: NavNode[];
 };
 
@@ -49,7 +51,13 @@ function NodeItem({
       <ListItemButton
         selected={selected}
         onClick={hasChildren ? () => setOpen((v) => !v) : undefined}
-        {...(hasChildren ? {} : { component: RouterLink, to: node.href ?? "" })}
+        {...(hasChildren
+          ? {}
+          : {
+              component: RouterLink,
+              to: node.href ?? "",
+              reloadDocument: node.reloadDocument,
+            })}
         sx={{ pl: level === 2 ? 3 : 5, py: 0.75 }}
       >
         <ListItemText

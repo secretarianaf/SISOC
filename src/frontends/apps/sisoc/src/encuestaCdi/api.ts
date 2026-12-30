@@ -32,6 +32,7 @@ export type Envio = {
   centro: number;
   sala: number;
   respuestas: Record<string, number>;
+  comentarios: string;
 };
 
 /** Códigos del servidor, más los del navegador ("sin_conexion"). */

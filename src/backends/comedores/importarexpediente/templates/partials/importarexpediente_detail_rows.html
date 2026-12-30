@@ -1,22 +1,24 @@
 {% load custom_filters %}
 {% for expediente in importarexpedientes %}
     <tr>
-        <td data-nombre="{{ organizacion.nombre }}">
-            <a href="{% url 'importarexpediente_detail' expediente.archivo_importado_id %}"
-               class="font-weight-bold link-handler"
-               title="Ver detalles">{{ expediente.archivo_importado }}</a>
+        <td data-fila="{{ expediente.fila|default_if_none:'' }}" class="fw-bold">
+            {{ expediente.fila | default_if_none:"Sin información" }}
         </td>
-        <td data-telefono="{{ expediente.telefono|default:'' }}">{{ expediente.fila | default_if_none:"Sin información" }}</td>
-        <td data-email="{{ expediente.email|default:'' }}">
-            <div class="alert alert-danger py-1 px-2 mb-0 d-inline-flex align-items-center"
-                 role="alert">
-                <i class="fas fa-exclamation-circle mr-2" aria-hidden="true"></i>
+        <td>
+            <span class="exp-error">
+                <i class="fas fa-times-circle" aria-hidden="true"></i>
                 <span>{{ expediente.mensaje | default_if_none:"Sin información" }}</span>
-            </div>
+            </span>
         </td>
     </tr>
 {% empty %}
     <tr>
-        <td colspan="5" class="text-center text-muted py-4">No hay errores registrados para este archivo.</td>
+        <td colspan="2">
+            <div class="cdf-empty">
+                <i class="fas fa-check-circle" aria-hidden="true"></i>
+                <p class="cdf-empty-t">No hay errores para mostrar</p>
+                <p class="cdf-empty-s">No hay filas con error en este archivo o en esta búsqueda.</p>
+            </div>
+        </td>
     </tr>
 {% endfor %}

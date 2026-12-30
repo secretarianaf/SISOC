@@ -1,0 +1,126 @@
+/* Expedientes de pago: ajustes sobre el lenguaje visual de cdf.css
+   (mismo diseño que la carga masiva de preinscriptos, #3024). */
+
+/* Zona de subida sin script: el input cubre la zona, así que hacer clic
+   abre el selector y soltar el archivo lo carga de forma nativa. */
+.exp-drop { position: relative; }
+.exp-drop input[type="file"] {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+    cursor: pointer;
+}
+
+/* Pasos de dos columnas (fechas de acreditación). */
+.cdf-cm-pasos.exp-pasos--2 { grid-template-columns: minmax(220px, 1fr) minmax(320px, 2fr); }
+
+@media (max-width: 991.98px) {
+    .cdf-cm-pasos.exp-pasos--2 { grid-template-columns: 1fr; }
+}
+
+/* La búsqueda por fila va dentro de la tarjeta de errores: el título lo da la cabecera
+   y su «Resetear» lleva al listado (Escape ya limpia la búsqueda). */
+.exp-errores .poncho-titulo,
+.exp-errores .row:has(> .search-actions) { display: none; }
+.exp-errores .poncho-search { margin-bottom: 0.25rem; }
+
+.exp-error { display: inline-flex; align-items: flex-start; gap: 0.45rem; }
+.exp-error i { color: #ff8a80; margin-top: 0.2rem; }
+
+/* Detalle del lote: tipo de lote y período destacados. */
+.exp-destacados {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    gap: 1rem;
+    margin-bottom: 1.25rem;
+}
+.exp-destacado {
+    display: flex;
+    align-items: center;
+    gap: 0.9rem;
+    padding: 1rem 1.25rem;
+    border-radius: 14px;
+    border-left: 6px solid var(--cdf-teal-light);
+    background: rgba(255, 255, 255, 0.07);
+}
+.exp-destacado--gold { border-left-color: var(--cdf-gold); }
+.exp-destacado-i {
+    flex-shrink: 0;
+    width: 42px;
+    height: 42px;
+    border-radius: 12px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(255, 255, 255, 0.1);
+    color: var(--cdf-gold);
+    font-size: 1.05rem;
+}
+.exp-destacado-label {
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--cdf-muted);
+}
+.exp-destacado-valor {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-top: 0.15rem;
+    font-size: 1.4rem;
+    font-weight: 700;
+    line-height: 1.2;
+    color: #ffffff;
+}
+
+/* Contadores del lote, con la tipografía del resto de la página. */
+.exp-stats {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 1rem;
+}
+.exp-stat {
+    display: flex;
+    align-items: center;
+    gap: 0.85rem;
+    padding: 0.85rem 1rem;
+    border: 1px solid var(--cdf-line);
+    border-radius: 14px;
+    background: rgba(255, 255, 255, 0.03);
+}
+.exp-stat-i {
+    flex-shrink: 0;
+    width: 40px;
+    height: 40px;
+    border-radius: 12px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1rem;
+}
+.exp-stat-i--ok { background: rgba(110, 160, 21, 0.28); color: #b9e27a; }
+.exp-stat-i--error { background: rgba(198, 40, 40, 0.32); color: #ff9b9b; }
+.exp-stat-i--gold { background: rgba(231, 186, 97, 0.22); color: var(--cdf-gold); }
+.exp-stat-v {
+    font-size: 1.5rem;
+    font-weight: 700;
+    line-height: 1.1;
+    font-variant-numeric: tabular-nums;
+}
+.exp-stat-l { font-size: 13px; color: var(--cdf-muted); }
+
+/* Barra de acciones al pie de la tarjeta del lote. */
+.cdf-card-foot.exp-acciones {
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    background: rgba(0, 0, 0, 0.12);
+}
+
+/* Los textos solo para lectores de pantalla (position: absolute) de la tabla
+   quedan dentro del scroll horizontal y no ensanchan la página en el celular. */
+.cdf-page .cdf-tbl-scroll { position: relative; }

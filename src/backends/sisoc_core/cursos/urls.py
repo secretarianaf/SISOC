@@ -1,6 +1,6 @@
-from django.urls import path
+from django.urls import include, path
 
-from .api_views import CursoDetalleAPI, CursosCatalogoAPI
+from .api_views import CursoAdjuntoPublicadoAPI, CursoDetalleAPI, CursosCatalogoAPI
 from .views import (
     CursoEditorView,
     CursoEstadoView,
@@ -36,6 +36,12 @@ urlpatterns = [
 
 
 api_urlpatterns = [
+    path("constructor/", include("cursos.api_urls")),
     path("", CursosCatalogoAPI.as_view(), name="cursos_api_catalogo"),
     path("<int:pk>/", CursoDetalleAPI.as_view(), name="cursos_api_detalle"),
+    path(
+        "<int:pk>/adjuntos/<uuid:archivo_id>/",
+        CursoAdjuntoPublicadoAPI.as_view(),
+        name="cursos_api_adjunto_publicado",
+    ),
 ]

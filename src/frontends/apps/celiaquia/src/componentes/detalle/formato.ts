@@ -18,6 +18,46 @@ const ROLES: Record<string, string> = {
 
 export const etiquetaRolLegajo = (rol: string | null | undefined): string => ROLES[rol ?? ""] ?? "—";
 
+/** "1 hijo a cargo" / "N hijos a cargo"; vacío si el legajo no tiene hijos. */
+export const etiquetaHijosACargo = (cantidad: number | null | undefined): string => {
+  const n = cantidad ?? 0;
+  if (n <= 0) return "";
+  return n === 1 ? "1 hijo a cargo" : `${n} hijos a cargo`;
+};
+
+type ConVinculo = { id: number; responsable_legajo_id?: number | null };
+
+/**
+ * Ordena para que cada responsable quede seguido de sus beneficiarios (como la
+ * vista clásica). Respeta el orden original entre grupos; un beneficiario cuyo
+ * responsable no está en la lista (filtrado u otra página) queda como raíz.
+ */
+export function ordenarPorFamilia<T extends ConVinculo>(legajos: T[]): T[] {
+  const ids = new Set(legajos.map((l) => l.id));
+  const hijosDe = new Map<number, T[]>();
+  const raices: T[] = [];
+  for (const l of legajos) {
+    const padre = l.responsable_legajo_id;
+    if (padre != null && padre !== l.id && ids.has(padre)) {
+      hijosDe.set(padre, [...(hijosDe.get(padre) ?? []), l]);
+    } else {
+      raices.push(l);
+    }
+  }
+  const salida: T[] = [];
+  const vistos = new Set<number>();
+  const agregar = (l: T) => {
+    if (vistos.has(l.id)) return;
+    vistos.add(l.id);
+    salida.push(l);
+    (hijosDe.get(l.id) ?? []).forEach(agregar);
+  };
+  raices.forEach(agregar);
+  // Vínculos circulares (datos inconsistentes): no se pierde ninguna fila.
+  legajos.forEach(agregar);
+  return salida;
+}
+
 /** GDE number: EX-year-number-APN-agency#ministry (modulo-celiaquia.md, "Validaciones"). */
 export const FORMATO_GDE = /^EX-\d{4}-\d+-APN-[A-Z0-9]+#[A-Z0-9]+$/;
 

@@ -107,6 +107,38 @@ class ImportarExpedienteViewsTests(TestCase):
         self.assertEqual(resp.context["exito_count"], 1)
         self.assertEqual(resp.context["error_count"], 1)
 
+    def test_upload_view_renders_every_form_field(self):
+        resp = self.client.get(reverse("upload"))
+
+        self.assertEqual(resp.status_code, 200)
+        for campo in resp.context["form"].fields:
+            self.assertContains(resp, f'name="{campo}"')
+        self.assertContains(resp, 'id="csv-upload-form"')
+        self.assertContains(resp, 'id="csv-upload-btn"')
+        self.assertContains(
+            resp, f'href="{reverse("importarexpedientes_list")}" class="cdf-btn"'
+        )
+
+    def test_detail_view_groups_batch_actions_and_errors(self):
+        master = ArchivosImportados.objects.create(
+            archivo="importados/dummy.csv", usuario=self.user
+        )
+        ErroresImportacion.objects.create(
+            archivo_importado=master, fila=3, mensaje="Error de prueba"
+        )
+
+        resp = self.client.get(reverse("importarexpediente_detail", args=[master.id]))
+
+        contenido = resp.content.decode()
+        acciones = contenido.split('class="cdf-card-foot exp-acciones"')[1]
+        self.assertIn(reverse("importar_datos", args=[master.id]), acciones)
+        self.assertContains(resp, "Pendiente de importar")
+        self.assertContains(resp, 'data-fila="3"')
+        self.assertNotContains(
+            resp,
+            f'href="{reverse("importarexpediente_detail", args=[master.id])}"',
+        )
+
     @patch.object(ExpedientePago, "full_clean")
     def test_import_datos_creates_records_and_logs_ids(self, mock_full_clean):
         mock_full_clean.return_value = None

@@ -1,7 +1,9 @@
 import { Fragment, useEffect, useRef, useState, type FormEvent } from "react";
+import { Box, Button, Stack, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Typography } from "@mui/material";
 import { NativeError, postNative, postNativeJson, type NativeResult } from "./native";
 import { expedienteIdFromPath, queueTimedAlert } from "./timedAlert";
 import type { Run } from "./Dialogs";
+import { Field, NoticeAlert, Panel, ToneChip } from "./ui";
 import type { Catalogos, Notice, Opcion, Registro } from "./types";
 
 type Field = { name: string; label: string; required?: boolean; type?: string; options?: "sexos" | "nacionalidades" | "municipios" | "localidades" };
@@ -76,26 +78,28 @@ function RegistroForm({ registro, catalogos, values, invalid, status, disabled, 
   const input = (field: Field, required: boolean) => {
     const options = optionsFor(field, catalogos);
     const isInvalid = invalid.includes(field.name);
-    const common = { name: field.name, required, "aria-invalid": isInvalid || undefined, defaultValue: values?.[field.name] ?? initial(registro, field, options) };
-    return <label key={field.name} className={isInvalid ? "ed-invalid" : undefined}>{field.label}{required && " *"}
-      {field.options ? <select {...common}><option value="">Seleccionar...</option>{options.map((o) => <option key={o.id} value={o.id}>{o.label}{o.municipio ? ` (${o.municipio})` : ""}</option>)}</select>
-        : <input type={field.type ?? "text"} {...common} />}
-    </label>;
+    const common = { defaultValue: values?.[field.name] ?? initial(registro, field, options) };
+    const label = `${field.label}${required ? " *" : ""}`;
+    return field.options
+      ? <Field key={field.name} select label={label} name={field.name} required={required} error={isInvalid} htmlInput={{ "aria-invalid": isInvalid || undefined }} defaultValue={common.defaultValue}>
+        <option value="">Seleccionar...</option>{options.map((o) => <option key={o.id} value={o.id}>{o.label}{o.municipio ? ` (${o.municipio})` : ""}</option>)}</Field>
+      : <Field key={field.name} type={field.type ?? "text"} label={label} name={field.name} required={required} error={isInvalid} htmlInput={{ "aria-invalid": isInvalid || undefined }} defaultValue={common.defaultValue} />;
   };
   // Edits autosave like the native form, so Enter must not submit anything.
   const onSubmit = (event: FormEvent<HTMLFormElement>) => event.preventDefault();
-  return <form className="ed-form-grid" onSubmit={onSubmit} aria-label={`Editar datos de la fila ${registro.fila}`}
-    onChange={(event) => onEdit(readForm(event.currentTarget), (event.target as HTMLInputElement).name)}>
-    <h4>Editar Datos - Fila {registro.fila}</h4>
-    <fieldset disabled={disabled} style={{ display: "contents" }}>
+  return <Box component="form" onSubmit={onSubmit} aria-label={`Editar datos de la fila ${registro.fila}`}
+    onChange={(event: FormEvent<HTMLFormElement>) => onEdit(readForm(event.currentTarget), (event.target as HTMLInputElement).name)}
+    sx={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 220px), 1fr))", columnGap: 2, "& > .full": { gridColumn: "1 / -1" } }}>
+    <Typography variant="subtitle1" component="h4" className="full">Editar Datos - Fila {registro.fila}</Typography>
+    <Box component="fieldset" disabled={disabled} sx={{ display: "contents" }}>
       {TITULAR.map((field) => input(field, Boolean(field.required)))}
-      <h4>Datos del responsable</h4>
+      <Typography variant="subtitle1" component="h4" className="full">Datos del responsable</Typography>
       {RESPONSABLE.map((field) => input(field, Boolean(field.required && responsableRequerido)))}
-    </fieldset>
-    <p><small><strong>Nota:</strong> Los campos se guardan automáticamente al cambiar. Luego usa &quot;Reprocesar Todos&quot; para crear los legajos.</small></p>
-    {status && <p className={`ed-alert ed-${status.tone}`} role={status.tone === "danger" ? "alert" : "status"}>{status.text}</p>}
-    {status?.tone === "danger" && <button type="button" disabled={disabled} onClick={onRetry}>Reintentar guardado</button>}
-  </form>;
+    </Box>
+    <Typography variant="caption" component="p" color="text.secondary" className="full"><strong>Nota:</strong> Los campos se guardan automáticamente al cambiar. Luego usa &quot;Reprocesar Todos&quot; para crear los legajos.</Typography>
+    {status && <Box className="full"><NoticeAlert tone={status.tone} role={status.tone === "danger" ? "alert" : "status"}>{status.text}</NoticeAlert></Box>}
+    {status?.tone === "danger" && <Box className="full"><Button type="button" variant="outlined" size="small" disabled={disabled} onClick={onRetry}>Reintentar guardado</Button></Box>}
+  </Box>;
 }
 
 export function RegistrosErroneos({ registros, catalogos, reprocesarUrl, run, disabled, readOnly = false }: { registros: Registro[]; catalogos: Catalogos | null; reprocesarUrl: string | null; run: Run; disabled: boolean; readOnly?: boolean }) {
@@ -177,24 +181,27 @@ export function RegistrosErroneos({ registros, catalogos, reprocesarUrl, run, di
     });
   };
 
-  return <section className="ed-panel" aria-labelledby="ed-registros">
-    <div className="ed-row"><h2 id="ed-registros">Registros con Errores ({registros.length})</h2>{!readOnly && reprocesarUrl && <button type="button" disabled={disabled} onClick={reprocesar}>Reprocesar Todos</button>}</div>
-    <div className="ed-scroll" tabIndex={0} role="region" aria-label="Registros con errores"><table><thead><tr><th scope="col">Fila</th><th scope="col">Datos</th><th scope="col">Error</th>{!readOnly && <th scope="col">Acciones</th>}</tr></thead>
-      <tbody>{registros.map((registro) => <Fragment key={registro.id}>
-        <tr>
-          <td>{registro.fila}</td>
-          <td><small>{registro.datos_raw.apellido && <div><strong>Apellido:</strong> {registro.datos_raw.apellido}</div>}{registro.datos_raw.nombre && <div><strong>Nombre:</strong> {registro.datos_raw.nombre}</div>}
+  return <Panel labelledBy="ed-registros">
+    <Stack direction="row" useFlexGap sx={{ flexWrap: "wrap", gap: 1, alignItems: "center", justifyContent: "space-between", mb: 1 }}>
+      <Typography variant="h6" component="h2" id="ed-registros">Registros con Errores ({registros.length})</Typography>
+      {!readOnly && reprocesarUrl && <Button type="button" variant="contained" size="small" disabled={disabled} onClick={reprocesar}>Reprocesar Todos</Button>}
+    </Stack>
+    <TableContainer tabIndex={0} role="region" aria-label="Registros con errores"><Table size="small"><TableHead><TableRow><TableCell scope="col">Fila</TableCell><TableCell scope="col">Datos</TableCell><TableCell scope="col">Error</TableCell>{!readOnly && <TableCell scope="col">Acciones</TableCell>}</TableRow></TableHead>
+      <TableBody>{registros.map((registro) => <Fragment key={registro.id}>
+        <TableRow>
+          <TableCell>{registro.fila}</TableCell>
+          <TableCell><Typography variant="caption" component="div">{registro.datos_raw.apellido && <div><strong>Apellido:</strong> {registro.datos_raw.apellido}</div>}{registro.datos_raw.nombre && <div><strong>Nombre:</strong> {registro.datos_raw.nombre}</div>}
             {registro.datos_raw.documento && <div><strong>CUIL:</strong> {registro.datos_raw.documento}</div>}{registro.datos_raw.fecha_nacimiento && <div><strong>F.Nac:</strong> {registro.datos_raw.fecha_nacimiento}</div>}
-            {(registro.datos_raw.apellido_responsable || registro.datos_raw.nombre_responsable) && <span className="ed-chip">Con Responsable</span>}</small></td>
-          <td><small className="ed-error">{registro.mensaje_error}</small></td>
-          {!readOnly && <td><button type="button" aria-expanded={open === registro.id} onClick={() => setOpen(open === registro.id ? null : registro.id)}>Editar</button>
-            <button type="button" disabled={disabled} onClick={() => void eliminar(registro)} aria-label={`Eliminar registro de la fila ${registro.fila}`}>Eliminar</button></td>}
-        </tr>
-        {!readOnly && open === registro.id && <tr key={`${registro.id}-form`}><td colSpan={4}>
+            {(registro.datos_raw.apellido_responsable || registro.datos_raw.nombre_responsable) && <ToneChip label="Con Responsable" />}</Typography></TableCell>
+          <TableCell><Typography variant="caption" color="error">{registro.mensaje_error}</Typography></TableCell>
+          {!readOnly && <TableCell><Stack direction="row" useFlexGap sx={{ flexWrap: "wrap", gap: 1 }}><Button type="button" variant="outlined" size="small" aria-expanded={open === registro.id} onClick={() => setOpen(open === registro.id ? null : registro.id)}>Editar</Button>
+            <Button type="button" variant="outlined" size="small" disabled={disabled} onClick={() => void eliminar(registro)} aria-label={`Eliminar registro de la fila ${registro.fila}`}>Eliminar</Button></Stack></TableCell>}
+        </TableRow>
+        {!readOnly && open === registro.id && <TableRow key={`${registro.id}-form`}><TableCell colSpan={4}>
           <RegistroForm registro={registro} catalogos={catalogos} values={edits[registro.id]} invalid={invalid[registro.id] ?? registro.invalid_fields}
             status={status[registro.id]} disabled={disabled} onEdit={(values, field) => edit(registro, values, field)}
             onRetry={() => void save(registro, edits[registro.id] ?? initialValues(registro, catalogos))} />
-        </td></tr>}
-      </Fragment>)}</tbody></table></div>
-  </section>;
+        </TableCell></TableRow>}
+      </Fragment>)}</TableBody></Table></TableContainer>
+  </Panel>;
 }

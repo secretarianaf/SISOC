@@ -29,6 +29,8 @@ const INICIO = {
 type Respuesta = { status: number; body: unknown } | "red";
 let enviar: Respuesta;
 let iniciar: Respuesta;
+let departamentos: Respuesta;
+let salas: Respuesta;
 const fetchMock = vi.fn();
 const turnstile = { render: vi.fn(), reset: vi.fn(), remove: vi.fn() };
 
@@ -39,12 +41,14 @@ function responder(r: Respuesta) {
 
 beforeEach(() => {
   iniciar = { status: 200, body: INICIO };
+  departamentos = { status: 200, body: { departamentos: [{ id: 7, nombre: "Capital" }] } };
+  salas = { status: 200, body: { salas: [{ valor: 3, etiqueta: "2 años" }], origen: 1 } };
   enviar = { status: 201, body: { comprobante: "a1b2c3d4" } };
   fetchMock.mockImplementation((url: string) => {
     if (url.includes("iniciar")) return responder(iniciar);
-    if (url.includes("departamentos")) return responder({ status: 200, body: { departamentos: [{ id: 7, nombre: "Capital" }] } });
+    if (url.includes("departamentos")) return responder(departamentos);
     if (url.includes("centros")) return responder({ status: 200, body: { centros: [{ id: 3, nombre: "CDI Los Horneritos", codigo: "CDI-000003" }] } });
-    if (url.includes("salas")) return responder({ status: 200, body: { salas: [{ valor: 3, etiqueta: "2 años" }], origen: 1 } });
+    if (url.includes("salas")) return responder(salas);
     if (url.includes("enviar")) return responder(enviar);
     return responder({ status: 404, body: {} });
   });
@@ -107,7 +111,7 @@ function cuerpoEnviado() {
 // Cada test completa 4 selectores y 15 preguntas: con toda la suite en paralelo
 // los 20 s por defecto no alcanzan, aunque cada uno tarda unos segundos solo.
 describe("Encuesta de satisfacción de CDI", { timeout: 60000 }, () => {
-  it("muestra la presentación y el aviso de privacidad antes de comenzar", async () => {
+  it("muestra la presentación y el aviso de privacidad aprobados antes de comenzar", async () => {
     render(<EncuestaConTema />);
 
     expect(await screen.findByText(TEXTOS.presentacion)).toBeTruthy();
@@ -122,7 +126,8 @@ describe("Encuesta de satisfacción de CDI", { timeout: 60000 }, () => {
     responderTodo("Casi siempre");
     const p13 = screen.getByRole("radiogroup", { name: "Pregunta 13" });
     fireEvent.click(within(p13).getByRole("radio", { name: "No brinda alimentación" }));
-    expect(screen.queryByRole("textbox", { name: /comentario|sugerencia/i })).toBeNull();
+    fireEvent.change(screen.getByLabelText(TEXTOS.comentarios), { target: { value: "Muy contentos" } });
+    expect(screen.getByText(TEXTOS.quedan(1000 - "Muy contentos".length))).toBeTruthy();
 
     enviarFormulario();
 
@@ -137,14 +142,60 @@ describe("Encuesta de satisfacción de CDI", { timeout: 60000 }, () => {
       departamento: 7,
       centro: 3,
       sala: 3,
+      comentarios: "Muy contentos",
     });
-    expect(enviado.body).not.toHaveProperty("comentarios");
     expect(enviado.body.respuestas.p13_campo).toBe(9);
     expect(enviado.body.respuestas.p01_campo).toBe(4);
     expect(turnstile.render).toHaveBeenCalledWith(
       expect.anything(),
       expect.objectContaining({ sitekey: "clave-sitio", theme: "light", size: "flexible", appearance: "interaction-only" }),
     );
+  });
+
+  it("usa los textos de presentación y privacidad que aprobó el área", () => {
+    expect(TEXTOS.presentacion).toContain("La encuesta es anónima y voluntaria: no le vamos a pedir su nombre ni su documento.");
+    expect(TEXTOS.privacidad).toContain("es responsable de esta encuesta");
+    expect(TEXTOS.privacidad).toContain("Ley 25.326 de Protección de Datos Personales");
+  });
+
+  it("el comentario es opcional y no admite más de 1000 caracteres", async () => {
+    await comenzar();
+    await completarCentro();
+    responderTodo();
+    const comentario = screen.getByLabelText(TEXTOS.comentarios) as HTMLTextAreaElement;
+    fireEvent.change(comentario, { target: { value: "x".repeat(1001) } });
+    expect(comentario.value.length).toBe(1000);
+    expect(screen.getByText(TEXTOS.quedan(0))).toBeTruthy();
+    fireEvent.change(comentario, { target: { value: "" } });
+
+    enviarFormulario();
+
+    expect(await screen.findByText(TEXTOS.agradecimiento("a1b2c3d4"))).toBeTruthy();
+    expect(cuerpoEnviado()!.body.comentarios).toBe("");
+  });
+
+  it("habilita las preguntas recién al elegir la sala", async () => {
+    await comenzar();
+    const opcion = () =>
+      within(screen.getByRole("radiogroup", { name: "Pregunta 01" })).getByRole("radio", { name: "Siempre" }) as HTMLInputElement;
+    expect(opcion().disabled).toBe(true);
+
+    await completarCentro();
+
+    expect(opcion().disabled).toBe(false);
+  });
+
+  it("si no carga una lista lo avisa y permite reintentar", async () => {
+    departamentos = { status: 500, body: null };
+    await comenzar();
+    await elegir(/Jurisdicción/, "Salta");
+    expect(await screen.findByText(TEXTOS.listaNoCargada)).toBeTruthy();
+
+    departamentos = { status: 200, body: { departamentos: [{ id: 7, nombre: "Capital" }] } };
+    fireEvent.click(screen.getByRole("button", { name: TEXTOS.reintentar }));
+
+    await waitFor(() => expect(screen.queryByText(TEXTOS.listaNoCargada)).toBeNull());
+    await elegir(/Departamento/, "Capital");
   });
 
   it("solo P13 ofrece «No brinda alimentación»", async () => {
@@ -219,6 +270,25 @@ describe("Encuesta de satisfacción de CDI", { timeout: 60000 }, () => {
 
     expect(await screen.findByText(TEXTOS.sinConexion)).toBeTruthy();
     expect(screen.getByRole("button", { name: TEXTOS.enviar })).toBeTruthy();
+  });
+
+  it("si falla el servidor avisa, conserva lo respondido y deja reintentar", async () => {
+    enviar = { status: 503, body: null };
+    // Como Turnstile: al reiniciarse entrega un captcha nuevo.
+    turnstile.reset.mockImplementationOnce(() => turnstile.render.mock.lastCall![1].callback("captcha-nuevo"));
+    await comenzar();
+    await completarCentro();
+    responderTodo();
+    fireEvent.change(screen.getByLabelText(TEXTOS.comentarios), { target: { value: "Muy contentos" } });
+
+    enviarFormulario();
+
+    expect(await screen.findByText(TEXTOS.noDisponible)).toBeTruthy();
+    expect((screen.getByLabelText(TEXTOS.comentarios) as HTMLTextAreaElement).value).toBe("Muy contentos");
+    await waitFor(() => expect((screen.getByRole("button", { name: TEXTOS.enviar }) as HTMLButtonElement).disabled).toBe(false));
+    enviar = { status: 201, body: { comprobante: "a1b2c3d4" } };
+    enviarFormulario();
+    expect(await screen.findByText(TEXTOS.agradecimiento("a1b2c3d4"))).toBeTruthy();
   });
 
   it("con la página vencida ofrece volver a cargar", async () => {

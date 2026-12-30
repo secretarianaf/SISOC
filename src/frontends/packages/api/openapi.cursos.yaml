@@ -1,0 +1,927 @@
+openapi: 3.0.3
+info:
+  title: SISOC API
+  version: 1.0.0
+  description: API de gestión de comedores, centros de familia y más
+paths:
+  /api/cursos/constructor/:
+    get:
+      operationId: cursos_constructor_listar
+      parameters:
+      - in: query
+        name: bandeja
+        schema:
+          type: boolean
+      - in: query
+        name: en_revision
+        schema:
+          type: boolean
+      - in: query
+        name: estado
+        schema:
+          type: string
+          enum:
+          - aprobado
+          - borrador
+          - con_cambios
+          - desactivado
+          - pendiente
+      - in: query
+        name: ocultos
+        schema:
+          type: boolean
+      - in: query
+        name: orden
+        schema:
+          type: string
+          enum:
+          - reciente
+          - titulo
+      - in: query
+        name: page
+        schema:
+          type: integer
+      - in: query
+        name: page_size
+        schema:
+          type: integer
+      - in: query
+        name: publicados
+        schema:
+          type: boolean
+        description: Filtra los cursos visibles en el catálogo, incluso con una versión
+          nueva en revisión.
+      - in: query
+        name: q
+        schema:
+          type: string
+      - in: query
+        name: tipo_curso
+        schema:
+          type: string
+          enum:
+          - pas
+      security:
+      - cookieAuth: []
+      - ApiKeyAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginaCursos'
+          description: ''
+    post:
+      operationId: root_create
+      security:
+      - cookieAuth: []
+      - ApiKeyAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DetalleCurso'
+          description: ''
+  /api/cursos/constructor/{id}/:
+    get:
+      operationId: cursos_constructor_detalle
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      security:
+      - cookieAuth: []
+      - ApiKeyAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DetalleCurso'
+          description: ''
+    put:
+      operationId: root_update
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GuardarCurso'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/GuardarCurso'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/GuardarCurso'
+        required: true
+      security:
+      - cookieAuth: []
+      - ApiKeyAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DetalleCurso'
+          description: ''
+  /api/cursos/constructor/{id}/acciones/:
+    post:
+      operationId: acciones_create
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - acciones
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AccionCurso'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/AccionCurso'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/AccionCurso'
+        required: true
+      security:
+      - cookieAuth: []
+      - ApiKeyAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DetalleCurso'
+          description: ''
+  /api/cursos/constructor/{id}/adjuntos/:
+    post:
+      operationId: adjuntos_create
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - adjuntos
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/AdjuntoCursoInput'
+        required: true
+      security:
+      - cookieAuth: []
+      - ApiKeyAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArchivoCurso'
+          description: ''
+  /api/cursos/constructor/{id}/adjuntos/{archivo_id}/:
+    get:
+      operationId: adjuntos_retrieve
+      parameters:
+      - in: path
+        name: archivo_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - adjuntos
+      security:
+      - cookieAuth: []
+      - ApiKeyAuth: []
+      responses:
+        '200':
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+          description: ''
+  /api/cursos/constructor/{id}/historial/:
+    get:
+      operationId: historial_retrieve
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      - in: query
+        name: page
+        schema:
+          type: integer
+      - in: query
+        name: page_size
+        schema:
+          type: integer
+      tags:
+      - historial
+      security:
+      - cookieAuth: []
+      - ApiKeyAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginaHistorialCurso'
+          description: ''
+  /api/cursos/constructor/acceso/:
+    get:
+      operationId: acceso_retrieve
+      tags:
+      - acceso
+      security:
+      - cookieAuth: []
+      - ApiKeyAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccesoCursos'
+          description: ''
+components:
+  schemas:
+    AccesoCursos:
+      type: object
+      properties:
+        nombre:
+          type: string
+        editar:
+          type: boolean
+        crear:
+          type: boolean
+        aprobar:
+          type: boolean
+      required:
+      - aprobar
+      - crear
+      - editar
+      - nombre
+    AccionCurso:
+      type: object
+      properties:
+        revision:
+          type: integer
+          minimum: 0
+        accion:
+          $ref: '#/components/schemas/AccionEnum'
+        momento:
+          type: string
+          maxLength: 50
+        revisado:
+          type: boolean
+        comentario:
+          type: string
+          maxLength: 5000
+      required:
+      - accion
+      - revision
+    AccionEnum:
+      enum:
+      - enviar
+      - revisar
+      - pedir_cambios
+      - resolver
+      - aprobar
+      - desactivar
+      - ocultar
+      - mostrar
+      - descartar
+      type: string
+      description: |-
+        * `enviar` - enviar
+        * `revisar` - revisar
+        * `pedir_cambios` - pedir_cambios
+        * `resolver` - resolver
+        * `aprobar` - aprobar
+        * `desactivar` - desactivar
+        * `ocultar` - ocultar
+        * `mostrar` - mostrar
+        * `descartar` - descartar
+    AdjuntoCursoInput:
+      type: object
+      properties:
+        archivo:
+          type: string
+          format: binary
+        clase:
+          $ref: '#/components/schemas/ClaseEnum'
+      required:
+      - archivo
+      - clase
+    ArchivoCurso:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        nombre:
+          type: string
+          maxLength: 255
+        url:
+          type: string
+          readOnly: true
+      required:
+      - id
+      - nombre
+      - url
+    BorradorCurso:
+      type: object
+      properties:
+        tipo_curso:
+          $ref: '#/components/schemas/TipoCursoEnum'
+        categoria:
+          type: string
+          readOnly: true
+        destino_volver:
+          type: string
+          readOnly: true
+        nombre_interno:
+          type: string
+          maxLength: 200
+        prefijo_constancia:
+          type: string
+          maxLength: 100
+        titulo:
+          type: string
+          maxLength: 200
+        descripcion:
+          type: string
+          maxLength: 10000
+        imagen_portada:
+          allOf:
+          - $ref: '#/components/schemas/ArchivoCurso'
+          nullable: true
+        puntos:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+          nullable: true
+        presentacion:
+          type: string
+          maxLength: 30000
+        objetivos:
+          type: array
+          items:
+            type: string
+            maxLength: 2000
+          maxItems: 100
+        recorrido:
+          type: array
+          items:
+            type: string
+            maxLength: 2000
+          maxItems: 100
+        mapa_recorrido_pdf:
+          allOf:
+          - $ref: '#/components/schemas/ArchivoCurso'
+          nullable: true
+        modulos:
+          type: array
+          items:
+            $ref: '#/components/schemas/ModuloCurso'
+        video_integrador:
+          type: string
+          maxLength: 500
+        minimo_aciertos:
+          type: integer
+          maximum: 100
+          minimum: 1
+          nullable: true
+        preguntas:
+          type: array
+          items:
+            $ref: '#/components/schemas/PreguntaCurso'
+        encuesta_cierre:
+          $ref: '#/components/schemas/EncuestaCierre'
+        constancia:
+          $ref: '#/components/schemas/ConstanciaCurso'
+        nota_aprobacion:
+          type: string
+          maxLength: 5000
+      required:
+      - categoria
+      - constancia
+      - descripcion
+      - destino_volver
+      - encuesta_cierre
+      - imagen_portada
+      - mapa_recorrido_pdf
+      - minimo_aciertos
+      - modulos
+      - nombre_interno
+      - nota_aprobacion
+      - objetivos
+      - prefijo_constancia
+      - preguntas
+      - presentacion
+      - puntos
+      - recorrido
+      - tipo_curso
+      - titulo
+      - video_integrador
+    CambioCurso:
+      type: object
+      properties:
+        id:
+          type: integer
+        usuario:
+          type: string
+        accion:
+          type: string
+        campos:
+          type: array
+          items:
+            type: string
+        fecha:
+          type: string
+          format: date-time
+      required:
+      - accion
+      - campos
+      - fecha
+      - id
+      - usuario
+    ClaseEnum:
+      enum:
+      - portada
+      - mapa
+      - modulo
+      type: string
+      description: |-
+        * `portada` - portada
+        * `mapa` - mapa
+        * `modulo` - modulo
+    CondicionEnum:
+      enum:
+      - evaluacion
+      - evaluacion_y_encuesta
+      type: string
+      description: |-
+        * `evaluacion` - evaluacion
+        * `evaluacion_y_encuesta` - evaluacion_y_encuesta
+    ConstanciaCurso:
+      type: object
+      properties:
+        condicion:
+          $ref: '#/components/schemas/CondicionEnum'
+        texto:
+          type: string
+          maxLength: 5000
+      required:
+      - condicion
+      - texto
+    ConteosCursos:
+      type: object
+      properties:
+        todos:
+          type: integer
+        borrador:
+          type: integer
+        pendiente:
+          type: integer
+        con_cambios:
+          type: integer
+        aprobado:
+          type: integer
+        desactivado:
+          type: integer
+        publicados:
+          type: integer
+        ocultos:
+          type: integer
+        en_revision:
+          type: integer
+      required:
+      - aprobado
+      - borrador
+      - con_cambios
+      - desactivado
+      - en_revision
+      - ocultos
+      - pendiente
+      - publicados
+      - todos
+    DetalleCurso:
+      type: object
+      properties:
+        id:
+          type: integer
+        titulo:
+          type: string
+        tipo_curso:
+          $ref: '#/components/schemas/TipoCursoEnum'
+        estado:
+          $ref: '#/components/schemas/EstadoCursoConstructorEnum'
+        estado_flujo:
+          $ref: '#/components/schemas/EstadoCursoConstructorEnum'
+        estado_publicacion:
+          $ref: '#/components/schemas/EstadoPublicacionEnum'
+        revision:
+          type: integer
+        modulos_total:
+          type: integer
+        actualizado:
+          type: string
+          format: date-time
+        enviado:
+          type: string
+          format: date-time
+          nullable: true
+        activo:
+          type: boolean
+        tiene_publicacion:
+          type: boolean
+        publicado_en:
+          type: string
+          format: date-time
+          nullable: true
+        ocultado_en:
+          type: string
+          format: date-time
+          nullable: true
+        borrador:
+          $ref: '#/components/schemas/BorradorCurso'
+        publicacion_anterior:
+          allOf:
+          - $ref: '#/components/schemas/BorradorCurso'
+          readOnly: true
+          nullable: true
+        pasos:
+          type: array
+          items:
+            $ref: '#/components/schemas/PasoCurso'
+        momentos:
+          type: array
+          items:
+            $ref: '#/components/schemas/MomentoCurso'
+        devolucion:
+          type: string
+      required:
+      - activo
+      - actualizado
+      - borrador
+      - devolucion
+      - enviado
+      - estado
+      - estado_flujo
+      - estado_publicacion
+      - id
+      - modulos_total
+      - momentos
+      - ocultado_en
+      - pasos
+      - publicacion_anterior
+      - publicado_en
+      - revision
+      - tiene_publicacion
+      - tipo_curso
+      - titulo
+    EncuestaCierre:
+      type: object
+      properties:
+        titulo:
+          type: string
+          maxLength: 200
+        bajada:
+          type: string
+          maxLength: 2000
+        preguntas:
+          type: array
+          items:
+            $ref: '#/components/schemas/PreguntaEncuesta'
+      required:
+      - bajada
+      - preguntas
+      - titulo
+    EstadoCursoConstructorEnum:
+      enum:
+      - borrador
+      - pendiente
+      - con_cambios
+      - aprobado
+      - desactivado
+      type: string
+      description: |-
+        * `borrador` - Borrador
+        * `pendiente` - Pendiente de aprobación
+        * `con_cambios` - Con cambios
+        * `aprobado` - Aprobado
+        * `desactivado` - Desactivado
+    EstadoPublicacionEnum:
+      enum:
+      - sin_publicar
+      - cambios_pendientes
+      - publicado
+      type: string
+      description: |-
+        * `sin_publicar` - Sin publicar
+        * `cambios_pendientes` - Publicado con cambios pendientes
+        * `publicado` - Publicado
+    FilaCurso:
+      type: object
+      properties:
+        id:
+          type: integer
+        titulo:
+          type: string
+        tipo_curso:
+          $ref: '#/components/schemas/TipoCursoEnum'
+        estado:
+          $ref: '#/components/schemas/EstadoCursoConstructorEnum'
+        estado_flujo:
+          $ref: '#/components/schemas/EstadoCursoConstructorEnum'
+        estado_publicacion:
+          $ref: '#/components/schemas/EstadoPublicacionEnum'
+        revision:
+          type: integer
+        modulos_total:
+          type: integer
+        actualizado:
+          type: string
+          format: date-time
+        enviado:
+          type: string
+          format: date-time
+          nullable: true
+        activo:
+          type: boolean
+        tiene_publicacion:
+          type: boolean
+        publicado_en:
+          type: string
+          format: date-time
+          nullable: true
+        ocultado_en:
+          type: string
+          format: date-time
+          nullable: true
+      required:
+      - activo
+      - actualizado
+      - enviado
+      - estado
+      - estado_flujo
+      - estado_publicacion
+      - id
+      - modulos_total
+      - ocultado_en
+      - publicado_en
+      - revision
+      - tiene_publicacion
+      - tipo_curso
+      - titulo
+    GuardarCurso:
+      type: object
+      properties:
+        revision:
+          type: integer
+          minimum: 0
+        borrador:
+          $ref: '#/components/schemas/BorradorCurso'
+      required:
+      - borrador
+      - revision
+    ModuloCurso:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        titulo:
+          type: string
+          maxLength: 200
+        subtitulo:
+          type: string
+          maxLength: 200
+        descripcion:
+          type: string
+          maxLength: 10000
+        tipo:
+          $ref: '#/components/schemas/ModuloCursoTipoEnum'
+        url:
+          type: string
+          maxLength: 500
+        archivo:
+          allOf:
+          - $ref: '#/components/schemas/ArchivoCurso'
+          nullable: true
+      required:
+      - archivo
+      - descripcion
+      - id
+      - subtitulo
+      - tipo
+      - titulo
+      - url
+    ModuloCursoTipoEnum:
+      enum:
+      - pdf
+      - video
+      type: string
+      description: |-
+        * `pdf` - pdf
+        * `video` - video
+    MomentoCurso:
+      type: object
+      properties:
+        id:
+          type: string
+        paso:
+          type: integer
+        titulo:
+          type: string
+        revisado:
+          type: boolean
+        comentario:
+          type: string
+        resuelto:
+          type: boolean
+        modificado:
+          type: boolean
+          nullable: true
+      required:
+      - comentario
+      - id
+      - modificado
+      - paso
+      - resuelto
+      - revisado
+      - titulo
+    PaginaCursos:
+      type: object
+      properties:
+        count:
+          type: integer
+        next:
+          type: string
+          format: uri
+          nullable: true
+        previous:
+          type: string
+          format: uri
+          nullable: true
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/FilaCurso'
+        conteos:
+          $ref: '#/components/schemas/ConteosCursos'
+      required:
+      - conteos
+      - count
+      - next
+      - previous
+      - results
+    PaginaHistorialCurso:
+      type: object
+      properties:
+        count:
+          type: integer
+        next:
+          type: string
+          format: uri
+          nullable: true
+        previous:
+          type: string
+          format: uri
+          nullable: true
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/CambioCurso'
+      required:
+      - count
+      - next
+      - previous
+      - results
+    PasoCurso:
+      type: object
+      properties:
+        id:
+          type: string
+        detalle:
+          type: string
+        completo:
+          type: boolean
+        modificado:
+          type: boolean
+          nullable: true
+      required:
+      - completo
+      - detalle
+      - id
+      - modificado
+    PreguntaCurso:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        tipo:
+          $ref: '#/components/schemas/PreguntaCursoTipoEnum'
+        enunciado:
+          type: string
+          maxLength: 500
+        opciones:
+          type: array
+          items:
+            type: string
+            maxLength: 1000
+          maxItems: 50
+        correctas:
+          type: array
+          items:
+            type: integer
+            maximum: 50
+            minimum: 1
+          maxItems: 50
+      required:
+      - correctas
+      - enunciado
+      - id
+      - opciones
+    PreguntaCursoTipoEnum:
+      enum:
+      - simple
+      - multiple
+      type: string
+      description: |-
+        * `simple` - simple
+        * `multiple` - multiple
+    PreguntaEncuesta:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        enunciado:
+          type: string
+          maxLength: 500
+        tipo:
+          $ref: '#/components/schemas/PreguntaEncuestaTipoEnum'
+        opciones:
+          type: array
+          items:
+            type: string
+            maxLength: 1000
+          maxItems: 25
+      required:
+      - enunciado
+      - id
+      - opciones
+      - tipo
+    PreguntaEncuestaTipoEnum:
+      enum:
+      - abierta
+      - escala
+      - si_no
+      - seleccion
+      - seleccion_multiple
+      type: string
+      description: |-
+        * `abierta` - abierta
+        * `escala` - escala
+        * `si_no` - si_no
+        * `seleccion` - seleccion
+        * `seleccion_multiple` - seleccion_multiple
+    TipoCursoEnum:
+      enum:
+      - pas
+      type: string
+      description: '* `pas` - pas'
+  securitySchemes:
+    ApiKeyAuth:
+      type: apiKey
+      in: header
+      name: Authorization
+      description: 'Usar formato: Api-Key TU_API_KEY'
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: sessionid

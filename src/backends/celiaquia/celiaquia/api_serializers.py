@@ -11,12 +11,16 @@ Los serializers son de lectura: las escrituras pasan por
 # pylint: disable=too-many-lines
 
 from django.core.validators import FileExtensionValidator
+from django.db.models import QuerySet
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from celiaquia.forms import validate_file_size
 from celiaquia.validators import validar_documento
+from celiaquia.services.familia_service import (  # pylint: disable=no-name-in-module
+    FamiliaService,
+)
 from celiaquia.services.cupo_service import (  # pylint: disable=no-name-in-module
     TOTAL_ASIGNADO_MAXIMO,
 )
@@ -36,6 +40,7 @@ from celiaquia.models import (
     ProvinciaCupo,
     RegistroErroneo,
     Subsanacion,
+    SubsanacionObservacion,
     TipoCruce,
     TipoDocumento,
 )
@@ -290,6 +295,8 @@ class LegajoSerializer(serializers.ModelSerializer):
     ciudadano = serializers.SerializerMethodField()
     documento = serializers.SerializerMethodField()
     archivos = serializers.SerializerMethodField()
+    responsable_legajo_id = serializers.SerializerMethodField()
+    hijos_a_cargo = serializers.SerializerMethodField()
 
     class Meta:
         model = ExpedienteCiudadano
@@ -301,6 +308,8 @@ class LegajoSerializer(serializers.ModelSerializer):
             "documento",
             "estado",
             "rol",
+            "responsable_legajo_id",
+            "hijos_a_cargo",
             "archivos_ok",
             "archivos",
             "cruce_ok",
@@ -317,6 +326,33 @@ class LegajoSerializer(serializers.ModelSerializer):
             "creado_en",
             "modificado_en",
         ]
+
+    def _vinculos_familiares(self, obj) -> dict:
+        # One map for every expediente in the serialized list (the cupo
+        # holders mix expedientes): constant queries, never one per legajo.
+        cache = self.context.setdefault(
+            "_vinculos_familiares",
+            {"expedientes": set(), "responsable_de": {}, "hijos_a_cargo": {}},
+        )
+        if obj.expediente_id not in cache["expedientes"]:
+            listado = getattr(self.parent, "instance", ())
+            expedientes = {obj.expediente_id}
+            if isinstance(listado, (list, tuple, QuerySet)):
+                expedientes |= {legajo.expediente_id for legajo in listado}
+            expedientes -= cache["expedientes"]
+            vinculos = FamiliaService.vinculos_familiares_de_legajos(expedientes)
+            cache["expedientes"] |= expedientes
+            cache["responsable_de"].update(vinculos["responsable_de"])
+            cache["hijos_a_cargo"].update(vinculos["hijos_a_cargo"])
+        return cache
+
+    def get_responsable_legajo_id(self, obj) -> int | None:
+        """Legajo del responsable de este beneficiario dentro del expediente."""
+        return self._vinculos_familiares(obj)["responsable_de"].get(obj.pk)
+
+    def get_hijos_a_cargo(self, obj) -> int:
+        """Cantidad de beneficiarios del expediente a cargo de este legajo."""
+        return self._vinculos_familiares(obj)["hijos_a_cargo"].get(obj.pk, 0)
 
     def get_ciudadano(self, obj) -> str:
         ciudadano = obj.ciudadano
@@ -358,6 +394,20 @@ class LegajoSerializer(serializers.ModelSerializer):
         return salida
 
 
+class SubsanacionObservacionSerializer(serializers.ModelSerializer):
+    """Una observación individual de una subsanación (organismo + detalle)."""
+
+    # Plain strings: a choices field would add a second `TipoEnum` to the
+    # schema and rename the one the cupo movements already use.
+    tipo = serializers.CharField(read_only=True)
+    tipo_display = serializers.CharField(source="get_tipo_display", read_only=True)
+
+    class Meta:
+        model = SubsanacionObservacion
+        fields = ["id", "tipo", "tipo_display", "detalle"]
+        read_only_fields = fields
+
+
 class LegajoDetalleSerializer(LegajoSerializer):
     """Campos de respuesta RENAPER/técnica que solo requiere el detalle."""
 
@@ -366,6 +416,7 @@ class LegajoDetalleSerializer(LegajoSerializer):
     puede_responder_subsanacion_renaper = serializers.SerializerMethodField()
     tiene_subsanacion_tecnica_activa = serializers.SerializerMethodField()
     subsanacion_tecnica_motivo = serializers.SerializerMethodField()
+    subsanacion_tecnica_observaciones = serializers.SerializerMethodField()
     puede_editar_datos = serializers.SerializerMethodField()
     subsanacion_renaper_comentario = serializers.CharField(
         allow_blank=True, allow_null=True, read_only=True
@@ -380,6 +431,7 @@ class LegajoDetalleSerializer(LegajoSerializer):
             "puede_responder_subsanacion_renaper",
             "tiene_subsanacion_tecnica_activa",
             "subsanacion_tecnica_motivo",
+            "subsanacion_tecnica_observaciones",
             "puede_editar_datos",
         ]
 
@@ -428,6 +480,15 @@ class LegajoDetalleSerializer(LegajoSerializer):
             return subsanacion.motivo_general or ""
         return obj.subsanacion_motivo if obj.subsanacion_tipo != "RENAPER" else None
 
+    @extend_schema_field(SubsanacionObservacionSerializer(many=True))
+    def get_subsanacion_tecnica_observaciones(self, obj) -> list:
+        subsanacion = self._subsanacion_tecnica_activa(obj)
+        if subsanacion is None:
+            return []
+        return SubsanacionObservacionSerializer(
+            subsanacion.observaciones.all(), many=True
+        ).data
+
     def _subsanacion_tecnica_activa(self, obj):
         cache = self.context.setdefault("subsanacion_tecnica_activa", {})
         if obj.pk not in cache:
@@ -470,6 +531,7 @@ class DocumentoLegajoSerializer(serializers.ModelSerializer):
 class SubsanacionSerializer(serializers.ModelSerializer):
     solicitada_por = UsuarioResumenSerializer(read_only=True)
     respondida_por = UsuarioResumenSerializer(read_only=True)
+    observaciones = SubsanacionObservacionSerializer(many=True, read_only=True)
 
     class Meta:
         model = Subsanacion
@@ -478,6 +540,7 @@ class SubsanacionSerializer(serializers.ModelSerializer):
             "legajo_id",
             "estado",
             "motivo_general",
+            "observaciones",
             "solicitada_por",
             "solicitada_en",
             "respondida_por",

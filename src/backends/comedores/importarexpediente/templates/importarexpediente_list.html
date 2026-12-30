@@ -3,7 +3,9 @@
 {% block title %}Importar Expedientes{% endblock %}
 
 {% block head %}
-    <link rel="stylesheet" href="{% static 'custom/css/listModerno.css' %}" />
+    <link rel="stylesheet" href="{% static 'custom/css/cdf.css' %}" />
+    <link rel="stylesheet"
+          href="{% static 'custom/css/importarexpediente.css' %}" />
 {% endblock %}
 
 {% block breadcrumb %}
@@ -16,83 +18,65 @@
 {% endblock %}
 
 {% block app-header %}
-    <div class="row g-2 align-items-center">
-        <div class="col-12 col-lg d-flex flex-wrap justify-content-start justify-content-lg-end gap-2 align-items-center">
-            <a href="{% url 'descargar_plantilla_expedientes' %}"
-               class="btn btn-md btn-secondary"
-               style="--bs-btn-hover-bg: var(--bs-btn-bg);
-                      --bs-btn-hover-border-color: var(--bs-btn-border-color);
-                      --bs-btn-hover-color: var(--bs-btn-color)"
-               title="Descargar un Excel de ejemplo con las columnas que lleva el archivo">
-                <i class="fas fa-file-excel me-1"></i>Descargar planilla de ejemplo
-            </a>
-            <a href="{% url 'upload' %}"
-               class="btn btn-md btn-primary"
-               title="Importar Nuevo Archivo">
-                <i class="fas fa-upload me-1"></i>Importar Nuevo Archivo
-            </a>
-        </div>
+    <div class="cdf-page cdf-actions justify-content-start justify-content-lg-end">
+        <a href="{% url 'descargar_plantilla_expedientes' %}"
+           class="cdf-btn cdf-btn--gold"
+           title="Descargar un Excel de ejemplo con las columnas que lleva el archivo">
+            <i class="fas fa-file-excel" aria-hidden="true"></i>Descargar planilla de ejemplo
+        </a>
+        <a href="{% url 'upload' %}"
+           class="cdf-btn cdf-btn--primary"
+           title="Importar Nuevo Archivo">
+            <i class="fas fa-upload" aria-hidden="true"></i>Importar Nuevo Archivo
+        </a>
     </div>
 {% endblock %}
 
 {% block content %}
     {% include 'components/search_bar.html' with titulo='Buscar Expedientes de Pago' reset_url='importarexpedientes_list' filters_mode=True filters_config=filters_config filters_action=filters_action %}
-    <div class="row mt-4 max-width-100">
-        <div class="col-12">
-            <div class="card">
-                <div class="card-body">
-                    <table class="table table-bordered table-striped projects">
-                        <thead>
-                            <tr>
-                                <th class="sortable" data-column="numero_expediente_pago">
-                                    Nº Expediente de Pago
-                                    <i class="fas fa-sort sort-icon"></i>
-                                </th>
-                                <th class="sortable" data-column="nombre">
-                                    Archivo
-                                    <i class="fas fa-sort sort-icon"></i>
-                                </th>
-                                <th class="sortable" data-column="periodo_pago">
-                                    Periodo
-                                    <i class="fas fa-sort sort-icon"></i>
-                                </th>
-                                <th class="sortable" data-column="tipo_lote">
-                                    Tipo
-                                    <i class="fas fa-sort sort-icon"></i>
-                                </th>
-                                <th class="sortable" data-column="cuit">
-                                    Usuario
-                                    <i class="fas fa-sort sort-icon"></i>
-                                </th>
-                                <th class="sortable" data-column="telefono">
-                                    Fecha de Subida
-                                    <i class="fas fa-sort sort-icon"></i>
-                                </th>
-                                <th class="sortable" data-column="email">
-                                    Válidos
-                                    <i class="fas fa-sort sort-icon"></i>
-                                </th>
-                                <th class="sortable" data-column="email">
-                                    Errores
-                                    <i class="fas fa-sort sort-icon"></i>
-                                </th>
-                                <th class="sortable" data-column="email">
-                                    Importacion Completada
-                                    <i class="fas fa-sort sort-icon"></i>
-                                </th>
-                                <th style="width: 15%" class="notexport">Acciones</th>
-                            </tr>
-                        </thead>
-                        <tbody id="importarexpedientes-tbody">
-                            {% include 'partials/importarexpediente_list_rows.html' with importarexpedientes=archivos_importados %}
-                        </tbody>
-                    </table>
-                </div>
+    {# Mismo diseño que el historial de la carga masiva de preinscriptos (#3024). #}
+    <div class="cdf-page mt-4">
+        <section class="cdf-card" aria-labelledby="exp-lotes">
+            <div class="cdf-card-head" id="exp-lotes">
+                <i class="fas fa-history" aria-hidden="true"></i>Lotes importados
+                {% if page_obj.paginator.count %}
+                    <span class="cdf-head-tools cdf-cm-head-count">{{ page_obj.paginator.count }} lote{{ page_obj.paginator.count|pluralize }}</span>
+                {% endif %}
             </div>
-        </div>
-    </div>
-    <div id="pagination-container">
-        {% include 'components/pagination.html' with is_paginated=is_paginated page_obj=page_obj prev_text='Volver' next_text='Continuar' %}
+            <div class="cdf-card-body--flush cdf-tbl-scroll">
+                <table class="cdf-table table-comedor-moderno">
+                    <thead>
+                        <tr>
+                            <th class="sortable" data-column="numero_expediente_pago">
+                                Expediente
+                                <i class="fas fa-sort sort-icon"></i>
+                            </th>
+                            <th class="sortable" data-column="nombre">
+                                Archivo
+                                <i class="fas fa-sort sort-icon"></i>
+                            </th>
+                            <th class="sortable" data-column="periodo">
+                                Período
+                                <i class="fas fa-sort sort-icon"></i>
+                            </th>
+                            <th class="sortable" data-column="tipo-lote">
+                                Tipo
+                                <i class="fas fa-sort sort-icon"></i>
+                            </th>
+                            <th>Resultado de la validación</th>
+                            <th>Importación</th>
+                            <th class="text-end notexport">Acciones</th>
+                        </tr>
+                    </thead>
+                    <tbody id="importarexpedientes-tbody">
+                        {% include 'partials/importarexpediente_list_rows.html' with importarexpedientes=archivos_importados %}
+                    </tbody>
+                </table>
+            </div>
+            <div id="pagination-container" class="cdf-card-foot">
+                {% include 'components/pagination.html' with is_paginated=is_paginated page_obj=page_obj prev_text='Volver' next_text='Continuar' %}
+            </div>
+        </section>
     </div>
 {% endblock %}
 

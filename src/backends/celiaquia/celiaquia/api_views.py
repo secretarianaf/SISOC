@@ -1545,8 +1545,10 @@ class LegajoViewSet(_EscrituraExpedienteAtomica, viewsets.ReadOnlyModelViewSet):
     @action(detail=True, methods=["get"])
     def subsanaciones(self, request, pk=None):
         legajo = self.get_object()
-        queryset = Subsanacion.objects.filter(legajo=legajo).select_related(
-            "solicitada_por", "respondida_por"
+        queryset = (
+            Subsanacion.objects.filter(legajo=legajo)
+            .select_related("solicitada_por", "respondida_por")
+            .prefetch_related("observaciones")
         )
         return Response(
             SubsanacionSerializer(

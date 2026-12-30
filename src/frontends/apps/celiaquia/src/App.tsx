@@ -1,7 +1,8 @@
 import { Navigate, Route, Routes } from "react-router-dom";
 import { AppShell } from "@sisoc/ui";
 import { DsAppShell } from "@sisoc/ui/ds";
-import { CANONICAL_REPORT_PATH, navegacion, seccionesReporteCanonico } from "./navegacion";
+import type { ReactNode } from "react";
+import { CANONICAL_REPORT_PATH, navegacion, seccionesCanonicas } from "./navegacion";
 import { useSesion } from "./dominio/sesion";
 import { etiquetaRol } from "./dominio/permisos";
 import { ExpedienteListPage } from "./pages/ExpedienteListPage";
@@ -25,18 +26,36 @@ type AppProps = {
 };
 
 export function App({ canonicalReport = false, canonicalExpedientes = false, canonicalScreen = null }: AppProps = {}) {
-  if (canonicalScreen) return <canonicalScreen.Component params={canonicalScreen.params} />;
-  if (canonicalExpedientes) return <CanonicalExpedientesList />;
+  if (canonicalScreen) {
+    return <CanonicalShell><canonicalScreen.Component params={canonicalScreen.params} /></CanonicalShell>;
+  }
+  if (canonicalExpedientes) return <CanonicalShell><CanonicalExpedientesList /></CanonicalShell>;
   if (canonicalReport) {
     return (
-      <AppShell modulo="Celiaquía" secciones={seccionesReporteCanonico}>
+      <CanonicalShell>
         <Routes>
           <Route path={CANONICAL_REPORT_PATH} element={<ReporteCanonicoPage />} />
         </Routes>
-      </AppShell>
+      </CanonicalShell>
     );
   }
   return <AppV2 />;
+}
+
+/** Initials for the header avatar, from the session name. */
+function iniciales(nombre?: string) {
+  const letras = (nombre ?? "").split(/\s+/).filter(Boolean).slice(0, 2).map((parte) => parte[0]!.toUpperCase());
+  return letras.length ? letras.join("") : undefined;
+}
+
+/** Legacy URLs served by React keep the SISOC frame and the legacy theme (#3096). */
+function CanonicalShell({ children }: { children: ReactNode }) {
+  const { data: sesion } = useSesion();
+  return (
+    <AppShell modulo="Celiaquía" secciones={seccionesCanonicas(sesion?.accesos)} iniciales={iniciales(sesion?.nombre)}>
+      {children}
+    </AppShell>
+  );
 }
 
 /** The /v2/celiaquia/ app on the Nuevo DS SISOC shell. */

@@ -3374,6 +3374,15 @@ components:
           readOnly: true
         rol:
           $ref: '#/components/schemas/RolEnum'
+        responsable_legajo_id:
+          type: integer
+          nullable: true
+          description: Legajo del responsable de este beneficiario dentro del expediente.
+          readOnly: true
+        hijos_a_cargo:
+          type: integer
+          description: Cantidad de beneficiarios del expediente a cargo de este legajo.
+          readOnly: true
         archivos_ok:
           type: boolean
         archivos:
@@ -3432,8 +3441,10 @@ components:
       - documento
       - estado
       - expediente_id
+      - hijos_a_cargo
       - id
       - modificado_en
+      - responsable_legajo_id
     LegajoDetalle:
       type: object
       description: Campos de respuesta RENAPER/técnica que solo requiere el detalle.
@@ -3458,6 +3469,15 @@ components:
           readOnly: true
         rol:
           $ref: '#/components/schemas/RolEnum'
+        responsable_legajo_id:
+          type: integer
+          nullable: true
+          description: Legajo del responsable de este beneficiario dentro del expediente.
+          readOnly: true
+        hijos_a_cargo:
+          type: integer
+          description: Cantidad de beneficiarios del expediente a cargo de este legajo.
+          readOnly: true
         archivos_ok:
           type: boolean
         archivos:
@@ -3531,6 +3551,11 @@ components:
           type: string
           nullable: true
           readOnly: true
+        subsanacion_tecnica_observaciones:
+          type: array
+          items:
+            $ref: '#/components/schemas/SubsanacionObservacion'
+          readOnly: true
         puede_editar_datos:
           type: boolean
           readOnly: true
@@ -3542,14 +3567,17 @@ components:
       - documento
       - estado
       - expediente_id
+      - hijos_a_cargo
       - id
       - modificado_en
       - puede_editar_datos
       - puede_responder_subsanacion_renaper
+      - responsable_legajo_id
       - subsanacion_renaper_archivo
       - subsanacion_renaper_comentario
       - subsanacion_renaper_motivo
       - subsanacion_tecnica_motivo
+      - subsanacion_tecnica_observaciones
       - tiene_subsanacion_tecnica_activa
     LocalidadLookup:
       type: object
@@ -4718,6 +4746,11 @@ components:
           type: string
           nullable: true
           description: Motivo general/observación libre
+        observaciones:
+          type: array
+          items:
+            $ref: '#/components/schemas/SubsanacionObservacion'
+          readOnly: true
         solicitada_por:
           allOf:
           - $ref: '#/components/schemas/UsuarioResumen'
@@ -4737,6 +4770,7 @@ components:
       required:
       - id
       - legajo_id
+      - observaciones
       - respondida_por
       - solicitada_en
       - solicitada_por
@@ -4748,6 +4782,28 @@ components:
       description: |-
         * `PENDIENTE` - Pendiente de respuesta
         * `RESPONDIDA` - Respondida por la provincia
+    SubsanacionObservacion:
+      type: object
+      description: Una observación individual de una subsanación (organismo + detalle).
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        tipo:
+          type: string
+          readOnly: true
+        tipo_display:
+          type: string
+          readOnly: true
+        detalle:
+          type: string
+          readOnly: true
+          nullable: true
+      required:
+      - detalle
+      - id
+      - tipo
+      - tipo_display
     TipoComentarioCatalogo:
       type: object
       description: Un tipo de documento con las respuestas precargadas que admite.

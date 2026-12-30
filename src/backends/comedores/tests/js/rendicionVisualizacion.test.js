@@ -99,7 +99,94 @@ test('la revisión muestra la observación anterior sin abrir el editor', () => 
     assert.equal(visibility.get('editor:d-none'), true);
 });
 
-test('guardar una revisión recarga el borrador sin bloquear el selector', async () => {
+test('volver del visor con la revisión ya guardada refresca la lectura', () => {
+    const selector = { value: 'subsanar', dataset: { estadoGuardado: 'subsanar' } };
+    const textarea = { value: 'Falta la firma ', dataset: { observacionesGuardadas: 'Falta la firma' } };
+    const view = visor([textarea], [selector]);
+    view.handlers.click({ target: new view.Element(true) });
+    view.handlers.blur();
+    view.handlers.focus();
+    assert.equal(view.reloads(), 1);
+});
+
+test('volver del visor con una revisión guardada pero cambiada posterga el refresco', () => {
+    const selector = { value: 'subsanar', dataset: { estadoGuardado: 'validado' } };
+    const view = visor([], [selector]);
+    view.handlers.click({ target: new view.Element(true) });
+    view.handlers.blur();
+    view.handlers.focus();
+    assert.equal(view.reloads(), 0);
+});
+
+function filaRevision() {
+    const nodo = () => ({ classList: { toggle() {}, add() {}, remove() {} } });
+    const celda = {
+        children: [],
+        get firstChild() { return this.children[0] || null; },
+        insertBefore(child) { this.children.unshift(child); },
+    };
+    const textarea = { value: 'Falta la firma', dataset: {}, parentElement: nodo() };
+    const fila = { ...nodo(), querySelector: () => celda };
+    const estado = { innerHTML: '' };
+    const feedback = { textContent: '', className: '', classList: { add(name) { feedback.className += ' ' + name; } } };
+    return { celda, textarea, fila, estado, feedback };
+}
+
+test('guardar una revisión actualiza la fila sin recargar y deja el borrador editable', async () => {
+    const view = visor();
+    let submit;
+    let request;
+    const form = { addEventListener(event, callback) { if (event === 'submit') submit = callback; } };
+    const selector = { value: 'subsanar', dataset: { documentoId: '1' }, addEventListener() {} };
+    const dom = filaRevision();
+    const elements = {
+        'revision-documento-1': form,
+        'observaciones-1': dom.textarea,
+        'observaciones-row-1': dom.fila,
+        'estado-cell-1': dom.estado,
+        'revision-feedback': dom.feedback,
+    };
+    view.document.getElementById = (id) => elements[id] || dom.celda.children.find((child) => child.id === id) || null;
+    view.document.createElement = () => ({
+        id: '', className: '', innerHTML: '',
+        set textContent(value) { this.innerHTML = String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); },
+    });
+    view.document.querySelectorAll = (query) => query === '.js-documento-estado' ? [selector] : [];
+    const source = fs.readFileSync(path.join(__dirname, '../../rendicioncuentasmensual/static/custom/js/rendicioncuentasmensual_detail.js'), 'utf8');
+    vm.runInNewContext(source, {
+        document: view.document,
+        window: { location: { href: '/rendicion/1/', reload() { request.reloaded = true; } }, addEventListener() {} },
+        Element: view.Element,
+        FormData: class extends Map { constructor() { super(); } },
+        fetch(url, options) {
+            request = { url, options, reloaded: false };
+            return Promise.resolve({
+                ok: true,
+                json: async () => ({
+                    message: 'Selección guardada. Se confirmará al finalizar la revisión.',
+                    documento: { estado_visual: 'subsanar', estado_visual_display: 'A Subsanar', observaciones: 'Falta la firma' },
+                }),
+            });
+        },
+    });
+    view.handlers.DOMContentLoaded();
+    submit({ preventDefault() {} });
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(request.options.body.get('estado'), 'subsanar');
+    assert.equal(request.options.body.get('observaciones'), 'Falta la firma');
+    assert.equal(request.reloaded, false);
+    assert.equal(dom.estado.innerHTML, '<span class="badge-validacion no-validado">A Subsanar</span>');
+    assert.equal(dom.celda.children[0].id, 'observaciones-display-1');
+    assert.equal(dom.celda.children[0].innerHTML, '<strong>Observaciones:</strong> Falta la firma');
+    assert.equal(selector.dataset.estadoGuardado, 'subsanar');
+    assert.equal(dom.textarea.dataset.observacionesGuardadas, 'Falta la firma');
+    assert.equal(dom.textarea.value, 'Falta la firma');
+    assert.equal(dom.feedback.textContent, 'Selección guardada. Se confirmará al finalizar la revisión.');
+    assert.match(dom.feedback.className, /alert-success/);
+    assert.notEqual(selector.disabled, true);
+});
+
+test('guardar una revisión envía la selección por POST sin recargar', async () => {
     const view = visor();
     let submit;
     let request;
@@ -127,7 +214,8 @@ test('guardar una revisión recarga el borrador sin bloquear el selector', async
     assert.equal(request.url, '/rendicion/1/');
     assert.equal(request.options.method, 'POST');
     assert.equal(request.options.body.get('estado'), 'validado');
-    assert.equal(request.reloaded, true);
+    assert.equal(request.reloaded, false);
+    assert.equal(selector.dataset.estadoGuardado, 'validado');
     assert.notEqual(selector.disabled, true);
 });
 

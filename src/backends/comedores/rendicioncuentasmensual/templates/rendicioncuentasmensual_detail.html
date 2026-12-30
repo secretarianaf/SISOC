@@ -4,6 +4,8 @@
 {% block head %}
     <link rel="stylesheet" href="{% static 'custom/css/listModerno.css' %}" />
     <link rel="stylesheet"
+          href="{% static 'custom/css/comedorFormModerno.css' %}" />
+    <link rel="stylesheet"
           href="{% static 'custom/css/rendicioncuentasmensual_detail.css' %}" />
 {% endblock %}
 {% block title %}Detalle de Rendicion de Cuenta{% endblock %}
@@ -18,8 +20,30 @@
 {% endblock %}
 {% block content %}
     <div class="comedor-list-container">
-        <div class="card mb-4">
-            <div class="card-body">
+        {# Secciones plegables con el mismo formato que la carga de actividades del espacio. #}
+        <div class="section-card" data-section="datos">
+            <div class="section-header active"
+                 data-toggle-section="datos"
+                 tabindex="0"
+                 role="button"
+                 aria-expanded="true"
+                 aria-controls="section-datos">
+                <div class="section-header-left">
+                    <div class="section-icon">
+                        <i class="fas fa-file-invoice-dollar" aria-hidden="true"></i>
+                    </div>
+                    <div class="section-title-group">
+                        <h3 class="section-title">Datos de la rendición</h3>
+                        <p class="section-subtitle">Estado, proyecto, período y responsables</p>
+                    </div>
+                </div>
+                <div class="section-status">
+                    <div class="collapse-indicator">
+                        <i class="fas fa-chevron-down" aria-hidden="true"></i>
+                    </div>
+                </div>
+            </div>
+            <div class="section-body collapse show" id="section-datos">
                 <div class="d-flex justify-content-between align-items-start flex-wrap gap-3">
                     <div>
                         <div class="d-flex align-items-center flex-wrap gap-2 mb-2">
@@ -139,94 +163,139 @@
         {% endif %}
 
         {% if mostrar_acciones_proceso %}
-            <div class="card mb-4">
-                <div class="card-body">
-                    <h5>Acciones del proceso</h5>
-                    <div class="d-flex flex-wrap gap-2">
-                        {% if puede_revision_territorial and rendicion.etapa_proceso == 'revision_documentacion' %}
-                            {% if rendicion.subestado_proceso == 'pendiente' or rendicion.subestado_proceso == 'subsanado' %}
-                                <form method="post">
+            <div class="section-card" data-section="acciones">
+                <div class="section-header active"
+                     data-toggle-section="acciones"
+                     tabindex="0"
+                     role="button"
+                     aria-expanded="true"
+                     aria-controls="section-acciones">
+                    <div class="section-header-left">
+                        <div class="section-icon">
+                            <i class="fas fa-tasks" aria-hidden="true"></i>
+                        </div>
+                        <div class="section-title-group">
+                            <h3 class="section-title">Acciones del proceso</h3>
+                            <p class="section-subtitle">Acciones de la etapa actual y cambio de estado</p>
+                        </div>
+                    </div>
+                    <div class="section-status">
+                        <div class="collapse-indicator">
+                            <i class="fas fa-chevron-down" aria-hidden="true"></i>
+                        </div>
+                    </div>
+                </div>
+                <div class="section-body collapse show" id="section-acciones">
+                    {# Acciones de la etapa a la izquierda; el cambio manual de estado (#2728), al margen derecho. #}
+                    <div class="d-flex flex-wrap justify-content-between align-items-end gap-3">
+                        <div>
+                            <div class="d-flex flex-wrap gap-2">
+                                {% if puede_revision_territorial and rendicion.etapa_proceso == 'revision_documentacion' %}
+                                    {% if rendicion.subestado_proceso == 'pendiente' or rendicion.subestado_proceso == 'subsanado' %}
+                                        <form method="post">
+                                            {% csrf_token %}
+                                            <input type="hidden"
+                                                   name="accion_proceso"
+                                                   value="iniciar_revision_territorial" />
+                                            <button class="btn btn-primary">Iniciar revisión territorial</button>
+                                        </form>
+                                    {% elif rendicion.subestado_proceso == 'en_curso' %}
+                                        <form method="post">
+                                            {% csrf_token %}
+                                            <input type="hidden"
+                                                   name="accion_proceso"
+                                                   value="finalizar_revision_territorial" />
+                                            <button class="btn btn-success">Finalizar revisión territorial</button>
+                                        </form>
+                                    {% endif %}
+                                {% endif %}
+                                {% if puede_revision_auditoria and rendicion.etapa_proceso == 'revision_auditoria' %}
+                                    {% if rendicion.subestado_proceso == 'pendiente' or rendicion.subestado_proceso == 'subsanado' %}
+                                        <form method="post">
+                                            {% csrf_token %}
+                                            <input type="hidden"
+                                                   name="accion_proceso"
+                                                   value="iniciar_revision_auditoria" />
+                                            <button class="btn btn-primary">Iniciar revisión para carga</button>
+                                        </form>
+                                    {% elif rendicion.subestado_proceso == 'en_curso' %}
+                                        <form method="post">
+                                            {% csrf_token %}
+                                            <input type="hidden"
+                                                   name="accion_proceso"
+                                                   value="finalizar_revision_auditoria" />
+                                            <button class="btn btn-success">Finalizar revisión para Carga</button>
+                                        </form>
+                                    {% endif %}
+                                {% endif %}
+                                {% if puede_gestionar_auditoria %}
+                                    <a class="btn btn-primary"
+                                       href="{% url 'rendicioncuentasmensual_auditoria' rendicion.pk %}">Gestionar Auditoría</a>
+                                {% endif %}
+                            </div>
+
+                            {% if puede_regularizacion and rendicion.etapa_proceso == 'auditoria' and rendicion.subestado_proceso == 'finalizada_con_observaciones' %}
+                                <form method="post" class="mt-3">
                                     {% csrf_token %}
-                                    <input type="hidden"
-                                           name="accion_proceso"
-                                           value="iniciar_revision_territorial" />
-                                    <button class="btn btn-primary">Iniciar revisión territorial</button>
+                                    <input type="hidden" name="accion_proceso" value="iniciar_regularizacion" />
+                                    <button class="btn btn-primary">Iniciar regularización</button>
                                 </form>
-                            {% elif rendicion.subestado_proceso == 'en_curso' %}
-                                <form method="post">
+                            {% elif puede_regularizacion and rendicion.etapa_proceso == 'regularizacion' and rendicion.subestado_proceso == 'en_curso' %}
+                                <form method="post" enctype="multipart/form-data" class="mt-3">
                                     {% csrf_token %}
-                                    <input type="hidden"
-                                           name="accion_proceso"
-                                           value="finalizar_revision_territorial" />
-                                    <button class="btn btn-success">Finalizar revisión territorial</button>
+                                    <input type="hidden" name="accion_proceso" value="finalizar_regularizacion" />
+                                    {{ proceso_form.documento_regularizacion|as_crispy_field }}
+                                    <button class="btn btn-success">Finalizar regularización</button>
                                 </form>
                             {% endif %}
-                        {% endif %}
-                        {% if puede_revision_auditoria and rendicion.etapa_proceso == 'revision_auditoria' %}
-                            {% if rendicion.subestado_proceso == 'pendiente' or rendicion.subestado_proceso == 'subsanado' %}
-                                <form method="post">
-                                    {% csrf_token %}
-                                    <input type="hidden"
-                                           name="accion_proceso"
-                                           value="iniciar_revision_auditoria" />
-                                    <button class="btn btn-primary">Iniciar revisión para carga</button>
-                                </form>
-                            {% elif rendicion.subestado_proceso == 'en_curso' %}
-                                <form method="post">
-                                    {% csrf_token %}
-                                    <input type="hidden"
-                                           name="accion_proceso"
-                                           value="finalizar_revision_auditoria" />
-                                    <button class="btn btn-success">Finalizar revisión para Carga</button>
-                                </form>
-                            {% endif %}
-                        {% endif %}
-                        {% if puede_gestionar_auditoria %}
-                            <a class="btn btn-primary"
-                               href="{% url 'rendicioncuentasmensual_auditoria' rendicion.pk %}">Gestionar Auditoría</a>
+                        </div>
+                        {% if estados_revision_disponibles %}
+                            <form method="post" class="d-flex flex-wrap align-items-end gap-2 ms-auto">
+                                {% csrf_token %}
+                                <div>
+                                    <label for="estado-revision" class="form-label mb-1">Modificar estado de la rendición</label>
+                                    <select id="estado-revision"
+                                            name="estado_revision"
+                                            class="form-select"
+                                            required>
+                                        <option value="">Seleccionar estado</option>
+                                        {% for valor, etiqueta in estados_revision_disponibles %}
+                                            <option value="{{ valor }}">{{ etiqueta }}</option>
+                                        {% endfor %}
+                                    </select>
+                                </div>
+                                <button class="btn btn-outline-primary">Modificar estado</button>
+                            </form>
                         {% endif %}
                     </div>
-
-                    {% if puede_regularizacion and rendicion.etapa_proceso == 'auditoria' and rendicion.subestado_proceso == 'finalizada_con_observaciones' %}
-                        <form method="post" class="mt-3">
-                            {% csrf_token %}
-                            <input type="hidden" name="accion_proceso" value="iniciar_regularizacion" />
-                            <button class="btn btn-primary">Iniciar regularización</button>
-                        </form>
-                    {% elif puede_regularizacion and rendicion.etapa_proceso == 'regularizacion' and rendicion.subestado_proceso == 'en_curso' %}
-                        <form method="post" enctype="multipart/form-data" class="mt-3">
-                            {% csrf_token %}
-                            <input type="hidden" name="accion_proceso" value="finalizar_regularizacion" />
-                            {{ proceso_form.documento_regularizacion|as_crispy_field }}
-                            <button class="btn btn-success">Finalizar regularización</button>
-                        </form>
-                    {% endif %}
-                    {% if estados_revision_disponibles %}
-                        <form method="post" class="mt-3 d-flex flex-wrap align-items-end gap-2">
-                            {% csrf_token %}
-                            <div>
-                                <label for="estado-revision" class="form-label mb-1">Modificar estado de la rendición</label>
-                                <select id="estado-revision"
-                                        name="estado_revision"
-                                        class="form-select"
-                                        required>
-                                    <option value="">Seleccionar estado</option>
-                                    {% for valor, etiqueta in estados_revision_disponibles %}
-                                        <option value="{{ valor }}">{{ etiqueta }}</option>
-                                    {% endfor %}
-                                </select>
-                            </div>
-                            <button class="btn btn-outline-primary">Modificar estado</button>
-                        </form>
-                    {% endif %}
                 </div>
             </div>
         {% endif %}
 
         {% if rendicion.etapa_proceso == 'auditoria' or rendicion.etapa_proceso == 'regularizacion' %}
-            <div class="card mb-4">
-                <div class="card-body">
-                    <h5>Auditoría</h5>
+            <div class="section-card" data-section="auditoria">
+                <div class="section-header active"
+                     data-toggle-section="auditoria"
+                     tabindex="0"
+                     role="button"
+                     aria-expanded="true"
+                     aria-controls="section-auditoria">
+                    <div class="section-header-left">
+                        <div class="section-icon">
+                            <i class="fas fa-clipboard-check" aria-hidden="true"></i>
+                        </div>
+                        <div class="section-title-group">
+                            <h3 class="section-title">Auditoría</h3>
+                            <p class="section-subtitle">Resultado de la auditoría y actas</p>
+                        </div>
+                    </div>
+                    <div class="section-status">
+                        <div class="collapse-indicator">
+                            <i class="fas fa-chevron-down" aria-hidden="true"></i>
+                        </div>
+                    </div>
+                </div>
+                <div class="section-body collapse show" id="section-auditoria">
                     <div class="row gy-3">
                         <div class="col-md-4">
                             <small class="text-muted d-block">Validada</small><strong>{{ rendicion.validada|yesno:"Sí,No,No" }}</strong>
@@ -269,19 +338,35 @@
             </div>
         {% endif %}
 
-        <div class="card comedor-table-card">
-            <div class="card-body">
-                <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
-                    <div>
-                        <h5 class="mb-1">Documentacion asociada</h5>
-                        <small class="text-muted">
-                            Cada documento presentado puede validarse o enviarse a subsanacion de forma independiente.
-                            {% if puede_revisar_documentos %}
-                                Podés cambiar las selecciones guardadas hasta presionar Finalizar Revisión.
-                            {% endif %}
-                        </small>
+        <div class="section-card comedor-table-card" data-section="documentacion">
+            <div class="section-header active"
+                 data-toggle-section="documentacion"
+                 tabindex="0"
+                 role="button"
+                 aria-expanded="true"
+                 aria-controls="section-documentacion">
+                <div class="section-header-left">
+                    <div class="section-icon">
+                        <i class="fas fa-folder-open" aria-hidden="true"></i>
+                    </div>
+                    <div class="section-title-group">
+                        <h3 class="section-title">Documentación asociada</h3>
+                        <p class="section-subtitle">Documentos presentados y su revisión</p>
                     </div>
                 </div>
+                <div class="section-status">
+                    <div class="collapse-indicator">
+                        <i class="fas fa-chevron-down" aria-hidden="true"></i>
+                    </div>
+                </div>
+            </div>
+            <div class="section-body collapse show" id="section-documentacion">
+                <p class="text-muted small mb-3">
+                    Cada documento presentado puede validarse o enviarse a subsanacion de forma independiente.
+                    {% if puede_revisar_documentos %}
+                        Podés cambiar las selecciones guardadas hasta presionar Finalizar Revisión.
+                    {% endif %}
+                </p>
                 <div id="revision-feedback" class="d-none alert mb-3" role="alert"></div>
                 <div class="table-responsive-lg">
                     <table class="table table-comedor-moderno">
@@ -372,6 +457,7 @@
                                                                 form="revision-documento-{{ archivo.id }}"
                                                                 class="form-select form-select-sm js-documento-estado"
                                                                 data-documento-id="{{ archivo.id }}"
+                                                                data-estado-guardado="{% if archivo.estado == 'validado' or archivo.estado == 'subsanar' %}{{ archivo.estado }}{% endif %}"
                                                                 required>
                                                             <option value="">Seleccionar accion</option>
                                                             <option value="validado"
@@ -440,6 +526,7 @@
                                                                       form="revision-documento-{{ archivo.id }}"
                                                                       class="documento-observaciones-input form-control form-control-sm js-observaciones-input"
                                                                       data-documento-id="{{ archivo.id }}"
+                                                                      data-observaciones-guardadas="{% if archivo.estado == 'subsanar' %}{{ archivo.observaciones|default_if_none:'' }}{% endif %}"
                                                                       rows="2"
                                                                       placeholder="Observaciones para subsanacion">{{ archivo.observaciones|default_if_none:"" }}</textarea>
                                                             <button type="submit"
@@ -583,4 +670,28 @@
     </div>
     <script src="{% static 'custom/js/rendicioncuentasmensual_detail.js' %}?v=20261102-1"></script>
     <script src="{% static 'custom/js/rendicioncuentasmensual_pdf_descarga.js' %}?v=20261102-1"></script>
+    <script nonce="{{ request.csp_nonce }}">
+        (function () {
+            // Secciones plegables: base.js llama a window.toggleSection al hacer clic
+            // en [data-toggle-section]; acá se suma el soporte de teclado.
+            window.toggleSection = function (sectionId) {
+                const body = document.getElementById('section-' + sectionId);
+                const header = document.querySelector('[data-toggle-section="' + sectionId + '"]');
+                if (!body || !header) {
+                    return;
+                }
+                const abierta = body.classList.toggle('show');
+                header.classList.toggle('collapsed', !abierta);
+                header.setAttribute('aria-expanded', abierta ? 'true' : 'false');
+            };
+            document.querySelectorAll('[data-toggle-section]').forEach(function (header) {
+                header.addEventListener('keydown', function (event) {
+                    if (event.key === 'Enter' || event.key === ' ') {
+                        event.preventDefault();
+                        window.toggleSection(header.dataset.toggleSection);
+                    }
+                });
+            });
+        })();
+    </script>
 {% endblock %}

@@ -9,6 +9,8 @@ Reutiliza las fixtures `api_key` / `api_client` del ``conftest.py`` raíz (clien
 DRF con header ``Authorization: Api-Key <key>``).
 """
 
+from secrets import token_urlsafe
+
 import pytest
 from django.contrib.auth.models import User
 from django.core.cache import cache
@@ -1031,3 +1033,115 @@ def test_solicitar_reset_supera_rate_limit_devuelve_429_en_el_intento_6(
 
     assert bloqueado.status_code == status.HTTP_429_TOO_MANY_REQUESTS
     assert bloqueado.data["error"] == "too_many_attempts"
+
+
+@pytest.mark.django_db
+def test_clave_credito_fiscal_solo_autenticacion(settings, monkeypatch):
+    settings.CREDITO_FISCAL_API_KEY = "a" * 40
+    settings.TICKETERA_ENABLED = True
+    client = APIClient()
+    client.credentials(HTTP_AUTHORIZATION="Api-Key " + settings.CREDITO_FISCAL_API_KEY)
+    monkeypatch.setattr(
+        "ticketera.api_views.centros_cdi_de_usuario",
+        lambda user: pytest.fail("No consultar CDI para Crédito Fiscal"),
+    )
+    clave = token_urlsafe(24)
+    user = User.objects.create_user(username="escuela", password=clave)
+    datos = {"username": user.username, "password": clave}
+    assert client.post(VERIFICAR_URL, datos).json()["centros_cdi"] == []
+    assert client.post(CAMBIAR_PASSWORD_URL, {}).status_code == 400
+    for url in (USUARIOS_URL, SOLICITAR_RESET_URL):
+        assert client.post(url, {}).status_code in (401, 403)
+    assert client.patch(_usuario_url(user.username), {}).status_code in (401, 403)
+
+
+def _cliente_credito_fiscal(settings):
+    settings.CREDITO_FISCAL_API_KEY = "a" * 40
+    settings.TICKETERA_ENABLED = True
+    client = APIClient()
+    client.credentials(HTTP_AUTHORIZATION="Api-Key " + settings.CREDITO_FISCAL_API_KEY)
+    return client
+
+
+@pytest.mark.django_db
+def test_clave_credito_fiscal_no_verifica_cuentas_staff(settings):
+    client = _cliente_credito_fiscal(settings)
+    clave = token_urlsafe(24)
+    user = _crear_usuario(username="interno", password=clave)
+    user.is_staff = True
+    user.save(update_fields=["is_staff"])
+
+    response = client.post(
+        VERIFICAR_URL, {"username": "interno", "password": clave}, format="json"
+    )
+
+    assert response.status_code == status.HTTP_401_UNAUTHORIZED
+    assert response.data == {"valid": False, "error": "invalid_credentials"}
+    assert not LogEntry.objects.get_for_object(user).filter(
+        action=LogEntry.Action.ACCESS
+    )
+
+
+@pytest.mark.django_db
+def test_clave_credito_fiscal_no_cambia_password_de_superusuario(settings):
+    client = _cliente_credito_fiscal(settings)
+    clave = token_urlsafe(24)
+    user = _crear_usuario(username="admin.sisoc", password=clave)
+    user.is_superuser = True
+    user.save(update_fields=["is_superuser"])
+
+    response = client.post(
+        CAMBIAR_PASSWORD_URL,
+        {
+            "username": "admin.sisoc",
+            "current_password": clave,
+            "new_password": token_urlsafe(24),
+        },
+        format="json",
+    )
+
+    assert response.status_code == status.HTTP_401_UNAUTHORIZED
+    assert response.data == {"error": "invalid_credentials"}
+    user.refresh_from_db()
+    assert user.check_password(clave) is True
+
+
+@pytest.mark.django_db
+def test_clave_credito_fiscal_cambia_password_de_usuario_comun(settings):
+    client = _cliente_credito_fiscal(settings)
+    clave = token_urlsafe(24)
+    nueva = token_urlsafe(24)
+    user = _crear_usuario(username="escuela.comun", password=clave)
+
+    response = client.post(
+        CAMBIAR_PASSWORD_URL,
+        {
+            "username": "escuela.comun",
+            "current_password": clave,
+            "new_password": nueva,
+        },
+        format="json",
+    )
+
+    assert response.status_code == status.HTTP_200_OK
+    assert response.data == {"changed": True, "must_change_password": False}
+    user.refresh_from_db()
+    assert user.check_password(nueva) is True
+
+
+@pytest.mark.django_db
+def test_clave_ticketera_sigue_verificando_cuentas_staff(api_client):
+    clave = token_urlsafe(24)
+    user = _crear_usuario(username="staff.ticketera", password=clave)
+    user.is_staff = True
+    user.save(update_fields=["is_staff"])
+
+    response = api_client.post(
+        VERIFICAR_URL,
+        {"username": "staff.ticketera", "password": clave},
+        format="json",
+    )
+
+    assert response.status_code == status.HTTP_200_OK
+    assert response.data["valid"] is True
+    assert response.data["user"]["id"] == user.id

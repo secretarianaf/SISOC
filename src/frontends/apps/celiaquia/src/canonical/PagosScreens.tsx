@@ -56,7 +56,7 @@ export function Messages({ messages }: { messages: Message[] }) {
 }
 
 export function Loading({ title, error }: { title: string; error: string }) {
-  return <Box component="main" sx={{ p: { xs: 2, md: 3 } }}>
+  return <Box>
     <Typography variant="h5" component="h1" gutterBottom>{title}</Typography>
     {error ? <Alert severity="error" role="alert">{error}</Alert> : <p role="status">Cargando…</p>}
   </Box>;
@@ -95,7 +95,7 @@ export function PagosScreen() {
   }, [data, sort]);
   if (!data) return <Loading title="Expedientes de pago" error={error} />;
 
-  return <Box component="main" sx={{ p: { xs: 2, md: 3 } }}>
+  return <Box>
     <Header title={`Expedientes de pago — ${data.provincia.nombre}`} back={data.urls.volver}>
       <form action={internal(data.urls.crear)} method="post">
         <CsrfInput />
@@ -150,7 +150,7 @@ export function PagoDetalleScreen() {
     </Stack>],
   ];
 
-  return <Box component="main" sx={{ p: { xs: 2, md: 3 } }}>
+  return <Box>
     <Header title={`Pago — ${pago.provincia.nombre} — ${pago.periodo}`} back={urls.volver} />
     <Messages messages={data.messages} />
     <Paper sx={{ p: 2, mb: 2 }}>

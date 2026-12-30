@@ -13,13 +13,28 @@ import type { DsNavItem } from "@sisoc/ui/ds";
 export const BASE = "/v2/celiaquia";
 export const CANONICAL_REPORT_PATH = "/reporter-provincias/";
 
-export const seccionesReporteCanonico: NavSection[] = [
-  {
-    label: "Celiaquía",
-    esModulos: true,
-    items: [{ label: "Reporte", href: CANONICAL_REPORT_PATH }],
-  },
-];
+/**
+ * Sidebar of the canonical screens (legacy URLs served by React inside
+ * `AppShell`). Each link is a full page load: Django serves and guards every
+ * canonical URL, and this app picks the screen from the URL at startup.
+ * Links the session cannot open are hidden; while it loads every link shows.
+ */
+export const seccionesCanonicas = (accesos?: AccesosNavegacion): NavSection[] => {
+  const candidatas = [
+    { label: "Expedientes", href: "/celiaquia/expedientes/", visible: accesos?.expedientes ?? true },
+    { label: "Cupos", href: "/celiaquia/cupos/", visible: accesos?.cupos ?? true },
+    { label: "Reporte", href: CANONICAL_REPORT_PATH, visible: accesos?.reporte ?? true },
+  ];
+  return [
+    {
+      label: "Celiaquía",
+      esModulos: true,
+      items: candidatas
+        .filter((item) => item.visible)
+        .map(({ label, href }) => ({ label, href, reloadDocument: true })),
+    },
+  ];
+};
 
 /**
  * Sidebar of the DS shell: section > module > tasks (3 levels).

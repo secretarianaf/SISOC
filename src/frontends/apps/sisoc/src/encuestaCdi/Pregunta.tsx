@@ -11,6 +11,7 @@ type Props = {
   pregunta: PreguntaApi;
   valor: number | undefined;
   error: boolean;
+  disabled: boolean;
   onChange: (valor: number) => void;
 };
 
@@ -18,11 +19,12 @@ type Props = {
  * Una pregunta de la escala. En celular las opciones van apiladas (sin
  * desplazamiento horizontal desde 320 px, RNF-04) y desde tablet, en fila.
  * Toda la fila de la opción es tocable y mide al menos 44 px (RNF-08).
+ * Se habilita al elegir la sala (sección 3, paso 6).
  */
-export function Pregunta({ pregunta, valor, error, onChange }: Props) {
+export function Pregunta({ pregunta, valor, error, disabled, onChange }: Props) {
   const etiqueta = `pregunta-${pregunta.codigo}`;
   return (
-    <FormControl component="fieldset" required error={error}>
+    <FormControl component="fieldset" required error={error} disabled={disabled}>
       <FormLabel id={etiqueta} component="legend" sx={{ color: "text.primary", mb: 0.5 }}>
         {pregunta.enunciado}
       </FormLabel>

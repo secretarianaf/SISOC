@@ -231,6 +231,56 @@ def test_el_selector_solo_se_muestra_con_el_permiso(
     assert f'value="{TERRITORIAL}:{CORRECCIONES}"' not in html
 
 
+def test_el_selector_va_al_margen_derecho_de_las_acciones(
+    client, django_user_model, proyecto
+):
+    rendicion = _crear_rendicion(proyecto, CARGA, EN_CURSO)
+    revisor = _usuario(
+        django_user_model,
+        "revisor-layout",
+        "view_rendicioncuentamensual",
+        "change_review_stage_state",
+        "manage_auditoria_review_stage",
+    )
+    client.force_login(revisor)
+
+    html = client.get(_detalle_url(rendicion)).content.decode()
+    tarjeta = html[html.index("Acciones del proceso") :]
+    fila = tarjeta.index("justify-content-between")
+    accion = tarjeta.index("Finalizar revisión para Carga")
+    formulario = tarjeta.index("ms-auto")
+
+    # Una sola fila: primero las acciones de la etapa, después el selector a la derecha.
+    assert fila < accion < formulario < tarjeta.index('name="estado_revision"')
+
+
+def test_el_detalle_se_divide_en_secciones_plegables(
+    client, django_user_model, proyecto
+):
+    rendicion = _crear_rendicion(proyecto, CARGA, EN_CURSO)
+    revisor = _usuario(
+        django_user_model,
+        "revisor-secciones",
+        "view_rendicioncuentamensual",
+        "change_review_stage_state",
+        "manage_auditoria_review_stage",
+    )
+    client.force_login(revisor)
+
+    html = client.get(_detalle_url(rendicion)).content.decode()
+
+    # Mismo formato que la carga de actividades del espacio.
+    assert "custom/css/comedorFormModerno.css" in html
+    secciones = ["datos", "acciones", "documentacion"]
+    posiciones = [html.index(f'data-section="{seccion}"') for seccion in secciones]
+    assert posiciones == sorted(posiciones)
+    for seccion in secciones:
+        assert f'aria-controls="section-{seccion}"' in html
+        assert f'id="section-{seccion}"' in html
+    assert 'data-section="auditoria"' not in html
+    assert "window.toggleSection" in html
+
+
 def test_el_selector_no_aparece_en_auditoria(client, django_user_model, proyecto):
     rendicion = _crear_rendicion(
         proyecto, RendicionCuentaMensual.ETAPA_AUDITORIA, PENDIENTE

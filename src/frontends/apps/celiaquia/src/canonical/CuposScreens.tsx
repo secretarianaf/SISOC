@@ -1,4 +1,8 @@
-import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useId, useState, type FormEvent, type ReactNode } from "react";
+import {
+  Alert as MuiAlert, Box, Breadcrumbs, Button, Chip, Dialog, DialogActions, DialogContent, IconButton,
+  Link, Paper, Stack, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField, Typography,
+} from "@mui/material";
 import { CanonicalError, internal, loadProjection, sendNative } from "./transport";
 
 type Message = { level: string; text: string };
@@ -35,62 +39,20 @@ type ProvinceData = {
 
 type Alert = { kind: "success" | "warning" | "danger"; text: string };
 
-const STYLE = `
-.canonical-cupos{max-width:1400px;margin:auto;padding:1rem;font-family:inherit}
-.canonical-cupos h1{font-size:1.5rem;margin:.5rem 0}
-.canonical-cupos button,.canonical-cupos input,.canonical-cupos textarea{font:inherit;max-width:100%}
-.canonical-cupos button,.canonical-cupos .cc-btn{display:inline-block;padding:.4rem .75rem;border:1px solid #1263b5;border-radius:4px;background:#fff;color:#0b4d8f;cursor:pointer;text-decoration:none;margin:.15rem}
-.canonical-cupos button.cc-primary{background:#1263b5;color:#fff}
-.canonical-cupos button.cc-danger{border-color:#b02a37;color:#b02a37}
-.canonical-cupos button.cc-warning{border-color:#996c00;color:#6b4b00}
-.canonical-cupos button.cc-success,.canonical-cupos .cc-btn.cc-success{border-color:#157347;color:#0f5132}
-.canonical-cupos button:disabled{opacity:.6;cursor:not-allowed}
-.canonical-cupos :focus-visible{outline:3px solid #1263b5;outline-offset:2px}
-.cc-header{display:flex;flex-wrap:wrap;gap:.5rem;justify-content:space-between;align-items:center}
-.cc-actions{display:flex;flex-wrap:wrap;gap:.25rem;align-items:center}
-.cc-actions form{display:inline}
-.cc-breadcrumb ol{display:flex;gap:.4rem;list-style:none;padding:0;margin:0}
-.cc-breadcrumb li+li::before{content:"/";margin-right:.4rem;color:#555}
-.cc-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:.75rem;margin:1rem 0}
-.cc-metric{border:1px solid #d0d5dc;border-radius:6px;padding:.75rem}
-.cc-metric div:first-child{color:#555;font-size:.875rem}
-.cc-metric div:last-child{font-size:1.5rem;font-weight:600}
-.cc-alert{padding:.75rem;border-radius:4px;margin:.5rem 0;border:1px solid}
-.cc-alert-success{background:#d1e7dd;border-color:#a3cfbb;color:#0a3622}
-.cc-alert-warning{background:#fff3cd;border-color:#ffe69c;color:#664d03;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:.5rem}
-.cc-alert-danger,.cc-alert-error{background:#f8d7da;border-color:#f1aeb5;color:#58151c}
-.cc-alert-info{background:#cff4fc;border-color:#9eeaf9;color:#055160}
-.cc-card{border:1px solid #d0d5dc;border-radius:6px;margin-top:1rem}
-.cc-card-header{display:flex;flex-wrap:wrap;gap:.5rem;justify-content:space-between;align-items:center;padding:.6rem .75rem;background:#212529;color:#fff;border-radius:6px 6px 0 0}
-.cc-card-header h2{font-size:1rem;margin:0}
-.cc-card-header input{padding:.3rem .5rem;min-width:min(260px,100%)}
-.cc-scroll{overflow-x:auto}
-.canonical-cupos table{width:100%;border-collapse:collapse}
-.canonical-cupos th,.canonical-cupos td{padding:.55rem .6rem;text-align:left;border-bottom:1px solid #d0d5dc;white-space:nowrap}
-.canonical-cupos thead th{background:#212529;color:#fff}
-.canonical-cupos .cc-num{text-align:right}
-.cc-empty{text-align:center!important;color:#555}
-.cc-badge{display:inline-block;padding:.15rem .45rem;border-radius:4px;font-size:.8rem;font-weight:600;background:#6c757d;color:#fff}
-.cc-badge-success{background:#157347}.cc-badge-danger{background:#b02a37}.cc-badge-primary{background:#1263b5}.cc-badge-warning{background:#ffc107;color:#212529}
-.cc-backdrop{position:fixed;inset:0;background:rgba(0,0,0,.5);display:flex;align-items:flex-start;justify-content:center;padding:1rem;overflow-y:auto;z-index:1000}
-.cc-dialog{background:#fff;border-radius:6px;width:min(500px,100%);max-height:calc(100vh - 2rem);overflow:auto}
-.cc-dialog.cc-wide{width:min(1140px,100%)}
-.cc-dialog header,.cc-dialog footer{display:flex;justify-content:space-between;align-items:center;gap:.5rem;padding:.75rem 1rem}
-.cc-dialog header h2{font-size:1.15rem;margin:0}
-.cc-dialog footer{justify-content:flex-end;border-top:1px solid #d0d5dc}
-.cc-dialog .cc-body{padding:1rem}
-.cc-dialog label{display:block;margin-bottom:.35rem}
-.cc-dialog input,.cc-dialog textarea{width:100%;padding:.4rem;box-sizing:border-box}
-.cc-muted{color:#555;font-size:.875rem}
-`;
+type ChipColor = "default" | "success" | "error" | "primary" | "warning";
+const REVISION: Record<string, ChipColor> = { APROBADO: "success", RECHAZADO: "error" };
+const SINTYS: Record<string, ChipColor> = { MATCH: "success", NO_MATCH: "error" };
+const ESTADO: Record<string, ChipColor> = { DENTRO: "primary", FUERA: "warning" };
+const TIPO: Record<string, ChipColor> = { ALTA: "success", BAJA: "error", SUSPENDIDO: "warning" };
 
-function badgeKind(value: string, map: Record<string, string>) {
-  return `cc-badge cc-badge-${map[value] ?? "secondary"}`;
+function StatusChip({ value, map }: { value?: string; map: Record<string, ChipColor> }) {
+  if (!value) return null;
+  return <Chip size="small" label={value} color={map[value] ?? "default"} />;
 }
-const REVISION = { APROBADO: "success", RECHAZADO: "danger" };
-const SINTYS = { MATCH: "success", NO_MATCH: "danger" };
-const ESTADO = { DENTRO: "primary", FUERA: "warning" };
-const TIPO = { ALTA: "success", BAJA: "danger", SUSPENDIDO: "warning" };
+
+function ActiveChip({ active }: { active: boolean | undefined }) {
+  return <Chip size="small" label={active ? "Sí" : "No"} color={active ? "success" : "default"} />;
+}
 
 function useProjection<T extends { version: number }>() {
   const [data, setData] = useState<T | null>(null);
@@ -111,84 +73,81 @@ function useProjection<T extends { version: number }>() {
   return { data, error };
 }
 
+const SEVERITY: Record<string, "error" | "warning" | "info" | "success"> = { error: "error", danger: "error", warning: "warning", success: "success", info: "info", debug: "info" };
+
 function DjangoMessages({ messages }: { messages: Message[] }) {
   if (!messages.length) return null;
-  return <div aria-live="polite">{messages.map((message, index) => (
-    <div key={index} role={message.level === "error" ? "alert" : "status"} className={`cc-alert cc-alert-${message.level}`}>{message.text}</div>
-  ))}</div>;
+  return <Stack spacing={1} sx={{ mb: 2 }} aria-live="polite">{messages.map((message, index) => (
+    <MuiAlert key={index} severity={SEVERITY[message.level] ?? "info"} role={message.level === "error" ? "alert" : "status"}>{message.text}</MuiAlert>
+  ))}</Stack>;
 }
 
 function Loading({ title, error }: { title: string; error: string }) {
-  return <main className="canonical-cupos"><style>{STYLE}</style><h1>{title}</h1>
-    {error ? <p role="alert">{error}</p> : <p role="status">Cargando…</p>}</main>;
+  return <Box>
+    <Typography variant="h5" component="h1" gutterBottom>{title}</Typography>
+    {error ? <MuiAlert severity="error" role="alert">{error}</MuiAlert> : <p role="status">Cargando…</p>}
+  </Box>;
 }
 
 const dash = (value: number | null) => value ?? "—";
 
+const regionSx = { overflowX: "auto" } as const;
+
 export function CuposScreen() {
   const { data, error } = useProjection<DashboardData>();
   if (!data) return <Loading title="Cupos por provincia" error={error} />;
-  return <main className="canonical-cupos">
-    <style>{STYLE}</style>
-    <nav aria-label="Ruta de navegación" className="cc-breadcrumb"><ol>
-      <li><a href={internal(data.urls.expedientes)}>Expedientes</a></li>
-      <li aria-current="page">Cupos</li>
-    </ol></nav>
-    <h1>Cupos por provincia</h1>
+  return <Box>
+    <Breadcrumbs aria-label="Ruta de navegación" sx={{ mb: 1 }}>
+      <Link href={internal(data.urls.expedientes)}>Expedientes</Link>
+      <Typography color="text.primary" aria-current="page">Cupos</Typography>
+    </Breadcrumbs>
+    <Typography variant="h5" component="h1" sx={{ mb: 2 }}>Cupos por provincia</Typography>
     <DjangoMessages messages={data.messages} />
-    <div className="cc-card"><div className="cc-scroll" role="region" aria-label="Cupos por provincia" tabIndex={0}>
-      <table>
-        <thead><tr>
-          <th scope="col">Provincia</th><th scope="col" className="cc-num">Total asignado</th><th scope="col" className="cc-num">Usados</th>
-          <th scope="col" className="cc-num">Disponibles</th><th scope="col" className="cc-num">Fuera de cupo</th><th scope="col" className="cc-num">Acciones</th>
-        </tr></thead>
-        <tbody>
-          {data.rows.map((row) => <tr key={row.provincia.id}>
-            <td>{row.provincia.nombre}</td>
-            <td className="cc-num">{row.total_asignado !== null ? row.total_asignado : <span className="cc-badge">Sin configurar</span>}</td>
-            <td className="cc-num">{dash(row.usados)}</td>
-            <td className="cc-num">{dash(row.disponibles)}</td>
-            <td className="cc-num">{dash(row.fuera)}</td>
-            <td className="cc-num"><a className="cc-btn" href={internal(row.url)} aria-label={`Ver cupo de ${row.provincia.nombre}`}>Ver</a></td>
-          </tr>)}
-          {data.rows.length === 0 && <tr><td colSpan={6} className="cc-empty">No hay provincias para mostrar.</td></tr>}
-        </tbody>
-      </table>
-    </div></div>
-  </main>;
+    <TableContainer component={Paper} role="region" aria-label="Cupos por provincia" tabIndex={0}>
+      <Table size="small">
+        <TableHead><TableRow>
+          <TableCell scope="col">Provincia</TableCell>
+          <TableCell scope="col" align="right">Total asignado</TableCell>
+          <TableCell scope="col" align="right">Usados</TableCell>
+          <TableCell scope="col" align="right">Disponibles</TableCell>
+          <TableCell scope="col" align="right">Fuera de cupo</TableCell>
+          <TableCell scope="col" align="right">Acciones</TableCell>
+        </TableRow></TableHead>
+        <TableBody>
+          {data.rows.map((row) => <TableRow key={row.provincia.id} hover>
+            <TableCell>{row.provincia.nombre}</TableCell>
+            <TableCell align="right">{row.total_asignado !== null ? row.total_asignado : <Chip size="small" label="Sin configurar" />}</TableCell>
+            <TableCell align="right">{dash(row.usados)}</TableCell>
+            <TableCell align="right">{dash(row.disponibles)}</TableCell>
+            <TableCell align="right">{dash(row.fuera)}</TableCell>
+            <TableCell align="right">
+              <Button variant="outlined" size="small" href={internal(row.url)} aria-label={`Ver cupo de ${row.provincia.nombre}`}>Ver</Button>
+            </TableCell>
+          </TableRow>)}
+          {data.rows.length === 0 && <TableRow><TableCell colSpan={6} align="center" sx={{ color: "text.secondary" }}>No hay provincias para mostrar.</TableCell></TableRow>}
+        </TableBody>
+      </Table>
+    </TableContainer>
+  </Box>;
 }
 
 function Modal({ title, wide, onClose, children, footer, onSubmit }: {
   title: string; wide?: boolean; onClose: () => void; children: ReactNode; footer: ReactNode; onSubmit?: (event: FormEvent<HTMLFormElement>) => void;
 }) {
   const titleId = useId();
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const previous = document.activeElement as HTMLElement | null;
-    const target = ref.current?.querySelector<HTMLElement>("input, textarea") ?? ref.current;
-    target?.focus();
-    return () => previous?.focus?.();
-  }, []);
-  const keyDown = (event: KeyboardEvent) => {
-    if (event.key === "Escape") { event.stopPropagation(); onClose(); return; }
-    if (event.key !== "Tab" || !ref.current) return;
-    // Keep keyboard focus inside the modal dialog.
-    const focusable = Array.from(ref.current.querySelectorAll<HTMLElement>("button:not(:disabled), input, textarea, a[href], [tabindex='0']"));
-    if (!focusable.length) return;
-    const first = focusable[0], last = focusable[focusable.length - 1];
-    if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
-    else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
-  };
   const content = <>
-    <header><h2 id={titleId}>{title}</h2><button type="button" onClick={onClose} aria-label="Cerrar">×</button></header>
-    <div className="cc-body">{children}</div>
-    <footer>{footer}</footer>
+    <Stack direction="row" sx={{ justifyContent: "space-between", alignItems: "center", gap: 1, px: 3, py: 2 }}>
+      <Typography variant="h6" component="h2" id={titleId}>{title}</Typography>
+      <IconButton onClick={onClose} aria-label="Cerrar" size="small">×</IconButton>
+    </Stack>
+    <DialogContent dividers>{children}</DialogContent>
+    <DialogActions sx={{ flexWrap: "wrap", gap: 1 }}>{footer}</DialogActions>
   </>;
-  return <div className="cc-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
-    <div ref={ref} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} className={`cc-dialog${wide ? " cc-wide" : ""}`} onKeyDown={keyDown}>
-      {onSubmit ? <form onSubmit={onSubmit} noValidate>{content}</form> : content}
-    </div>
-  </div>;
+  // MUI Dialog traps focus, closes on Escape or backdrop click and restores focus on close.
+  return <Dialog open onClose={onClose} fullWidth maxWidth={wide ? "xl" : "sm"} aria-labelledby={titleId}
+    slotProps={onSubmit ? { paper: { component: "form", onSubmit, noValidate: true } as object } : undefined}>
+    {content}
+  </Dialog>;
 }
 
 type TableConfig = { revision?: boolean; resultado?: boolean; activo?: boolean; actions?: boolean };
@@ -199,87 +158,90 @@ function matches(row: Legajo, query: string) {
 }
 
 const ACTION_LABEL = { suspender: "Suspender", reactivar: "Reactivar", baja: "Baja" } as const;
-const ACTION_CLASS = { suspender: "cc-warning", reactivar: "cc-success", baja: "cc-danger" } as const;
+const ACTION_COLOR = { suspender: "warning", reactivar: "success", baja: "error" } as const;
 
 function CupoTable({ title, filterLabel, rows, empty, config, disabled, onAction }: {
   title: string; filterLabel: string; rows: Legajo[]; empty: string; config: TableConfig; disabled: boolean;
   onAction: (row: Legajo, action: Action) => void;
 }) {
   const [query, setQuery] = useState("");
-  const filterId = useId();
   const visible = rows.filter((row) => matches(row, query));
   const columns = 5 + Number(!!config.revision) + Number(!!config.resultado) + Number(!!config.activo) + Number(!!config.actions);
-  return <section className="cc-card">
-    <div className="cc-card-header">
-      <h2>{title}</h2>
-      <label htmlFor={filterId} className="visually-hidden" style={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)" }}>{filterLabel}</label>
-      <input id={filterId} type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Filtrar por CUIL, nombre o expediente" />
-    </div>
-    <div className="cc-scroll" role="region" aria-label={`Tabla: ${title}`} tabIndex={0}>
-      <table aria-label={title}>
-        <thead><tr>
-          <th scope="col">CUIL</th><th scope="col">Nombre</th><th scope="col">Apellido</th><th scope="col">Expediente</th>
-          {config.revision && <th scope="col">Revisión</th>}
-          {config.resultado && <th scope="col">Resultado</th>}
-          <th scope="col">Estado cupo</th>
-          {config.activo && <th scope="col">Activo</th>}
-          {config.actions && <th scope="col" className="cc-num">Acciones</th>}
-        </tr></thead>
-        <tbody>
-          {visible.map((row) => <tr key={row.id}>
-            <td>{row.documento}</td><td>{row.nombre}</td><td>{row.apellido}</td><td>{row.expediente}</td>
-            {config.revision && <td><span className={badgeKind(row.revision_tecnico, REVISION)}>{row.revision_tecnico}</span></td>}
-            {config.resultado && <td><span className={badgeKind(row.resultado_sintys, SINTYS)}>{row.resultado_sintys}</span></td>}
-            <td><span className={badgeKind(row.estado_cupo, ESTADO)}>{row.estado_cupo}</span></td>
-            {config.activo && <td><span className={`cc-badge${row.es_titular_activo ? " cc-badge-success" : ""}`}>{row.es_titular_activo ? "Sí" : "No"}</span></td>}
-            {config.actions && <td className="cc-num">{row.actions.map((action) => (
-              <button key={action.kind} type="button" className={ACTION_CLASS[action.kind]} disabled={disabled}
-                aria-label={`${ACTION_LABEL[action.kind]} ${row.documento}`} onClick={() => onAction(row, action)}>{ACTION_LABEL[action.kind]}</button>
-            ))}</td>}
-          </tr>)}
-          {rows.length === 0 && <tr><td colSpan={columns} className="cc-empty">{empty}</td></tr>}
-        </tbody>
-      </table>
-    </div>
-  </section>;
+  return <Paper component="section" variant="outlined" sx={{ mt: 2, overflow: "hidden" }}>
+    <Stack direction="row" sx={{ flexWrap: "wrap", gap: 1, justifyContent: "space-between", alignItems: "center", p: 1.5, bgcolor: "action.hover" }}>
+      <Typography variant="subtitle1" component="h2">{title}</Typography>
+      <TextField type="search" size="small" value={query} onChange={(event) => setQuery(event.target.value)}
+        placeholder="Filtrar por CUIL, nombre o expediente" sx={{ minWidth: { sm: 280 }, maxWidth: "100%" }}
+        slotProps={{ htmlInput: { "aria-label": filterLabel } }} />
+    </Stack>
+    <TableContainer role="region" aria-label={`Tabla: ${title}`} tabIndex={0} sx={regionSx}>
+      <Table size="small" aria-label={title}>
+        <TableHead><TableRow>
+          <TableCell scope="col">CUIL</TableCell><TableCell scope="col">Nombre</TableCell><TableCell scope="col">Apellido</TableCell><TableCell scope="col">Expediente</TableCell>
+          {config.revision && <TableCell scope="col">Revisión</TableCell>}
+          {config.resultado && <TableCell scope="col">Resultado</TableCell>}
+          <TableCell scope="col">Estado cupo</TableCell>
+          {config.activo && <TableCell scope="col">Activo</TableCell>}
+          {config.actions && <TableCell scope="col" align="right">Acciones</TableCell>}
+        </TableRow></TableHead>
+        <TableBody>
+          {visible.map((row) => <TableRow key={row.id} hover>
+            <TableCell>{row.documento}</TableCell><TableCell>{row.nombre}</TableCell><TableCell>{row.apellido}</TableCell><TableCell>{row.expediente}</TableCell>
+            {config.revision && <TableCell><StatusChip value={row.revision_tecnico} map={REVISION} /></TableCell>}
+            {config.resultado && <TableCell><StatusChip value={row.resultado_sintys} map={SINTYS} /></TableCell>}
+            <TableCell><StatusChip value={row.estado_cupo} map={ESTADO} /></TableCell>
+            {config.activo && <TableCell><ActiveChip active={row.es_titular_activo} /></TableCell>}
+            {config.actions && <TableCell align="right">
+              <Stack direction="row" sx={{ gap: 0.5, justifyContent: "flex-end", flexWrap: "wrap" }}>
+                {row.actions.map((action) => (
+                  <Button key={action.kind} type="button" size="small" variant="outlined" color={ACTION_COLOR[action.kind]} disabled={disabled}
+                    aria-label={`${ACTION_LABEL[action.kind]} ${row.documento}`} onClick={() => onAction(row, action)}>{ACTION_LABEL[action.kind]}</Button>
+                ))}
+              </Stack>
+            </TableCell>}
+          </TableRow>)}
+          {rows.length === 0 && <TableRow><TableCell colSpan={columns} align="center" sx={{ color: "text.secondary" }}>{empty}</TableCell></TableRow>}
+        </TableBody>
+      </Table>
+    </TableContainer>
+  </Paper>;
 }
 
 function Historico({ data, onClose }: { data: ProvinceData; onClose: () => void }) {
   const [query, setQuery] = useState("");
-  const filterId = useId();
   const q = query.trim().toLowerCase();
   const rows = data.movimientos.filter((m) => !q || (m.legajo?.documento ?? "").toLowerCase().includes(q));
   return <Modal title={`Histórico de movimientos — ${data.provincia.nombre}`} wide onClose={onClose}
-    footer={<button type="button" onClick={onClose}>Cerrar</button>}>
-    <div className="cc-header">
-      <small className="cc-muted">Se listan altas/bajas/ajustes y estado actual de cada legajo.</small>
-      <span><label htmlFor={filterId}>Filtrar histórico</label>
-        <input id={filterId} type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Filtrar por CUIL" /></span>
-    </div>
-    <div className="cc-scroll" role="region" aria-label="Histórico de movimientos" tabIndex={0}>
-      <table aria-label="Histórico de movimientos">
-        <thead><tr>
-          {["Fecha", "CUIL", "Nombre", "Apellido", "Expediente", "Movimiento", "Motivo", "Usuario", "Revisión", "Resultado", "Estado cupo", "Activo"].map((label) => <th key={label} scope="col">{label}</th>)}
-        </tr></thead>
-        <tbody>
-          {rows.map((m) => <tr key={m.id}>
-            <td>{m.fecha}</td><td>{m.legajo?.documento}</td><td>{m.legajo?.nombre}</td><td>{m.legajo?.apellido}</td><td>{m.expediente}</td>
-            <td><span className={badgeKind(m.tipo, TIPO)}>{m.tipo}</span>{m.delta ? <small className="cc-muted"> ({m.delta})</small> : null}</td>
-            <td style={{ whiteSpace: "normal", wordBreak: "break-word" }}>{m.motivo ?? "-"}</td>
-            <td>{m.usuario}</td>
-            <td><span className={badgeKind(m.legajo?.revision_tecnico ?? "", REVISION)}>{m.legajo?.revision_tecnico}</span></td>
-            <td><span className={badgeKind(m.legajo?.resultado_sintys ?? "", SINTYS)}>{m.legajo?.resultado_sintys}</span></td>
-            <td><span className={badgeKind(m.legajo?.estado_cupo ?? "", ESTADO)}>{m.legajo?.estado_cupo}</span></td>
-            <td><span className={`cc-badge${m.legajo?.es_titular_activo ? " cc-badge-success" : ""}`}>{m.legajo?.es_titular_activo ? "Sí" : "No"}</span></td>
-          </tr>)}
-          {data.movimientos.length === 0 && <tr><td colSpan={12} className="cc-empty">No hay movimientos registrados.</td></tr>}
-        </tbody>
-      </table>
-    </div>
+    footer={<Button type="button" onClick={onClose}>Cerrar</Button>}>
+    <Stack direction="row" sx={{ flexWrap: "wrap", gap: 1, justifyContent: "space-between", alignItems: "center", mb: 2 }}>
+      <Typography variant="body2" color="text.secondary">Se listan altas/bajas/ajustes y estado actual de cada legajo.</Typography>
+      <TextField label="Filtrar histórico" type="search" size="small" autoFocus value={query} onChange={(event) => setQuery(event.target.value)}
+        placeholder="Filtrar por CUIL" sx={{ minWidth: { sm: 240 }, maxWidth: "100%" }} />
+    </Stack>
+    <TableContainer role="region" aria-label="Histórico de movimientos" tabIndex={0} sx={regionSx}>
+      <Table size="small" aria-label="Histórico de movimientos">
+        <TableHead><TableRow>
+          {["Fecha", "CUIL", "Nombre", "Apellido", "Expediente", "Movimiento", "Motivo", "Usuario", "Revisión", "Resultado", "Estado cupo", "Activo"].map((label) => <TableCell key={label} scope="col">{label}</TableCell>)}
+        </TableRow></TableHead>
+        <TableBody>
+          {rows.map((m) => <TableRow key={m.id} hover>
+            <TableCell>{m.fecha}</TableCell><TableCell>{m.legajo?.documento}</TableCell><TableCell>{m.legajo?.nombre}</TableCell><TableCell>{m.legajo?.apellido}</TableCell><TableCell>{m.expediente}</TableCell>
+            <TableCell><StatusChip value={m.tipo} map={TIPO} />{m.delta ? <Typography component="small" variant="caption" color="text.secondary"> ({m.delta})</Typography> : null}</TableCell>
+            <TableCell sx={{ whiteSpace: "normal", wordBreak: "break-word" }}>{m.motivo ?? "-"}</TableCell>
+            <TableCell>{m.usuario}</TableCell>
+            <TableCell><StatusChip value={m.legajo?.revision_tecnico} map={REVISION} /></TableCell>
+            <TableCell><StatusChip value={m.legajo?.resultado_sintys} map={SINTYS} /></TableCell>
+            <TableCell><StatusChip value={m.legajo?.estado_cupo} map={ESTADO} /></TableCell>
+            <TableCell><ActiveChip active={m.legajo?.es_titular_activo} /></TableCell>
+          </TableRow>)}
+          {data.movimientos.length === 0 && <TableRow><TableCell colSpan={12} align="center" sx={{ color: "text.secondary" }}>No hay movimientos registrados.</TableCell></TableRow>}
+        </TableBody>
+      </Table>
+    </TableContainer>
   </Modal>;
 }
 
-type Dialog = { kind: "config" } | { kind: "historico" } | { kind: "suspender" | "baja"; row: Legajo; url: string } | null;
+type DialogState = { kind: "config" } | { kind: "historico" } | { kind: "suspender" | "baja"; row: Legajo; url: string } | null;
 
 const SUCCESS = {
   suspender: "Suspensión registrada y cupo actualizado.",
@@ -294,7 +256,7 @@ const FAILURE = {
 
 export function CupoProvinciaScreen() {
   const { data, error } = useProjection<ProvinceData>();
-  const [dialog, setDialog] = useState<Dialog>(null);
+  const [dialog, setDialog] = useState<DialogState>(null);
   const [alert, setAlert] = useState<Alert | null>(null);
   const [pending, setPending] = useState(false);
   const [uncertain, setUncertain] = useState(false);
@@ -305,7 +267,7 @@ export function CupoProvinciaScreen() {
   if (!data) return <Loading title="Cupo" error={error} />;
   const disabled = pending || uncertain;
 
-  const open = (next: Dialog) => {
+  const open = (next: DialogState) => {
     setDialogError("");
     if (next?.kind === "config") setTotal(data.metrics ? String(data.metrics.total_asignado) : "");
     if (next?.kind === "suspender" || next?.kind === "baja") setMotivo("");
@@ -364,38 +326,40 @@ export function CupoProvinciaScreen() {
   };
 
   const motivoField = dialog?.kind === "suspender" ? data.forms.suspender : data.forms.baja;
-  const dialogAlert = dialogError ? <p role="alert" className="cc-alert cc-alert-danger">{dialogError}</p> : null;
+  const dialogAlert = dialogError ? <MuiAlert severity="error" role="alert" sx={{ mb: 2 }}>{dialogError}</MuiAlert> : null;
   const confirmLabel = pending ? "Enviando…" : "Confirmar";
 
-  return <main className="canonical-cupos">
-    <style>{STYLE}</style>
-    <nav aria-label="Ruta de navegación" className="cc-breadcrumb"><ol>
-      <li><a href={internal(data.urls.dashboard)}>Cupos</a></li>
-      <li aria-current="page">{data.provincia.nombre}</li>
-    </ol></nav>
-    <div className="cc-header">
-      <h1>{data.provincia.nombre}</h1>
-      <div className="cc-actions">
-        <a className="cc-btn" href={internal(data.urls.dashboard)}>← Volver</a>
-        <button type="button" className="cc-primary" onClick={() => open({ kind: "config" })} disabled={disabled}>Configurar cupo</button>
-        <button type="button" onClick={() => open({ kind: "historico" })}>Historico</button>
-        <a className="cc-btn cc-success" href={internal(data.urls.pagos)}>Ver expedientes de pago</a>
+  return <Box>
+    <Breadcrumbs aria-label="Ruta de navegación" sx={{ mb: 1 }}>
+      <Link href={internal(data.urls.dashboard)}>Cupos</Link>
+      <Typography color="text.primary" aria-current="page">{data.provincia.nombre}</Typography>
+    </Breadcrumbs>
+    <Stack direction="row" sx={{ flexWrap: "wrap", gap: 1, justifyContent: "space-between", alignItems: "center", mb: 2 }}>
+      <Typography variant="h5" component="h1">{data.provincia.nombre}</Typography>
+      <Stack direction="row" sx={{ flexWrap: "wrap", gap: 1, alignItems: "center" }}>
+        <Button variant="outlined" color="inherit" size="small" href={internal(data.urls.dashboard)}>← Volver</Button>
+        <Button type="button" variant="contained" size="small" onClick={() => open({ kind: "config" })} disabled={disabled}>Configurar cupo</Button>
+        <Button type="button" variant="outlined" size="small" onClick={() => open({ kind: "historico" })}>Historico</Button>
+        <Button variant="outlined" color="success" size="small" href={internal(data.urls.pagos)}>Ver expedientes de pago</Button>
         <form action={internal(data.urls.crear_pago)} method="post">
           <input type="hidden" name="csrfmiddlewaretoken" value={data.csrf_token} />
-          <button type="submit" className="cc-success" disabled={disabled}>Generar expediente de pago</button>
+          <Button type="submit" variant="contained" color="success" size="small" disabled={disabled}>Generar expediente de pago</Button>
         </form>
-      </div>
-    </div>
+      </Stack>
+    </Stack>
     <DjangoMessages messages={data.messages} />
-    {data.metrics ? <div className="cc-metrics">
+    {data.metrics ? <Box sx={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: 1.5, mb: 2 }}>
       {([["Total asignado", data.metrics.total_asignado], ["Usados", data.metrics.usados], ["Disponibles", data.metrics.disponibles], ["Fuera de cupo", data.metrics.fuera]] as const).map(([label, value]) => (
-        <div key={label} className="cc-metric"><div>{label}</div><div>{value}</div></div>
+        <Paper key={label} variant="outlined" sx={{ p: 1.5 }}>
+          <Typography variant="body2" color="text.secondary">{label}</Typography>
+          <Typography variant="h5" component="div" sx={{ fontWeight: 600 }}>{value}</Typography>
+        </Paper>
       ))}
-    </div> : <div className="cc-alert cc-alert-warning">
-      <span>La provincia no tiene cupo configurado.</span>
-      <button type="button" className="cc-primary" onClick={() => open({ kind: "config" })} disabled={disabled}>Configurar ahora</button>
-    </div>}
-    <div aria-live="polite">{alert && <div role={alert.kind === "danger" ? "alert" : "status"} className={`cc-alert cc-alert-${alert.kind}`}>{alert.text}</div>}</div>
+    </Box> : <MuiAlert severity="warning" sx={{ mb: 2 }}
+      action={<Button type="button" size="small" color="inherit" variant="outlined" onClick={() => open({ kind: "config" })} disabled={disabled}>Configurar ahora</Button>}>
+      La provincia no tiene cupo configurado.
+    </MuiAlert>}
+    <div aria-live="polite">{alert && <MuiAlert severity={SEVERITY[alert.kind]} role={alert.kind === "danger" ? "alert" : "status"}>{alert.text}</MuiAlert>}</div>
     <CupoTable title="Cupos ocupados (titulares activos)" filterLabel="Filtrar cupos ocupados" rows={data.ocupados}
       empty="No hay titulares ocupando cupo." config={{ revision: true, resultado: true, activo: true, actions: true }} disabled={disabled} onAction={onAction} />
     <CupoTable title="Suspendidos (cupo ocupado, no activos)" filterLabel="Filtrar suspendidos" rows={data.suspendidos}
@@ -404,22 +368,22 @@ export function CupoProvinciaScreen() {
       empty="Sin lista de espera." config={{}} disabled={disabled} onAction={onAction} />
 
     {dialog?.kind === "config" && <Modal title={`Configurar cupo para ${data.provincia.nombre}`} onClose={() => setDialog(null)} onSubmit={submitConfig}
-      footer={<><button type="button" onClick={() => setDialog(null)}>Cancelar</button><button type="submit" className="cc-primary" disabled={disabled}>{pending ? "Guardando…" : "Guardar"}</button></>}>
+      footer={<><Button type="button" onClick={() => setDialog(null)}>Cancelar</Button><Button type="submit" variant="contained" disabled={disabled}>{pending ? "Guardando…" : "Guardar"}</Button></>}>
       {dialogAlert}
-      <label htmlFor="cc-total-asignado">Total asignado</label>
-      <input id="cc-total-asignado" name="total_asignado" type="number" min={0} step={1} required placeholder="Ej.: 500"
-        value={total} onChange={(event) => setTotal(event.target.value)} />
+      <TextField id="cc-total-asignado" name="total_asignado" label="Total asignado" type="number" placeholder="Ej.: 500" fullWidth autoFocus
+        value={total} onChange={(event) => setTotal(event.target.value)}
+        slotProps={{ htmlInput: { min: 0, step: 1, required: true }, inputLabel: { shrink: true } }} />
     </Modal>}
     {dialog?.kind === "historico" && <Historico data={data} onClose={() => setDialog(null)} />}
     {(dialog?.kind === "suspender" || dialog?.kind === "baja") && <Modal
       title={dialog.kind === "suspender" ? "Suspender titular" : "Dar de baja titular"} onClose={() => setDialog(null)} onSubmit={submitMotivo}
-      footer={<><button type="button" onClick={() => setDialog(null)}>Cancelar</button>
-        <button type="submit" className={dialog.kind === "suspender" ? "cc-warning" : "cc-danger"} disabled={disabled}>{confirmLabel}</button></>}>
+      footer={<><Button type="button" onClick={() => setDialog(null)}>Cancelar</Button>
+        <Button type="submit" variant="contained" color={dialog.kind === "suspender" ? "warning" : "error"} disabled={disabled}>{confirmLabel}</Button></>}>
       {dialogAlert}
-      <p className="cc-muted">{dialog.row.apellido}, {dialog.row.nombre} — CUIL {dialog.row.documento}</p>
-      <label htmlFor="cc-motivo">{motivoField.label}</label>
-      <textarea id="cc-motivo" name={motivoField.name} rows={2} required={motivoField.required}
-        value={motivo} onChange={(event) => setMotivo(event.target.value)} />
+      <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>{dialog.row.apellido}, {dialog.row.nombre} — CUIL {dialog.row.documento}</Typography>
+      <TextField id="cc-motivo" name={motivoField.name} label={motivoField.label} multiline rows={2} fullWidth autoFocus
+        value={motivo} onChange={(event) => setMotivo(event.target.value)}
+        slotProps={{ htmlInput: { required: motivoField.required }, inputLabel: { shrink: true } }} />
     </Modal>}
-  </main>;
+  </Box>;
 }

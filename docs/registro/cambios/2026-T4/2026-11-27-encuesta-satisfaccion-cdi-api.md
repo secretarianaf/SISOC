@@ -29,7 +29,7 @@ Segunda parte de la encuesta pública y anónima de satisfacción de familias de
 - **IP:** la IP real es la que nginx agrega a `X-Forwarded-For`; el core suma la de nginx, así que se toma la anteúltima (`ENCUESTA_CDI_PROXIES_CONFIABLES = 2`). Los valores anteriores los puede inventar el navegador y no se usan. Se guarda solo el HMAC-SHA256 con `ENCUESTA_CDI_IP_HMAC_KEY` (o `SECRET_KEY` si no se define). Al captcha no se le manda la IP.
 - **Captcha:** Cloudflare Turnstile. Sin claves, la encuesta responde «no disponible» y no se abre: nunca funciona sin captcha. En DEBUG y en tests, si faltan, se usan las claves de prueba oficiales de Cloudflare, que siempre aprueban.
 - **Límite por IP:** 10 envíos válidos en 24 horas por IP (`ENCUESTA_CDI_LIMITE_IP_24H`). Se cuenta en la base, no en la caché, que es por proceso. Dos envíos simultáneos desde la misma IP en el mismo instante pueden pasar el límite por uno: se aceptó porque el umbral es holgado y se pensó para redes compartidas.
-- **Comentarios:** la primera versión no captura texto libre. Por compatibilidad se acepta que el campo esté ausente, sea nulo o la cadena vacía. Cualquier otro valor devuelve HTTP 400 de validación para ese campo, sin guardar ni devolver el contenido, y mantiene disponible el token de la encuesta. Los envíos nuevos guardan el campo nulo.
+- **Comentarios:** sin etiquetas HTML, sin espacios al inicio y al final, hasta 1000 caracteres; vacío se guarda como nulo.
 - **Purga** (`purgar_encuesta_satisfaccion_cdi`): borra `ip_hash` pasados 30 días en respuestas, rechazos y tokens (`ENCUESTA_CDI_RETENCION_IP_DIAS`) y borra los tokens vencidos que nunca se usaron.
 - La API no exige login. No hay pantalla todavía: el formulario React es la parte siguiente.
 

@@ -1,7 +1,7 @@
 import logging
 from typing import Dict, Iterable, List, Set
 
-from django.db import transaction
+from django.db import models, transaction
 
 from ciudadanos.models import GrupoFamiliar
 
@@ -250,6 +250,48 @@ class FamiliaService:
         return responsables_por_hijo
 
     @staticmethod
+    def vinculos_familiares_de_legajos(
+        expediente_ids: Iterable[int],
+    ) -> Dict[str, Dict[int, int]]:
+        """Vinculo responsable-hijo por legajo, con dos consultas en total.
+
+        Sigue la regla de la vista clasica: la relacion cuenta si es de cuidador
+        principal, el responsable tiene legajo con rol de responsable (o doble
+        rol) y el hijo tiene legajo en el mismo expediente. Acepta varios
+        expedientes a la vez (los titulares del cupo mezclan expedientes) y
+        devuelve `responsable_de` ({id de legajo hijo: id de legajo del
+        responsable}) y `hijos_a_cargo` ({id de legajo responsable: cantidad de
+        hijos}).
+        """
+
+        legajo_de, expedientes_como_responsable = _indice_de_legajos(expediente_ids)
+        responsable_de: Dict[int, int] = {}
+        hijos: Dict[int, Set[int]] = {}
+        if expedientes_como_responsable:
+            relaciones = (
+                GrupoFamiliar.objects.filter(
+                    ciudadano_1_id__in=expedientes_como_responsable,
+                    ciudadano_2_id__in={ciudadano for _, ciudadano in legajo_de},
+                    cuidador_principal=True,
+                )
+                .exclude(ciudadano_1_id=models.F("ciudadano_2_id"))
+                .order_by("pk")
+                .values_list("ciudadano_1_id", "ciudadano_2_id")
+            )
+            for responsable, hijo in relaciones:
+                for expediente in expedientes_como_responsable[responsable]:
+                    legajo_hijo = legajo_de.get((expediente, hijo))
+                    if legajo_hijo is None:
+                        continue
+                    legajo_responsable = legajo_de[(expediente, responsable)]
+                    responsable_de.setdefault(legajo_hijo, legajo_responsable)
+                    hijos.setdefault(legajo_responsable, set()).add(legajo_hijo)
+        return {
+            "responsable_de": responsable_de,
+            "hijos_a_cargo": {k: len(v) for k, v in hijos.items()},
+        }
+
+    @staticmethod
     def obtener_estructura_familiar_expediente(expediente) -> dict:
         """
         Devuelve la estructura familiar del expediente.
@@ -310,3 +352,27 @@ class FamiliaService:
                 "hijos_sin_responsable": [],
                 "error": str(exc),
             }
+
+
+def _indice_de_legajos(expediente_ids):
+    """Legajo por (expediente, ciudadano) y expedientes donde cada ciudadano es responsable."""
+
+    from celiaquia.models import ExpedienteCiudadano
+
+    roles_responsables = {
+        ExpedienteCiudadano.ROLE_RESPONSABLE,
+        ExpedienteCiudadano.ROLE_BENEFICIARIO_Y_RESPONSABLE,
+    }
+    legajos = list(
+        ExpedienteCiudadano.objects.filter(
+            expediente_id__in=set(expediente_ids)
+        ).values_list("id", "expediente_id", "ciudadano_id", "rol")
+    )
+    legajo_de = {
+        (expediente, ciudadano): legajo for legajo, expediente, ciudadano, _ in legajos
+    }
+    expedientes_como_responsable: Dict[int, Set[int]] = {}
+    for _, expediente, ciudadano, rol in legajos:
+        if (rol or "").strip().lower() in roles_responsables:
+            expedientes_como_responsable.setdefault(ciudadano, set()).add(expediente)
+    return legajo_de, expedientes_como_responsable

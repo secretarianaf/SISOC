@@ -4,8 +4,9 @@
 {% block title %}Importar Expedientes - Detalle{% endblock %}
 
 {% block head %}
-    <link rel="stylesheet" href="{% static 'custom/css/cardsDetail.css' %}" />
-    <link rel="stylesheet" href="{% static 'custom/css/listModerno.css' %}" />
+    <link rel="stylesheet" href="{% static 'custom/css/cdf.css' %}" />
+    <link rel="stylesheet"
+          href="{% static 'custom/css/importarexpediente.css' %}" />
 {% endblock %}
 
 {% block breadcrumb %}
@@ -17,157 +18,183 @@
     </ol>
 {% endblock %}
 
-{% block app-header %}
-    <div class="row g-2 align-items-center">
-        <div class="col-12 col-lg d-flex flex-wrap justify-content-start justify-content-lg-end gap-2 align-items-center">
-            <form method="post"
-                  action="{% url 'importar_datos' batch_id %}"
-                  class="d-inline">
-                {% csrf_token %}
-                <button type="submit"
-                        class="btn btn-md btn-primary"
-                        title="Importar datos"
-                        data-confirm-click="¿Confirmar importación del lote?">
-                    <i class="fas fa-upload me-1"></i>Completar Importación
-                </button>
-            </form>
-            {% if batch.importacion_completada and request.user|has_any_perm:"importarexpediente.change_archivosimportados,expedientespagos.change_expedientepago" %}
-                <a href="{% url 'importar_fechas_acreditacion' batch_id %}"
-                   class="btn btn-md btn-primary"
-                   title="Actualizar fechas de acreditaci&oacute;n">
-                    <i class="fas fa-calendar-check me-1"></i>Actualizar fechas de acreditaci&oacute;n
-                </a>
-            {% endif %}
-            {% if request.user|has_any_perm:"importarexpediente.change_archivosimportados,expedientespagos.change_expedientepago" %}
-                {% if not batch.importacion_completada %}
-                    <form method="post"
-                          action="{% url 'eliminar_archivo_importado' batch_id %}"
-                          class="d-inline">
-                        {% csrf_token %}
-                        <button type="submit"
-                                class="btn btn-md btn-danger"
-                                title="Eliminar archivo"
-                                data-confirm-click="¿Eliminar este archivo? Se borra el lote completo y no se puede recuperar.">
-                            <i class="fas fa-trash me-1"></i>Eliminar Archivo
-                        </button>
-                    </form>
-                {% elif not motivo_no_deshacer %}
-                    <form method="post"
-                          action="{% url 'borrar_datos_importados' batch_id %}"
-                          class="d-inline">
-                        {% csrf_token %}
-                        <button type="submit"
-                                class="btn btn-md btn-danger"
-                                title="Deshacer importación"
-                                data-confirm-click="¿Deshacer la importación? Se borran los expedientes de este lote y los comedores vuelven al estado que tenían antes de importarlo.">
-                            <i class="fas fa-undo me-1"></i>Deshacer importación
-                        </button>
-                    </form>
-                {% endif %}
-            {% endif %}
-        </div>
-        {% if batch.importacion_completada and motivo_no_deshacer %}
-            <div class="col-12 text-lg-end">
-                <small class="text-muted">{{ motivo_no_deshacer }}</small>
-            </div>
-        {% endif %}
-    </div>
-{% endblock %}
+{% block app-header %}{% endblock %}
 
 {% block content %}
-    <div class="card mb-3">
-        <div class="card-body py-2 px-3">
-            <div class="d-flex flex-wrap gap-4">
-                <div>
-                    <small class="text-muted d-block">Tipo de lote</small>
-                    <span class="fw-semibold">{{ batch.get_tipo_lote_display }}</span>
-                </div>
-                <div>
-                    <small class="text-muted d-block">Período</small>
-                    <span class="fw-semibold">
-                        {{ batch.periodo|default:"Sin información" }}
-                        {% if batch.periodo %}
-                            {% if batch.periodo.cerrado %}
-                                <span class="badge bg-secondary ms-1">Cerrado</span>
-                            {% else %}
-                                <span class="badge bg-success ms-1">Abierto</span>
-                            {% endif %}
-                        {% endif %}
-                    </span>
+    {# Mismo diseño que la vista previa de la carga masiva de preinscriptos (#3024). #}
+    <div class="cdf-page cdf-cm">
+        <section class="cdf-card" aria-labelledby="exp-lote">
+            <div class="cdf-card-head" id="exp-lote">
+                <i class="fas fa-file-invoice-dollar" aria-hidden="true"></i>
+                Lote {{ batch.numero_expediente_pago|default:batch.archivo }}
+                <span class="cdf-head-tools">
+                    {% if batch.importacion_completada %}
+                        <span class="cdf-pill cdf-pill--success">Importación completada</span>
+                    {% else %}
+                        <span class="cdf-pill cdf-pill--muted">Pendiente de importar</span>
+                    {% endif %}
+                </span>
+            </div>
+            <div class="cdf-card-body">
+                <div class="exp-destacados">
+                    <div class="exp-destacado {% if batch.es_complementario %}exp-destacado--gold{% else %}exp-destacado--teal{% endif %}">
+                        <i class="fas fa-layer-group exp-destacado-i" aria-hidden="true"></i>
+                        <div>
+                            <div class="exp-destacado-label">Tipo de lote</div>
+                            <div class="exp-destacado-valor">{{ batch.get_tipo_lote_display }}</div>
+                        </div>
+                    </div>
+                    <div class="exp-destacado exp-destacado--teal">
+                        <i class="fas fa-calendar-alt exp-destacado-i" aria-hidden="true"></i>
+                        <div>
+                            <div class="exp-destacado-label">Período</div>
+                            <div class="exp-destacado-valor">
+                                {{ batch.periodo|default:"Sin información" }}
+                                {% if batch.periodo %}
+                                    {% if batch.periodo.cerrado %}
+                                        <span class="cdf-pill cdf-pill--muted">Cerrado</span>
+                                    {% else %}
+                                        <span class="cdf-pill cdf-pill--success">Abierto</span>
+                                    {% endif %}
+                                {% endif %}
+                            </div>
+                        </div>
+                    </div>
                 </div>
                 {% if batch.es_complementario %}
-                    <div>
-                        <small class="text-muted d-block">Principal asociada</small>
-                        {% if batch.lote_principal %}
-                            <a href="{% url 'importarexpediente_detail' batch.lote_principal_id %}"
-                               class="fw-semibold">{{ batch.lote_principal.numero_expediente_pago|default:batch.lote_principal.archivo }}</a>
-                        {% else %}
-                            <span class="fw-semibold">Sin principal</span>
-                        {% endif %}
-                    </div>
-                    <div>
-                        <small class="text-muted d-block">Motivo</small>
-                        <span class="fw-semibold">{{ batch.motivo_complementario|default:"Sin información" }}</span>
+                    <div class="cdf-info-grid mb-4">
+                        <div class="cdf-info-item">
+                            <i class="fas fa-link" aria-hidden="true"></i>
+                            <div>
+                                <div class="cdf-info-label">Principal asociada</div>
+                                <div class="cdf-info-value">
+                                    {% if batch.lote_principal %}
+                                        <a href="{% url 'importarexpediente_detail' batch.lote_principal_id %}">{{ batch.lote_principal.numero_expediente_pago|default:batch.lote_principal.archivo }}</a>
+                                    {% else %}
+                                        Sin principal
+                                    {% endif %}
+                                </div>
+                            </div>
+                        </div>
+                        <div class="cdf-info-item">
+                            <i class="fas fa-comment-alt" aria-hidden="true"></i>
+                            <div>
+                                <div class="cdf-info-label">Motivo</div>
+                                <div class="cdf-info-value">{{ batch.motivo_complementario|default:"Sin información" }}</div>
+                            </div>
+                        </div>
                     </div>
                 {% endif %}
-            </div>
-        </div>
-    </div>
-    <div class="d-flex flex-wrap gap-3 mb-4">
-        <div class="card mb-0" style="border-left: 4px solid #198754;">
-            <div class="card-body py-2 px-3">
-                <small class="text-muted d-block">Registros Válidos</small>
-                <span class="fw-semibold fs-4 text-success">{{ exito_count }}</span>
-            </div>
-        </div>
-        <div class="card mb-0" style="border-left: 4px solid #dc3545;">
-            <div class="card-body py-2 px-3">
-                <small class="text-muted d-block">Registros con Errores</small>
-                <span class="fw-semibold fs-4 text-danger">{{ error_count }}</span>
-            </div>
-        </div>
-        <div class="card mb-0" style="border-left: 4px solid #6f42c1;">
-            <div class="card-body py-2 px-3">
-                <small class="text-muted d-block">Con Acreditaci&oacute;n</small>
-                <span class="fw-semibold fs-4">{{ expedientes_con_acreditacion_count }}</span>
-            </div>
-        </div>
-    </div>
-
-    {% url 'importarexpediente_detail_ajax' batch_id as ajax_url %}
-    {% include 'components/search_bar.html' with titulo='Buscar Errores' placeholder='Buscar por Fila' help_text='Ingresar una Fila.' reset_url='importarexpedientes_list' ajax_search_mode=True ajax_url=ajax_url target_tbody_id='importarexpedientes-tbody' query=query %}
-
-    <div class="row mt-4 max-width-100">
-        <div class="col-12">
-            <div class="card">
-                <div class="card-body">
-                    <table class="table table-bordered table-striped projects">
-                        <thead>
-                            <tr>
-                                <th class="sortable" data-column="nombre">
-                                    Archivo
-                                    <i class="fas fa-sort sort-icon"></i>
-                                </th>
-                                <th class="sortable" data-column="telefono">
-                                    Fila
-                                    <i class="fas fa-sort sort-icon"></i>
-                                </th>
-                                <th class="sortable" data-column="email">
-                                    Error
-                                    <i class="fas fa-sort sort-icon"></i>
-                                </th>
-                            </tr>
-                        </thead>
-                        <tbody id="importarexpedientes-tbody">
-                            {% include 'partials/importarexpediente_detail_rows.html' with importarexpedientes=registros_del_archivo %}
-                        </tbody>
-                    </table>
+                <div class="exp-stats">
+                    <div class="exp-stat">
+                        <span class="exp-stat-i exp-stat-i--ok"><i class="fas fa-check" aria-hidden="true"></i></span>
+                        <div>
+                            <div class="exp-stat-v">{{ exito_count }}</div>
+                            <div class="exp-stat-l">Registros válidos</div>
+                        </div>
+                    </div>
+                    <div class="exp-stat">
+                        <span class="exp-stat-i exp-stat-i--error"><i class="fas fa-times" aria-hidden="true"></i></span>
+                        <div>
+                            <div class="exp-stat-v">{{ error_count }}</div>
+                            <div class="exp-stat-l">Registros con errores</div>
+                        </div>
+                    </div>
+                    <div class="exp-stat">
+                        <span class="exp-stat-i exp-stat-i--gold"><i class="fas fa-calendar-check" aria-hidden="true"></i></span>
+                        <div>
+                            <div class="exp-stat-v">{{ expedientes_con_acreditacion_count }}</div>
+                            <div class="exp-stat-l">Con acreditaci&oacute;n</div>
+                        </div>
+                    </div>
                 </div>
             </div>
-        </div>
-    </div>
-    <div id="pagination-container">
-        {% include 'components/pagination.html' with is_paginated=is_paginated page_obj=page_obj query=query prev_text='Volver' next_text='Continuar' %}
+            {# Acciones del lote: mismas condiciones que antes, ahora al pie de la tarjeta. #}
+            <div class="cdf-card-foot exp-acciones">
+                <div class="cdf-actions">
+                    {% if request.user|has_any_perm:"importarexpediente.change_archivosimportados,expedientespagos.change_expedientepago" %}
+                        {% if not batch.importacion_completada %}
+                            <form method="post"
+                                  action="{% url 'eliminar_archivo_importado' batch_id %}"
+                                  class="d-inline">
+                                {% csrf_token %}
+                                <button type="submit"
+                                        class="cdf-btn cdf-btn--danger"
+                                        title="Eliminar archivo"
+                                        data-confirm-click="¿Eliminar este archivo? Se borra el lote completo y no se puede recuperar.">
+                                    <i class="fas fa-trash" aria-hidden="true"></i>Eliminar Archivo
+                                </button>
+                            </form>
+                        {% elif not motivo_no_deshacer %}
+                            <form method="post"
+                                  action="{% url 'borrar_datos_importados' batch_id %}"
+                                  class="d-inline">
+                                {% csrf_token %}
+                                <button type="submit"
+                                        class="cdf-btn cdf-btn--danger"
+                                        title="Deshacer importación"
+                                        data-confirm-click="¿Deshacer la importación? Se borran los expedientes de este lote y los comedores vuelven al estado que tenían antes de importarlo.">
+                                    <i class="fas fa-undo" aria-hidden="true"></i>Deshacer importación
+                                </button>
+                            </form>
+                        {% endif %}
+                    {% endif %}
+                    {% if batch.importacion_completada and motivo_no_deshacer %}
+                        <span class="cdf-td-muted small">{{ motivo_no_deshacer }}</span>
+                    {% endif %}
+                </div>
+                <div class="cdf-actions">
+                    {% if batch.importacion_completada and request.user|has_any_perm:"importarexpediente.change_archivosimportados,expedientespagos.change_expedientepago" %}
+                        <a href="{% url 'importar_fechas_acreditacion' batch_id %}"
+                           class="cdf-btn cdf-btn--gold"
+                           title="Actualizar fechas de acreditaci&oacute;n">
+                            <i class="fas fa-calendar-check" aria-hidden="true"></i>Actualizar fechas de acreditaci&oacute;n
+                        </a>
+                    {% endif %}
+                    <form method="post"
+                          action="{% url 'importar_datos' batch_id %}"
+                          class="d-inline">
+                        {% csrf_token %}
+                        <button type="submit"
+                                class="cdf-btn cdf-btn--primary"
+                                title="Importar datos"
+                                data-confirm-click="¿Confirmar importación del lote?">
+                            <i class="fas fa-upload" aria-hidden="true"></i>Completar Importación
+                        </button>
+                    </form>
+                </div>
+            </div>
+        </section>
+
+        <section class="cdf-card exp-errores" aria-labelledby="exp-errores">
+            <div class="cdf-card-head" id="exp-errores">
+                <i class="fas fa-exclamation-triangle" aria-hidden="true"></i>Errores de validación
+                <span class="cdf-head-tools cdf-cm-head-count">{{ error_count }} fila{{ error_count|pluralize }}</span>
+            </div>
+            <div class="cdf-card-body pb-0">
+                {% url 'importarexpediente_detail_ajax' batch_id as ajax_url %}
+                {% include 'components/search_bar.html' with titulo='Buscar Errores' placeholder='Buscar por Fila' help_text='Ingresar una Fila.' reset_url='importarexpedientes_list' ajax_search_mode=True ajax_url=ajax_url target_tbody_id='importarexpedientes-tbody' query=query %}
+            </div>
+            <div class="cdf-card-body--flush cdf-tbl-scroll">
+                <table class="cdf-table table-comedor-moderno">
+                    <thead>
+                        <tr>
+                            <th class="sortable" data-column="fila" style="width: 8rem;">
+                                Fila
+                                <i class="fas fa-sort sort-icon"></i>
+                            </th>
+                            <th>Error</th>
+                        </tr>
+                    </thead>
+                    <tbody id="importarexpedientes-tbody">
+                        {% include 'partials/importarexpediente_detail_rows.html' with importarexpedientes=registros_del_archivo %}
+                    </tbody>
+                </table>
+            </div>
+            <div id="pagination-container" class="cdf-card-foot">
+                {% include 'components/pagination.html' with is_paginated=is_paginated page_obj=page_obj query=query prev_text='Volver' next_text='Continuar' %}
+            </div>
+        </section>
     </div>
 {% endblock %}
 

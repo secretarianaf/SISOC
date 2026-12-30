@@ -1,52 +1,62 @@
 {% load custom_filters %}
 {% for expediente in importarexpedientes %}
     <tr>
-        <td data-cuit="{{ expediente.cuit|default:'' }}">
-            {{ expediente.numero_expediente_pago |default_if_none:"Sin informacion" }}
-        </td>
-        <td data-nombre="{{ organizacion.nombre }}">
+        <td data-numero_expediente_pago="{{ expediente.numero_expediente_pago|default:'' }}"
+            class="fw-bold text-nowrap">{{ expediente.numero_expediente_pago |default_if_none:"Sin informacion" }}</td>
+        <td data-nombre="{{ expediente.archivo }}">
             <a href="{% url 'importarexpediente_detail' expediente.id %}"
-               class="font-weight-bold link-handler"
+               class="link-handler"
                title="Ver detalles">{{ expediente.archivo }}</a>
+            <div class="cdf-td-muted small">
+                Subido el {{ expediente.fecha_subida|date:"d/m/Y H:i" }} por {{ expediente.usuario.username |default_if_none:"Sin informacion" }}
+            </div>
         </td>
-        <td data-periodo="{{ expediente.periodo_pago|default:'' }}">
-            {{ expediente.periodo_pago |default_if_none:"Sin informacion" }}
+        <td data-periodo="{{ expediente.periodo_pago|default:'' }}"
+            class="text-nowrap">{{ expediente.periodo_pago |default_if_none:"Sin informacion" }}</td>
+        <td data-tipo-lote="{{ expediente.tipo_lote }}">
+            <span class="cdf-pill {% if expediente.es_complementario %}cdf-pill--gold{% else %}cdf-pill--teal{% endif %}">{{ expediente.get_tipo_lote_display }}</span>
         </td>
-        <td data-tipo-lote="{{ expediente.tipo_lote }}">{{ expediente.get_tipo_lote_display }}</td>
-        <td data-cuit="{{ expediente.cuit|default:'' }}">
-            {{ expediente.usuario.username |default_if_none:"Sin informacion" }}
+        <td>
+            <span class="cdf-cm-conteo">
+                <span class="cdf-cm-chip cdf-cm-chip--ok" title="Registros válidos">
+                    <i class="fas fa-check" aria-hidden="true"></i><span class="visually-hidden">Válidos:</span>{{ expediente.count_exitos|default_if_none:"0" }}
+                </span>
+                <span class="cdf-cm-chip cdf-cm-chip--error" title="Registros con errores">
+                    <i class="fas fa-times" aria-hidden="true"></i><span class="visually-hidden">Con errores:</span>{{ expediente.count_errores|default_if_none:"0" }}
+                </span>
+            </span>
         </td>
-        <td data-telefono="{{ expediente.telefono|default:'' }}">
-            {{ expediente.fecha_subida | default_if_none:"Sin informacion" }}
+        <td>
+            {% if expediente.importacion_completada %}
+                <span class="cdf-pill cdf-pill--success">Completada</span>
+            {% else %}
+                <span class="cdf-pill cdf-pill--muted">Pendiente</span>
+            {% endif %}
         </td>
-        <td data-email="{{ expediente.email|default:'' }}">
-            {{ expediente.count_exitos | default_if_none:"Sin informacion" }}
-        </td>
-        <td data-email="{{ expediente.email|default:'' }}">
-            {{ expediente.count_errores | default_if_none:"Sin informacion" }}
-        </td>
-        <td data-email="{{ expediente.email|default:'' }}">
-            {{ expediente.importacion_completada|yesno:"Si,No,Sin informacion" }}
-        </td>
-        <td class="project-actions text-right">
-            <div class="action-buttons" role="group">
+        <td class="text-end">
+            <div class="cdf-actions justify-content-end flex-nowrap">
                 <a href="{% url 'importarexpediente_detail' expediente.id %}"
-                   class="btn btn-primary link-handler"
+                   class="cdf-btn cdf-btn--primary link-handler"
                    title="Ver detalle">
-                    <i class="fas fa-eye"></i>
-                    Ver
+                    <i class="fas fa-eye" aria-hidden="true"></i>Ver
                 </a>
                 <a href="{% url 'descargar_archivo_importado' expediente.id %}"
-                   class="btn btn-secondary"
-                   title="Descargar archivo adjunto">
-                    <i class="fas fa-download"></i>
-                    Descargar
+                   class="cdf-btn"
+                   title="Descargar archivo adjunto"
+                   aria-label="Descargar archivo adjunto">
+                    <i class="fas fa-download" aria-hidden="true"></i><span class="visually-hidden">Descargar</span>
                 </a>
             </div>
         </td>
     </tr>
 {% empty %}
     <tr>
-        <td colspan="10" class="text-center text-muted py-4">No hay expedientes disponibles.</td>
+        <td colspan="7">
+            <div class="cdf-empty">
+                <i class="fas fa-inbox" aria-hidden="true"></i>
+                <p class="cdf-empty-t">No hay expedientes disponibles</p>
+                <p class="cdf-empty-s">Cuando importe un archivo, va a aparecer acá para revisarlo y completar la importación.</p>
+            </div>
+        </td>
     </tr>
 {% endfor %}

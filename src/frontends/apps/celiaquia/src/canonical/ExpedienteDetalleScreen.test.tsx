@@ -348,8 +348,8 @@ it("reopens a finalized expediente with a reason and refreshes the available act
 
   render(<ExpedienteDetalleScreen />);
   fireEvent.click(await screen.findByRole("button", { name: "Reabrir expediente" }));
-  expect(screen.getByRole("link", { name: "Descargar nómina aprobados" })).toBeTruthy();
-  expect(screen.queryByRole("button", { name: "Reprocesar cruce" })).toBeNull();
+  expect(screen.getByRole("link", { name: "Descargar nómina aprobados", hidden: true })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Reprocesar cruce", hidden: true })).toBeNull();
   const field = screen.getByRole("textbox", { name: "Motivo de reapertura" });
   const submit = screen.getByRole("button", { name: "Confirmar reapertura" }) as HTMLButtonElement;
   expect(submit.disabled).toBe(true);

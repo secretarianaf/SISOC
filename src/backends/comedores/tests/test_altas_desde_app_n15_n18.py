@@ -289,14 +289,13 @@ def test_crear_seguimiento_toma_el_siguiente_numero_orden():
 
 
 @pytest.mark.django_db
-def test_crear_seguimiento_rechaza_tipo_primer():
-    """`primer` siempre lo asigna SISOC: no se crea desde la app."""
-    user, comedor, _ = _escenario("alta_seg_primer")
+def test_crear_seguimiento_rechaza_tipo_desconocido():
+    user, comedor, _ = _escenario("alta_seg_tipo_malo")
     Relevamiento.objects.create(comedor=comedor, estado="Finalizado")
 
     response = _token_client(user).post(
         _url_seguimientos(comedor),
-        {"client_uuid": "uuid-seg-primer", "tipo": "primer"},
+        {"client_uuid": "uuid-seg-tipo-malo", "tipo": "otro"},
         format="json",
     )
 

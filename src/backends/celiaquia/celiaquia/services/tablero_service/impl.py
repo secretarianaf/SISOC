@@ -15,6 +15,7 @@ from django.utils import timezone
 from core.models import Provincia  # pylint: disable=import-error
 
 from celiaquia.models import (
+    ESTADOS_POST_CRUCE,
     EstadoCupo,
     ExpedienteCiudadano,
     HistorialValidacionTecnica,
@@ -26,7 +27,6 @@ from celiaquia.models import (
     TipoSubsanacion,
 )
 
-ESTADO_CRUCE_FINALIZADO = "CRUCE_FINALIZADO"
 ROLES_BENEFICIARIO = (
     ExpedienteCiudadano.ROLE_BENEFICIARIO,
     ExpedienteCiudadano.ROLE_BENEFICIARIO_Y_RESPONSABLE,
@@ -72,7 +72,8 @@ CONTEOS_PROVINCIA = {
     "expProc": Count(
         "expediente",
         distinct=True,
-        filter=~Q(expediente__estado__nombre=ESTADO_CRUCE_FINALIZADO),
+        # En proceso = sin cruce terminado (CRUCE_FINALIZADO o FINALIZADO).
+        filter=~Q(expediente__estado__nombre__in=ESTADOS_POST_CRUCE),
     ),
     "per": Count("ciudadano", distinct=True),
     **CONTEOS_LEGAJO,

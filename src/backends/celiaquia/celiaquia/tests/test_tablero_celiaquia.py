@@ -202,6 +202,21 @@ def test_tablero_cuenta_solo_beneficiarios_activos_por_provincia(datos):
     assert (jujuy["exp"], jujuy["expProc"], jujuy["cupo"]) == (1, 1, 0)
 
 
+def test_tablero_no_cuenta_finalizado_como_en_proceso(datos):
+    # FINALIZADO viene después de CRUCE_FINALIZADO: tampoco está "En proceso".
+    finalizado = EstadoExpediente.objects.create(nombre="FINALIZADO")
+    exp3 = datos.expediente(estado=finalizado)
+    datos.legajo(exp3, datos.jujuy, **TITULAR)
+
+    resultado = construir_tablero()
+
+    jujuy = _fila(resultado["provincias"], "Jujuy")
+    assert (jujuy["exp"], jujuy["expProc"]) == (2, 1)
+    assert _fila(resultado["provincias"], "Salta")["expProc"] == 0
+    expedientes = {e["id"]: e for e in resultado["expedientes"]}
+    assert expedientes[exp3.pk]["est"] == "FINALIZADO"
+
+
 def test_tablero_cuenta_titulares_por_tramo_y_sexo(datos):
     piramide = construir_tablero()["piramide"]
 

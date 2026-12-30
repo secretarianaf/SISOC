@@ -11,6 +11,7 @@ import { ComentariosTecnicos } from "../legajo/ComentariosTecnicos";
 import { DatosPersonales } from "../legajo/DatosPersonales";
 import { EstadoLegajo } from "../legajo/EstadoLegajo";
 import { HistorialSubsanacion } from "../legajo/HistorialSubsanacion";
+import { ObservacionesSubsanacion } from "../legajo/ObservacionesSubsanacion";
 import { SeccionLegajo } from "../legajo/SeccionLegajo";
 
 
@@ -100,9 +101,10 @@ export function DetalleLegajo({
         {alerta}
         {renaper}
         <SeccionLegajo titulo="Observaciones" subtitulo="Lo que hay que corregir, según el equipo técnico.">
-          <NoticeItem
-            title="Subsanación pedida"
-            description={motivoTecnico || "Sin motivo registrado."}
+          <NoticeItem title="Subsanación pedida" />
+          <ObservacionesSubsanacion
+            observaciones={legajo.subsanacion_tecnica_observaciones}
+            motivo={motivoTecnico}
           />
         </SeccionLegajo>
         <DatosPersonales
@@ -116,6 +118,7 @@ export function DetalleLegajo({
         <RespuestaSubsanacion
           legajoId={legajo.id}
           expedienteId={legajo.expediente_id}
+          observaciones={legajo.subsanacion_tecnica_observaciones ?? []}
           deshabilitado={revisando}
           onCancelar={onCancelar}
           onConfirmada={onSubsanacionConfirmada}

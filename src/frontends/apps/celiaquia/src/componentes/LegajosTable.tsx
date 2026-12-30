@@ -17,9 +17,11 @@ import { puedeEliminarLegajo } from "../dominio/permisos";
 import type { Rol } from "../dominio/permisos";
 import {
   archivosDeLegajo,
+  etiquetaHijosACargo,
   etiquetaRolLegajo,
   formatearCuil,
   observacionDeLegajo,
+  ordenarPorFamilia,
   resumenLegajos,
 } from "./detalle/formato";
 
@@ -54,9 +56,14 @@ export function LegajosTable({
 
   const filas = useMemo(() => {
     const texto = q.trim().toLowerCase();
-    if (!texto) return legajos;
-    return legajos.filter((l) => `${l.id} ${l.ciudadano} ${l.documento}`.toLowerCase().includes(texto));
+    const coinciden = texto
+      ? legajos.filter((l) => `${l.id} ${l.ciudadano} ${l.documento}`.toLowerCase().includes(texto))
+      : legajos;
+    return ordenarPorFamilia(coinciden);
   }, [q, legajos]);
+
+  // Anidado solo si su responsable también está en las filas mostradas.
+  const idsFilas = useMemo(() => new Set(filas.map((l) => l.id)), [filas]);
 
   // Una búsqueda nueva o menos filas no deben dejar la página fuera de rango.
   const ultima = Math.max(0, Math.ceil(filas.length / porPagina) - 1);
@@ -75,7 +82,13 @@ export function LegajosTable({
       ),
       secondary: (l) => `CUIL ${formatearCuil(l.documento)}`,
     },
-    { id: "rol", header: "Rol", width: 160, render: (l) => etiquetaRolLegajo(l.rol) },
+    {
+      id: "rol",
+      header: "Rol",
+      width: 160,
+      render: (l) => etiquetaRolLegajo(l.rol),
+      secondary: (l) => etiquetaHijosACargo(l.hijos_a_cargo),
+    },
     {
       id: "estado",
       header: "Estado",
@@ -152,6 +165,7 @@ export function LegajosTable({
           columns={columnas}
           rows={visibles}
           getRowId={(l) => l.id}
+          isNested={(l) => l.responsable_legajo_id != null && idsFilas.has(l.responsable_legajo_id)}
           loading={cargando}
           minWidth={1000}
           actionsWidth={92}

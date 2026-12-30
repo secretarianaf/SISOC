@@ -61,6 +61,7 @@ export type PagoNomina = Schemas["PagoNomina"];
 export type RegistroErroneo = Schemas["RegistroErroneo"];
 export type HistorialEstado = Schemas["ExpedienteEstadoHistorial"];
 export type Subsanacion = Schemas["Subsanacion"];
+export type SubsanacionObservacion = Schemas["SubsanacionObservacion"];
 export type AsignacionTecnico = Schemas["AsignacionTecnico"];
 export type Organismo = Schemas["Organismo"];
 export type TipoCruce = Schemas["TipoCruce"];

@@ -4,6 +4,12 @@
 
 {% block title %}Importar Expedientes desde CSV o XLSX{% endblock %}
 
+{% block head %}
+    <link rel="stylesheet" href="{% static 'custom/css/cdf.css' %}" />
+    <link rel="stylesheet"
+          href="{% static 'custom/css/importarexpediente.css' %}" />
+{% endblock %}
+
 {% block breadcrumb %}
     <ol class="breadcrumb float-sm-right">
         <li class="breadcrumb-item">
@@ -16,49 +22,99 @@
 {% block app-header %}{% endblock %}
 
 {% block content %}
-    <div class="container-fluid">
-        <div class="card">
-            <div class="card-header">
-                <h3 class="card-title">Importar Expedientes desde CSV o XLSX</h3>
+    {# Mismo diseño que la carga masiva de preinscriptos (#3024). #}
+    <div class="container-fluid cdf-page cdf-cm">
+        {% if messages %}
+            <div class="mb-3">
+                {% for message in messages %}
+                    {% if message.tags == 'error' %}
+                        <div class="alert alert-danger alert-dismissible fade show d-flex align-items-center"
+                             role="alert">
+                            <i class="fas fa-exclamation-circle mr-2" aria-hidden="true"></i>
+                            <span>{{ message }}</span>
+                            <button type="button"
+                                    class="btn-close"
+                                    data-bs-dismiss="alert"
+                                    aria-label="Close"></button>
+                        </div>
+                    {% else %}
+                        <div class="alert alert-{{ message.tags|default:'info' }} alert-dismissible fade show d-flex align-items-center"
+                             role="alert">
+                            <i class="fas fa-info-circle mr-2" aria-hidden="true"></i>
+                            <span>{{ message }}</span>
+                            <button type="button"
+                                    class="btn-close"
+                                    data-bs-dismiss="alert"
+                                    aria-label="Close"></button>
+                        </div>
+                    {% endif %}
+                {% endfor %}
             </div>
-            <div class="card-body">
-                {% if messages %}
-                    <div class="mb-3">
-                        {% for message in messages %}
-                            {% if message.tags == 'error' %}
-                                <div class="alert alert-danger alert-dismissible fade show d-flex align-items-center"
-                                     role="alert">
-                                    <i class="fas fa-exclamation-circle mr-2" aria-hidden="true"></i>
-                                    <span>{{ message }}</span>
-                                    <button type="button"
-                                            class="btn-close"
-                                            data-bs-dismiss="alert"
-                                            aria-label="Close"></button>
+        {% endif %}
+        <form id="csv-upload-form" method="post" enctype="multipart/form-data">
+            {% csrf_token %}
+            {% if form.non_field_errors %}<div class="alert alert-danger">{{ form.non_field_errors }}</div>{% endif %}
+            <section class="cdf-card" aria-labelledby="exp-nuevo-lote">
+                <div class="cdf-card-head" id="exp-nuevo-lote">
+                    <i class="fas fa-file-upload" aria-hidden="true"></i>Nuevo lote de expedientes
+                </div>
+                <div class="cdf-card-body">
+                    <ol class="cdf-cm-pasos">
+                        <li class="cdf-cm-paso">
+                            <span class="cdf-cm-paso-n" aria-hidden="true">1</span>
+                            <div>
+                                <h2 class="cdf-cm-paso-t">Descargue la planilla</h2>
+                                <p class="cdf-cm-paso-s">Tiene las columnas que lleva el archivo. Complete una fila por comedor.</p>
+                                <a class="cdf-btn cdf-btn--gold"
+                                   href="{% url 'descargar_plantilla_expedientes' %}">
+                                    <i class="fas fa-download" aria-hidden="true"></i>Descargar planilla
+                                </a>
+                            </div>
+                        </li>
+                        <li class="cdf-cm-paso">
+                            <span class="cdf-cm-paso-n" aria-hidden="true">2</span>
+                            <div>
+                                <h2 class="cdf-cm-paso-t">Suba el archivo</h2>
+                                <p class="cdf-cm-paso-s">Indique el tipo de lote y elija el archivo: se valida cada fila.</p>
+                                {{ form.tipo_lote|as_crispy_field }}
+                                {{ form.lote_principal|as_crispy_field }}
+                                {{ form.motivo_complementario|as_crispy_field }}
+                                <label for="{{ form.file.id_for_label }}"
+                                       class="cdf-cm-drop exp-drop{% if form.file.errors %} is-invalid{% endif %}"
+                                       id="exp-drop">
+                                    {{ form.file }}
+                                    <i class="fas fa-cloud-upload-alt" aria-hidden="true"></i>
+                                    <span class="cdf-cm-drop-t" id="exp-drop-texto">Arrastre el archivo acá o <u>elíjalo desde su equipo</u></span>
+                                    <span class="cdf-cm-drop-s">{{ form.file.label }}</span>
+                                </label>
+                                {% for error in form.file.errors %}<p class="text-danger small mt-2 mb-0" role="alert">{{ error }}</p>{% endfor %}
+                                <div class="row g-3 mt-1 align-items-end">
+                                    <div class="col-sm-6">{{ form.delimiter|as_crispy_field }}</div>
+                                    <div class="col-sm-6">{{ form.has_header|as_crispy_field }}</div>
                                 </div>
-                            {% else %}
-                                <div class="alert alert-{{ message.tags|default:'info' }} alert-dismissible fade show d-flex align-items-center"
-                                     role="alert">
-                                    <i class="fas fa-info-circle mr-2" aria-hidden="true"></i>
-                                    <span>{{ message }}</span>
-                                    <button type="button"
-                                            class="btn-close"
-                                            data-bs-dismiss="alert"
-                                            aria-label="Close"></button>
+                                <div class="cdf-actions">
+                                    <button id="csv-upload-btn" class="cdf-btn cdf-btn--primary" type="submit">
+                                        <i class="fas fa-check-double" aria-hidden="true"></i>Subir y validar
+                                    </button>
+                                    <a href="{% url 'importarexpedientes_list' %}" class="cdf-btn">Cancelar</a>
                                 </div>
-                            {% endif %}
-                        {% endfor %}
-                    </div>
-                {% endif %}
-                <form id="csv-upload-form" method="post" enctype="multipart/form-data">
-                    {% csrf_token %}
-                    {{ form|crispy }}
-                    <button id="csv-upload-btn" class="btn btn-primary" type="submit">Importar</button>
-                </form>
-            </div>
-        </div>
+                            </div>
+                        </li>
+                        <li class="cdf-cm-paso">
+                            <span class="cdf-cm-paso-n" aria-hidden="true">3</span>
+                            <div>
+                                <h2 class="cdf-cm-paso-t">Revise y complete</h2>
+                                <p class="cdf-cm-paso-s">En el detalle del lote revise las filas con error y confirme con «Completar importación».</p>
+                            </div>
+                        </li>
+                    </ol>
+                </div>
+            </section>
+        </form>
     </div>
 {% endblock %}
 
 {% block customJS %}
     <script src="{% static 'custom/js/importarexpedienteupload.js' %}"></script>
+    <script src="{% static 'custom/js/importarexpedienteArchivo.js' %}"></script>
 {% endblock %}

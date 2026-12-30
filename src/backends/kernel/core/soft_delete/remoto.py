@@ -15,6 +15,7 @@ from datetime import datetime
 from django.conf import settings
 from django.middleware.csrf import get_token
 
+from core.soft_delete.identifiers import TrashIdConverter
 from core.backend_proxy import READ_TIMEOUT_SECONDS, backend_de_app
 from core.internal_services import RespuestaInterna, pedir_json_interno
 
@@ -74,6 +75,7 @@ def _leer_listado(data, apps_propias):
             if fila["app_label"] not in apps_propias:
                 return None
             leida = {campo: fila[campo] for campo in CAMPOS_FILA}
+            leida["pk"] = TrashIdConverter().to_python(str(leida["pk"]))
             leida["deleted_at"] = datetime.fromisoformat(fila["deleted_at"])
             leida["deleted_by"] = fila.get("deleted_by")
             leidas.append(leida)
@@ -120,7 +122,11 @@ def _ruta_registro(app_label, model_name, pk):
     # ``app_label`` ya coincidió con una app de backends.json (``es_remoto``).
     if not str(model_name).isidentifier():
         return None
-    return f"{RUTA_LISTADO}{app_label}/{model_name}/{int(pk)}/"
+    try:
+        clave = TrashIdConverter().to_python(str(pk))
+    except ValueError:
+        return None
+    return f"{RUTA_LISTADO}{app_label}/{model_name}/{clave}/"
 
 
 def pedir_preview(request, app_label, model_name, pk):

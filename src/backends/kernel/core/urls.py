@@ -78,12 +78,12 @@ urlpatterns = [
     ),
     path("papelera/", TrashListView.as_view(), name="papelera_list"),
     path(
-        "papelera/preview-restore/<str:app_label>/<str:model_name>/<int:pk>/",
+        "papelera/preview-restore/<str:app_label>/<str:model_name>/<trash_id:pk>/",
         TrashRestorePreviewView.as_view(),
         name="papelera_preview_restore",
     ),
     path(
-        "papelera/restore/<str:app_label>/<str:model_name>/<int:pk>/",
+        "papelera/restore/<str:app_label>/<str:model_name>/<trash_id:pk>/",
         TrashRestoreView.as_view(),
         name="papelera_restore",
     ),

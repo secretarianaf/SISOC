@@ -12,3 +12,5 @@ class DatacalleConfig(AppConfig):
         )
 
         registrar_acceso_sidebar()
+
+        import datacalle.audit_signals  # noqa: F401  pylint: disable=unused-import,import-outside-toplevel

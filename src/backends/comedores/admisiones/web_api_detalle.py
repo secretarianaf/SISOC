@@ -350,7 +350,7 @@ class AdmisionDetailWebView(APIView):
                         "expediente": _text(e.expediente_pago),
                         "convenio": _text(e.expediente_convenio),
                         "if_prestaciones": _text(e.if_cantidad_de_prestaciones),
-                        "monto": _text(e.monto),
+                        "monto": str(e.total) if e.total is not None else "-",
                         "orden_pago": _text(e.numero_orden_pago),
                         "fecha_banco": _fecha(e.fecha_pago_al_banco),
                         "fecha_acreditacion": _fecha(e.fecha_acreditacion),

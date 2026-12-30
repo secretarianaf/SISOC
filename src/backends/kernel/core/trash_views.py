@@ -4,12 +4,13 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from urllib.parse import urlencode
+from uuid import UUID
 
 from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.paginator import Page, Paginator
-from django.db.models import Q
+from django.db.models import Q, UUIDField
 from django.db.utils import OperationalError
 from django.http import Http404, HttpResponseForbidden
 from django.shortcuts import redirect, render
@@ -77,10 +78,18 @@ def _search_queryset(model, queryset, query: str):
         return queryset
 
     filters = Q()
-    if query.isdigit():
+    if isinstance(model._meta.pk, UUIDField):
+        try:
+            filters |= Q(pk=UUID(query))
+        except ValueError:
+            pass  # También se busca texto libre.
+    elif query.isdecimal() and len(query) <= 19 and int(query) < 2**63:
         filters |= Q(pk=int(query))
 
+    visibles = getattr(model, "TRASH_FIELDS", None)
     for field in model._meta.get_fields():  # noqa: SLF001
+        if visibles is not None and field.name not in visibles:
+            continue
         if not getattr(field, "concrete", False):
             continue
         if field.many_to_many:
@@ -164,7 +173,10 @@ def _build_active_filters(cleaned_data, selected_model_label, default_model_key)
 
 def _instance_details(instance):
     details = []
+    visibles = getattr(instance, "TRASH_FIELDS", None)
     for field in instance._meta.concrete_fields:
+        if visibles is not None and field.name not in visibles:
+            continue
         value = getattr(instance, field.attname, None)
         label = getattr(field, "verbose_name", field.name).title()
         details.append({"label": label, "value": value})
@@ -209,6 +221,9 @@ def _build_deleted_queryset(models_to_scan, filter_data):
         queryset = model.all_objects.filter(deleted_at__isnull=False).select_related(
             "deleted_by"
         )
+        # No arrastrar el instrumento JSON al ordenamiento de MySQL.
+        if getattr(model, "TRASH_DEFER", ()):
+            queryset = queryset.defer(*model.TRASH_DEFER)
         if filter_data:
             queryset = _search_queryset(model, queryset, filter_data.get("q", ""))
             queryset = _apply_deleted_by_filter(queryset, filter_data.get("deleted_by"))
@@ -488,6 +503,8 @@ def _valor(value):
 
 
 def _instancia_o_404(model, pk):
+    if isinstance(model._meta.pk, UUIDField) != isinstance(pk, UUID):
+        raise Http404("Identificador incompatible con el modelo.")
     instance = model.all_objects.filter(pk=pk, deleted_at__isnull=False).first()
     if instance is None:
         raise Http404("El registro no está en papelera.")
@@ -634,7 +651,7 @@ class TrashRestorePreviewView(LoginRequiredMixin, SuperAdminRequiredMixin, View)
 
     template_name = "core/trash_restore_confirm.html"
 
-    def get(self, request, app_label: str, model_name: str, pk: int):
+    def get(self, request, app_label: str, model_name: str, pk: int | UUID):
         try:
             registro = buscar_preview(request, app_label, model_name, pk)
         except PapeleraNoDisponible:
@@ -658,7 +675,7 @@ class TrashRestoreView(LoginRequiredMixin, SuperAdminRequiredMixin, View):
 
     propagar_no_disponible = False
 
-    def post(self, request, app_label: str, model_name: str, pk: int):
+    def post(self, request, app_label: str, model_name: str, pk: int | UUID):
         if not request.user.is_superuser:
             return HttpResponseForbidden()
 

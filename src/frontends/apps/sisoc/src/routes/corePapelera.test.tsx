@@ -179,3 +179,13 @@ describe("restauración (T06.02)", () => {
     expect(webPost).toHaveBeenCalledTimes(2);
   });
 });
+
+it("conserva el UUID de DataCalle desde el listado hasta la confirmación", () => {
+  const id = "42b06edd-e7fe-4647-9939-4948c003a7b7";
+  const path = `/papelera/preview-restore/datacalle/encuesta/${id}/`;
+  const row = { ...lista().rows[0], id, restore_url: path };
+  expect(papeleraValid(lista({ rows: [row] }))).toBe(true);
+  expect(findRoute(path)?.params).toEqual({ app: "datacalle", model: "encuesta", pk: id });
+  expect(restaurarValid(previa({ id }))).toBe(true);
+  expect(papeleraValid(lista({ rows: [{ ...row, id: "inválido" }] }))).toBe(false);
+});

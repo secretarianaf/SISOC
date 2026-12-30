@@ -110,8 +110,10 @@ class PapeleraWebView(CoreWebView):
             if filter_data
             else []
         )
-        # ``{{ current_full_path|urlencode }}`` de la plantilla.
-        siguiente = quote(django_request.get_full_path(), safe="/")
+        # Volver al listado HTML con los mismos filtros, no al recurso JSON.
+        query = django_request.GET.urlencode()
+        listado_url = reverse("papelera_list")
+        siguiente = quote(f"{listado_url}?{query}" if query else listado_url, safe="/")
         return Response(
             {
                 "filters": _campos(filter_form),

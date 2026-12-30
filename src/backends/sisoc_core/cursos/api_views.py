@@ -1,9 +1,12 @@
-from django.http import JsonResponse
+from django.http import Http404, JsonResponse
+from django.shortcuts import get_object_or_404
+from drf_spectacular.utils import OpenApiTypes, extend_schema
 from rest_framework.renderers import JSONRenderer
 from rest_framework.views import APIView
 
 from core.api_auth import HasAPIKey
 
+from .api_constructor import respuesta_adjunto
 from .models import Curso
 
 
@@ -57,3 +60,18 @@ class CursoDetalleAPI(CursosAPIBase):
                 "publicado_en": curso["publicado"],
             }
         )
+
+
+class CursoAdjuntoPublicadoAPI(CursosAPIBase):
+    @extend_schema(responses={(200, "application/octet-stream"): OpenApiTypes.BINARY})
+    def get(self, request, pk, archivo_id):
+        curso = get_object_or_404(Curso, pk=pk, publicado__isnull=False)
+        contenido = curso.publicacion
+        referencias = (
+            contenido.get("imagen_portada"),
+            contenido.get("mapa_recorrido_pdf"),
+            *(modulo.get("archivo") for modulo in contenido.get("modulos", [])),
+        )
+        if not any(ref and ref["id"] == str(archivo_id) for ref in referencias):
+            raise Http404
+        return respuesta_adjunto(curso, archivo_id)

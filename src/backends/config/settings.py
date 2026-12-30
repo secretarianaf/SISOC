@@ -1,4 +1,6 @@
 # settings.py
+# Configuración central de Django y de los servicios compartidos.
+# pylint: disable=too-many-lines
 import os
 import sys
 import logging
@@ -286,6 +288,7 @@ FRONTEND_V2_UPSTREAMS = {
     "inet": os.getenv("FRONT_INET_ORIGIN", "http://front_inet:8080"),
     "vpsl": os.getenv("FRONT_VPSL_ORIGIN", "http://front_vpsl:8080"),
     "celiaquia": os.getenv("FRONT_CELIAQUIA_ORIGIN", "http://front_celiaquia:8080"),
+    "cursos": os.getenv("FRONT_CURSOS_ORIGIN", "http://front_cursos:8080"),
     "sisoc": os.getenv("FRONT_SISOC_ORIGIN", "http://front_sisoc:8080"),
 }
 # Carpeta con el build congelado de apps/sisoc (index.html + assets/) que leen las entradas
@@ -565,6 +568,14 @@ SPECTACULAR_SETTINGS = {
             ("lista_espera", "Lista de Espera"),
             ("dado_baja", "Dado de Baja"),
         ],
+        # Estado de la fila y del flujo del constructor de cursos.
+        "EstadoCursoConstructorEnum": [
+            ("borrador", "Borrador"),
+            ("pendiente", "Pendiente de aprobación"),
+            ("con_cambios", "Con cambios"),
+            ("aprobado", "Aprobado"),
+            ("desactivado", "Desactivado"),
+        ],
     },
 }
 if os.getenv("FRONTEND_V2_SCHEMA_ONLY") == "1":
@@ -578,10 +589,8 @@ SIIS_LOGIN_URL = os.environ.get(
     "SIIS_LOGIN_URL", "https://siis.politicassociales.gob.ar/login"
 ).strip()
 
-# Kill-switch de la API server-to-server con la Ticketera (/api/ticketera/).
-# Default True: los endpoints operan igual que hoy. En False responden 503 con
-# un JSON de error. Ver
-# docs/registro/cambios/2026-05-27-integracion-ticketera.md
+CREDITO_FISCAL_API_KEY = os.environ.get("CREDITO_FISCAL_API_KEY", "").strip()
+# Si se desactiva, /api/ticketera/ responde 503 también para Crédito Fiscal.
 TICKETERA_ENABLED = _safe_bool_env("TICKETERA_ENABLED", True)
 SENTRY_DSN = os.getenv("SENTRY_DSN", "").strip()
 SENTRY_LOG_EVENT_LEVEL = "WARNING"
@@ -657,7 +666,7 @@ CHANGELOG_GITHUB_URL = (
 INTERNAL_IPS = ["127.0.0.1", "::1"]
 
 # Logging (asegurar directorio)
-# pylint: disable-next=invalid-name
+# pylint: disable=invalid-name
 LOG_DIR = Path(os.getenv("LOG_DIR", str(BASE_DIR / "logs")))
 try:
     os.makedirs(LOG_DIR, exist_ok=True)
@@ -674,8 +683,8 @@ except OSError as exc:
         f"'{LOG_DIR}' ({exc}). Usando fallback '{fallback_log_dir}'.",
         file=sys.stderr,
     )
-    # pylint: disable-next=invalid-name
     LOG_DIR = fallback_log_dir
+# pylint: enable=invalid-name
 
 LOGGING = {
     "version": 1,

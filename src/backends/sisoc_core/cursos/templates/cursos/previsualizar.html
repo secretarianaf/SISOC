@@ -37,33 +37,35 @@
                             Editar borrador
                         {% endif %}
                     </a>
-                    {% if not curso.publicado or curso.cambios_pendientes %}
-                        <form method="post" action="{% url 'cursos_publicar' curso.pk %}">
-                            {% csrf_token %}
-                            <button class="btn btn-primary" type="submit">
-                                {% if curso.publicado %}
-                                    Publicar cambios
+                    {% if not curso.flujo %}
+                        {% if not curso.publicado or curso.cambios_pendientes %}
+                            <form method="post" action="{% url 'cursos_publicar' curso.pk %}">
+                                {% csrf_token %}
+                                <button class="btn btn-primary" type="submit">
+                                    {% if curso.publicado %}
+                                        Publicar cambios
+                                    {% else %}
+                                        Publicar
+                                    {% endif %}
+                                </button>
+                            </form>
+                        {% endif %}
+                        {% if curso.publicado %}
+                            <form method="post" action="{% url 'cursos_estado' curso.pk %}">
+                                {% csrf_token %}
+                                {% if curso.activo %}
+                                    <button class="btn btn-outline-danger"
+                                            type="submit"
+                                            name="accion"
+                                            value="desactivar">Desactivar curso</button>
                                 {% else %}
-                                    Publicar
+                                    <button class="btn btn-outline-primary"
+                                            type="submit"
+                                            name="accion"
+                                            value="activar">Reactivar curso</button>
                                 {% endif %}
-                            </button>
-                        </form>
-                    {% endif %}
-                    {% if curso.publicado %}
-                        <form method="post" action="{% url 'cursos_estado' curso.pk %}">
-                            {% csrf_token %}
-                            {% if curso.activo %}
-                                <button class="btn btn-outline-danger"
-                                        type="submit"
-                                        name="accion"
-                                        value="desactivar">Desactivar curso</button>
-                            {% else %}
-                                <button class="btn btn-outline-primary"
-                                        type="submit"
-                                        name="accion"
-                                        value="activar">Reactivar curso</button>
-                            {% endif %}
-                        </form>
+                            </form>
+                        {% endif %}
                     {% endif %}
                 {% endif %}
             </div>

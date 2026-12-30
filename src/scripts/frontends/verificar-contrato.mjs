@@ -5,50 +5,45 @@
  * el schema. La otra mitad del chequeo — que el schema versionado coincida con
  * el que genera el back — necesita Django, asi que vive en el workflow.
  *
- * Regenera los tipos en un archivo temporal y los compara con el commiteado.
- * No toca `packages/api/src/openapi.d.ts`.
+ * Compara la salida del generador con los tipos versionados.
  *
  *   node src/scripts/frontends/verificar-contrato.mjs
  */
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const raiz = resolve(fileURLToPath(new URL(".", import.meta.url)), "../../frontends");
-const contratos = [["openapi.celiaquia.yaml", "openapi.d.ts"], ["openapi.inet.yaml", "inet.generated.ts"]];
+const contratos = [
+  ["openapi.celiaquia.yaml", "openapi.d.ts", "api:types"],
+  ["openapi.inet.yaml", "inet.generated.ts", "inet:types"],
+  ["openapi.cursos.yaml", "cursos.generated.ts", "cursos:types"],
+];
 
-const temporal = mkdtempSync(join(tmpdir(), "sisoc-contrato-"));
-const generado = join(temporal, "openapi.d.ts");
+const normalizar = (texto) => texto.replace(/\r\n/g, "\n").trimEnd();
 
-try {
-  for (const [schemaName, typeName] of contratos) {
-    const schema = join(raiz, "packages/api", schemaName);
-    const versionado = join(raiz, "packages/api/src", typeName);
-    execFileSync(
-      process.execPath,
-      [join(raiz, "node_modules/openapi-typescript/bin/cli.js"), schema, "-o", generado],
-      { cwd: raiz, stdio: "pipe" },
+for (const [schemaName, typeName, comando] of contratos) {
+  const schema = join(raiz, "packages/api", schemaName);
+  const versionado = join(raiz, "packages/api/src", typeName);
+  const esperado = execFileSync(
+    process.execPath,
+    [join(raiz, "node_modules/openapi-typescript/bin/cli.js"), schema],
+    { cwd: raiz, encoding: "utf8" },
+  );
+  const actual = readFileSync(versionado, "utf8");
+
+  if (normalizar(esperado) !== normalizar(actual)) {
+    console.error(
+      [
+        `Los tipos versionados no coinciden con ${schemaName}.`,
+        "",
+        "Regeneralos y commiteá el resultado:",
+        `  npm run ${comando} --prefix src/frontends`,
+      ].join("\n"),
     );
-
-    const esperado = readFileSync(generado, "utf8");
-    const actual = readFileSync(versionado, "utf8");
-
-    if (esperado.replace(/\r\n/g, "\n") !== actual.replace(/\r\n/g, "\n")) {
-      console.error(
-        [
-          `Los tipos versionados no coinciden con ${schemaName}.`,
-          "",
-          "Regeneralos y commiteá el resultado:",
-          `  npm run ${schemaName.includes("inet") ? "inet:types" : "api:types"} --prefix src/frontends`,
-        ].join("\n"),
-      );
-      process.exit(1);
-    }
-
-    console.log(`Contrato OK: ${schemaName}.`);
+    process.exit(1);
   }
-} finally {
-  rmSync(temporal, { recursive: true, force: true });
+
+  console.log(`Contrato OK: ${schemaName}.`);
 }

@@ -4,6 +4,7 @@ Solo arma lo que se muestra: no cambia quién ve qué (``alcance_efectivo`` y la
 políticas quedan igual). Las consultas son fijas por pantalla, sin N+1.
 """
 
+import unicodedata
 from collections import defaultdict
 from dataclasses import dataclass, field
 
@@ -402,25 +403,70 @@ def _con_tableros(audiencias):
     return audiencias
 
 
-def resumen_audiencias():
-    """Audiencias con cantidad de usuarios y lo que da cada una."""
+def palabras_busqueda(texto):
+    """Palabras de un texto de búsqueda (hasta MAX_PALABRAS, cortado a MAX_BUSQUEDA)."""
+    return (texto or "").strip()[:MAX_BUSQUEDA].split()[:MAX_PALABRAS]
+
+
+def sin_tildes(texto):
+    """Minúsculas y sin tildes, para comparar como compara la base."""
+    descompuesto = unicodedata.normalize("NFKD", texto or "")
+    return "".join(c for c in descompuesto if not unicodedata.combining(c)).casefold()
+
+
+def q_persona(palabra, prefijo=""):
+    """Q de una palabra contra usuario, nombre, apellido o email (``prefijo`` = camino al usuario)."""
+    return (
+        Q(**{f"{prefijo}username__icontains": palabra})
+        | Q(**{f"{prefijo}first_name__icontains": palabra})
+        | Q(**{f"{prefijo}last_name__icontains": palabra})
+        | Q(**{f"{prefijo}email__icontains": palabra})
+    )
+
+
+def resumen_audiencias(texto=""):
+    """Audiencias con cantidad de usuarios y lo que da cada una.
+
+    ``texto`` filtra por nombre de la audiencia o de un tablero que da.
+    """
+    audiencias = AudienciaTableros.objects.all()
+    for palabra in palabras_busqueda(texto):
+        audiencias = audiencias.filter(
+            pk__in=AudienciaTableros.objects.filter(
+                Q(nombre__icontains=palabra)
+                | Q(concesiones__tablero__nombre__icontains=palabra)
+            ).values("pk")
+        )
     audiencias = list(
-        AudienciaTableros.objects.annotate(
-            n_personas=Count("membresias", distinct=True)
-        ).order_by("nombre", "pk")
+        audiencias.annotate(n_personas=Count("membresias", distinct=True)).order_by(
+            "nombre", "pk"
+        )
     )
     return _con_tableros(audiencias)
 
 
-def detalle_audiencia(audiencia):
-    """Tableros que da la audiencia (una fila por tablero) y sus personas."""
+def detalle_audiencia(audiencia, texto_tableros="", texto_personas=""):
+    """Tableros que da la audiencia (una fila por tablero) y sus personas.
+
+    Devuelve también los totales sin filtrar: ``(tableros, miembros, n_tableros, n_personas)``.
+    ``texto_tableros`` filtra por nombre del tablero; ``texto_personas``, por usuario,
+    nombre, apellido o email.
+    """
     _con_tableros([audiencia])
+    tableros = audiencia.tableros_que_da
+    n_tableros = len(tableros)
+    for palabra in map(sin_tildes, palabras_busqueda(texto_tableros)):
+        tableros = [t for t in tableros if palabra in sin_tildes(t.tablero.nombre)]
+    membresias = audiencia.membresias.select_related("usuario")
+    n_personas = membresias.count()
+    for palabra in palabras_busqueda(texto_personas):
+        membresias = membresias.filter(q_persona(palabra, "usuario__"))
     miembros = list(
-        audiencia.membresias.select_related("usuario").order_by(
+        membresias.order_by(
             "usuario__last_name", "usuario__first_name", "usuario__username"
         )
     )
-    return audiencia.tableros_que_da, miembros
+    return tableros, miembros, n_tableros, n_personas
 
 
 # ---------------------------------------------------------------- B · ficha de un tablero

@@ -1724,6 +1724,18 @@ libre y los textos de la vista (`page_title`, `submit_text`, `cancel_url`); el P
 elimina con el POST nativo (formulario con `confirm`) y «Eliminar» de la lista lleva a `eliminar/`, que sigue siendo la página nativa. Registro:
 `../registro/cambios/2026-T4/2026-11-19-2785-react-vat-planes-curriculares.md`.
 
+## Constructor de cursos de FCH
+
+`apps/cursos` sirve `/v2/cursos/` con el Nuevo DS SISOC. El servicio
+`front_cursos` se levanta con `docker compose up -d --build front_cursos`.
+Legajos → FCH enlaza el constructor y la bandeja de aprobación según los
+permisos de cursos. La API interna usa sesión bajo `/api/cursos/constructor/`
+y su OpenAPI se genera con el URLconf `config.urls_cursos_v2`.
+
+El contrato publicado, los permisos y la convivencia con `/cursos/` se detallan
+en el [módulo del Constructor](../../src/frontends/apps/cursos/docs/modulo-cursos.md)
+y el [registro de publicación y versiones](../registro/cambios/2026-T4/2026-12-21-publicacion-versiones-constructor-cursos.md).
+
 ## Activación por vertical de las pantallas React (#2785)
 
 `REACT_VERTICALES_ACTIVAS` (env, lista separada por comas; **sin definir = todas activas**, `ninguna` = apagado) monta las entradas `web_preview*` de cada vertical en su URLconf real (`core.react_activation`). Claves: `pas`, `cdi`, `cdf`, `comedores`, `dispositivos`, `inspecciones`, `ocr`, `vat` y, para pantallas del core, `core`, `ciudadanos`, `audittrail`, `dashboard`, `encuestas`, `usuarios`.

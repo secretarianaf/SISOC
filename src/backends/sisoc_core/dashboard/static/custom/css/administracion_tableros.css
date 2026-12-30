@@ -167,6 +167,12 @@
 
 /* Formulario "Dar acceso" por pasos (D2/B3/H2): título a la izquierda, contenido a la derecha */
 .adm-tab .adm-form { padding-top: 6px; }
+/* Buscador al pie del encabezado de una tarjeta: mismos márgenes que el título y la acción */
+.adm-tab .adm-buscador { display: flex; align-items: flex-end; gap: 12px; padding: 14px 18px; margin: 0; }
+.adm-tab .adm-buscador-campo { flex: 1 1 auto; min-width: 0; }
+.adm-tab .adm-buscador .btn { white-space: nowrap; padding: 8px 28px; font-weight: 600; border-radius: 6px; }
+.adm-tab .adm-buscador .btn-primary { background: #e7ba61; border-color: #e7ba61; color: #1e2a3a; }
+.adm-tab .adm-buscador .btn-primary:hover { background: #e67e22; border-color: #e67e22; }
 .adm-tab .adm-paso { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 8px 24px; padding: 18px 0; border-bottom: 1px solid rgba(70, 80, 95, .7); }
 .adm-tab .adm-pie { padding-top: 18px; }
 .adm-tab .adm-paso[hidden] { display: none; }
